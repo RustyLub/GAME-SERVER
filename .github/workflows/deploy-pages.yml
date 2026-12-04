@@ -79,7 +79,7 @@ jobs:
             gh workflow run deploy-pages.yml --ref main
           fi
       - name: Upload generated npm lockfiles
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: npm-lockfiles
           path: |
