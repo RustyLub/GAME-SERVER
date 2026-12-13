@@ -36,6 +36,8 @@ const FRONTEND_ORIGINS = parseFrontendOrigins(FRONTEND_ORIGIN, process.env.FRONT
 function requestFrontendOrigin(req) {
   return resolveFrontendOrigin(req.headers.origin, FRONTEND_ORIGINS);
 }
+// Render sets RENDER_EXTERNAL_URL itself, so the public address needs no manual setup there.
+if (!process.env.BACKEND_PUBLIC_URL?.trim() && process.env.RENDER_EXTERNAL_URL) process.env.BACKEND_PUBLIC_URL = process.env.RENDER_EXTERNAL_URL;
 const BACKEND_PUBLIC_URL = configuredOrigin("BACKEND_PUBLIC_URL");
 const CLOUD_RUN_SERVICE_URL = process.env.CLOUD_RUN_SERVICE_URL?.trim()
   ? normalizeCloudRunAudience(process.env.CLOUD_RUN_SERVICE_URL)
@@ -62,7 +64,8 @@ const LEGAL_DETAILS_COMPLETE = process.env.LEGAL_DETAILS_COMPLETE === "true";
 const googleAuthClient = new OAuth2Client();
 
 
-if (process.env.NODE_ENV === "production" && !FIREBASE_SERVICE_ACCOUNT_EMAIL) {
+// Outside Google Cloud the server signs tokens with a service account key file instead of IAM.
+if (process.env.NODE_ENV === "production" && !FIREBASE_SERVICE_ACCOUNT_EMAIL && !process.env.GOOGLE_APPLICATION_CREDENTIALS) {
   throw new Error("Production requires FIREBASE_SERVICE_ACCOUNT_EMAIL for IAM custom-token signing.");
 }
 
