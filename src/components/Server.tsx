@@ -37,14 +37,19 @@ export function WipeCountdown({ lang }: { lang: Lang }) {
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => {
     setNow(new Date());
-    const timer = window.setInterval(() => setNow(new Date()), 30_000);
+    const timer = window.setInterval(() => setNow(new Date()), 1_000);
     return () => window.clearInterval(timer);
   }, []);
   if (!now) return null;
   const wipe = getNextWipe(now);
-  const minutes = Math.max(0, Math.floor((wipe.date.getTime() + (wipe.hour - 3) * 3_600_000 - now.getTime()) / 60_000));
-  const parts = [[Math.floor(minutes / 1440), en ? "days" : "дн."], [Math.floor(minutes / 60) % 24, en ? "hours" : "ч"], [minutes % 60, en ? "min" : "мин"]];
-  return <div className="countdown">{parts.map(([value, unit]) => <span key={unit}><b>{value}</b> {unit}</span>)}</div>;
+  const totalSeconds = Math.max(0, Math.floor((wipe.date.getTime() + (wipe.hour - 3) * 3_600_000 - now.getTime()) / 1_000));
+  const parts = [
+    [Math.floor(totalSeconds / 86400), en ? "days" : "дн."],
+    [Math.floor(totalSeconds / 3600) % 24, en ? "hours" : "ч"],
+    [Math.floor(totalSeconds / 60) % 60, en ? "min" : "мин"],
+    [totalSeconds % 60, en ? "sec" : "сек"],
+  ];
+  return <div className="countdown" aria-live="off">{parts.map(([value, unit]) => <span key={unit}><b>{String(value).padStart(2, "0")}</b> {unit}</span>)}</div>;
 }
 
 export function ServerFacts({ server, lang }: { server: Server; lang: Lang }) {
@@ -55,7 +60,7 @@ export function ServerFacts({ server, lang }: { server: Server; lang: Lang }) {
     [en ? "Team limit" : "Команда", en ? `up to ${server.teamLimit} players` : `до ${server.teamLimit} человек`],
     [en ? "Slots" : "Слоты", String(server.maxPlayers)],
     [en ? "Region" : "Регион", en ? "Europe" : "Европа"],
-    [en ? "Wipe" : "Вайп", en ? "Global on the 7th · map on the 22nd" : "Global — 7-го · карта — 22-го"],
+    [en ? "Wipe" : "Вайп", en ? "Global on the 7th · map on the 24th" : "Global — 7-го · карта — 24-го"],
   ];
   return <dl className="facts">{rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>;
 }
@@ -84,51 +89,25 @@ export function Home({ lang }: { lang: Lang }) {
   const prefix = en ? "/en" : "";
   const server = SITE_CONFIG.server;
   return <>
-    <section className="hero">
-      <img className="hero-logo" src="/brand/rustylub-logo.jpeg" width="1280" height="853" alt={en ? "Rusty.Lub logo" : "Логотип Rusty.Lub"} />
-      <h1>{en ? "Welcome to Rusty.Lub" : "Добро пожаловать на Rusty.Lub"}</h1>
-      <p className="hero-lead">{en ? "Classic European Rust. Vanilla x1, no donations or plugins." : "Классический европейский Rust. Vanilla x1, без доната и плагинов."}</p>
+    <section className="hero hero-compact">
+      <p className="eyebrow">RUSTY.LUB · EUROPE</p>
+      <h1>{en ? "Classic Rust. No compromises." : "Классический Rust. Без компромиссов."}</h1>
+      <p className="hero-lead">{en ? "Vanilla x1 · No donations · No gameplay plugins" : "Vanilla x1 · Без доната · Без игровых плагинов"}</p>
       <div className="hero-actions">
-        <a className="btn btn-red" href="#server">{en ? "Play" : "Играть"}</a>
-        <a className="btn btn-ghost" href={prefix + "/link"}>{en ? "Link accounts" : "Привязать аккаунты"}</a>
+        <a className="btn btn-red" href="#server">{en ? "Connect to server" : "Подключиться"}</a>
+        <a className="btn btn-ghost" href={prefix + "/wipes"}>{en ? "Wipe schedule" : "Расписание вайпов"}</a>
       </div>
     </section>
-    <section className="content-section" id="server">
-      <h2>{en ? "Our server" : "Наш сервер"}</h2>
+    <section className="content-section home-server" id="server">
       <article className="server-feature">
-        <a className="server-feature-map" href={RUSTMAPS_URL} target="_blank" rel="noreferrer">
-          <img src={RUSTMAPS_EMBED_IMAGE} width="1200" height="1200" alt={en ? "Current server map" : "Текущая карта сервера"} />
-          <span>{en ? "Open the full map on RustMaps" : "Открыть полную карту на RustMaps"}</span>
-        </a>
         <div className="server-feature-body">
-          <h3><a href={prefix + "/servers/" + server.slug}>{server.name}</a></h3>
-          <p>{en ? `Vanilla x1, teams up to ${server.teamLimit}, alliances allowed, ${server.maxPlayers} slots` : `Vanilla x1, команды до ${server.teamLimit}, альянсы разрешены, ${server.maxPlayers} слотов`}</p>
-          <OnlineCount id={server.battlemetricsId} host={server.host} lang={lang} />
-          <NextWipe lang={lang} />
-          <WipeCountdown lang={lang} />
+          <div className="server-live-heading"><h2><a href={prefix + "/servers/" + server.slug}>{server.name}</a></h2><OnlineCount id={server.battlemetricsId} host={server.host} lang={lang} /></div>
+          <p>{en ? `Vanilla x1 · Teams up to ${server.teamLimit} · ${server.maxPlayers} slots · Europe` : `Vanilla x1 · Команды до ${server.teamLimit} · ${server.maxPlayers} слотов · Европа`}</p>
+          <div className="wipe-highlight"><span>{en ? "NEXT WIPE" : "СЛЕДУЮЩИЙ ВАЙП"}</span><NextWipe lang={lang} /><WipeCountdown lang={lang} /></div>
           <ConnectBox server={server} lang={lang} />
+          <div className="home-links"><a href={prefix + "/rules"}>{en ? "Rules" : "Правила"}</a><a href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">Discord</a><a href="https://t.me/rustylub" target="_blank" rel="noreferrer">Telegram</a></div>
         </div>
       </article>
-    </section>
-    <section className="content-section split">
-      <div>
-      <h2>{en ? "What the server is like" : "Что за сервер"}</h2>
-      <p>{en ? "Classic Vanilla gameplay with no gameplay plugins or boosted rates. No donations. Clans and alliances are allowed; one team can have up to 12 players." : "Классический Vanilla без игровых плагинов и повышенных рейтов. Без доната. Кланы и альянсы разрешены, в одной команде — до 12 игроков."}</p>
-      </div>
-      <ServerFacts server={server} lang={lang} />
-    </section>
-    <section className="content-section">
-      <h2>{en ? "Three rules" : "Три правила"}</h2>
-      <div className="rules-grid">
-        <div><h3>{en ? "No cheats" : "Без читов"}</h3><p>{en ? "Cheats and third-party software that give an unfair advantage are prohibited." : "Читы и сторонние программы, дающие нечестное преимущество, запрещены."}</p></div>
-        <div><h3>{en ? "No harassment" : "Без травли"}</h3><p>{en ? "No harassment, threats or targeted abuse." : "Нельзя травить, угрожать и целенаправленно оскорблять игроков."}</p></div>
-        <div><h3>{en ? "Teams up to 12" : "Команда до 12"}</h3><p>{en ? "Clans and alliances are allowed, one team holds up to 12 players." : "Кланы и альянсы разрешены, в одной команде не больше 12 человек."}</p></div>
-      </div>
-      <a className="text-link" href={prefix + "/rules"}>{en ? "Community rules" : "Правила сообщества"}</a>
-    </section>
-    <section className="content-section discord-band">
-      <div><h2>{en ? "Announcements and teammates are on Discord" : "Объявления и тиммейты — в Discord"}</h2><p>{en ? "Wipe changes, server news and help from the admins." : "Переносы вайпов, новости сервера и помощь администрации."}</p></div>
-      <a className="btn btn-ghost" href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">{en ? "Join Discord" : "Зайти в Discord"}</a>
     </section>
   </>;
 }
