@@ -63,6 +63,8 @@ Pushes to main run `.github/workflows/deploy-pages.yml`. CI builds and verifies 
 
 The static frontend and backend are separate deployments. The public `auth.rusty-lub.online` endpoint is a dedicated Firebase Hosting site that rewrites requests to the Cloud Run service. Steam/Discord callbacks, Firebase Admin, Platega webhooks and privileged RCON commands never run in GitHub Pages.
 
+For a backend deployment without Google Cloud Billing, the repository also includes a Render Blueprint (`render.yaml`) and a Russian setup guide at `docs/render-backend-ru.md`. This is an alternative hosting path for the existing Steam/Firebase backend; Render Free is intended for initial testing and has cold starts. Cloud Scheduler/VIP reconciliation is not automatically migrated.
+
 ## Domain
 
 GitHub Pages accepts one configured custom domain and cannot independently serve both apex domains without redirect behavior. The final no-redirect setup uses one Cloudflare Pages project attached to both apex domains; its Pages middleware keeps canonical, Open Graph, sitemap and robots URLs on the requested hostname. The current GitHub Pages `.online` configuration is an interim endpoint only. See `docs/MANUAL_STEPS.md` for the Cloudflare migration and DNS-preservation procedure.
