@@ -28,7 +28,60 @@ export function WipesPageEn() {
  return <section className="content-section page-section">{title("Wipe schedule","Planned wipe schedules for the Rusty.Lub server network.")}<div className="wipe-schedule-list">{SITE_CONFIG.servers.map((server) => <div className="wipe-panel" key={server.id}><div className="wipe-panel-top"><span>{server.name}</span><span className="calendar-mark">MSK</span></div><div className="wipe-date"><strong>{wipe.date}</strong><span>{wipe.time}</span></div><div className="wipe-panel-bottom"><span>{wipe.kind === "global" ? "Global wipe — blueprints reset" : "Map wipe — blueprints retained"}</span></div></div>)}</div><p className="page-lead">The time is shown in Moscow time. If Facepunch moves an update or the administration changes the schedule, the latest announcement will be posted on Discord.</p>{discord}</section>;
 }
 export function RulesPageEn() {
- return <section className="content-section page-section">{title("Community rules","Basic requirements for fair play and respectful communication.")}<div className="rule-row"><span>Fair play</span><p>Cheats and third-party software that provide an unfair advantage are prohibited.</p></div><div className="rule-row"><span>Respect</span><p>Harassment, threats and targeted abuse of community members are prohibited.</p></div><div className="rule-row"><span>Teams and alliances</span><p>A single team is limited to 12 players. Clans and alliances are allowed.</p></div><p className="page-lead">Official announcements and administration updates are published on Discord.</p>{discord}</section>;
+ return <section className="content-section page-section">
+  {title("Server rules","Rules for Rusty.Lub EU Medium. By playing on the server, you agree to follow these requirements.")}
+  <div className="faq-section">
+   <details open><summary>1. No intentional bug abuse</summary>
+    <p>Intentionally exploiting bugs in the game, server or its systems to gain an advantage, bypass restrictions or harm other players is prohibited.</p>
+    <ul><li>Do not duplicate items, resources or entities through bugs.</li><li>Do not exploit building, hiding, movement, interaction or combat bugs for an unfair advantage.</li><li>Do not conceal a discovered vulnerability and continue exploiting it. Report serious issues to the administration.</li></ul>
+   </details>
+   <details><summary>2. No excessive griefing</summary>
+    <p>PvP, raiding, destroying structures as part of normal gameplay, territorial conflict and competition are allowed. Actions whose sole or obvious purpose is to prevent others from playing normally, without a reasonable gameplay purpose, are prohibited.</p>
+    <ul><li>Do not intentionally block access to public facilities or important areas.</li><li>Do not systematically destroy or obstruct another player's objects without a gameplay reason, solely to harass them.</li><li>Do not use game mechanics to continually disrupt a specific player's experience outside normal PvP and raiding.</li></ul>
+   </details>
+   <details><summary>3. No discrimination, spam or real-money trading</summary>
+    <ul><li>Racism, hate speech, homophobic remarks and discrimination based on personal characteristics are prohibited.</li><li>Spam, flooding, repetitive messages, excessive caps and disruption of in-game chat are prohibited.</li><li>Threats of real-world violence, sharing another person's private information and targeted harassment are prohibited.</li><li>Trading in-game items, resources, accounts or services for real money, or advertising such trades, is prohibited.</li><li>Scamming or attempting to obtain another player's items or resources through deception is prohibited.</li></ul>
+   </details>
+   <details><summary>4. Do not block off Outpost or public areas</summary>
+    <p>Do not fully or partially block access to Outpost, its entrances, exits, paths or vehicle access, or interfere with NPCs and normal monument use.</p>
+    <p>Do not place buildings, traps, barricades or other objects that prevent players from freely using public infrastructure. The administration may remove such objects.</p>
+   </details>
+   <details><summary>5. No alternate accounts with EAC/Game Bans</summary>
+    <p>Do not join using an alternate account if your main or linked account has an EAC or game ban, or use an alternate account to evade restrictions.</p>
+    <p>Evading a Rusty.Lub ban through other accounts is prohibited. The administration may restrict linked accounts where there are sufficient grounds to believe they are being used to evade a punishment.</p>
+   </details>
+   <details><summary>6. No streamsniping</summary>
+    <p>Do not use live streams, recordings, viewer information or third-party messages to locate a player's current position and then pursue, attack or interfere with them in-game.</p>
+    <p>A public stream does not make streamsniping acceptable. An ordinary encounter with a player in the game world is not a violation.</p>
+   </details>
+   <details><summary>7. Electricity and server load</summary>
+    <p>Rustoria's special electricity restrictions apply to its Long servers and are not automatically imposed on Rusty.Lub EU Medium. On our server, the prohibited conduct is intentionally creating structures or circuits that cause excessive load, major freezes or interfere with server operation.</p>
+    <p>If additional technical limits become necessary to keep the server stable, the administration will announce them in the official Discord in advance.</p>
+   </details>
+   <details><summary>8. No excessive toxicity</summary>
+    <p>Competitive communication and in-game banter are acceptable as long as they do not turn into persistent harassment.</p>
+    <ul><li>Repeated personal abuse, stalking and targeted provocation of the same player are prohibited.</li><li>Threats, humiliation and deliberately creating a hostile atmosphere in chat or Discord are prohibited.</li><li>Do not continue unwanted contact after being asked to stop.</li></ul>
+   </details>
+   <details><summary>9. No cheating, scripting or unfair software</summary>
+    <p>Using, keeping for use or distributing cheats and third-party tools that provide an unfair advantage is prohibited.</p>
+    <ul><li>Aimbots, wallhacks/ESP, recoil scripts, automated shooting and other tools that alter or automate gameplay are prohibited.</li><li>Macros and scripts that automate actions or compensate for recoil in a way that provides an advantage are prohibited.</li><li>Using exploits, modified clients or third-party programs to bypass game restrictions or anti-cheat is prohibited.</li></ul>
+   </details>
+   <details><summary>10. Administrative intervention for performance issues</summary>
+    <p>The administration may intervene if buildings, objects, traps, electrical circuits or other actions create excessive load, cause serious performance drops or threaten server stability.</p>
+    <ul><li>The owner may be asked to modify or reduce a structure.</li><li>Problematic objects may be disabled or removed when necessary to restore stability.</li><li>In an emergency, the administration may act without prior notice and explain the reason afterwards.</li></ul>
+   </details>
+   <details><summary>11. Teams, alliances and player limit</summary>
+    <ul><li>A single team is limited to 12 players.</li><li>Alliances between different teams are allowed.</li><li>Do not conceal a team's actual size or bypass the team limit through alternate accounts or agreements when players are effectively operating as one team beyond the limit.</li><li>Allowed alliances do not permit players to bypass any other server rule.</li></ul>
+   </details>
+   <details><summary>12. Punishments and contacting the administration</summary>
+    <p>Violations may result in a warning, temporary ban, permanent ban, removal of structures or items, or other measures needed to protect the server and its players.</p>
+    <p>The response depends on the severity of the violation, evidence, impact and whether it is repeated. Each case is reviewed individually. Attempting to evade a punishment may result in an additional ban.</p>
+    <p>If you believe a decision is incorrect, submit an appeal through the official Discord. Do not publish private information or attempt to resolve disputes through harassment or threats.</p>
+   </details>
+  </div>
+  <p className="page-lead">The administration may clarify these rules and publish additional announcements in the official Discord. Players are responsible for keeping up with the current version.</p>
+  {discord}
+ </section>;
 }
 export function SupportPageEn() {
  return <section className="content-section page-section">{title("Support","Answers to common questions and ways to contact the community.")}<div className="faq-section"><details open><summary>How do I connect to the server?</summary><p>Open the Rust console with F1 and enter <code>{"client.connect " + SITE_CONFIG.server.address}</code>. You can also connect through Steam.</p></details><details><summary>What are the rates and team size?</summary><p>Classic {SITE_CONFIG.server.rates} rates, no donations or gameplay plugins. A single team is limited to {SITE_CONFIG.server.teamLimit} players. Clans and alliances are allowed. The server has {SITE_CONFIG.server.maxPlayers} slots.</p></details><details><summary>When does the wipe happen?</summary><p>Wipes take place twice a month: Global wipe on the 7th with blueprint reset, and map wipe on the 24th with blueprints retained. Planned time: 22:00 Moscow time. Changes are announced on Discord.</p></details><details><summary>How can I contact the admins?</summary><p>Message us on the official Discord or email rusty.lub-slq@inbox.ru.</p></details></div><div className="contact-details"><a href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">Discord</a><a href="mailto:rusty.lub-slq@inbox.ru">rusty.lub-slq@inbox.ru</a></div></section>;
