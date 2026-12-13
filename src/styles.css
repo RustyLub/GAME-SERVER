@@ -147,6 +147,13 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .92em; overflo
 
 .account-band { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; align-items: start; min-height: 62vh; }
 .account-panel { min-width: 0; }
+.account-profile > div { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.account-profile small, .account-profile span { color: var(--muted); }
+.my-stats { grid-column: 1 / -1; min-width: 0; }
+.my-stats tbody th, .my-stats tfoot th { padding: 13px 15px; border-bottom: 1px solid var(--line); text-align: left; color: var(--silver); }
+.my-stats tfoot th, .my-stats tfoot td { border-bottom: 0; background: #24201d; font-weight: 800; }
+.my-stats .stats-table th:nth-child(n+2), .my-stats .stats-table td { text-align: right; }
+.my-stats .stats-table th:first-child { text-align: left; }
 .account-form, .vip-shop { display: flex; flex-direction: column; gap: 14px; }
 .account-profile { display: flex; align-items: center; gap: 14px; }
 .account-profile-meta { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }

@@ -303,3 +303,16 @@ test("resolves only the configured frontend domains for API origin checks", () =
   assert.equal(requestFrontendOrigin({ headers: { origin: "https://rusty-lub.online" } }), "https://rusty-lub.online");
   assert.equal(requestFrontendOrigin({ headers: { origin: "https://evil.example" } }), null);
 });
+
+test("own statistics require a Steam sign-in", async () => {
+  const server = createServer(app);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const address = server.address();
+    const response = await fetch(`http://127.0.0.1:${address.port}/me/player-stats`);
+    assert.equal(response.status, 401);
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});

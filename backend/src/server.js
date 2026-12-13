@@ -7,6 +7,7 @@ import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { buildPlategaCreateRequest, buildVipGrantCommand, buildVipRemoveCommand, constantTimeEqual, isFullyRefunded, paymentEventKey, validatePlategaTransaction, VIP_DURATION_MS, isSafePlategaRedirect, isCheckoutLockActive, isValidVipRuntimeConfig } from "./payments.js";
 import { createCachedServerStatusReader } from "./server-status.js";
+import { readPlayerStats } from "./my-stats.js";
 import { createVipEntitlementProcessor } from "./vip-entitlement.js";
 import { persistCreatedVipOrder } from "./payment-order.js";
 import { parseFrontendOrigins, resolveFrontendOrigin } from "./frontend-origin.js";
@@ -770,6 +771,20 @@ app.get("/public/player-stats", async (req, res) => {
     return res.status(200).json({ scope, wipeId: wipeId || null, players });
   } catch (error) {
     console.error("Public Rust stats read failed:", error?.message || "unknown error");
+    return res.status(503).json({ error: "stats_unavailable" });
+  }
+});
+
+app.get("/me/player-stats", async (req, res) => {
+  let uid;
+  try { uid = await authenticatedSteamUid(req); }
+  catch { return res.status(401).json({ error: "unauthorized" }); }
+  res.setHeader("Cache-Control", "private, no-store");
+  try {
+    // The SteamID comes from the verified token, never from the request.
+    return res.status(200).json(await readPlayerStats(db, uid.slice("steam_".length)));
+  } catch (error) {
+    console.error("Own Rust stats read failed:", error?.message || "unknown error");
     return res.status(503).json({ error: "stats_unavailable" });
   }
 });
