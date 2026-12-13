@@ -609,6 +609,182 @@ app.get("/public/server-status", async (_req, res) => {
 });
 
 
+
+const RUST_STATS_INGEST_SECRET = process.env.RUST_STATS_INGEST_SECRET || "";
+const RUST_STATS_COLLECTION = "rustStatsPlayers";
+const RUST_STATS_WIPES_COLLECTION = "rustStatsWipes";
+const RUST_STATS_META_DOC = db.collection("rustStatsMeta").doc("current");
+
+function validSteamId64(value) {
+  return typeof value === "string" && /^7656119\d{10}$/.test(value);
+}
+
+function safePlayerName(value) {
+  return typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 64) : "";
+}
+
+function statsIncrement(data, field, amount = 1) {
+  data[field] = FieldValue.increment(amount);
+}
+
+function addPlayerStatsUpdate(transaction, playerId, displayName, wipeId, deltas) {
+  const lifetimeRef = db.collection(RUST_STATS_COLLECTION).doc(playerId);
+  const wipeRef = db.collection(RUST_STATS_WIPES_COLLECTION).doc(wipeId).collection("players").doc(playerId);
+  const updates = [lifetimeRef, wipeRef].map((ref) => ({
+    ref,
+    data: {
+      steamId64: playerId,
+      ...(displayName ? { displayName } : {}),
+      ...Object.fromEntries(Object.entries(deltas).map(([field, amount]) => [field, FieldValue.increment(amount)])),
+      updatedAt: FieldValue.serverTimestamp(),
+      lastSeenAt: FieldValue.serverTimestamp(),
+    },
+  }));
+  for (const update of updates) transaction.set(update.ref, update.data, { merge: true });
+}
+
+function statsSecretMatches(value) {
+  if (!RUST_STATS_INGEST_SECRET || typeof value !== "string") return false;
+  const expected = Buffer.from(RUST_STATS_INGEST_SECRET);
+  const actual = Buffer.from(value);
+  return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+}
+
+app.post("/internal/rust-stats/event", async (req, res) => {
+  if (!RUST_STATS_INGEST_SECRET) return res.status(503).json({ error: "stats_ingestion_not_configured" });
+  if (!statsSecretMatches(req.headers.authorization?.replace(/^Bearer\s+/i, ""))) {
+    return res.status(401).json({ error: "unauthorized" });
+  }
+  const body = req.body || {};
+  const eventId = typeof body.eventId === "string" && /^[A-Za-z0-9_-]{8,80}$/.test(body.eventId) ? body.eventId : "";
+  const type = typeof body.type === "string" ? body.type : "";
+  if (!eventId || !["wipe_start", "session_end", "player_kill", "player_death", "resource_gathered"].includes(type)) {
+    return res.status(400).json({ error: "invalid_event" });
+  }
+  const eventRef = db.collection("rustStatsEvents").doc(sha256(eventId));
+  try {
+    await db.runTransaction(async (transaction) => {
+      const existing = await transaction.get(eventRef);
+      if (existing.exists) return;
+      if (type === "wipe_start") {
+        const wipeId = typeof body.wipeId === "string" && /^[A-Za-z0-9_-]{6,48}$/.test(body.wipeId) ? body.wipeId : "";
+        if (!wipeId) throw new Error("invalid_wipe_id");
+        const wipeRef = db.collection(RUST_STATS_WIPES_COLLECTION).doc(wipeId);
+        transaction.set(wipeRef, {
+          wipeId,
+          kind: body.wipeKind === "global" ? "global" : "map",
+          label: safePlayerName(body.label) || wipeId,
+          startedAt: Timestamp.now(),
+        }, { merge: true });
+        transaction.set(RUST_STATS_META_DOC, { currentWipeId: wipeId, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      } else {
+        const current = await transaction.get(RUST_STATS_META_DOC);
+        let wipeId = current.data()?.currentWipeId;
+        if (typeof wipeId !== "string" || !wipeId) {
+          wipeId = "tracking-" + new Date().toISOString().slice(0, 10).replace(/-/g, "");
+          transaction.set(db.collection(RUST_STATS_WIPES_COLLECTION).doc(wipeId), {
+            wipeId, kind: "tracking", label: "Статистика с момента подключения", startedAt: Timestamp.now(),
+          }, { merge: true });
+          transaction.set(RUST_STATS_META_DOC, { currentWipeId: wipeId, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        }
+        const playerId = body.playerId;
+        const name = safePlayerName(body.displayName);
+        if (!validSteamId64(playerId)) throw new Error("invalid_player_id");
+        if (type === "session_end") {
+          const seconds = Number(body.seconds);
+          if (!Number.isInteger(seconds) || seconds < 0 || seconds > 604800) throw new Error("invalid_session_duration");
+          if (seconds > 0) addPlayerStatsUpdate(transaction, playerId, name, wipeId, { playtimeSeconds: seconds, sessions: 1 });
+        } else if (type === "player_death") {
+          addPlayerStatsUpdate(transaction, playerId, name, wipeId, { deaths: 1 });
+        } else if (type === "player_kill") {
+          const victimId = body.victimId;
+          const victimName = safePlayerName(body.victimName);
+          if (!validSteamId64(victimId)) throw new Error("invalid_victim_id");
+          if (playerId === victimId) {
+            addPlayerStatsUpdate(transaction, playerId, name, wipeId, { deaths: 1 });
+          } else {
+            addPlayerStatsUpdate(transaction, playerId, name, wipeId, { kills: 1, pvpKills: 1 });
+            addPlayerStatsUpdate(transaction, victimId, victimName, wipeId, { deaths: 1 });
+          }
+        } else if (type === "resource_gathered") {
+          const amount = Number(body.amount);
+          if (!Number.isInteger(amount) || amount < 1 || amount > 1000000) throw new Error("invalid_resource_amount");
+          addPlayerStatsUpdate(transaction, playerId, name, wipeId, { resourcesGathered: amount });
+        }
+      }
+      transaction.create(eventRef, { type, receivedAt: FieldValue.serverTimestamp() });
+    });
+    return res.status(202).json({ ok: true });
+  } catch (error) {
+    if (error?.message?.startsWith("invalid_")) return res.status(400).json({ error: error.message });
+    console.error("Rust stats event failed:", error?.message || "unknown error");
+    return res.status(503).json({ error: "stats_event_failed" });
+  }
+});
+
+app.get("/public/player-stats", async (req, res) => {
+  const scope = req.query.scope === "alltime" ? "alltime" : "current";
+  const allowedSort = ["kills", "deaths", "playtimeSeconds", "resourcesGathered", "pvpKills"];
+  const sort = allowedSort.includes(String(req.query.sort)) ? String(req.query.sort) : "kills";
+  const limit = Math.max(1, Math.min(100, Number.parseInt(String(req.query.limit || "50"), 10) || 50));
+  try {
+    let collection;
+    let wipeId = "";
+    if (scope === "alltime") {
+      collection = db.collection(RUST_STATS_COLLECTION);
+    } else {
+      if (typeof req.query.wipeId === "string" && /^[A-Za-z0-9_-]{6,48}$/.test(req.query.wipeId)) {
+        wipeId = req.query.wipeId;
+      } else {
+        const meta = await RUST_STATS_META_DOC.get();
+        wipeId = meta.data()?.currentWipeId || "";
+      }
+      if (!wipeId) return res.status(200).json({ scope, wipeId: null, players: [] });
+      collection = db.collection(RUST_STATS_WIPES_COLLECTION).doc(wipeId).collection("players");
+    }
+    const snapshot = await collection.orderBy(sort, "desc").limit(limit).get();
+    const players = snapshot.docs.map((doc) => {
+      const data = doc.data();
+      const kills = Number(data.kills || 0);
+      const deaths = Number(data.deaths || 0);
+      return {
+        steamId64: data.steamId64 || doc.id,
+        displayName: safePlayerName(data.displayName) || "Unknown player",
+        kills, deaths,
+        kd: deaths > 0 ? Number((kills / deaths).toFixed(2)) : kills,
+        playtimeSeconds: Number(data.playtimeSeconds || 0),
+        resourcesGathered: Number(data.resourcesGathered || 0),
+        pvpKills: Number(data.pvpKills || 0),
+      };
+    });
+    res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=30");
+    return res.status(200).json({ scope, wipeId: wipeId || null, players });
+  } catch (error) {
+    console.error("Public Rust stats read failed:", error?.message || "unknown error");
+    return res.status(503).json({ error: "stats_unavailable" });
+  }
+});
+
+app.get("/public/player-stats/wipes", async (_req, res) => {
+  try {
+    const snapshot = await db.collection(RUST_STATS_WIPES_COLLECTION).orderBy("startedAt", "desc").limit(30).get();
+    const wipes = snapshot.docs.map((doc) => {
+      const data = doc.data();
+      return {
+        wipeId: doc.id,
+        kind: data.kind || "map",
+        label: safePlayerName(data.label) || doc.id,
+        startedAt: data.startedAt?.toDate?.().toISOString() || null,
+      };
+    });
+    res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=60");
+    return res.status(200).json({ wipes });
+  } catch (error) {
+    console.error("Rust wipe history read failed:", error?.message || "unknown error");
+    return res.status(503).json({ error: "stats_unavailable" });
+  }
+});
+
 function isVipCheckoutEnabled() {
   return isValidVipRuntimeConfig({
     legalDetailsComplete: LEGAL_DETAILS_COMPLETE,
