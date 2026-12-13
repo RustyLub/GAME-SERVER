@@ -32,7 +32,7 @@ Firestore rules allow a user to read only their own profile, update only `custom
 1. Select the existing Google Cloud project `rustylub` (the same project as Firebase). Enable Cloud Run, Cloud Build, Artifact Registry, IAM Credentials, Firebase Authentication, Firestore and Cloud Scheduler APIs. Configure billing.
 2. Create two separate service accounts:
    ```bash
-   gcloud iam service-accounts create rusty-lub-backend --project rustylub --display-name "Rusty.Lub Cloud Run backend"
+   gcloud iam service-accounts create rustylub-backend --project rustylub --display-name "Rusty.Lub Cloud Run backend"
    gcloud iam service-accounts create rusty-lub-vip-scheduler --project rustylub --display-name "Rusty.Lub VIP expiry scheduler"
    ```
    Use the backend service account for Cloud Run. Set `VIP_SCHEDULER_SERVICE_ACCOUNT` to the scheduler account email.
