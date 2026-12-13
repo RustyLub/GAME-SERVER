@@ -29,7 +29,7 @@ export const pageMeta: Record<string, { title: string; description: string }> = 
   "/en/terms": { title: "Terms of Use — Rusty.Lub", description: "Terms for using the Rusty.Lub website and services." },
   "/en/account": { title: "Player Account — Rusty.Lub", description: "Steam sign-in and Rusty.Lub player profile." },
   "/en/link": { title: "Account Linking — Rusty.Lub", description: "Link Steam and community accounts on Rusty.Lub." },
-  "/en/leaderboards": { title: "Player Leaderboards — coming soon | Rusty.Lub", description: "A combined player leaderboard for the Rusty.Lub server network is coming soon." },
+  "/en/leaderboards": { title: "Player Statistics — Rusty.Lub", description: "Rusty.Lub EU Medium player statistics for the current wipe, previous wipes and all time." },
   "/en/store": { title: "Store — Rusty.Lub", description: "Information about Rusty.Lub store availability." },
 };
 
