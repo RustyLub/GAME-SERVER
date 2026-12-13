@@ -11,6 +11,9 @@ export function isNoindexRoute(path: string): boolean {
   return (NOINDEX_ROUTES as readonly string[]).includes(path);
 }
 
+// Shown on the site; the backend charges VIP_PRICE_RUB, which must be set to the same value.
+export const VIP_PRICE_RUB = 180;
+
 export const SITE_CONFIG = {
   servers,
   server: servers[0],
