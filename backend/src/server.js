@@ -717,7 +717,11 @@ app.post("/internal/rust-stats/event", async (req, res) => {
           addPlayerStatsUpdate(transaction, playerId, name, wipeId, { resourcesGathered: amount });
         }
       }
-      transaction.create(eventRef, { type, receivedAt: FieldValue.serverTimestamp() });
+      transaction.create(eventRef, {
+        type,
+        receivedAt: FieldValue.serverTimestamp(),
+        expiresAt: Timestamp.fromMillis(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      });
     });
     return res.status(202).json({ ok: true });
   } catch (error) {
