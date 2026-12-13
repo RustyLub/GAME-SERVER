@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: rustylub-auth
+    runtime: node
+    region: frankfurt
+    plan: free
+    rootDir: backend
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: FIREBASE_PROJECT_ID
+        value: rustylub
+      - key: FRONTEND_ORIGIN
+        value: https://rusty-lub.online
+      - key: FRONTEND_ORIGINS
+        value: "https://rusty-lub.online;https://rusty-lub.ru"
+      - key: GOOGLE_APPLICATION_CREDENTIALS
+        value: /etc/secrets/firebase-service-account.json
