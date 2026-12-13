@@ -12,17 +12,19 @@
     "test:config": "node --test scripts/check-public-config.test.mjs"
   },
   "dependencies": {
+    "@fontsource/inter": "^5.3.2",
+    "@fontsource/sofia-sans-condensed": "^5.3.1",
+    "firebase": "^13.4.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "firebase": "^13.4.0"
+    "react-dom": "^19.0.0"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "sharp": "^0.35.6",
     "typescript": "~7.0.2",
-    "vite": "^8.4.2",
-    "sharp": "^0.35.6"
+    "vite": "^8.4.2"
   },
   "overrides": {
     "@grpc/grpc-js": "^1.14.7"
