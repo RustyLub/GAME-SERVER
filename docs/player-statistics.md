@@ -53,7 +53,7 @@ The deploy script maps the secret to the backend environment variable \`RUST_STA
 6. Set \`Ingestion secret\` to the exact same secret stored in Secret Manager.
 7. Reload the plugin with \`c.reload RustyLubPlayerStats\`.
 
-The plugin keeps a local persistent delivery queue and retries events when the backend is temporarily unavailable. Gathered resources are batched per player to avoid sending a request for every resource tick.
+The plugin keeps a local persistent delivery queue and retries events when the backend is temporarily unavailable. Gathered resources are batched per player and sent about every five minutes (or during server saves) to avoid sending a request for every resource tick.
 
 ## Wipe periods
 
