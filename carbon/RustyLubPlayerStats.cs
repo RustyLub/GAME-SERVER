@@ -16,6 +16,7 @@ namespace Oxide.Plugins
         private List<Dictionary<string, object>> _queue = new List<Dictionary<string, object>>();
         private Timer _queueTimer;
         private bool _sending;
+        private DateTime _lastWipeStartUtc = DateTime.MinValue;
 
         private class PluginConfig
         {
@@ -55,6 +56,15 @@ namespace Oxide.Plugins
             {
                 _queue = new List<Dictionary<string, object>>();
             }
+        }
+
+        private void OnNewSave(string filename)
+        {
+            var now = DateTime.UtcNow;
+            if ((now - _lastWipeStartUtc).TotalMinutes < 10) return;
+            _lastWipeStartUtc = now;
+            var moscow = TimeZoneInfo.ConvertTimeFromUtc(now, TimeZoneInfo.FindSystemTimeZoneById("Europe/Moscow"));
+            StartWipePeriod(moscow.Day == 7 ? "global" : "map");
         }
 
         private void OnServerInitialized()
@@ -175,17 +185,24 @@ namespace Oxide.Plugins
                 arg.ReplyWith("Permission denied.");
                 return;
             }
-
             var kind = arg.GetString(0, "map").ToLowerInvariant() == "global" ? "global" : "map";
-            var wipeId = DateTime.UtcNow.ToString("yyyyMMddHHmmss");
-            var label = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm") + " UTC";
+            StartWipePeriod(kind);
+            arg.ReplyWith("Rusty.Lub stats: new " + kind + " wipe period queued.");
+        }
+
+        private void StartWipePeriod(string kind)
+        {
+            var now = DateTime.UtcNow;
+            if ((now - _lastWipeStartUtc).TotalMinutes < 10) return;
+            _lastWipeStartUtc = now;
+            var wipeId = now.ToString("yyyyMMddHHmmss");
+            var label = now.ToString("yyyy-MM-dd HH:mm") + " UTC";
             EnqueueEvent("wipe_start", new Dictionary<string, object>
             {
                 ["wipeId"] = wipeId,
                 ["wipeKind"] = kind,
                 ["label"] = label
             });
-            arg.ReplyWith("Rusty.Lub stats: new " + kind + " wipe period queued (" + wipeId + ").");
         }
 
         private void EnqueueEvent(string type, Dictionary<string, object> values)
