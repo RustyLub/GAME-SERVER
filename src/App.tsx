@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { SITE_CONFIG, isNoindexRoute } from "./config/site";
+import { WipeBanner } from "./components/Server";
 import {
   HomePage, ServersPage, ServerDetailsPage, WipesPage, RulesPage, SupportPage, PrivacyPage, CookiesPage, TermsPage,
   AccountPage, LinkPage, LeaderboardsPage, StorePage, NotFoundPage, pageMeta,
@@ -12,14 +13,18 @@ import {
 type NavItem = readonly [string, string];
 type NavEntry = NavItem | { label: string; items: readonly NavItem[] };
 const ruNav: readonly NavEntry[] = [
-  { label: "Серверы", items: [["/servers", "Список серверов"], ["/wipes", "Вайпы"], ["/leaderboards", "Рейтинг"]] },
+  ["/", "Главная"],
   ["/store", "Магазин"],
-  { label: "Сообщество", items: [["/rules", "Правила"], ["/support", "Поддержка"], ["/link", "Привязка аккаунтов"]] },
+  { label: "Серверы", items: [["/servers", "Список серверов"], ["/wipes", "Вайпы"], ["/leaderboards", "Рейтинг"]] },
+  { label: "Сообщество", items: [["/rules", "Правила"], ["/link", "Привязка аккаунтов"]] },
+  ["/support", "Поддержка"],
 ];
 const enNav: readonly NavEntry[] = [
-  { label: "Servers", items: [["/servers", "Server list"], ["/wipes", "Wipes"], ["/leaderboards", "Leaderboard"]] },
+  ["/", "Home"],
   ["/store", "Store"],
-  { label: "Community", items: [["/rules", "Rules"], ["/support", "Support"], ["/link", "Link accounts"]] },
+  { label: "Servers", items: [["/servers", "Server list"], ["/wipes", "Wipes"], ["/leaderboards", "Leaderboard"]] },
+  { label: "Community", items: [["/rules", "Rules"], ["/link", "Link accounts"]] },
+  ["/support", "Support"],
 ];
 function App({ initialPath }: { initialPath?: string } = {}) {
   const getPath = () => initialPath ?? (typeof window !== "undefined" ? window.location.pathname.replace(/\/$/, "") || "/" : "/");
@@ -107,6 +112,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
 
   return <div className="app-shell">
     <a className="skip-link" href="#main-content">{isEnglish ? "Skip to content" : "Перейти к содержимому"}</a>
+    {routePath === "/" && <WipeBanner lang={isEnglish ? "en" : "ru"} href={localize("/servers")} />}
     <header className="header">
       <a className="logo" href={localize("/")} aria-label="Rusty.Lub — home">
         <img src="/brand/rustylub-logo.jpeg" width="1280" height="853" alt="" /><span>Rusty.Lub</span>
@@ -128,20 +134,14 @@ function App({ initialPath }: { initialPath?: string } = {}) {
     </header>
     <main id="main-content">{activePage || (isEnglish ? <NotFoundPageEn /> : <NotFoundPage />)}</main>
     <footer className="footer">
+      <p>© 2026 Rusty.Lub. {isEnglish ? "An unofficial project, not affiliated with Facepunch Studios." : "Неофициальный проект, не связан с Facepunch Studios."}</p>
       <nav aria-label={isEnglish ? "Footer" : "Нижнее меню"}>
-        <a href={localize("/servers")}>{isEnglish ? "Servers" : "Серверы"}</a>
-        <a href={localize("/wipes")}>{isEnglish ? "Wipes" : "Вайпы"}</a>
-        <a href={localize("/rules")}>{isEnglish ? "Rules" : "Правила"}</a>
-        <a href={localize("/support")}>{isEnglish ? "Support" : "Поддержка"}</a>
-        <a href={localize("/link")}>{isEnglish ? "Link accounts" : "Привязка аккаунтов"}</a>
-        <a href={localize("/leaderboards")}>{isEnglish ? "Leaderboard" : "Рейтинг"}</a>
-        <a href={localize("/store")}>{isEnglish ? "Store" : "Магазин"}</a>
         <a href={localize("/privacy")}>{isEnglish ? "Privacy" : "Конфиденциальность"}</a>
-        <a href={localize("/cookies")}>{isEnglish ? "Cookies" : "Cookies"}</a>
         <a href={localize("/terms")}>{isEnglish ? "Terms" : "Условия"}</a>
+        <a href={localize("/cookies")}>Cookies</a>
+        <a href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">Discord</a>
         <a href="mailto:rusty.lub-slq@inbox.ru">rusty.lub-slq@inbox.ru</a>
       </nav>
-      <p>© 2026 Rusty.Lub. {isEnglish ? "An unofficial project, not affiliated with Facepunch Studios." : "Неофициальный проект, не связан с Facepunch Studios."}</p>
     </footer>
   </div>;
 }

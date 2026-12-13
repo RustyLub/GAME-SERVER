@@ -1,8 +1,7 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { SITE_CONFIG, formatNextWipe } from "../config/site";
-import { ConnectBox, Home, IslandMap, NextWipe, ServerFacts, ServerList } from "../components/Server";
+import { Home, ServerList, ServerShowcase } from "../components/Server";
 
-import OnlineCount from "../components/OnlineCount";
 import PlayerLeaderboard from "../components/PlayerLeaderboard";
 const AccountPanel = lazy(() => import("../AccountPanel"));
 
@@ -16,13 +15,13 @@ export function HomePageEn() {
 }
 export function ServersPageEn() {
  return <section className="content-section page-section">
-  {title("Servers","Choose a game world by its mode and features. The directory will grow with the project.")}
+  {title("Servers","Press Play to connect through Steam.")}
   <ServerList lang="en" />
  </section>;
 }
 export function ServerDetailsPageEn({ slug = SITE_CONFIG.server.slug }: { slug?: string }) {
  const server = SITE_CONFIG.servers.find((item) => item.slug === slug) ?? SITE_CONFIG.server;
- return <section className="content-section page-section"><div className="page-heading"><h1>{server.name}</h1><p className="page-lead">{"Settings, wipe date and how to join."}</p></div><div className="split"><div><OnlineCount id={server.battlemetricsId} lang="en" /><ConnectBox server={server} lang="en" /><NextWipe lang="en" /><ServerFacts server={server} lang="en" /></div><IslandMap lang="en" /></div></section>;
+ return <ServerShowcase server={server} lang="en" />;
 }
 export function WipesPageEn() {
  const wipe = formatNextWipe("en-GB");

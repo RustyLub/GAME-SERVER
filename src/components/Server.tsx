@@ -54,6 +54,12 @@ export function WipeCountdown({ lang }: { lang: Lang }) {
   return <div className="countdown" aria-live="off">{parts.map(([value, unit]) => <span key={unit}><b>{String(value).padStart(2, "0")}</b> {unit}</span>)}</div>;
 }
 
+export function WipeBanner({ lang, href }: { lang: Lang; href: string }) {
+  const en = lang === "en";
+  const wipe = formatNextWipe(en ? "en-GB" : "ru-RU");
+  return <a className="wipe-banner" href={href} suppressHydrationWarning>{en ? (wipe.kind === "global" ? "Next Global wipe: " : "Next map wipe: ") : (wipe.kind === "global" ? "Следующий Global wipe: " : "Следующий вайп карты: ")}{wipe.date.replace(/\s?г\.$/, "")}, {wipe.time.replace("MSK", en ? "Moscow time" : "МСК")}</a>;
+}
+
 export function ServerFacts({ server, lang }: { server: Server; lang: Lang }) {
   const en = lang === "en";
   const rows = [
@@ -67,36 +73,33 @@ export function ServerFacts({ server, lang }: { server: Server; lang: Lang }) {
   return <dl className="facts">{rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>;
 }
 
-export function IslandMap({ lang }: { lang: Lang }) {
-  const en = lang === "en";
-  return <figure className="island">
-    <a href={RUSTMAPS_URL} target="_blank" rel="noreferrer" aria-label={en ? "Open the current Rusty.Lub map on RustMaps" : "Открыть актуальную карту Rusty.Lub на RustMaps"}>
-      <img src={RUSTMAPS_EMBED_IMAGE} width="1200" height="1200" loading="lazy" alt={en ? "Current Rusty.Lub server map, size 3750, seed 1016260499" : "Текущая карта сервера Rusty.Lub, размер 3750, seed 1016260499"} />
-    </a>
-    <figcaption>{en ? "Current server map · 3750 · seed 1016260499 · Open full map on RustMaps." : "Текущая карта сервера · 3750 · seed 1016260499 · Открыть полную карту на RustMaps."}</figcaption>
-  </figure>;
-}
-
 export function ServerList({ lang }: { lang: Lang }) {
   const en = lang === "en";
   const prefix = en ? "/en" : "";
   return <ul className="server-list">{SITE_CONFIG.servers.map((server) => <li key={server.id}>
-    <div><h2>{server.name}</h2><p>{en ? `Europe, vanilla x1, procedural map, teams up to ${server.teamLimit}, ${server.maxPlayers} slots` : `Европа, vanilla x1, процедурная карта, команды до ${server.teamLimit}, ${server.maxPlayers} слотов`}</p>{hasStatus && server.statusAvailable && <ServerStatus language={lang} />}</div>
-    <a className="btn btn-ghost" href={prefix + "/servers/" + server.slug}>{en ? "Details and connection" : "Подробнее и подключение"}</a>
+    <div>
+      <h2><a href={prefix + "/servers/" + server.slug}>{server.name}</a></h2>
+      <p>{en ? `Vanilla x1, Europe, teams up to ${server.teamLimit}, ${server.maxPlayers} slots` : `Vanilla x1, Европа, команды до ${server.teamLimit}, ${server.maxPlayers} слотов`}</p>
+      <OnlineCount id={server.battlemetricsId} lang={lang} />
+      <NextWipe lang={lang} />
+      {hasStatus && server.statusAvailable && <ServerStatus language={lang} />}
+    </div>
+    <div className="server-list-actions">
+      <a className="btn btn-red" href={"steam://connect/" + server.address}>{en ? "Play" : "Играть"}</a>
+      <a className="btn btn-ghost" href={prefix + "/servers/" + server.slug}>{en ? "Map and connection" : "Карта и подключение"}</a>
+    </div>
   </li>)}</ul>;
 }
 
-export function Home({ lang }: { lang: Lang }) {
+export function ServerShowcase({ server, lang }: { server: Server; lang: Lang }) {
   const en = lang === "en";
-  const prefix = en ? "/en" : "";
-  const server = SITE_CONFIG.server;
   return <>
     <section className="showcase">
       <div className="showcase-info">
         <h1>{server.name}</h1>
         <p className="showcase-lead">{en ? "Classic European Rust. Vanilla x1, no donations or plugins." : "Классический европейский Rust. Vanilla x1, без доната и плагинов."}</p>
         <OnlineCount id={server.battlemetricsId} lang={lang} />
-        {hasStatus && <ServerStatus language={lang} />}
+        {hasStatus && server.statusAvailable && <ServerStatus language={lang} />}
         <NextWipe lang={lang} />
         <WipeCountdown lang={lang} />
         <ConnectBox server={server} lang={lang} />
@@ -111,18 +114,18 @@ export function Home({ lang }: { lang: Lang }) {
       <p>{en ? "Classic Vanilla gameplay with no gameplay plugins or boosted rates. No donations. Clans and alliances are allowed; one team can have up to 12 players." : "Классический Vanilla без игровых плагинов и повышенных рейтов. Без доната. Кланы и альянсы разрешены, в одной команде — до 12 игроков."}</p>
       <ServerFacts server={server} lang={lang} />
     </section>
-    <section className="content-section">
-      <h2>{en ? "Three rules" : "Три правила"}</h2>
-      <div className="rules-grid">
-        <div><h3>{en ? "No cheats" : "Без читов"}</h3><p>{en ? "Cheats and third-party software that give an unfair advantage are prohibited." : "Читы и сторонние программы, дающие нечестное преимущество, запрещены."}</p></div>
-        <div><h3>{en ? "No harassment" : "Без травли"}</h3><p>{en ? "No harassment, threats or targeted abuse." : "Нельзя травить, угрожать и целенаправленно оскорблять игроков."}</p></div>
-        <div><h3>{en ? "Teams up to 12" : "Команда до 12"}</h3><p>{en ? "Clans and alliances are allowed, one team holds up to 12 players." : "Кланы и альянсы разрешены, в одной команде не больше 12 человек."}</p></div>
-      </div>
-      <a className="text-link" href={prefix + "/rules"}>{en ? "Community rules" : "Правила сообщества"}</a>
-    </section>
-    <section className="content-section discord-band">
-      <div><h2>{en ? "Announcements and teammates are on Discord" : "Объявления и тиммейты — в Discord"}</h2><p>{en ? "Wipe changes, server news and help from the admins." : "Переносы вайпов, новости сервера и помощь администрации."}</p></div>
-      <a className="btn btn-ghost" href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">{en ? "Join Discord" : "Зайти в Discord"}</a>
-    </section>
   </>;
+}
+
+export function Home({ lang }: { lang: Lang }) {
+  const en = lang === "en";
+  const prefix = en ? "/en" : "";
+  return <section className="hero">
+    <h1>{en ? "Welcome to Rusty.Lub" : "Добро пожаловать на Rusty.Lub"}</h1>
+    <p>{en ? "Classic vanilla Rust in Europe" : "Классический Vanilla Rust в Европе"}</p>
+    <div className="hero-actions">
+      <a className="btn btn-red" href={prefix + "/store"}>{en ? "Store" : "Магазин"}</a>
+      <a className="btn btn-ghost" href={prefix + "/link"}>{en ? "Link your accounts" : "Привязать аккаунты"}</a>
+    </div>
+  </section>;
 }

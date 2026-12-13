@@ -1,8 +1,7 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { SITE_CONFIG, formatNextWipe } from "../config/site";
-import { ConnectBox, Home, IslandMap, NextWipe, ServerFacts, ServerList } from "../components/Server";
+import { Home, ServerList, ServerShowcase } from "../components/Server";
 
-import OnlineCount from "../components/OnlineCount";
 import PlayerLeaderboard from "../components/PlayerLeaderboard";
 const AccountPanel = lazy(() => import("../AccountPanel"));
 
@@ -48,13 +47,13 @@ export function HomePage() {
 }
 export function ServersPage() {
  return <section className="content-section page-section">
-  <PageTitle title={"Серверы"} subtitle="Выбирай игровой мир по режиму и особенностям. Список будет расширяться вместе с проектом." />
+  <PageTitle title={"Серверы"} subtitle="Нажми «Играть», чтобы подключиться через Steam." />
   <ServerList lang="ru" />
  </section>;
 }
 export function ServerDetailsPage({ slug = SITE_CONFIG.server.slug }: { slug?: string }) {
  const server = SITE_CONFIG.servers.find((item) => item.slug === slug) ?? SITE_CONFIG.server;
- return <section className="content-section page-section"><div className="page-heading"><h1>{server.name}</h1><p className="page-lead">{"Параметры, дата вайпа и как зайти."}</p></div><div className="split"><div><OnlineCount id={server.battlemetricsId} lang="ru" /><ConnectBox server={server} lang="ru" /><NextWipe lang="ru" /><ServerFacts server={server} lang="ru" /></div><IslandMap lang="ru" /></div></section>;
+ return <ServerShowcase server={server} lang="ru" />;
 }
 export function WipesPage() {
  const wipe = formatNextWipe("ru-RU");
