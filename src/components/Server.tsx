@@ -117,6 +117,17 @@ export function ServerShowcase({ server, lang }: { server: Server; lang: Lang })
   </>;
 }
 
+export function WipeDays({ lang }: { lang: Lang }) {
+  const en = lang === "en";
+  return <>
+    <dl className="wipe-days">
+      <div><dt>{en ? "7th" : "7-го"}</dt><dd><strong>Global wipe</strong>{en ? "New map, blueprints are reset." : "Новая карта, чертежи сбрасываются."}</dd></div>
+      <div><dt>{en ? "24th" : "24-го"}</dt><dd><strong>{en ? "Map wipe" : "Вайп карты"}</strong>{en ? "New map, blueprints stay." : "Новая карта, чертежи остаются."}</dd></div>
+    </dl>
+    <p>{en ? "Both at 22:00 Moscow time. Changes are announced on Discord." : "Оба в 22:00 по Москве. О переносах пишем в Discord."}</p>
+  </>;
+}
+
 export function Home({ lang }: { lang: Lang }) {
   const en = lang === "en";
   const prefix = en ? "/en" : "";
@@ -152,11 +163,7 @@ export function Home({ lang }: { lang: Lang }) {
       </div>
       <div>
         <h2>{en ? "Two wipes a month" : "Два вайпа в месяц"}</h2>
-        <dl className="wipe-days">
-          <div><dt>{en ? "7th" : "7-го"}</dt><dd><strong>Global wipe</strong>{en ? "New map, blueprints are reset." : "Новая карта, чертежи сбрасываются."}</dd></div>
-          <div><dt>{en ? "24th" : "24-го"}</dt><dd><strong>{en ? "Map wipe" : "Вайп карты"}</strong>{en ? "New map, blueprints stay." : "Новая карта, чертежи остаются."}</dd></div>
-        </dl>
-        <p>{en ? "Both at 22:00 Moscow time. Changes are announced on Discord." : "Оба в 22:00 по Москве. О переносах пишем в Discord."}</p>
+        <WipeDays lang={lang} />
         <a className="text-link" href={prefix + "/wipes"}>{en ? "Wipe schedule" : "Расписание вайпов"}</a>
       </div>
     </section>

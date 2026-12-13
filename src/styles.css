@@ -249,6 +249,22 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .92em; overflo
 .stats-footnote { margin-top: 12px; color: var(--muted); font-size: 14px; }
 @media (max-width: 700px) { .player-stats-heading { align-items: stretch; flex-direction: column; } .stats-scope button { flex: 1; } .stats-sort button { flex: 1 1 auto; } }
 
+/* Inner pages share the home page backdrop. */
+main { container-type: inline-size; }
+.page-section { padding-top: 0; }
+.page-section > .page-heading { margin: 0 calc(50% - 50cqw) 40px; padding: 48px max(18px, calc((100cqw - 1160px) / 2)) 40px; background: linear-gradient(rgb(0 0 0 / .6), rgb(0 0 0 / .45)), url("/brand/hero.jpg") center 68% / cover no-repeat, #0b0809; text-shadow: 0 2px 12px rgb(0 0 0 / .8); }
+.page-heading h1 { margin-bottom: 6px; font-size: clamp(32px, 4vw, 48px); }
+.page-heading .page-lead { margin: 0; color: var(--silver); }
+.page-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: start; }
+.page-columns h2 { font-size: 30px; }
+.page-account > .account-panel { max-width: 620px; margin-bottom: 32px; }
+.player-stats { margin-top: 0; }
+.steps { margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.steps li { display: flex; gap: 16px; padding: 16px 0; border-bottom: 1px solid var(--line); counter-increment: step; }
+.steps li::before { content: counter(step); font: 800 30px/1 var(--display); color: var(--red-bright); }
+.page-section > h3 ~ p.page-lead { font-size: 18px; }
+@media (max-width: 800px) { .page-columns { grid-template-columns: minmax(0, 1fr); } }
+
 /* Keep the footer at the bottom of short pages. */
 .app-shell { display: flex; flex-direction: column; min-height: 100vh; }
 main { flex: 1; }

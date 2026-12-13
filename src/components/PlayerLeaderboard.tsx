@@ -9,8 +9,8 @@ type Props = { lang: "ru" | "en" };
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
 const labels = {
-  ru: { title: "Игровая статистика", subtitle: "Рейтинг игроков Rusty.Lub EU Medium по данным игрового сервера.", current: "Текущий вайп", alltime: "За всё время", kills: "Убийства", deaths: "Смерти", kd: "K/D", playtime: "Время в игре", resources: "Ресурсы", pvp: "PvP убийства", player: "Игрок", loading: "Загружаем статистику…", empty: "Пока нет данных. Статистика начнёт собираться после установки Carbon-плагина на сервер.", error: "Не удалось получить статистику. Источник данных пока недоступен.", wipeHistory: "Архив вайпов", currentPeriod: "Текущий период", rank: "Место", hours: "ч", days: "д", updated: "Обновление автоматически раз в минуту." },
-  en: { title: "Player statistics", subtitle: "Rusty.Lub EU Medium leaderboard based on live game-server data.", current: "Current wipe", alltime: "All time", kills: "Kills", deaths: "Deaths", kd: "K/D", playtime: "Playtime", resources: "Resources", pvp: "PvP kills", player: "Player", loading: "Loading statistics…", empty: "No data yet. Statistics will start collecting after the Carbon plugin is installed on the server.", error: "Could not load statistics. The data source is currently unavailable.", wipeHistory: "Wipe archive", currentPeriod: "Current period", rank: "Rank", hours: "h", days: "d", updated: "Automatically refreshed every minute." }
+  ru: { title: "Игровая статистика", subtitle: "Рейтинг игроков Rusty.Lub EU Medium по данным игрового сервера.", current: "Текущий вайп", alltime: "За всё время", kills: "Убийства", deaths: "Смерти", kd: "K/D", playtime: "Время в игре", resources: "Ресурсы", pvp: "PvP убийства", player: "Игрок", loading: "Загружаем статистику…", empty: "Пока нет данных. Цифры появятся после того, как на сервере начнётся учёт.", error: "Статистика пока недоступна. Загляни позже.", wipeHistory: "Архив вайпов", currentPeriod: "Текущий период", rank: "Место", hours: "ч", days: "д", updated: "Обновление автоматически раз в минуту." },
+  en: { title: "Player statistics", subtitle: "Rusty.Lub EU Medium leaderboard based on live game-server data.", current: "Current wipe", alltime: "All time", kills: "Kills", deaths: "Deaths", kd: "K/D", playtime: "Playtime", resources: "Resources", pvp: "PvP kills", player: "Player", loading: "Loading statistics…", empty: "No data yet. Numbers appear once tracking starts on the server.", error: "Statistics are not available yet. Check back later.", wipeHistory: "Wipe archive", currentPeriod: "Current period", rank: "Rank", hours: "h", days: "d", updated: "Automatically refreshed every minute." }
 } as const;
 
 function formatPlaytime(seconds: number, lang: "ru" | "en") {
@@ -71,8 +71,8 @@ export default function PlayerLeaderboard({ lang }: Props) {
     { value: "playtimeSeconds", label: t.playtime }, { value: "resourcesGathered", label: t.resources }
   ];
 
-  return <section className="player-stats">
-    <div className="player-stats-heading"><div><h2>{t.title}</h2><p className="page-lead">{t.subtitle}</p></div>
+  return <section className="player-stats" aria-label={t.title}>
+    <div className="player-stats-heading">
       <div className="stats-scope" role="group" aria-label={lang === "ru" ? "Период статистики" : "Statistics period"}>
         <button type="button" className={scope === "current" ? "is-active" : ""} onClick={() => { setScope("current"); setWipeId(""); }}>{t.current}</button>
         <button type="button" className={scope === "alltime" ? "is-active" : ""} onClick={() => { setScope("alltime"); setWipeId(""); }}>{t.alltime}</button>

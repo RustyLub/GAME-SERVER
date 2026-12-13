@@ -1,13 +1,13 @@
 import { lazy, Suspense, type ReactNode } from "react";
-import { SITE_CONFIG, formatNextWipe } from "../config/site";
-import { Home, ServerList, ServerShowcase } from "../components/Server";
+import { SITE_CONFIG } from "../config/site";
+import { Home, NextWipe, ServerList, ServerShowcase, WipeCountdown, WipeDays } from "../components/Server";
 
 import PlayerLeaderboard from "../components/PlayerLeaderboard";
 const AccountPanel = lazy(() => import("../AccountPanel"));
 
 export const pageMeta: Record<string, { title: string; description: string }> = {
-  "/": { title: "Rusty.Lub — сеть серверов Rust и игровое сообщество", description: "Сервер Rusty.Lub EU Medium: классический Rust x1, адрес подключения, расписание вайпов и правила." },
-  "/servers": { title: "Серверы Rusty.Lub — каталог игровых серверов", description: "Каталог серверов проекта Rusty.Lub. Сравните режимы и выберите игровой сервер." },
+  "/": { title: "Rusty.Lub — европейский сервер Rust Vanilla x1", description: "Сервер Rusty.Lub EU Medium: классический Rust x1, адрес подключения, расписание вайпов и правила." },
+  "/servers": { title: "Серверы Rusty.Lub — каталог игровых серверов", description: "Сервер Rusty.Lub EU Medium: онлайн, дата вайпа и подключение." },
   "/wipes": { title: "Вайпы серверов Rusty.Lub", description: "Расписание плановых вайпов игровых серверов сети Rusty.Lub." },
   "/rules": { title: "Правила — Rusty.Lub", description: "Правила честной игры и поведения в сообществе Rusty.Lub." },
   "/support": { title: "Поддержка — Rusty.Lub", description: "Ответы на вопросы и способы связаться с командой Rusty.Lub." },
@@ -40,14 +40,13 @@ for (const server of SITE_CONFIG.servers) {
 function PageTitle({ title, subtitle }: { title: ReactNode; subtitle?: string }) {
   return <div className="section-heading page-heading"><div><h1>{title}</h1>{subtitle && <p className="page-lead">{subtitle}</p>}</div></div>;
 }
-function Panel({ children }: { children: ReactNode }) { return <div className="server-card page-panel">{children}</div>; }
 function DiscordLink() { return <a className="text-link" href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">Открыть Discord</a>; }
 export function HomePage() {
  return <Home lang="ru" />;
 }
 export function ServersPage() {
  return <section className="content-section page-section">
-  <PageTitle title={"Серверы"} subtitle="Нажми «Играть», чтобы подключиться через Steam." />
+  <PageTitle title={"Серверы"} subtitle="Один европейский сервер. Нажми «Играть», чтобы подключиться через Steam." />
   <ServerList lang="ru" />
  </section>;
 }
@@ -56,8 +55,17 @@ export function ServerDetailsPage({ slug = SITE_CONFIG.server.slug }: { slug?: s
  return <ServerShowcase server={server} lang="ru" />;
 }
 export function WipesPage() {
- const wipe = formatNextWipe("ru-RU");
- return <section className="content-section page-section"><PageTitle title={"Расписание вайпов"} subtitle="Расписание плановых вайпов игровых серверов сети Rusty.Lub." /><div className="wipe-schedule-list">{SITE_CONFIG.servers.map((server) => <div className="wipe-panel" key={server.id}><div className="wipe-panel-top"><span>{server.name}</span><span className="calendar-mark">МСК</span></div><div className="wipe-date"><strong>{wipe.date.replace(/\s?г\.$/, "")}</strong><span>{wipe.time.replace("MSK", "МСК")}</span></div><div className="wipe-panel-bottom"><span>{wipe.kind === "global" ? "Global wipe — сброс чертежей" : "Map wipe — без сброса чертежей"}</span></div></div>)}</div><p className="page-lead">Время указано по Москве. Если Facepunch переносит обновление или администрация меняет расписание, актуальное объявление публикуется в Discord.</p><DiscordLink /></section>;
+ return <section className="content-section page-section">
+  <PageTitle title={"Расписание вайпов"} subtitle="Два вайпа в месяц на Rusty.Lub EU Medium." />
+  <div className="page-columns">
+   <div className="server-card">
+    <h2>До следующего вайпа</h2>
+    <NextWipe lang="ru" />
+    <WipeCountdown lang="ru" />
+   </div>
+   <div><WipeDays lang="ru" /><a className="text-link" href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">Открыть Discord</a></div>
+  </div>
+ </section>;
 }
 export function RulesPage() {
  return <section className="content-section page-section">
@@ -87,7 +95,7 @@ export function RulesPage() {
     <p>Публичная трансляция сама по себе не отменяет это правило. Обычное столкновение с игроком в игровом мире нарушением не является.</p>
    </details>
    <details><summary>7. Электрические схемы и нагрузка на сервер</summary>
-    <p>Специальные ограничения электрических схем Rustoria относятся к их Long-серверам и не переносятся автоматически на Rusty.Lub EU Medium. На нашем сервере запрещено только намеренно создавать конструкции или схемы, которые вызывают чрезмерную нагрузку, массовые зависания или мешают работе сервера.</p>
+    <p>Отдельных лимитов на электрические схемы нет. Запрещено намеренно создавать конструкции или схемы, которые вызывают чрезмерную нагрузку, массовые зависания или мешают работе сервера.</p>
     <p>Если для поддержания стабильной работы потребуется ввести дополнительные технические ограничения, администрация заранее опубликует их в официальном Discord.</p>
    </details>
    <details><summary>8. Запрещена чрезмерная токсичность</summary>
@@ -116,28 +124,56 @@ export function RulesPage() {
  </section>;
 }
 export function SupportPage() {
- return <section className="content-section page-section"><PageTitle title={"Поддержка"} subtitle="Ответы на частые вопросы и контакты сообщества." /><div className="faq-section"><details open><summary>Как подключиться к серверу?</summary><p>Открой консоль Rust клавишей F1 и введи <code>{"client.connect " + SITE_CONFIG.server.address}</code>. Также можно подключиться через Steam по адресу сервера.</p></details><details><summary>Какие рейты и размер команды?</summary><p>Классические рейты {SITE_CONFIG.server.rates}, без доната и игровых плагинов. Лимит одной команды — {SITE_CONFIG.server.teamLimit} игроков. Кланы и альянсы разрешены. Сервер рассчитан на {SITE_CONFIG.server.maxPlayers} игроков.</p></details><details><summary>Когда проходит вайп?</summary><p>Вайпы проходят дважды в месяц: 7-го числа — Global wipe со сбросом чертежей, 24-го — Map wipe без сброса чертежей. Плановое время — 22:00 МСК. Переносы публикуются в Discord.</p></details><details><summary>Как связаться с администрацией?</summary><p>Напиши в официальном Discord или на почту rusty.lub-slq@inbox.ru.</p></details></div><div className="contact-details"><a href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">Discord</a><a href="mailto:rusty.lub-slq@inbox.ru">rusty.lub-slq@inbox.ru</a></div></section>;
+ return <section className="content-section page-section"><PageTitle title={"Поддержка"} subtitle="Ответы на частые вопросы и контакты сообщества." /><div className="faq-section"><details open><summary>Как подключиться к серверу?</summary><p>Открой консоль Rust клавишей F1 и введи <code>{"client.connect " + SITE_CONFIG.server.address}</code>. Также можно подключиться через Steam по адресу сервера.</p></details><details><summary>Какие рейты и размер команды?</summary><p>Классические рейты {SITE_CONFIG.server.rates}, без игровых плагинов. Лимит одной команды — {SITE_CONFIG.server.teamLimit} игроков. Кланы и альянсы разрешены. Сервер рассчитан на {SITE_CONFIG.server.maxPlayers} игроков.</p></details><details><summary>Когда проходит вайп?</summary><p>Вайпы проходят дважды в месяц: 7-го числа — Global wipe со сбросом чертежей, 24-го — Map wipe без сброса чертежей. Плановое время — 22:00 МСК. Переносы публикуются в Discord.</p></details><details><summary>Как связаться с администрацией?</summary><p>Напиши в официальном Discord или на почту rusty.lub-slq@inbox.ru.</p></details><details><summary>Где посмотреть карту?</summary><p>На странице сервера или на главной: там ссылка на полную карту RustMaps.</p></details><details><summary>Как обжаловать наказание?</summary><p>Напиши в Discord или на почту, укажи SteamID64 и примерное время наказания.</p></details><details><summary>Есть ли донат?</summary><p>Предметы и ресурсы за деньги не продаются. В магазине только пропуск очереди.</p></details></div><div className="contact-details"><a href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">Discord</a><a href="mailto:rusty.lub-slq@inbox.ru">rusty.lub-slq@inbox.ru</a></div></section>;
 }
 export function PrivacyPage() {
  return <section className="content-section page-section"><PageTitle title={"Политика конфиденциальности"} subtitle="Информация о данных, используемых сайтом Rusty.Lub." /><h3>1. Общие положения</h3><p className="page-lead">Сайт Rusty.Lub предоставляет информацию о игровом сервере и сообществе. При использовании функций сайта могут обрабатываться технические данные и сведения профиля Steam, необходимые для авторизации и работы личного кабинета.</p><h3>2. Авторизация через Steam</h3><p className="page-lead">Вход выполняется через Steam OpenID. Сайт не запрашивает пароль Steam. Для идентификации аккаунта используется SteamID64 и доступные публичные данные профиля.</p><h3>3. Хранение и безопасность</h3><p className="page-lead">Данные аккаунта обрабатываются для предоставления функций личного кабинета. Не передавай третьим лицам ссылки входа и коды авторизации.</p><h3>4. Discord и данные профиля</h3><p className="page-lead">Если пользователь по собственной инициативе связывает Discord, обрабатываются Discord ID, имя пользователя и публичный URL аватара. OAuth-токен используется только для получения подтверждённого профиля и не сохраняется после привязки.</p><h3>5. Платежи и заказы</h3><p className="page-lead">При покупке VIP Queue Pass обрабатываются SteamID64, идентификатор заказа, идентификатор и статус транзакции Platega, сумма, валюта и даты операций. Платёжные реквизиты карты сайт не получает и не хранит: их обрабатывает платёжный провайдер. Для поля идентификатора покупателя провайдеру передаётся псевдонимный идентификатор на основе SteamID64 в формате, предусмотренном API; это не адрес личной электронной почты пользователя.</p><h3>6. Cookies и технические данные</h3><p className="page-lead">Необходимые краткоживущие защищённые cookies используются только для защиты Steam и Discord OAuth от CSRF. Аналитика и рекламные cookies не используются. Если они будут подключены в будущем, до их установки будет добавлен механизм получения согласия.</p><p className="page-lead">Число игроков и карта сервера загружаются напрямую из BattleMetrics и RustMaps: при открытии страницы эти сервисы получают IP-адрес и технические данные браузера.</p><h3>7. Статистика игроков</h3><p className="page-lead">Для публичного рейтинга игрового сервера обрабатываются SteamID64, игровой ник, убийства, смерти, игровое время и суммарное количество собранных ресурсов. Эти показатели публикуются в рейтинге за текущий вайп, прошлые вайпы и за всё время. Сбор начинается после установки серверного модуля статистики.</p><h3>8. Контакты и права</h3><p className="page-lead">По вопросам обработки данных, запросам на доступ или удаление обращайтесь: rusty.lub-slq@inbox.ru. Данные могут сохраняться дольше только в объёме, необходимом для исполнения договора, безопасности и обязательных требований закона.</p><p className="page-lead">Сайт и сервер являются независимым неофициальным проектом и не связаны с Facepunch Studios.</p></section>;
 }
 export function CookiesPage() {
- return <section className="content-section page-section"><PageTitle title={"Политика cookies"} subtitle="Какие файлы cookie использует сайт Rusty.Lub." /><h3>1. Что такое cookies</h3><p className="page-lead">Cookies — небольшие данные, которые браузер сохраняет по запросу сайта. На сайте они используются для технической работы отдельных функций, а не для рекламного профилирования.</p><h3>2. Какие cookies используются</h3><div className="server-card page-panel"><p><strong>rustylub_steam_state</strong> — кратковременная проверка состояния Steam OpenID при входе. Срок: до 5 минут. Путь: /auth/steam.</p><p><strong>rustylub_discord_state</strong> — кратковременная проверка состояния Discord OAuth при привязке аккаунта. Срок: до 5 минут. Путь: /auth/discord.</p><p>В production эти cookies имеют атрибуты HttpOnly, Secure и SameSite=Lax. После завершения соответствующего OAuth callback cookie удаляется.</p></div><h3>3. Аналитика и реклама</h3><p className="page-lead">В проверенном исходном коде сайта не обнаружены аналитические или рекламные cookies. Мы не заявляем об использовании таких технологий. Если они будут добавлены, сведения об их назначении и сроках будут обновлены до запуска.</p><h3>4. Управление cookies</h3><p className="page-lead">Необходимые OAuth cookies создаются только при запуске соответствующего входа или привязки аккаунта. Их отключение может сделать эти функции недоступными. Вы можете удалить cookies в настройках браузера; при следующем использовании входа необходимые cookies могут быть созданы снова.</p><h3>5. Контакт</h3><p className="page-lead">По вопросам cookies и обработки данных: rusty.lub-slq@inbox.ru. Эта страница описывает cookies и не заменяет Политику обработки персональных данных.</p><p className="page-lead">Последнее обновление: 27 ноября 2026 года. Описание основано на проверке исходного кода; перед production-релизом требуется проверка фактических cookies всех доменов и внешних скриптов.</p><a className="text-link" href="/privacy">Политика конфиденциальности</a></section>;
+ return <section className="content-section page-section"><PageTitle title={"Политика cookies"} subtitle="Какие файлы cookie использует сайт Rusty.Lub." /><h3>1. Что такое cookies</h3><p className="page-lead">Cookies — небольшие данные, которые браузер сохраняет по запросу сайта. На сайте они используются для технической работы отдельных функций, а не для рекламного профилирования.</p><h3>2. Какие cookies используются</h3><div className="server-card page-panel"><p><strong>rustylub_steam_state</strong> — кратковременная проверка состояния Steam OpenID при входе. Срок: до 5 минут. Путь: /auth/steam.</p><p><strong>rustylub_discord_state</strong> — кратковременная проверка состояния Discord OAuth при привязке аккаунта. Срок: до 5 минут. Путь: /auth/discord.</p><p>Эти cookies имеют атрибуты HttpOnly, Secure и SameSite=Lax. После завершения соответствующего OAuth callback cookie удаляется.</p></div><h3>3. Аналитика и реклама</h3><p className="page-lead">Аналитические и рекламные cookies не используются. Если они появятся, мы заранее опишем их здесь.</p><h3>4. Управление cookies</h3><p className="page-lead">Необходимые OAuth cookies создаются только при запуске соответствующего входа или привязки аккаунта. Их отключение может сделать эти функции недоступными. Вы можете удалить cookies в настройках браузера; при следующем использовании входа необходимые cookies могут быть созданы снова.</p><h3>5. Контакт</h3><p className="page-lead">По вопросам cookies и обработки данных: rusty.lub-slq@inbox.ru. Эта страница описывает cookies и не заменяет Политику обработки персональных данных.</p><p className="page-lead">Последнее обновление: 14 декабря 2026 года.</p><a className="text-link" href="/privacy">Политика конфиденциальности</a></section>;
 }
 export function TermsPage() {
  return <section className="content-section page-section"><PageTitle title={"Условия использования"} subtitle="Условия использования сайта Rusty.Lub." /><h3>1. Назначение сайта</h3><p className="page-lead">Сайт публикует информацию о Rusty.Lub EU Medium, расписании вайпов и сообществе, а также предоставляет доступ к доступным функциям личного кабинета.</p><h3>2. Аккаунт</h3><p className="page-lead">Авторизация на сайте выполняется через Steam. Пользователь отвечает за безопасность своего Steam-аккаунта и соблюдение правил Steam.</p><h3>3. Игровой сервер</h3><p className="page-lead">Доступность сервера, расписание вайпов и игровые параметры могут изменяться. Актуальные объявления публикуются в официальном Discord.</p><h3>4. Покупки и VIP Queue Pass</h3><p className="page-lead">Если магазин активирован, пользователь может приобрести разовый VIP Queue Pass сроком на 7 суток. Пропуск даёт только штатное право пропуска очереди подключения и не предоставляет игровые предметы, ресурсы, повышенные рейты или гарантированный свободный слот. Цена в рублях отображается в личном кабинете до перехода к оплате. Срок начинается после подтверждения оплаты и фактической выдачи права сервером. Автоматического продления и повторных списаний нет.</p><h3>5. Оплата, отмена и возврат</h3><p className="page-lead">Оплата проводится через Platega. Заказ считается оплаченным только после серверного подтверждения провайдера. Для отмены неоплаченного заказа не требуется отдельное действие: он истекает по сроку платёжной формы. Запрос на возврат оплаченного заказа направляется на rusty.lub-slq@inbox.ru с номером заказа и SteamID64. Возврат рассматривается с учётом фактически оказанной части услуги, документально подтверждённых расходов и обязательных прав потребителя по применимому законодательству. Если оплаченный пропуск не выдан из-за технической ошибки, пользователь вправе запросить полный возврат.</p><h3>6. Ограничения</h3><p className="page-lead">Проект неофициальный, не связан с Facepunch Studios и не является её партнёром. Доступность игрового сервера зависит от работы RustDedicated, Steam, хостинга и сети. Администрация не обещает постоянную доступность сервера или неизменность расписания.</p><h3>7. Обратная связь</h3><p className="page-lead">По вопросам использования сайта и заказов: rusty.lub-slq@inbox.ru.</p></section>;
 }
 export function AccountPage() {
- return <section className="account-band page-account"><div><h1>Личный кабинет</h1><p>Войди через Steam. При первом входе профиль Rusty.Lub создаётся автоматически. Других способов регистрации нет.</p></div><Suspense fallback={<div className="page-panel" role="status">ЗАГРУЗКА ЛИЧНОГО КАБИНЕТА…</div>}><AccountPanel /></Suspense></section>;
+ return <section className="content-section page-section">
+  <PageTitle title={"Личный кабинет"} subtitle="Вход через Steam. Профиль создаётся при первом входе." />
+  <div className="page-account"><Suspense fallback={<div className="page-panel" role="status">Загрузка…</div>}><AccountPanel stats /></Suspense></div>
+ </section>;
 }
 export function LinkPage() {
- return <section className="content-section page-section"><PageTitle title={"Привязка аккаунтов"} subtitle="Войди через Steam, затем привяжи Discord к своему профилю Rusty.Lub." /><Suspense fallback={<div className="page-panel" role="status">ЗАГРУЗКА…</div>}><AccountPanel /></Suspense></section>;
+ return <section className="content-section page-section">
+  <PageTitle title={"Привязка аккаунтов"} subtitle="Свяжи Steam и Discord в одном профиле." />
+  <div className="page-columns">
+   <ol className="steps">
+    <li>Войди через Steam. Пароль вводится только на сайте Steam.</li>
+    <li>В кабинете нажми «Привязать Discord».</li>
+    <li>Подтверди доступ в окне Discord. Отвязать можно в любой момент.</li>
+   </ol>
+   <Suspense fallback={<div className="page-panel" role="status">Загрузка…</div>}><AccountPanel /></Suspense>
+  </div>
+ </section>;
 }
 export function LeaderboardsPage() {
  return <section className="content-section page-section"><PageTitle title={"Рейтинг игроков"} subtitle="Статистика с игрового сервера: текущий вайп, архив предыдущих вайпов и общие показатели за всё время." /><PlayerLeaderboard lang="ru" /></section>;
 }
 export function StorePage() {
- return <section className="content-section page-section"><PageTitle title={"Магазин"} subtitle="VIP Queue Pass — разовый пропуск на 7 дней." /><Panel><h2>VIP Queue Pass на 7 дней</h2><p className="page-lead">Пропуск использует штатное право Rust на пропуск очереди. Сервер остаётся строго Vanilla: никаких Carbon, Oxide или других плагинов. Он не даёт предметы, ресурсы, повышенные рейты или гарантированный свободный слот. Срок действия начинается после подтверждения оплаты и выдачи права.</p><Suspense fallback={<div className="page-panel" role="status">ЗАГРУЗКА…</div>}><AccountPanel /></Suspense></Panel></section>;
+ return <section className="content-section page-section">
+  <PageTitle title={"Магазин"} subtitle="Только пропуск очереди. Предметы и ресурсы за деньги не продаются." />
+  <div className="page-columns">
+   <div className="server-card">
+    <h2>VIP Queue Pass на 7 дней</h2>
+    <p>Заходи на сервер без очереди, когда все места заняты ожидающими.</p>
+    <ul>
+     <li>Штатная функция Rust, без игровых преимуществ.</li>
+     <li>Свободный слот не гарантируется.</li>
+     <li>Разовый платёж, без автопродления.</li>
+    </ul>
+    <p><a className="text-link" href="/terms">Условия покупки и возврата</a></p>
+   </div>
+   <Suspense fallback={<div className="page-panel" role="status">Загрузка…</div>}><AccountPanel /></Suspense>
+  </div>
+ </section>;
 }
 export function NotFoundPage() {
  return <section className="content-section page-section"><PageTitle title={"Страница не найдена"} subtitle="Такого адреса нет на сайте Rusty.Lub." /><a className="btn btn-red" href="/">На главную</a></section>;
