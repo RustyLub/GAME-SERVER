@@ -54,6 +54,11 @@ namespace Oxide.Plugins
 
         protected override void SaveConfig() => Config.WriteObject(_config, true);
 
+        private bool IsValidSteamId(ulong id)
+        {
+            return id >= 76561197960265728UL && id <= 76561202255233023UL;
+        }
+
         private void Init()
         {
             try
@@ -70,14 +75,14 @@ namespace Oxide.Plugins
         {
             var now = DateTime.UtcNow;
             if ((now - _lastWipeStartUtc).TotalMinutes < 10) return;
-            var moscow = TimeZoneInfo.ConvertTimeFromUtc(now, TimeZoneInfo.FindSystemTimeZoneById("Europe/Moscow"));
+            var moscow = now.AddHours(3);
             StartWipePeriod(moscow.Day == 7 ? "global" : "map");
         }
 
         private void OnServerInitialized()
         {
             foreach (var player in BasePlayer.activePlayerList)
-                if (player != null && player.userID.IsSteamId())
+                if (player != null && IsValidSteamId(player.userID))
                     _sessions[player.userID] = DateTime.UtcNow;
 
             _queueTimer = timer.Every(Mathf.Clamp(_config.RetryInterval, 5f, 120f), ProcessQueue);
@@ -101,13 +106,13 @@ namespace Oxide.Plugins
 
         private void OnPlayerConnected(BasePlayer player)
         {
-            if (player == null || !player.userID.IsSteamId()) return;
+            if (player == null || !IsValidSteamId(player.userID)) return;
             _sessions[player.userID] = DateTime.UtcNow;
         }
 
         private void OnPlayerDisconnected(BasePlayer player, string reason)
         {
-            if (player == null || !player.userID.IsSteamId()) return;
+            if (player == null || !IsValidSteamId(player.userID)) return;
             DateTime started;
             if (_sessions.TryGetValue(player.userID, out started))
             {
@@ -144,10 +149,10 @@ namespace Oxide.Plugins
         private void OnEntityDeath(BaseCombatEntity entity, HitInfo info)
         {
             var victim = entity as BasePlayer;
-            if (victim == null || !victim.userID.IsSteamId()) return;
+            if (victim == null || !IsValidSteamId(victim.userID)) return;
 
             var attacker = info == null ? null : info.InitiatorPlayer;
-            if (attacker != null && attacker.userID.IsSteamId() && attacker.userID != victim.userID)
+            if (attacker != null && IsValidSteamId(attacker.userID) && attacker.userID != victim.userID)
             {
                 EnqueueEvent("player_kill", new Dictionary<string, object>
                 {
@@ -174,7 +179,7 @@ namespace Oxide.Plugins
 
         private void OnCollectiblePickup(CollectibleEntity collectible, BasePlayer player)
         {
-            if (collectible == null || player == null || !player.userID.IsSteamId()) return;
+            if (collectible == null || player == null || !IsValidSteamId(player.userID)) return;
             var amount = 0;
             if (collectible.itemList != null)
                 foreach (var itemAmount in collectible.itemList)
@@ -190,7 +195,7 @@ namespace Oxide.Plugins
 
         private void RecordGather(BasePlayer player, int amount)
         {
-            if (player == null || !player.userID.IsSteamId() || amount < 1) return;
+            if (player == null || !IsValidSteamId(player.userID) || amount < 1) return;
             GatherBuffer buffer;
             if (!_gatherBuffer.TryGetValue(player.userID, out buffer))
                 _gatherBuffer[player.userID] = buffer = new GatherBuffer { DisplayName = player.displayName };
