@@ -635,7 +635,12 @@ function addPlayerStatsUpdate(transaction, playerId, displayName, wipeId, deltas
     data: {
       steamId64: playerId,
       ...(displayName ? { displayName } : {}),
-      ...Object.fromEntries(Object.entries(deltas).map(([field, amount]) => [field, FieldValue.increment(amount)])),
+      kills: FieldValue.increment(deltas.kills || 0),
+      deaths: FieldValue.increment(deltas.deaths || 0),
+      pvpKills: FieldValue.increment(deltas.pvpKills || 0),
+      playtimeSeconds: FieldValue.increment(deltas.playtimeSeconds || 0),
+      sessions: FieldValue.increment(deltas.sessions || 0),
+      resourcesGathered: FieldValue.increment(deltas.resourcesGathered || 0),
       updatedAt: FieldValue.serverTimestamp(),
       lastSeenAt: FieldValue.serverTimestamp(),
     },
