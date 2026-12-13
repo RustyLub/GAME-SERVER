@@ -22,7 +22,9 @@ function statusLabel(status: string | undefined, english: boolean) {
   return pair ? pair[english ? 1 : 0] : status || "—";
 }
 
-const apiBase = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/$/, "") || "";
+// The public Render auth service is the production default. The Vite variable
+// remains an override for staging or a future backend hostname.
+const apiBase = (import.meta.env.VITE_API_BASE_URL?.trim() || "https://rustylub-auth.onrender.com").replace(/\/$/, "");
 
 export default function AccountPanel({ language = "ru", stats = false }: { language?: "ru" | "en"; stats?: boolean }) {
   const en = language === "en";
