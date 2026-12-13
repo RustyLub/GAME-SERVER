@@ -27,7 +27,7 @@ export function ConnectBox({ server, lang }: { server: Server; lang: Lang }) {
 export function NextWipe({ lang }: { lang: Lang }) {
   const en = lang === "en";
   const wipe = formatNextWipe(en ? "en-GB" : "ru-RU");
-  return <p className="next-wipe">{en ? (wipe.kind === "global" ? "Next Global wipe: " : "Next map wipe: ") : (wipe.kind === "global" ? "Следующий Global wipe: " : "Следующий вайп карты: ")}<strong suppressHydrationWarning>{wipe.date.replace(/\\s?г\\.$/, "")}, {wipe.time.replace("MSK", en ? "Moscow time" : "МСК")}</strong></p>;
+  return <p className="next-wipe">{en ? (wipe.kind === "global" ? "Next Global wipe: " : "Next map wipe: ") : (wipe.kind === "global" ? "Следующий Global wipe: " : "Следующий вайп карты: ")}<strong suppressHydrationWarning>{wipe.date.replace(/\s?г\.$/, "")}, {wipe.time.replace("MSK", en ? "Moscow time" : "МСК")}</strong></p>;
 }
 
 export function ServerFacts({ server, lang }: { server: Server; lang: Lang }) {
