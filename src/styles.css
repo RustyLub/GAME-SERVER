@@ -468,3 +468,16 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
  .network-server-main h3 { font-size: 23px; }
  .network-hero .hero-meta { gap: 12px 18px; }
 }
+
+/* Phones: keep the header and large headings inside the viewport.
+   Must stay after the .login-button base rule, which otherwise overrides the narrow-screen hide. */
+@media (max-width: 980px) {
+  .login-button { display: none; }
+}
+@media (max-width: 700px) {
+  .section-heading h2, .split-section h2, .account-band h2 { max-width: 100%; font-size: clamp(32px, 11vw, 48px); overflow-wrap: break-word; }
+  .section-heading > *, .split-section > *, .account-band > * { min-width: 0; max-width: 100%; }
+}
+@media (max-width: 420px) {
+  .wipe-date strong { font-size: clamp(30px, 10vw, 40px); white-space: normal; }
+}
