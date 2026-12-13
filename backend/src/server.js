@@ -376,7 +376,8 @@ app.get("/auth/steam", async (req, res) => {
       frontendOrigin,
       expiresAt: Timestamp.fromMillis(Date.now() + 5 * 60 * 1000),
     });
-  } catch {
+  } catch (error) {
+    console.error("Steam auth state creation failed:", error?.code || "", error?.message || "unknown error");
     return res.sendStatus(503);
   }
   setStateCookie(res, state);
