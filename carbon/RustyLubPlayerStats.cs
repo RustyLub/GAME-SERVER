@@ -13,10 +13,18 @@ namespace Oxide.Plugins
     {
         private PluginConfig _config;
         private readonly Dictionary<ulong, DateTime> _sessions = new Dictionary<ulong, DateTime>();
+        private readonly Dictionary<ulong, GatherBuffer> _gatherBuffer = new Dictionary<ulong, GatherBuffer>();
         private List<Dictionary<string, object>> _queue = new List<Dictionary<string, object>>();
         private Timer _queueTimer;
+        private Timer _gatherTimer;
         private bool _sending;
         private DateTime _lastWipeStartUtc = DateTime.MinValue;
+
+        private class GatherBuffer
+        {
+            public string DisplayName;
+            public int Amount;
+        }
 
         private class PluginConfig
         {
@@ -73,11 +81,13 @@ namespace Oxide.Plugins
                     _sessions[player.userID] = DateTime.UtcNow;
 
             _queueTimer = timer.Every(Mathf.Clamp(_config.RetryInterval, 5f, 120f), ProcessQueue);
+            _gatherTimer = timer.Every(60f, FlushGatherBuffer);
             ProcessQueue();
         }
 
         private void Unload()
         {
+            FlushGatherBuffer();
             foreach (var pair in _sessions)
             {
                 var player = BasePlayer.FindByID(pair.Key);
@@ -85,6 +95,7 @@ namespace Oxide.Plugins
             }
             _sessions.Clear();
             _queueTimer?.Destroy();
+            _gatherTimer?.Destroy();
             SaveQueue();
         }
 
@@ -107,6 +118,7 @@ namespace Oxide.Plugins
 
         private void OnServerSave()
         {
+            FlushGatherBuffer();
             var now = DateTime.UtcNow;
             foreach (var pair in new Dictionary<ulong, DateTime>(_sessions))
             {
@@ -160,20 +172,47 @@ namespace Oxide.Plugins
             RecordGather(player, item);
         }
 
-        private void OnCollectiblePickup(Item item, BasePlayer player)
+        private void OnCollectiblePickup(CollectibleEntity collectible, BasePlayer player)
         {
-            RecordGather(player, item);
+            if (collectible == null || player == null || !player.userID.IsSteamId()) return;
+            var amount = 0;
+            if (collectible.itemList != null)
+                foreach (var itemAmount in collectible.itemList)
+                    if (itemAmount != null) amount += Mathf.CeilToInt(itemAmount.amount);
+            RecordGather(player, amount);
         }
 
         private void RecordGather(BasePlayer player, Item item)
         {
-            if (player == null || item == null || !player.userID.IsSteamId() || item.amount < 1) return;
-            EnqueueEvent("resource_gathered", new Dictionary<string, object>
+            if (item == null) return;
+            RecordGather(player, item.amount);
+        }
+
+        private void RecordGather(BasePlayer player, int amount)
+        {
+            if (player == null || !player.userID.IsSteamId() || amount < 1) return;
+            GatherBuffer buffer;
+            if (!_gatherBuffer.TryGetValue(player.userID, out buffer))
+                _gatherBuffer[player.userID] = buffer = new GatherBuffer { DisplayName = player.displayName };
+            buffer.DisplayName = player.displayName;
+            buffer.Amount = Math.Min(100000000, buffer.Amount + amount);
+        }
+
+        private void FlushGatherBuffer()
+        {
+            if (_gatherBuffer.Count == 0) return;
+            var snapshot = new Dictionary<ulong, GatherBuffer>(_gatherBuffer);
+            _gatherBuffer.Clear();
+            foreach (var pair in snapshot)
             {
-                ["playerId"] = player.userID.ToString(),
-                ["displayName"] = player.displayName,
-                ["amount"] = item.amount
-            });
+                if (pair.Value.Amount < 1) continue;
+                EnqueueEvent("resource_gathered", new Dictionary<string, object>
+                {
+                    ["playerId"] = pair.Key.ToString(),
+                    ["displayName"] = pair.Value.DisplayName,
+                    ["amount"] = pair.Value.Amount
+                });
+            }
         }
 
         [ConsoleCommand("rustylubstats.startwipe")]
@@ -234,7 +273,8 @@ namespace Oxide.Plugins
             var payload = JsonConvert.SerializeObject(_queue[0]);
             var headers = new Dictionary<string, string>
             {
-                ["Authorization"] = "Bearer " + _config.Secret
+                ["Authorization"] = "Bearer " + _config.Secret,
+                ["Content-Type"] = "application/json"
             };
 
             webrequest.Enqueue(_config.Endpoint, payload, (code, response) =>
