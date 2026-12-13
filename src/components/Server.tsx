@@ -36,7 +36,7 @@ export function ServerFacts({ server, lang }: { server: Server; lang: Lang }) {
     [en ? "Team limit" : "Команда", en ? `up to ${server.teamLimit} players` : `до ${server.teamLimit} человек`],
     [en ? "Slots" : "Слоты", String(server.maxPlayers)],
     [en ? "Region" : "Регион", en ? "Europe" : "Европа"],
-    [en ? "Wipe" : "Вайп", en ? "first Thursday of the month" : "первый четверг месяца"],
+    [en ? "Wipe" : "Вайп", en ? "1st and 3rd Thursday of the month" : "1-й и 3-й четверг месяца"],
   ];
   return <dl className="facts">{rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>;
 }
@@ -63,7 +63,7 @@ export function Home({ lang }: { lang: Lang }) {
     <section className="hero">
       <div className="hero-copy">
         <h1>{server.name}</h1>
-        <p className="hero-lead">{en ? "Classic Rust on a European server. Vanilla rates, no plugins, teams of up to 12, a fresh map every month." : "Классический Rust на европейском сервере. Рейты x1, без плагинов, команды до 12 человек, новая карта каждый месяц."}</p>
+        <p className="hero-lead">{en ? "Classic Rust on a European server. Vanilla rates, no plugins, teams of up to 12, two wipes a month." : "Классический Rust на европейском сервере. Рейты x1, без плагинов, команды до 12 человек, вайп дважды в месяц."}</p>
         {hasStatus && <ServerStatus language={lang} />}
         <ConnectBox server={server} lang={lang} />
         <NextWipe lang={lang} />

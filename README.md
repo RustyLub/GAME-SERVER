@@ -1,6 +1,6 @@
 # Rusty.Lub — GAME-SERVER
 
-Bilingual public website for the Rusty.Lub Rust server network. The server catalog is driven by a shared configuration; EU Long is the network's first listed server.
+Bilingual public website for the Rusty.Lub Rust server network. The server catalog is driven by a shared configuration; Yellow Medium is the network's first listed server.
 
 - Target production domains: https://rusty-lub.online and https://rusty-lub.ru (independent access, no cross-domain redirect).
 - Current live hosting: GitHub Pages serves the `.online` domain only until the dual-domain Cloudflare migration is activated.
@@ -9,11 +9,11 @@ Bilingual public website for the Rusty.Lub Rust server network. The server catal
 - Frontend: React 19 + TypeScript + Vite 8
 - Trusted backend: Firebase Hosting auth proxy → Node.js + Firebase Admin on Google Cloud Run
 
-## Current game server — EU Long
+## Current game server — Yellow Medium
 
 | Setting | Value |
 | --- | --- |
-| Server | Rusty.Lub EU Long |
+| Server | Rusty.Lub Yellow Medium |
 | Address | 202.36.95.125:26227 |
 | Console command | client.connect 202.36.95.125:26227 |
 | Region | Europe |
@@ -21,7 +21,7 @@ Bilingual public website for the Rusty.Lub Rust server network. The server catal
 | Map | Procedural |
 | Slots | 200 |
 | Team limit | 12 |
-| Wipe | First Thursday of each month |
+| Wipe | First and third Thursday of each month |
 
 Gameplay follows the classic Vanilla x1 ruleset; community and administration integrations are kept separate from gameplay balance.
 
@@ -40,7 +40,7 @@ Gameplay follows the classic Vanilla x1 ruleset; community and administration in
 
 ## Adding another network server
 
-Add a new entry to the `servers` array in `src/config/site.ts` with a unique `id` and URL-safe `slug`. The catalog, server detail route, Russian/English prerendered pages, metadata and sitemap entries are generated from that list. Keep `statusAvailable: false` until the public status API has been extended to return that specific server; the current status endpoint is for EU Long only. The current wipe calculator uses the network's first-Thursday Moscow-time schedule.
+Add a new entry to the `servers` array in `src/config/site.ts` with a unique `id` and URL-safe `slug`. The catalog, server detail route, Russian/English prerendered pages, metadata and sitemap entries are generated from that list. Keep `statusAvailable: false` until the public status API has been extended to return that specific server; the current status endpoint is for Yellow Medium only. The current wipe calculator uses the network's first-and-third-Thursday Moscow-time schedule.
 
 ## Local checks
 

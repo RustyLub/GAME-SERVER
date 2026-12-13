@@ -2,7 +2,7 @@
 
 ## Product
 
-The public site serves Rusty.Lub EU Long in Russian and English. It is a React 19 + TypeScript + Vite static application hosted by GitHub Pages. The game server is strictly Vanilla: no Carbon, Oxide/uMod or other plugins are installed or required.
+The public site serves Rusty.Lub Yellow Medium in Russian and English. It is a React 19 + TypeScript + Vite static application hosted by GitHub Pages. The game server is strictly Vanilla: no Carbon, Oxide/uMod or other plugins are installed or required.
 
 ## Runtime
 
