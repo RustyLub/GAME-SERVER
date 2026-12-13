@@ -1,0 +1,245 @@
+using System;
+using System.Collections.Generic;
+using Newtonsoft.Json;
+using Oxide.Core;
+using Oxide.Core.Libraries;
+using UnityEngine;
+
+namespace Oxide.Plugins
+{
+    [Info("RustyLubPlayerStats", "Rusty.Lub", "1.0.0")]
+    [Description("Collects public player statistics for the Rusty.Lub website.")]
+    public class RustyLubPlayerStats : RustPlugin
+    {
+        private PluginConfig _config;
+        private readonly Dictionary<ulong, DateTime> _sessions = new Dictionary<ulong, DateTime>();
+        private List<Dictionary<string, object>> _queue = new List<Dictionary<string, object>>();
+        private Timer _queueTimer;
+        private bool _sending;
+
+        private class PluginConfig
+        {
+            [JsonProperty("Stats API endpoint")]
+            public string Endpoint = "https://YOUR-BACKEND-URL/internal/rust-stats/event";
+
+            [JsonProperty("Ingestion secret")]
+            public string Secret = "CHANGE_ME_TO_A_LONG_RANDOM_SECRET";
+
+            [JsonProperty("Queue retry interval seconds")]
+            public float RetryInterval = 15f;
+        }
+
+        protected override void LoadDefaultConfig()
+        {
+            _config = new PluginConfig();
+            SaveConfig();
+        }
+
+        protected override void LoadConfig()
+        {
+            base.LoadConfig();
+            _config = Config.ReadObject<PluginConfig>() ?? new PluginConfig();
+            if (string.IsNullOrWhiteSpace(_config.Endpoint) || string.IsNullOrWhiteSpace(_config.Secret))
+                PrintWarning("Set the Stats API endpoint and ingestion secret in the plugin config.");
+        }
+
+        protected override void SaveConfig() => Config.WriteObject(_config, true);
+
+        private void Init()
+        {
+            try
+            {
+                _queue = Interface.Oxide.DataFileSystem.ReadObject<List<Dictionary<string, object>>>(Name) ?? new List<Dictionary<string, object>>();
+            }
+            catch
+            {
+                _queue = new List<Dictionary<string, object>>();
+            }
+        }
+
+        private void OnServerInitialized()
+        {
+            foreach (var player in BasePlayer.activePlayerList)
+                if (player != null && player.userID.IsSteamId())
+                    _sessions[player.userID] = DateTime.UtcNow;
+
+            _queueTimer = timer.Every(Mathf.Clamp(_config.RetryInterval, 5f, 120f), ProcessQueue);
+            ProcessQueue();
+        }
+
+        private void Unload()
+        {
+            foreach (var pair in _sessions)
+            {
+                var player = BasePlayer.FindByID(pair.Key);
+                if (player != null) SaveSession(player, pair.Value);
+            }
+            _sessions.Clear();
+            _queueTimer?.Destroy();
+            SaveQueue();
+        }
+
+        private void OnPlayerConnected(BasePlayer player)
+        {
+            if (player == null || !player.userID.IsSteamId()) return;
+            _sessions[player.userID] = DateTime.UtcNow;
+        }
+
+        private void OnPlayerDisconnected(BasePlayer player, string reason)
+        {
+            if (player == null || !player.userID.IsSteamId()) return;
+            DateTime started;
+            if (_sessions.TryGetValue(player.userID, out started))
+            {
+                SaveSession(player, started);
+                _sessions.Remove(player.userID);
+            }
+        }
+
+        private void OnServerSave()
+        {
+            var now = DateTime.UtcNow;
+            foreach (var pair in new Dictionary<ulong, DateTime>(_sessions))
+            {
+                var player = BasePlayer.FindByID(pair.Key);
+                if (player == null) continue;
+                SaveSession(player, pair.Value, now);
+                _sessions[pair.Key] = now;
+            }
+        }
+
+        private void SaveSession(BasePlayer player, DateTime started, DateTime? ended = null)
+        {
+            var seconds = (int)Math.Floor(((ended ?? DateTime.UtcNow) - started).TotalSeconds);
+            if (seconds < 1) return;
+            EnqueueEvent("session_end", new Dictionary<string, object>
+            {
+                ["playerId"] = player.userID.ToString(),
+                ["displayName"] = player.displayName,
+                ["seconds"] = Math.Min(seconds, 604800)
+            });
+        }
+
+        private void OnEntityDeath(BaseCombatEntity entity, HitInfo info)
+        {
+            var victim = entity as BasePlayer;
+            if (victim == null || !victim.userID.IsSteamId()) return;
+
+            var attacker = info == null ? null : info.InitiatorPlayer;
+            if (attacker != null && attacker.userID.IsSteamId() && attacker.userID != victim.userID)
+            {
+                EnqueueEvent("player_kill", new Dictionary<string, object>
+                {
+                    ["playerId"] = attacker.userID.ToString(),
+                    ["displayName"] = attacker.displayName,
+                    ["victimId"] = victim.userID.ToString(),
+                    ["victimName"] = victim.displayName
+                });
+            }
+            else
+            {
+                EnqueueEvent("player_death", new Dictionary<string, object>
+                {
+                    ["playerId"] = victim.userID.ToString(),
+                    ["displayName"] = victim.displayName
+                });
+            }
+        }
+
+        private void OnDispenserGather(ResourceDispenser dispenser, BasePlayer player, Item item)
+        {
+            RecordGather(player, item);
+        }
+
+        private void OnCollectiblePickup(Item item, BasePlayer player)
+        {
+            RecordGather(player, item);
+        }
+
+        private void RecordGather(BasePlayer player, Item item)
+        {
+            if (player == null || item == null || !player.userID.IsSteamId() || item.amount < 1) return;
+            EnqueueEvent("resource_gathered", new Dictionary<string, object>
+            {
+                ["playerId"] = player.userID.ToString(),
+                ["displayName"] = player.displayName,
+                ["amount"] = item.amount
+            });
+        }
+
+        [ConsoleCommand("rustylubstats.startwipe")]
+        private void StartWipe(ConsoleSystem.Arg arg)
+        {
+            if (arg.Connection != null && arg.Connection.authLevel < 2)
+            {
+                arg.ReplyWith("Permission denied.");
+                return;
+            }
+
+            var kind = arg.GetString(0, "map").ToLowerInvariant() == "global" ? "global" : "map";
+            var wipeId = DateTime.UtcNow.ToString("yyyyMMddHHmmss");
+            var label = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm") + " UTC";
+            EnqueueEvent("wipe_start", new Dictionary<string, object>
+            {
+                ["wipeId"] = wipeId,
+                ["wipeKind"] = kind,
+                ["label"] = label
+            });
+            arg.ReplyWith("Rusty.Lub stats: new " + kind + " wipe period queued (" + wipeId + ").");
+        }
+
+        private void EnqueueEvent(string type, Dictionary<string, object> values)
+        {
+            if (string.IsNullOrWhiteSpace(_config.Secret) || _config.Secret == "CHANGE_ME_TO_A_LONG_RANDOM_SECRET" ||
+                string.IsNullOrWhiteSpace(_config.Endpoint) || _config.Endpoint.Contains("YOUR-BACKEND-URL"))
+            {
+                PrintWarning("Stats plugin is not configured. Event was not queued.");
+                return;
+            }
+
+            var payload = new Dictionary<string, object>
+            {
+                ["eventId"] = Guid.NewGuid().ToString("N"),
+                ["type"] = type
+            };
+            foreach (var pair in values) payload[pair.Key] = pair.Value;
+            _queue.Add(payload);
+            if (_queue.Count > 5000) _queue.RemoveAt(0);
+            SaveQueue();
+            ProcessQueue();
+        }
+
+        private void ProcessQueue()
+        {
+            if (_sending || _queue.Count == 0) return;
+            if (string.IsNullOrWhiteSpace(_config.Secret) || _config.Secret == "CHANGE_ME_TO_A_LONG_RANDOM_SECRET") return;
+
+            _sending = true;
+            var payload = JsonConvert.SerializeObject(_queue[0]);
+            var headers = new Dictionary<string, string>
+            {
+                ["Authorization"] = "Bearer " + _config.Secret
+            };
+
+            webrequest.Enqueue(_config.Endpoint, payload, (code, response) =>
+            {
+                _sending = false;
+                if (code >= 200 && code < 300)
+                {
+                    if (_queue.Count > 0) _queue.RemoveAt(0);
+                    SaveQueue();
+                    ProcessQueue();
+                }
+                else
+                {
+                    PrintWarning("Stats API returned HTTP " + code + ". Event remains queued.");
+                }
+            }, this, RequestMethod.POST, headers, 10f);
+        }
+
+        private void SaveQueue()
+        {
+            Interface.Oxide.DataFileSystem.WriteObject(Name, _queue);
+        }
+    }
+}
