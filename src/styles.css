@@ -48,11 +48,21 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .92em; overflo
 
 /* Home page: full-screen backdrop, greeting and two actions. */
 .wipe-banner { display: block; padding: 9px 18px; background: var(--red); color: #fff; font-weight: 700; font-size: 16px; text-align: center; text-underline-offset: 4px; }
-.hero { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: max(520px, calc(100vh - 180px)); padding: 40px 18px 80px; text-align: center; background: linear-gradient(rgb(0 0 0 / .2), rgb(0 0 0 / .1) 60%, rgb(0 0 0 / .55)), url("/brand/hero.jpg") center bottom / cover no-repeat, #0b0809; text-shadow: 0 2px 14px rgb(0 0 0 / .8); }
-.hero h1 { max-width: 14em; font-size: clamp(44px, 7vw, 92px); }
-.hero p { font-size: clamp(20px, 2.2vw, 28px); margin-bottom: 30px; }
+.hero { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: clamp(380px, 56vh, 560px); padding: 44px 18px 56px; text-align: center; background: linear-gradient(rgb(0 0 0 / .2), rgb(0 0 0 / .1) 60%, rgb(0 0 0 / .55)), url("/brand/hero.jpg") center bottom / cover no-repeat, #0b0809; text-shadow: 0 2px 14px rgb(0 0 0 / .8); }
+.hero h1 { max-width: 16em; margin-bottom: 10px; font-size: clamp(32px, 4vw, 48px); }
+.hero p { font-size: clamp(18px, 1.6vw, 21px); margin-bottom: 24px; }
 .hero-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; text-shadow: none; }
-.hero-actions .btn { min-width: 220px; }
+.hero-actions .btn { min-width: 190px; }
+.home-live { align-items: center; }
+.home-live .connect { margin-bottom: 0; }
+.home-map { margin: 0; justify-self: center; width: 100%; max-width: 460px; }
+.home-map img { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 12px; border: 1px solid var(--line); background: #0b3b4b; }
+.home-map figcaption { margin-top: 8px; text-align: right; font-size: 16px; color: var(--muted); }
+.wipe-days { display: grid; gap: 14px; margin: 0 0 18px; }
+.wipe-days > div { display: flex; align-items: center; gap: 18px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--slab); }
+.wipe-days dt { min-width: 3em; font: 800 34px var(--display); color: var(--red-bright); }
+.wipe-days dd { display: flex; flex-direction: column; margin: 0; color: var(--muted); }
+.wipe-days strong { color: var(--silver); }
 .hero-actions .btn-ghost { background: rgb(0 0 0 / .55); }
 
 /* Server page: server on the left, map on the right, both visible without scrolling. */
@@ -205,7 +215,7 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .92em; overflo
   .rules-grid, .rule-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .connect .btn { width: 100%; }
 }
-@media (max-width: 520px) { .hero-actions, .hero-actions .btn, .server-list-actions, .server-list-actions .btn { width: 100%; } .steam-button span { display: none; } .logo span { display: none; } .logo img { margin-left: -16px; } .countdown span { min-width: 0; flex: 1; }  }
+@media (max-width: 520px) { .hero-actions, .hero-actions .btn, .server-list-actions, .server-list-actions .btn { width: 100%; } .steam-button span { display: none; } .logo span { display: none; } .logo img { margin-left: -16px; } .countdown span { display: flex; flex-direction: column; min-width: 0; flex: 1; padding: 8px 4px; }  }
 @media (max-width: 360px) { .logo span { display: none; } .logo img { margin-left: -16px; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 

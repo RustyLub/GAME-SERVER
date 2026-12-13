@@ -9,7 +9,7 @@ const hasStatus = Boolean(import.meta.env.VITE_API_BASE_URL?.trim());
 const RUSTMAPS_URL = "https://rustmaps.com/map/3750_1016260499";
 const RUSTMAPS_EMBED_IMAGE = "https://content.rustmaps.com/maps/291/ad65666e9dc347d1a93d9c5c99f72839/map_icons.png";
 
-export function ConnectBox({ server, lang }: { server: Server; lang: Lang }) {
+export function ConnectBox({ server, lang, play = true }: { server: Server; lang: Lang; play?: boolean }) {
   const en = lang === "en";
   const command = "client.connect " + server.address;
   const [copied, setCopied] = useState<"" | "ok" | "fail">("");
@@ -21,7 +21,7 @@ export function ConnectBox({ server, lang }: { server: Server; lang: Lang }) {
     <p>{en ? "Press F1 in Rust and paste:" : "Нажми F1 в игре и вставь:"}</p>
     <div className="connect-line"><code>{command}</code><button type="button" onClick={() => void copy()}>{copied === "ok" ? (en ? "Copied" : "Скопировано") : (en ? "Copy" : "Копировать")}</button></div>
     {copied === "fail" && <p role="alert">{en ? "Could not copy. Select the command and copy it manually." : "Не получилось скопировать. Выдели команду и скопируй вручную."}</p>}
-    <a className="btn btn-red" href={"steam://connect/" + server.address}>{en ? "Play through Steam" : "Играть через Steam"}</a>
+    {play && <a className="btn btn-red" href={"steam://connect/" + server.address}>{en ? "Play through Steam" : "Играть через Steam"}</a>}
   </div>;
 }
 
@@ -97,7 +97,7 @@ export function ServerShowcase({ server, lang }: { server: Server; lang: Lang })
     <section className="showcase">
       <div className="showcase-info">
         <h1>{server.name}</h1>
-        <p className="showcase-lead">{en ? "Classic European Rust. Vanilla x1, no donations or plugins." : "Классический европейский Rust. Vanilla x1, без доната и плагинов."}</p>
+        <p className="showcase-lead">{en ? "European vanilla x1, no gameplay plugins." : "Европейский Vanilla x1 без игровых плагинов."}</p>
         <OnlineCount id={server.battlemetricsId} lang={lang} />
         {hasStatus && server.statusAvailable && <ServerStatus language={lang} />}
         <NextWipe lang={lang} />
@@ -120,12 +120,54 @@ export function ServerShowcase({ server, lang }: { server: Server; lang: Lang })
 export function Home({ lang }: { lang: Lang }) {
   const en = lang === "en";
   const prefix = en ? "/en" : "";
-  return <section className="hero">
-    <h1>{en ? "Welcome to Rusty.Lub" : "Добро пожаловать на Rusty.Lub"}</h1>
-    <p>{en ? "Classic vanilla Rust in Europe" : "Классический Vanilla Rust в Европе"}</p>
-    <div className="hero-actions">
-      <a className="btn btn-red" href={prefix + "/store"}>{en ? "Store" : "Магазин"}</a>
-      <a className="btn btn-ghost" href={prefix + "/link"}>{en ? "Link your accounts" : "Привязать аккаунты"}</a>
-    </div>
-  </section>;
+  const server = SITE_CONFIG.server;
+  return <>
+    <section className="hero">
+      <h1>{en ? "Welcome to Rusty.Lub" : "Добро пожаловать на Rusty.Lub"}</h1>
+      <p>{en ? "Vanilla x1 with no items for money. A fresh map twice a month." : "Рейты x1, без предметов за деньги. Новая карта дважды в месяц."}</p>
+      <div className="hero-actions">
+        <a className="btn btn-red" href={"steam://connect/" + server.address}>{en ? "Play" : "Играть"}</a>
+        <a className="btn btn-ghost" href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">{en ? "Join Discord" : "Зайти в Discord"}</a>
+      </div>
+    </section>
+    <section className="content-section split home-live">
+      <div>
+        <h2>{server.name}</h2>
+        <OnlineCount id={server.battlemetricsId} lang={lang} />
+        {hasStatus && server.statusAvailable && <ServerStatus language={lang} />}
+        <NextWipe lang={lang} />
+        <WipeCountdown lang={lang} />
+        <ConnectBox server={server} lang={lang} play={false} />
+      </div>
+      <figure className="home-map">
+        <a href={prefix + "/servers/" + server.slug}><img src={RUSTMAPS_EMBED_IMAGE} width="1200" height="1200" loading="lazy" alt={en ? "Current server map" : "Текущая карта сервера"} /></a>
+        <figcaption><a href={RUSTMAPS_URL} target="_blank" rel="noreferrer">{en ? "Open the full map on RustMaps" : "Открыть полную карту на RustMaps"}</a></figcaption>
+      </figure>
+    </section>
+    <section className="content-section split">
+      <div>
+        <h2>{en ? "What the server is like" : "Что за сервер"}</h2>
+        <p>{en ? "Gathering, crafting and raiding work as in the original game: no gameplay plugins and no boosted rates. Clans and alliances are allowed, one team holds up to 12 players." : "Добыча, крафт и рейды как в оригинальной игре: без игровых плагинов и повышенных рейтов. Кланы и альянсы разрешены, в одной команде до 12 игроков."}</p>
+        <ServerFacts server={server} lang={lang} />
+      </div>
+      <div>
+        <h2>{en ? "Two wipes a month" : "Два вайпа в месяц"}</h2>
+        <dl className="wipe-days">
+          <div><dt>{en ? "7th" : "7-го"}</dt><dd><strong>Global wipe</strong>{en ? "New map, blueprints are reset." : "Новая карта, чертежи сбрасываются."}</dd></div>
+          <div><dt>{en ? "24th" : "24-го"}</dt><dd><strong>{en ? "Map wipe" : "Вайп карты"}</strong>{en ? "New map, blueprints stay." : "Новая карта, чертежи остаются."}</dd></div>
+        </dl>
+        <p>{en ? "Both at 22:00 Moscow time. Changes are announced on Discord." : "Оба в 22:00 по Москве. О переносах пишем в Discord."}</p>
+        <a className="text-link" href={prefix + "/wipes"}>{en ? "Wipe schedule" : "Расписание вайпов"}</a>
+      </div>
+    </section>
+    <section className="content-section">
+      <h2>{en ? "Three rules" : "Три правила"}</h2>
+      <div className="rules-grid">
+        <div><h3>{en ? "No cheats" : "Без читов"}</h3><p>{en ? "Cheats and third-party software that give an unfair advantage are prohibited." : "Читы и сторонние программы, дающие нечестное преимущество, запрещены."}</p></div>
+        <div><h3>{en ? "No harassment" : "Без травли"}</h3><p>{en ? "No harassment, threats or targeted abuse." : "Нельзя травить, угрожать и целенаправленно оскорблять игроков."}</p></div>
+        <div><h3>{en ? "Teams up to 12" : "Команда до 12"}</h3><p>{en ? "Clans and alliances are allowed, one team holds up to 12 players." : "Кланы и альянсы разрешены, в одной команде не больше 12 человек."}</p></div>
+      </div>
+      <a className="text-link" href={prefix + "/rules"}>{en ? "All community rules" : "Все правила"}</a>
+    </section>
+  </>;
 }

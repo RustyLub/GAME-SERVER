@@ -14,17 +14,17 @@ type NavItem = readonly [string, string];
 type NavEntry = NavItem | { label: string; items: readonly NavItem[] };
 const ruNav: readonly NavEntry[] = [
   ["/", "Главная"],
-  ["/store", "Магазин"],
   { label: "Серверы", items: [["/servers", "Список серверов"], ["/wipes", "Вайпы"], ["/leaderboards", "Рейтинг"]] },
   { label: "Сообщество", items: [["/rules", "Правила"], ["/link", "Привязка аккаунтов"]] },
   ["/support", "Поддержка"],
+  ["/store", "Магазин"],
 ];
 const enNav: readonly NavEntry[] = [
   ["/", "Home"],
-  ["/store", "Store"],
   { label: "Servers", items: [["/servers", "Server list"], ["/wipes", "Wipes"], ["/leaderboards", "Leaderboard"]] },
   { label: "Community", items: [["/rules", "Rules"], ["/link", "Link accounts"]] },
   ["/support", "Support"],
+  ["/store", "Store"],
 ];
 function App({ initialPath }: { initialPath?: string } = {}) {
   const getPath = () => initialPath ?? (typeof window !== "undefined" ? window.location.pathname.replace(/\/$/, "") || "/" : "/");
