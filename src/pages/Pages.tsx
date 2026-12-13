@@ -3,6 +3,7 @@ import { SITE_CONFIG, formatNextWipe } from "../config/site";
 import { ConnectBox, Home, IslandMap, NextWipe, ServerFacts, ServerList } from "../components/Server";
 
 import OnlineCount from "../components/OnlineCount";
+import PlayerLeaderboard from "../components/PlayerLeaderboard";
 const AccountPanel = lazy(() => import("../AccountPanel"));
 
 export const pageMeta: Record<string, { title: string; description: string }> = {
@@ -16,7 +17,7 @@ export const pageMeta: Record<string, { title: string; description: string }> = 
   "/terms": { title: "Условия использования — Rusty.Lub", description: "Условия использования сайта и сервисов Rusty.Lub." },
   "/account": { title: "Личный кабинет — Rusty.Lub", description: "Вход через Steam и профиль игрока Rusty.Lub." },
   "/link": { title: "Привязка аккаунтов — Rusty.Lub", description: "Связь игровых и community-аккаунтов Rusty.Lub." },
-  "/leaderboards": { title: "Рейтинг игроков — скоро | Rusty.Lub", description: "Общий рейтинг игроков серверов сети Rusty.Lub скоро появится." },
+  "/leaderboards": { title: "Статистика игроков — Rusty.Lub", description: "Рейтинг игроков Rusty.Lub EU Medium за текущий вайп, прошлые вайпы и всё время." },
   "/store": { title: "VIP Queue Pass — Магазин Rusty.Lub", description: "Разовый VIP Queue Pass на 7 дней для игровых серверов Rusty.Lub." },
   "/en": { title: "Rusty.Lub — Rust server network and gaming community", description: "Rusty.Lub EU Medium: classic vanilla Rust, connection address, wipe schedule and rules." },
   "/en/servers": { title: "Rusty.Lub Servers — Game Server Directory", description: "Browse the Rusty.Lub server network and choose a game server." },
@@ -134,7 +135,7 @@ export function LinkPage() {
  return <section className="content-section page-section"><PageTitle title={"Привязка аккаунтов"} subtitle="Войди через Steam, затем привяжи Discord к своему профилю Rusty.Lub." /><Suspense fallback={<div className="page-panel" role="status">ЗАГРУЗКА…</div>}><AccountPanel /></Suspense></section>;
 }
 export function LeaderboardsPage() {
- return <section className="content-section page-section"><PageTitle title={"Рейтинг игроков"} subtitle="Таблица появится после подключения проверенного источника игровой статистики." /><Panel><h2>Статистика не подключена</h2><p className="page-lead">Пока нет подтверждённого источника данных об игровом времени, убийствах и других показателях. Поэтому здесь не отображаются вымышленные рейтинги.</p></Panel></section>;
+ return <section className="content-section page-section"><PageTitle title={"Рейтинг игроков"} subtitle="Статистика с игрового сервера: текущий вайп, архив предыдущих вайпов и общие показатели за всё время." /><PlayerLeaderboard lang="ru" /></section>;
 }
 export function StorePage() {
  return <section className="content-section page-section"><PageTitle title={"Магазин"} subtitle="VIP Queue Pass — разовый пропуск на 7 дней." /><Panel><h2>VIP Queue Pass на 7 дней</h2><p className="page-lead">Пропуск использует штатное право Rust на пропуск очереди. Сервер остаётся строго Vanilla: никаких Carbon, Oxide или других плагинов. Он не даёт предметы, ресурсы, повышенные рейты или гарантированный свободный слот. Срок действия начинается после подтверждения оплаты и выдачи права.</p><Suspense fallback={<div className="page-panel" role="status">ЗАГРУЗКА…</div>}><AccountPanel /></Suspense></Panel></section>;
