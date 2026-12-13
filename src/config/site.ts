@@ -14,24 +14,31 @@ export function isNoindexRoute(path: string): boolean {
 export const SITE_CONFIG = {
   servers,
   server: servers[0],
-  wipe: { timezone: "Europe/Moscow", summerMonths: [4, 5, 6, 7, 8, 9, 10], summerHour: 21, winterHour: 22, weekday: 4, weeks: [1, 3] },
+  wipe: { timezone: "Europe/Moscow", dayOfMonth: [7, 22] as const, hour: 22 },
 } as const;
+
+export type WipeKind = "global" | "map";
 
 export function getNextWipe(now = new Date()) {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: SITE_CONFIG.wipe.timezone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
   const part = (type: string) => Number(parts.find((item) => item.type === type)?.value);
   const year = part("year");
   const month = part("month");
-  const { weekday, weeks, summerMonths, summerHour, winterHour } = SITE_CONFIG.wipe;
-  // Wipes of this month and the next one; the first that is still ahead wins.
-  const upcoming = [0, 1].flatMap((offset) => {
+  const day = part("day");
+  const candidates = [0, 1].flatMap((offset) => {
     const firstOfMonth = new Date(Date.UTC(year, month - 1 + offset, 1));
     const targetMonth = firstOfMonth.getUTCMonth() + 1;
-    const firstDay = 1 + ((weekday - firstOfMonth.getUTCDay() + 7) % 7);
-    const hour = (summerMonths as readonly number[]).includes(targetMonth) ? summerHour : winterHour;
-    return weeks.map((week) => ({ date: new Date(Date.UTC(firstOfMonth.getUTCFullYear(), targetMonth - 1, firstDay + (week - 1) * 7)), hour }));
+    return SITE_CONFIG.wipe.dayOfMonth.map((date) => ({
+      date: new Date(Date.UTC(firstOfMonth.getUTCFullYear(), targetMonth - 1, date)),
+      hour: SITE_CONFIG.wipe.hour,
+      kind: date === 7 ? "global" as const : "map" as const,
+    }));
   });
-  const next = upcoming.find((wipe) => now.getTime() < wipe.date.getTime() + (wipe.hour - 3) * 3_600_000)!;
+  const next = candidates.find((wipe) => {
+    const wipeUtc = wipe.date.getTime() + (wipe.hour - 3) * 3_600_000;
+    const todayUtc = Date.UTC(year, month - 1, day);
+    return wipe.date.getTime() > todayUtc || (wipe.date.getTime() === todayUtc && now.getTime() < wipeUtc);
+  })!;
   return { ...next, timezone: SITE_CONFIG.wipe.timezone };
 }
 
@@ -40,5 +47,6 @@ export function formatNextWipe(locale: "ru-RU" | "en-GB" = "ru-RU") {
   return {
     date: new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(wipe.date),
     time: String(wipe.hour).padStart(2, "0") + ":00 MSK",
+    kind: wipe.kind,
   };
 }
