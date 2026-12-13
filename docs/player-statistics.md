@@ -1,80 +1,106 @@
-# Rusty.Lub player statistics
+# Статистика игроков Rusty.Lub — настройка и запуск
 
-The player leaderboard uses real game-server events. The Carbon plugin does not change gameplay; it reports player activity to the backend.
+## Что уже реализовано
 
-## Collected data
+На сайте есть таблица игроков с двумя режимами: статистика текущего вайпа и общая статистика за всё время. Можно переключать периоды вайпов и сортировать игроков по убийствам, PvP-убийствам, смертям, времени игры и собранным ресурсам.
 
-- PvP kills and player deaths
-- Playtime, measured from connect/disconnect and periodic server-save checkpoints
-- Total gathered resource amount
-- Separate current-wipe and lifetime totals
-- A historical leaderboard for each recorded wipe
+На сервере статистика собирается Carbon-плагином. Он не меняет игровой процесс и отправляет события на backend.
 
-Data collection starts when the plugin is installed. Historical statistics from before installation cannot be reconstructed.
+**Важно:** публикация сайта сама по себе не запускает сбор данных. Он начнётся после подключения секрета к Cloud Run и установки плагина на Rust-сервер. Данные за периоды до установки плагина восстановить нельзя.
 
-## Backend secret
+## Какие данные собираются
 
-Create a long random secret and store it in Google Secret Manager. Do not put the value in Git, website environment variables, or public plugin source.
+- убийства игроков и смерти;
+- время игры (подключение, отключение и контрольные сохранения сервера);
+- количество собранных ресурсов;
+- отдельные показатели текущего вайпа и всего времени;
+- архив статистики по завершённым вайпам.
 
-\`\`\`bash
+## 1. Подготовить секрет для backend
+
+Секрет нужен, чтобы посторонние не могли отправлять поддельную статистику на сайт. Одно и то же значение будет задано в Google Secret Manager и в конфигурации Carbon-плагина. Не публикуйте его и не добавляйте в Git.
+
+В терминале, где настроен Google Cloud CLI и выбран нужный проект, выполните:
+
+```bash
 openssl rand -hex 32
+```
+
+Скопируйте полученную строку. Затем создайте секрет:
+
+```bash
 gcloud secrets create rusty-lub-rust-stats-ingest --replication-policy=automatic
+```
+
+Добавьте скопированную строку как версию секрета (команда попросит ввести значение безопасным способом через файл или терминал). Пример для переменной окружения, в которую вы заранее вставили сгенерированную строку:
+
+```bash
 printf '%s' "$RUST_STATS_INGEST_SECRET" | gcloud secrets versions add rusty-lub-rust-stats-ingest --data-file=-
-\`\`\`
+```
 
-Grant the Cloud Run runtime service account access to this secret:
+Узнайте, под каким сервисным аккаунтом работает Cloud Run, и выдайте ему доступ к секрету:
 
-\`\`\`bash
-gcloud secrets add-iam-policy-binding rusty-lub-rust-stats-ingest \\
-  --member="serviceAccount:$RUNTIME_SERVICE_ACCOUNT" \\
+```bash
+gcloud secrets add-iam-policy-binding rusty-lub-rust-stats-ingest \
+  --member="serviceAccount:$RUNTIME_SERVICE_ACCOUNT" \
   --role="roles/secretmanager.secretAccessor"
-\`\`\`
+```
 
-When running \`backend/deploy-cloud-run.sh\`, set:
+При деплое backend задайте:
 
-\`\`\`bash
+```bash
 RUST_STATS_INGEST_SECRET_SECRET_NAME=rusty-lub-rust-stats-ingest
-\`\`\`
+```
 
-The deploy script maps the secret to the backend environment variable \`RUST_STATS_INGEST_SECRET\`.
+Скрипт `backend/deploy-cloud-run.sh` подключит секрет к backend под переменной `RUST_STATS_INGEST_SECRET`.
 
-## Carbon plugin installation
+## 2. Установить Carbon-плагин на Rust-сервер
 
-1. Deploy the backend and note its HTTPS public URL (the same base URL used by \`VITE_API_BASE_URL\`).
-2. Copy \`carbon/RustyLubPlayerStats.cs\` to the server's Carbon plugins directory.
-3. Load it from the server console:
+1. Скопируйте файл `carbon/RustyLubPlayerStats.cs` в папку плагинов Carbon на сервере.
+2. Загрузите плагин в консоли сервера:
 
-   \`\`\`text
+   ```text
    c.load RustyLubPlayerStats
-   \`\`\`
+   ```
 
-4. Open the generated plugin configuration, usually \`carbon/config/RustyLubPlayerStats.json\`.
-5. Set \`Stats API endpoint\` to \`https://YOUR-BACKEND-URL/internal/rust-stats/event\`.
-6. Set \`Ingestion secret\` to the exact same secret stored in Secret Manager.
-7. Reload the plugin with \`c.reload RustyLubPlayerStats\`.
+3. После первой загрузки откройте созданный конфиг: обычно это `carbon/config/RustyLubPlayerStats.json`.
+4. В параметре адреса API укажите полный адрес backend:
 
-The plugin keeps a local persistent delivery queue and retries events when the backend is temporarily unavailable. Gathered resources are batched per player and sent about every five minutes (or during server saves) to avoid sending a request for every resource tick.
+   ```text
+   https://АДРЕС-БЭКЕНДА/internal/rust-stats/event
+   ```
 
-## Wipe periods
+5. В параметр секрета вставьте то же значение, которое добавили в Google Secret Manager.
+6. Перезагрузите плагин:
 
-The plugin watches the Rust \`OnNewSave\` hook. It classifies a new period as Global when the Moscow date is the 7th; other new saves are classified as Map wipes. This matches the current Rusty.Lub schedule (7th and 24th).
+   ```text
+   c.reload RustyLubPlayerStats
+   ```
 
-If a wipe is moved to another date or the hook did not fire, an administrator can start a period manually from server console or RCON:
+Плагин хранит очередь неотправленных событий и повторяет отправку при временной недоступности backend. Ресурсы группируются и отправляются примерно раз в пять минут или при сохранении сервера, чтобы не создавать лишние запросы.
 
-\`\`\`text
+## 3. Периоды вайпов
+
+Плагин отслеживает создание нового сохранения Rust. Если дата по московскому времени — 7-е число, период помечается как Global; остальные новые сохранения — как Map. Это соответствует расписанию Rusty.Lub: глобальный вайп 7-го числа и вайп карты 24-го числа.
+
+Если дата вайпа изменилась или автоматическое событие не сработало, администратор может вручную начать период через консоль сервера или RCON:
+
+```text
 rustylubstats.startwipe global
 rustylubstats.startwipe map
-\`\`\`
+```
 
-Run only one command for a wipe. The plugin suppresses duplicate starts within ten minutes.
+Для одного вайпа выполняйте только одну команду. Повторный запуск в течение десяти минут блокируется.
 
-## Public API
+## 4. Проверка и технические адреса
 
-- \`GET /public/player-stats?scope=current&sort=kills&limit=50\`
-- \`GET /public/player-stats?scope=alltime&sort=playtimeSeconds&limit=50\`
-- \`GET /public/player-stats/wipes\`
-- \`GET /public/player-stats?scope=current&wipeId=WIPE_ID&sort=pvpKills\`
+Публичные методы backend:
 
-Supported sort keys: \`kills\`, \`deaths\`, \`pvpKills\`, \`playtimeSeconds\`, \`resourcesGathered\`.
+- `GET /public/player-stats?scope=current&sort=kills&limit=50` — текущий вайп;
+- `GET /public/player-stats?scope=alltime&sort=playtimeSeconds&limit=50` — всё время;
+- `GET /public/player-stats/wipes` — архив вайпов;
+- `GET /public/player-stats?scope=current&wipeId=WIPE_ID&sort=pvpKills` — выбранный период.
 
-The backend stores lifetime aggregates in \`rustStatsPlayers\`, per-wipe aggregates in \`rustStatsWipes/{wipeId}/players\`, and idempotency records in \`rustStatsEvents\`. Firestore client rules deny direct public writes; all writes go through the authenticated backend endpoint.
+Поддерживаемая сортировка: `kills`, `deaths`, `pvpKills`, `playtimeSeconds`, `resourcesGathered`.
+
+Данные хранятся в Firestore: общая статистика — `rustStatsPlayers`, статистика по вайпам — `rustStatsWipes/{wipeId}/players`, защита от повторного учёта событий — `rustStatsEvents`. Запись выполняется только через защищённый backend endpoint.
