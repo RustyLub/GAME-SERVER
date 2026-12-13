@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { SITE_CONFIG, formatNextWipe, getNextWipe } from "../config/site";
 import ServerStatus from "./ServerStatus";
+import OnlineCount from "./OnlineCount";
 
 export type Lang = "ru" | "en";
 type Server = (typeof SITE_CONFIG.servers)[number];
@@ -102,7 +103,7 @@ export function Home({ lang }: { lang: Lang }) {
         <div className="server-feature-body">
           <h3><a href={prefix + "/servers/" + server.slug}>{server.name}</a></h3>
           <p>{en ? `Vanilla x1, teams up to ${server.teamLimit}, alliances allowed, ${server.maxPlayers} slots` : `Vanilla x1, команды до ${server.teamLimit}, альянсы разрешены, ${server.maxPlayers} слотов`}</p>
-          {hasStatus && <ServerStatus language={lang} />}
+          <OnlineCount id={server.battlemetricsId} host={server.host} lang={lang} />
           <NextWipe lang={lang} />
           <WipeCountdown lang={lang} />
           <ConnectBox server={server} lang={lang} />

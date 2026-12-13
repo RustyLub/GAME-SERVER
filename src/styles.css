@@ -195,3 +195,9 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .92em; overflo
 @media (max-width: 520px) { .steam-button span { display: none; } .logo span { display: none; } .logo img { margin-left: -16px; } .server-feature-body { padding: 18px; } .countdown span { min-width: 0; flex: 1; } .hero-actions, .hero-actions .btn { width: 100%; } }
 @media (max-width: 360px) { .logo span { display: none; } .logo img { margin-left: -16px; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+.online-count { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; color: var(--muted); }
+.online-count span { display: inline-flex; align-items: center; gap: 8px; }
+.online-count b { color: var(--silver); font-size: 22px; }
+.online-count i { width: 9px; height: 9px; border-radius: 50%; background: #83b86a; }
+.online-count.is-offline i { background: var(--red-bright); }
