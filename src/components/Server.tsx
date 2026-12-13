@@ -6,7 +6,7 @@ export type Lang = "ru" | "en";
 type Server = (typeof SITE_CONFIG.servers)[number];
 const hasStatus = Boolean(import.meta.env.VITE_API_BASE_URL?.trim());
 const RUSTMAPS_URL = "https://rustmaps.com/map/3750_1016260499";
-const RUSTMAPS_EMBED_IMAGE = "https://rustmaps.com/map/3750_1016260499?embed=i";
+const RUSTMAPS_EMBED_IMAGE = "https://content.rustmaps.com/maps/291/ad65666e9dc347d1a93d9c5c99f72839/map_icons.png";
 
 export function ConnectBox({ server, lang }: { server: Server; lang: Lang }) {
   const en = lang === "en";
