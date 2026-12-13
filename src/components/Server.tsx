@@ -5,6 +5,8 @@ import ServerStatus from "./ServerStatus";
 export type Lang = "ru" | "en";
 type Server = (typeof SITE_CONFIG.servers)[number];
 const hasStatus = Boolean(import.meta.env.VITE_API_BASE_URL?.trim());
+const RUSTMAPS_URL = "https://rustmaps.com/map/3750_1016260499";
+const RUSTMAPS_EMBED_IMAGE = "https://rustmaps.com/map/3750_1016260499?embed=i";
 
 export function ConnectBox({ server, lang }: { server: Server; lang: Lang }) {
   const en = lang === "en";
@@ -25,7 +27,7 @@ export function ConnectBox({ server, lang }: { server: Server; lang: Lang }) {
 export function NextWipe({ lang }: { lang: Lang }) {
   const en = lang === "en";
   const wipe = formatNextWipe(en ? "en-GB" : "ru-RU");
-  return <p className="next-wipe">{en ? "Next wipe: " : "Следующий вайп: "}<strong suppressHydrationWarning>{wipe.date.replace(/\s?г\.$/, "")}, {wipe.time.replace("MSK", en ? "Moscow time" : "МСК")}</strong></p>;
+  return <p className="next-wipe">{en ? "Next wipe: " : "Следующий вайп: "}<strong suppressHydrationWarning>{wipe.date.replace(/\\s?г\\.$/, "")}, {wipe.time.replace("MSK", en ? "Moscow time" : "МСК")}</strong></p>;
 }
 
 export function ServerFacts({ server, lang }: { server: Server; lang: Lang }) {
@@ -43,7 +45,12 @@ export function ServerFacts({ server, lang }: { server: Server; lang: Lang }) {
 
 export function IslandMap({ lang }: { lang: Lang }) {
   const en = lang === "en";
-  return <figure className="island"><img src="/island.svg" width="800" height="800" alt={en ? "Illustration of an island map" : "Рисунок карты острова"} /><figcaption>{en ? "An illustration, not the current server map." : "Это рисунок, а не карта текущего вайпа."}</figcaption></figure>;
+  return <figure className="island">
+    <a href={RUSTMAPS_URL} target="_blank" rel="noreferrer" aria-label={en ? "Open the current Rusty.Lub map on RustMaps" : "Открыть актуальную карту Rusty.Lub на RustMaps"}>
+      <img src={RUSTMAPS_EMBED_IMAGE} width="1200" height="1200" loading="lazy" alt={en ? "Current Rusty.Lub server map, size 3750, seed 1016260499" : "Текущая карта сервера Rusty.Lub, размер 3750, seed 1016260499"} />
+    </a>
+    <figcaption>{en ? "Current server map · 3750 · seed 1016260499 · Open full map on RustMaps." : "Текущая карта сервера · 3750 · seed 1016260499 · Открыть полную карту на RustMaps."}</figcaption>
+  </figure>;
 }
 
 export function ServerList({ lang }: { lang: Lang }) {
