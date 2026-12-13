@@ -772,8 +772,12 @@ app.get("/public/player-stats", async (req, res) => {
 
 app.get("/public/player-stats/wipes", async (_req, res) => {
   try {
-    const snapshot = await db.collection(RUST_STATS_WIPES_COLLECTION).orderBy("startedAt", "desc").limit(30).get();
-    const wipes = snapshot.docs.map((doc) => {
+    const [snapshot, meta] = await Promise.all([
+      db.collection(RUST_STATS_WIPES_COLLECTION).orderBy("startedAt", "desc").limit(31).get(),
+      RUST_STATS_META_DOC.get(),
+    ]);
+    const currentWipeId = meta.data()?.currentWipeId || null;
+    const wipes = snapshot.docs.filter((doc) => doc.id !== currentWipeId).slice(0, 30).map((doc) => {
       const data = doc.data();
       return {
         wipeId: doc.id,
