@@ -10,11 +10,11 @@ import {
 } from "./pages/EnglishPages";
 
 const ruNav = [
-  ["/servers", "Серверы"], ["/wipes", "Вайпы"], ["/rules", "Сообщество"],
+  ["/servers", "Серверы"], ["/wipes", "Вайпы"], ["/rules", "Правила"],
   ["/support", "Поддержка"], ["/leaderboards", "Рейтинг"], ["/store", "Магазин"], ["/account", "Личный кабинет"],
 ] as const;
 const enNav = [
-  ["/servers", "Servers"], ["/wipes", "Wipes"], ["/rules", "Community"],
+  ["/servers", "Servers"], ["/wipes", "Wipes"], ["/rules", "Rules"],
   ["/support", "Support"], ["/leaderboards", "Leaderboard"], ["/store", "Store"], ["/account", "Account"],
 ] as const;
 function App({ initialPath }: { initialPath?: string } = {}) {
@@ -89,30 +89,35 @@ function App({ initialPath }: { initialPath?: string } = {}) {
 
   return <div className="app-shell">
     <a className="skip-link" href="#main-content">{isEnglish ? "Skip to content" : "Перейти к содержимому"}</a>
-    <div className="topline">
-      <span><i className="live-dot" /> RUSTY.LUB NETWORK</span>
-      <span className="topline-center">RUST SERVERS · COMMUNITY</span>
-      <a href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">{isEnglish ? "OUR DISCORD" : "НАШ DISCORD"} <b>↗</b></a>
-    </div>
     <header className="header">
       <a className="logo" href={localize("/")} aria-label="Rusty.Lub — home">
-        <span className="logo-symbol">R<span>.</span></span>
-        <span className="logo-word">RUSTY<span>.LUB</span><small>RUST SERVER NETWORK</small></span>
+        <img src="/brand/rustylub-logo.jpeg" width="1280" height="853" alt="" /><span>Rusty.Lub</span>
       </a>
       <nav id="primary-navigation" className={"main-nav " + (menuOpen ? "nav-open" : "")} aria-label={isEnglish ? "Main navigation" : "Основная навигация"}>
         {nav.map(([url, label]) => <a key={url} href={localize(url)} aria-current={routePath === url ? "page" : undefined} onClick={() => setMenuOpen(false)}>{label}</a>)}
       </nav>
       <div className="header-actions">
         <a className="language-switch" href={languageHref} lang={isEnglish ? "ru" : "en"} aria-label={isEnglish ? "Switch to Russian" : "Switch to English"}>{isEnglish ? "RU" : "EN"}</a>
-        <a className="login-button" href={localize("/account")}>{isEnglish ? "PLAYER ACCOUNT" : "ЛИЧНЫЙ КАБИНЕТ"} <span>↗</span></a>
+        <a className="header-discord" href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">Discord</a>
       </div>
       <button className="mobile-menu" type="button" onClick={() => setMenuOpen(!menuOpen)} aria-label={menuOpen ? (isEnglish ? "Close menu" : "Закрыть меню") : (isEnglish ? "Open menu" : "Открыть меню")} aria-expanded={menuOpen} aria-controls="primary-navigation">{menuOpen ? "✕" : "☰"}</button>
     </header>
     <main id="main-content">{activePage || (isEnglish ? <NotFoundPageEn /> : <NotFoundPage />)}</main>
     <footer className="footer">
-      <a className="logo" href={localize("/")}><span className="logo-symbol">R<span>.</span></span><span className="logo-word">RUSTY<span>.LUB</span><small>RUST SERVER NETWORK</small></span></a>
-      <span>RUSTY.LUB / RUST SERVER NETWORK</span>
-      <span><a href={localize("/servers")}>{isEnglish ? "SERVERS" : "СЕРВЕРЫ"}</a> · <a href={localize("/wipes")}>{isEnglish ? "WIPES" : "ВАЙПЫ"}</a> · <a href={localize("/rules")}>{isEnglish ? "RULES" : "ПРАВИЛА"}</a> · <a href={localize("/support")}>{isEnglish ? "SUPPORT" : "ПОДДЕРЖКА"}</a> · <a href={localize("/link")}>{isEnglish ? "LINK ACCOUNTS" : "ПРИВЯЗКА"}</a> · <a href={localize("/leaderboards")}>{isEnglish ? "RANKING" : "РЕЙТИНГ"}</a> · <a href={localize("/store")}>{isEnglish ? "STORE" : "МАГАЗИН"}</a> · <a href={localize("/privacy")}>{isEnglish ? "PRIVACY" : "КОНФИДЕНЦИАЛЬНОСТЬ"}</a> · <a href={localize("/cookies")}>{isEnglish ? "COOKIES" : "COOKIES"}</a> · <a href={localize("/terms")}>{isEnglish ? "TERMS" : "УСЛОВИЯ"}</a> · <a href="mailto:rusty.lub-slq@inbox.ru">CONTACT</a> · © 2026 RUSTY.LUB</span>
+      <nav aria-label={isEnglish ? "Footer" : "Нижнее меню"}>
+        <a href={localize("/servers")}>{isEnglish ? "Servers" : "Серверы"}</a>
+        <a href={localize("/wipes")}>{isEnglish ? "Wipes" : "Вайпы"}</a>
+        <a href={localize("/rules")}>{isEnglish ? "Rules" : "Правила"}</a>
+        <a href={localize("/support")}>{isEnglish ? "Support" : "Поддержка"}</a>
+        <a href={localize("/link")}>{isEnglish ? "Link accounts" : "Привязка аккаунтов"}</a>
+        <a href={localize("/leaderboards")}>{isEnglish ? "Leaderboard" : "Рейтинг"}</a>
+        <a href={localize("/store")}>{isEnglish ? "Store" : "Магазин"}</a>
+        <a href={localize("/privacy")}>{isEnglish ? "Privacy" : "Конфиденциальность"}</a>
+        <a href={localize("/cookies")}>{isEnglish ? "Cookies" : "Cookies"}</a>
+        <a href={localize("/terms")}>{isEnglish ? "Terms" : "Условия"}</a>
+        <a href="mailto:rusty.lub-slq@inbox.ru">rusty.lub-slq@inbox.ru</a>
+      </nav>
+      <p>© 2026 Rusty.Lub. {isEnglish ? "An unofficial project, not affiliated with Facepunch Studios." : "Неофициальный проект, не связан с Facepunch Studios."}</p>
     </footer>
   </div>;
 }

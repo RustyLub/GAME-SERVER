@@ -1,0 +1,94 @@
+import { useState } from "react";
+import { SITE_CONFIG, formatNextWipe } from "../config/site";
+import ServerStatus from "./ServerStatus";
+
+export type Lang = "ru" | "en";
+type Server = (typeof SITE_CONFIG.servers)[number];
+const hasStatus = Boolean(import.meta.env.VITE_API_BASE_URL?.trim());
+
+export function ConnectBox({ server, lang }: { server: Server; lang: Lang }) {
+  const en = lang === "en";
+  const command = "client.connect " + server.address;
+  const [copied, setCopied] = useState<"" | "ok" | "fail">("");
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(command); setCopied("ok"); }
+    catch { setCopied("fail"); }
+  };
+  return <div className="connect">
+    <p>{en ? "Press F1 in Rust and paste:" : "Нажми F1 в игре и вставь:"}</p>
+    <div className="connect-line"><code>{command}</code><button type="button" onClick={() => void copy()}>{copied === "ok" ? (en ? "Copied" : "Скопировано") : (en ? "Copy" : "Копировать")}</button></div>
+    {copied === "fail" && <p role="alert">{en ? "Could not copy. Select the command and copy it manually." : "Не получилось скопировать. Выдели команду и скопируй вручную."}</p>}
+    <a className="btn btn-red" href={"steam://connect/" + server.address}>{en ? "Play through Steam" : "Играть через Steam"}</a>
+  </div>;
+}
+
+export function NextWipe({ lang }: { lang: Lang }) {
+  const en = lang === "en";
+  const wipe = formatNextWipe(en ? "en-GB" : "ru-RU");
+  return <p className="next-wipe">{en ? "Next wipe: " : "Следующий вайп: "}<strong suppressHydrationWarning>{wipe.date.replace(/\s?г\.$/, "")}, {wipe.time.replace("MSK", en ? "Moscow time" : "МСК")}</strong></p>;
+}
+
+export function ServerFacts({ server, lang }: { server: Server; lang: Lang }) {
+  const en = lang === "en";
+  const rows = [
+    [en ? "Mode" : "Режим", "Vanilla x1"],
+    [en ? "Map" : "Карта", en ? "Procedural" : "Процедурная"],
+    [en ? "Team limit" : "Команда", en ? `up to ${server.teamLimit} players` : `до ${server.teamLimit} человек`],
+    [en ? "Slots" : "Слоты", String(server.maxPlayers)],
+    [en ? "Region" : "Регион", en ? "Europe" : "Европа"],
+    [en ? "Wipe" : "Вайп", en ? "first Thursday of the month" : "первый четверг месяца"],
+  ];
+  return <dl className="facts">{rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>;
+}
+
+export function IslandMap({ lang }: { lang: Lang }) {
+  const en = lang === "en";
+  return <figure className="island"><img src="/island.svg" width="800" height="800" alt={en ? "Illustration of an island map" : "Рисунок карты острова"} /><figcaption>{en ? "An illustration, not the current server map." : "Это рисунок, а не карта текущего вайпа."}</figcaption></figure>;
+}
+
+export function ServerList({ lang }: { lang: Lang }) {
+  const en = lang === "en";
+  const prefix = en ? "/en" : "";
+  return <ul className="server-list">{SITE_CONFIG.servers.map((server) => <li key={server.id}>
+    <div><h2>{server.name}</h2><p>{en ? `Europe, vanilla x1, procedural map, teams up to ${server.teamLimit}, ${server.maxPlayers} slots` : `Европа, vanilla x1, процедурная карта, команды до ${server.teamLimit}, ${server.maxPlayers} слотов`}</p>{hasStatus && server.statusAvailable && <ServerStatus language={lang} />}</div>
+    <a className="btn btn-ghost" href={prefix + "/servers/" + server.slug}>{en ? "Details and connection" : "Подробнее и подключение"}</a>
+  </li>)}</ul>;
+}
+
+export function Home({ lang }: { lang: Lang }) {
+  const en = lang === "en";
+  const prefix = en ? "/en" : "";
+  const server = SITE_CONFIG.server;
+  return <>
+    <section className="hero">
+      <div className="hero-copy">
+        <h1>{server.name}</h1>
+        <p className="hero-lead">{en ? "Classic Rust on a European server. Vanilla rates, no plugins, teams of up to 12, a fresh map every month." : "Классический Rust на европейском сервере. Рейты x1, без плагинов, команды до 12 человек, новая карта каждый месяц."}</p>
+        {hasStatus && <ServerStatus language={lang} />}
+        <ConnectBox server={server} lang={lang} />
+        <NextWipe lang={lang} />
+      </div>
+      <img className="hero-logo" src="/brand/rustylub-logo.jpeg" width="1280" height="853" alt={en ? "Rusty.Lub logo" : "Логотип Rusty.Lub"} />
+    </section>
+    <section className="content-section split">
+      <IslandMap lang={lang} />
+      <div><h2>{en ? "What the server is like" : "Что за сервер"}</h2>
+        <p>{en ? "Gameplay follows the classic vanilla ruleset. You start with a rock and a torch and everything else is up to you." : "Игра идёт по классическим правилам vanilla. На старте камень и факел, дальше всё зависит от тебя."}</p>
+        <ServerFacts server={server} lang={lang} />
+      </div>
+    </section>
+    <section className="content-section">
+      <h2>{en ? "Three rules" : "Три правила"}</h2>
+      <div className="rules-grid">
+        <div><h3>{en ? "No cheats" : "Без читов"}</h3><p>{en ? "Cheats and third-party software that give an unfair advantage are prohibited." : "Читы и сторонние программы, дающие нечестное преимущество, запрещены."}</p></div>
+        <div><h3>{en ? "No harassment" : "Без травли"}</h3><p>{en ? "No harassment, threats or targeted abuse." : "Нельзя травить, угрожать и целенаправленно оскорблять игроков."}</p></div>
+        <div><h3>{en ? "Teams up to 12" : "Команда до 12"}</h3><p>{en ? "Clans and alliances are allowed, one team holds up to 12 players." : "Кланы и альянсы разрешены, в одной команде не больше 12 человек."}</p></div>
+      </div>
+      <a className="text-link" href={prefix + "/rules"}>{en ? "Community rules" : "Правила сообщества"}</a>
+    </section>
+    <section className="content-section discord-band">
+      <div><h2>{en ? "Announcements and teammates are on Discord" : "Объявления и тиммейты — в Discord"}</h2><p>{en ? "Wipe changes, server news and help from the admins." : "Переносы вайпов, новости сервера и помощь администрации."}</p></div>
+      <a className="btn btn-ghost" href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">{en ? "Join Discord" : "Зайти в Discord"}</a>
+    </section>
+  </>;
+}

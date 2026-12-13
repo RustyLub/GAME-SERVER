@@ -287,12 +287,12 @@ export default function AccountPanel({ language = "ru" }: { language?: "ru" | "e
   return (
     <div className="account-panel">
       <div className="steam-login-mark" aria-hidden="true">STEAM</div>
-      <h3 className="steam-login-title">{t("ТВОЙ STEAM. ТВОЙ ПРОФИЛЬ.", "YOUR STEAM. YOUR PROFILE.")}</h3>
+      <h3 className="steam-login-title">{t("Вход через Steam", "Sign in with Steam")}</h3>
       <p className="steam-login-copy">{t("Войди через официальный аккаунт Steam. Если ты здесь впервые, профиль Rusty.Lub создастся автоматически после подтверждения входа.", "Sign in with your official Steam account. If this is your first visit, your Rusty.Lub profile will be created automatically after verification.")}</p>
       <button className="btn btn-steam" type="button" onClick={loginWithSteam} disabled={!apiBase || !auth}>
-        {t("ВОЙТИ ЧЕРЕЗ STEAM ↗", "SIGN IN WITH STEAM ↗")}
+        {t("Войти через Steam", "Sign in with Steam")}
       </button>
-      {(!apiBase || !auth) && <p className="account-disclaimer">{t("Для входа нужны настроенный Firebase Web App и развёрнутый защищённый сервер авторизации. Других способов регистрации не будет.", "Sign-in requires a configured Firebase Web App and a deployed secure authentication server. No other registration methods will be offered.")}</p>}
+      {(!apiBase || !auth) && <p className="account-disclaimer">{t("Вход пока не работает: мы его ещё настраиваем.", "Sign-in is not available yet: we are still setting it up.")}</p>}
       {error && <p className="form-message form-error" role="alert">{error}</p>}
       {message && <p className="account-message" role="status">{message}</p>}
       <p className="account-disclaimer">{t("Сайт не запрашивает и не хранит пароль от Steam. Авторизация проходит на стороне Steam.", "This website never asks for or stores your Steam password. Authentication takes place on Steam.")}</p>
