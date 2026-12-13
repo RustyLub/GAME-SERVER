@@ -36,15 +36,22 @@ export function WipeCountdown({ lang }: { lang: Lang }) {
   const en = lang === "en";
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => {
-    setNow(new Date());
-    const timer = window.setInterval(() => setNow(new Date()), 30_000);
+    const update = () => setNow(new Date());
+    update();
+    const timer = window.setInterval(update, 1_000);
     return () => window.clearInterval(timer);
   }, []);
   if (!now) return null;
   const wipe = getNextWipe(now);
-  const minutes = Math.max(0, Math.floor((wipe.date.getTime() + (wipe.hour - 3) * 3_600_000 - now.getTime()) / 60_000));
-  const parts = [[Math.floor(minutes / 1440), en ? "days" : "дн."], [Math.floor(minutes / 60) % 24, en ? "hours" : "ч"], [minutes % 60, en ? "min" : "мин"]];
-  return <div className="countdown">{parts.map(([value, unit]) => <span key={unit}><b>{value}</b> {unit}</span>)}</div>;
+  const target = wipe.date.getTime() + (wipe.hour - 3) * 3_600_000;
+  const totalSeconds = Math.max(0, Math.floor((target - now.getTime()) / 1_000));
+  const parts = [
+    [Math.floor(totalSeconds / 86400), en ? "days" : "дн."],
+    [Math.floor(totalSeconds / 3600) % 24, en ? "hours" : "ч"],
+    [Math.floor(totalSeconds / 60) % 60, en ? "min" : "мин"],
+    [totalSeconds % 60, en ? "sec" : "сек"],
+  ];
+  return <div className="countdown" aria-live="off">{parts.map(([value, unit]) => <span key={unit}><b>{String(value).padStart(2, "0")}</b> {unit}</span>)}</div>;
 }
 
 export function ServerFacts({ server, lang }: { server: Server; lang: Lang }) {
@@ -55,7 +62,7 @@ export function ServerFacts({ server, lang }: { server: Server; lang: Lang }) {
     [en ? "Team limit" : "Команда", en ? `up to ${server.teamLimit} players` : `до ${server.teamLimit} человек`],
     [en ? "Slots" : "Слоты", String(server.maxPlayers)],
     [en ? "Region" : "Регион", en ? "Europe" : "Европа"],
-    [en ? "Wipe" : "Вайп", en ? "Global on the 7th · map on the 22nd" : "Global — 7-го · карта — 22-го"],
+    [en ? "Wipe" : "Вайп", en ? "Global on the 7th · map on the 24th" : "Global — 7-го · карта — 24-го"],
   ];
   return <dl className="facts">{rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>;
 }

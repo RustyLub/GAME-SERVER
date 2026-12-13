@@ -14,7 +14,7 @@ export function isNoindexRoute(path: string): boolean {
 export const SITE_CONFIG = {
   servers,
   server: servers[0],
-  wipe: { timezone: "Europe/Moscow", dayOfMonth: [7, 22] as const, hour: 22 },
+  wipe: { timezone: "Europe/Moscow", dayOfMonth: [7, 24] as const, hour: 22 },
 } as const;
 
 export type WipeKind = "global" | "map";

@@ -1,0 +1,106 @@
+import { useEffect, useMemo, useState } from "react";
+
+type Scope = "current" | "alltime";
+type Sort = "kills" | "deaths" | "playtimeSeconds" | "resourcesGathered" | "pvpKills";
+type Player = { steamId64: string; displayName: string; kills: number; deaths: number; kd: number; playtimeSeconds: number; resourcesGathered: number; pvpKills: number };
+type Wipe = { wipeId: string; kind: string; label: string; startedAt: string | null };
+type StatsResponse = { scope: Scope; wipeId: string | null; players: Player[] };
+type Props = { lang: "ru" | "en" };
+
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+const labels = {
+  ru: { title: "Игровая статистика", subtitle: "Рейтинг игроков Rusty.Lub EU Medium по данным игрового сервера.", current: "Текущий вайп", alltime: "За всё время", kills: "Убийства", deaths: "Смерти", kd: "K/D", playtime: "Время в игре", resources: "Ресурсы", pvp: "PvP убийства", player: "Игрок", loading: "Загружаем статистику…", empty: "Пока нет данных. Статистика начнёт собираться после установки Carbon-плагина на сервер.", error: "Не удалось получить статистику. Источник данных пока недоступен.", wipeHistory: "Архив вайпов", currentPeriod: "Текущий период", rank: "Место", hours: "ч", days: "д", updated: "Обновление автоматически раз в минуту." },
+  en: { title: "Player statistics", subtitle: "Rusty.Lub EU Medium leaderboard based on live game-server data.", current: "Current wipe", alltime: "All time", kills: "Kills", deaths: "Deaths", kd: "K/D", playtime: "Playtime", resources: "Resources", pvp: "PvP kills", player: "Player", loading: "Loading statistics…", empty: "No data yet. Statistics will start collecting after the Carbon plugin is installed on the server.", error: "Could not load statistics. The data source is currently unavailable.", wipeHistory: "Wipe archive", currentPeriod: "Current period", rank: "Rank", hours: "h", days: "d", updated: "Automatically refreshed every minute." }
+} as const;
+
+function formatPlaytime(seconds: number, lang: "ru" | "en") {
+  const hours = Math.floor(Math.max(0, seconds) / 3600);
+  const days = Math.floor(hours / 24);
+  const rest = hours % 24;
+  const t = labels[lang];
+  return days > 0 ? days + t.days + " " + rest + t.hours : hours + t.hours;
+}
+
+export default function PlayerLeaderboard({ lang }: Props) {
+  const t = labels[lang];
+  const [scope, setScope] = useState<Scope>("current");
+  const [sort, setSort] = useState<Sort>("kills");
+  const [wipeId, setWipeId] = useState("");
+  const [players, setPlayers] = useState<Player[]>([]);
+  const [wipes, setWipes] = useState<Wipe[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const loadWipes = async () => {
+      try {
+        const response = await fetch(API_BASE + "/public/player-stats/wipes");
+        if (!response.ok) throw new Error("unavailable");
+        const data = await response.json() as { wipes?: Wipe[] };
+        if (active) setWipes(Array.isArray(data.wipes) ? data.wipes : []);
+      } catch { if (active) setWipes([]); }
+    };
+    void loadWipes();
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      setLoading(true);
+      try {
+        const params = new URLSearchParams({ scope, sort, limit: "50" });
+        if (scope === "current" && wipeId) params.set("wipeId", wipeId);
+        const response = await fetch(API_BASE + "/public/player-stats?" + params.toString());
+        if (!response.ok) throw new Error("unavailable");
+        const data = await response.json() as StatsResponse;
+        if (active) { setPlayers(Array.isArray(data.players) ? data.players : []); setFailed(false); }
+      } catch {
+        if (active) { setPlayers([]); setFailed(true); }
+      } finally { if (active) setLoading(false); }
+    };
+    void load();
+    const timer = window.setInterval(() => void load(), 60_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [scope, sort, wipeId]);
+
+  const selectedWipe = useMemo(() => wipes.find((wipe) => wipe.wipeId === wipeId), [wipes, wipeId]);
+  const sortOptions: { value: Sort; label: string }[] = [
+    { value: "kills", label: t.kills }, { value: "pvpKills", label: t.pvp }, { value: "deaths", label: t.deaths },
+    { value: "playtimeSeconds", label: t.playtime }, { value: "resourcesGathered", label: t.resources }
+  ];
+
+  return <section className="player-stats">
+    <div className="player-stats-heading"><div><h2>{t.title}</h2><p className="page-lead">{t.subtitle}</p></div>
+      <div className="stats-scope" role="group" aria-label={lang === "ru" ? "Период статистики" : "Statistics period"}>
+        <button type="button" className={scope === "current" ? "is-active" : ""} onClick={() => { setScope("current"); setWipeId(""); }}>{t.current}</button>
+        <button type="button" className={scope === "alltime" ? "is-active" : ""} onClick={() => { setScope("alltime"); setWipeId(""); }}>{t.alltime}</button>
+      </div>
+    </div>
+    {scope === "current" && wipes.length > 0 && <div className="stats-archive">
+      <label htmlFor="stats-wipe">{t.wipeHistory}</label>
+      <select id="stats-wipe" value={wipeId} onChange={(event) => setWipeId(event.target.value)}>
+        <option value="">{t.currentPeriod}</option>
+        {wipes.map((wipe) => <option key={wipe.wipeId} value={wipe.wipeId}>{wipe.label}{wipe.kind === "global" ? " · Global" : wipe.kind === "map" ? " · Map" : ""}</option>)}
+      </select>
+      {selectedWipe?.startedAt && <span>{new Intl.DateTimeFormat(lang === "ru" ? "ru-RU" : "en-GB", { dateStyle: "medium", timeStyle: "short" }).format(new Date(selectedWipe.startedAt))}</span>}
+    </div>}
+    <div className="stats-sort" role="group" aria-label={lang === "ru" ? "Сортировка" : "Sort by"}>
+      {sortOptions.map((option) => <button key={option.value} type="button" className={sort === option.value ? "is-active" : ""} onClick={() => setSort(option.value)}>{option.label}</button>)}
+    </div>
+    {loading ? <div className="server-card stats-message" role="status">{t.loading}</div>
+      : failed ? <div className="server-card stats-message" role="status">{t.error}</div>
+      : players.length === 0 ? <div className="server-card stats-message">{t.empty}</div>
+      : <div className="stats-table-wrap"><table className="stats-table">
+          <thead><tr><th>{t.rank}</th><th>{t.player}</th><th>{t.kills}</th><th>{t.deaths}</th><th>{t.kd}</th><th>{t.playtime}</th><th>{t.resources}</th></tr></thead>
+          <tbody>{players.map((player, index) => <tr key={player.steamId64}>
+            <td className="stats-rank">{index + 1}</td>
+            <td><a href={"https://steamcommunity.com/profiles/" + player.steamId64} target="_blank" rel="noreferrer">{player.displayName}</a></td>
+            <td>{player.kills}</td><td>{player.deaths}</td><td>{player.kd.toFixed(2)}</td>
+            <td>{formatPlaytime(player.playtimeSeconds, lang)}</td><td>{player.resourcesGathered.toLocaleString(lang === "ru" ? "ru-RU" : "en-GB")}</td>
+          </tr>)}</tbody>
+        </table></div>}
+    <p className="stats-footnote">{t.updated}</p>
+  </section>;
+}
