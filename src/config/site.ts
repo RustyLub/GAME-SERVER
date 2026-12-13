@@ -1,5 +1,5 @@
 const servers = [
-  { id: "yellow-medium", slug: "yellow-medium", name: "Rusty.Lub Yellow Medium", host: "202.36.95.125", port: 26227, address: "202.36.95.125:26227", maxPlayers: 200, region: "Europe", map: "Procedural", rates: "Vanilla x1", teamLimit: 12, wipe: "Twice a month", statusAvailable: true },
+  { id: "eu-medium", slug: "eu-medium", name: "Rusty.Lub EU Medium", host: "202.36.95.233", port: 26536, address: "202.36.95.233:26536", maxPlayers: 200, region: "Europe", map: "Procedural", rates: "Vanilla x1", teamLimit: 12, wipe: "Twice a month", statusAvailable: true },
 ] as const;
 
 export const NOINDEX_ROUTES = [

@@ -56,8 +56,8 @@ test("rewrites canonical and social image metadata on HTML responses", async () 
     }
     transform(response) {
       const nodes = [
-        { selector: 'link[rel="canonical"]', attributes: { href: "https://rusty-lub.online/servers/yellow-medium" } },
-        { selector: 'meta[property="og:url"]', attributes: { content: "https://rusty-lub.online/servers/yellow-medium" } },
+        { selector: 'link[rel="canonical"]', attributes: { href: "https://rusty-lub.online/servers/eu-medium" } },
+        { selector: 'meta[property="og:url"]', attributes: { content: "https://rusty-lub.online/servers/eu-medium" } },
         { selector: 'meta[property="og:image"]', attributes: { content: "https://rusty-lub.online/og-ru.png" } },
         { selector: 'meta[property="og:image:secure_url"]', attributes: { content: "https://rusty-lub.online/og-ru.png" } },
         { selector: 'meta[name="twitter:image"]', attributes: { content: "https://rusty-lub.online/og-ru.png" } },
@@ -80,12 +80,12 @@ test("rewrites canonical and social image metadata on HTML responses", async () 
   try {
     const response = new Response("<html></html>", { headers: { "content-type": "text/html; charset=utf-8" } });
     const rewritten = await onRequest({
-      request: new Request("https://rusty-lub.ru/servers/yellow-medium"),
+      request: new Request("https://rusty-lub.ru/servers/eu-medium"),
       next: async () => response,
     });
     const [canonical, ogUrl, ogImage, secureImage, twitterImage] = await rewritten.json();
-    assert.equal(canonical.href, "https://rusty-lub.ru/servers/yellow-medium");
-    assert.equal(ogUrl.content, "https://rusty-lub.ru/servers/yellow-medium");
+    assert.equal(canonical.href, "https://rusty-lub.ru/servers/eu-medium");
+    assert.equal(ogUrl.content, "https://rusty-lub.ru/servers/eu-medium");
     assert.equal(ogImage.content, "https://rusty-lub.ru/og-ru.png");
     assert.equal(secureImage.content, "https://rusty-lub.ru/og-ru.png");
     assert.equal(twitterImage.content, "https://rusty-lub.ru/og-ru.png");
