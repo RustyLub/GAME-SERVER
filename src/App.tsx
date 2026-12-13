@@ -9,14 +9,18 @@ import {
   TermsPageEn, AccountPageEn, LinkPageEn, LeaderboardsPageEn, StorePageEn, NotFoundPageEn,
 } from "./pages/EnglishPages";
 
-const ruNav = [
-  ["/servers", "Серверы"], ["/wipes", "Вайпы"], ["/rules", "Правила"],
-  ["/support", "Поддержка"], ["/leaderboards", "Рейтинг"], ["/store", "Магазин"], ["/account", "Личный кабинет"],
-] as const;
-const enNav = [
-  ["/servers", "Servers"], ["/wipes", "Wipes"], ["/rules", "Rules"],
-  ["/support", "Support"], ["/leaderboards", "Leaderboard"], ["/store", "Store"], ["/account", "Account"],
-] as const;
+type NavItem = readonly [string, string];
+type NavEntry = NavItem | { label: string; items: readonly NavItem[] };
+const ruNav: readonly NavEntry[] = [
+  { label: "Серверы", items: [["/servers", "Список серверов"], ["/wipes", "Вайпы"], ["/leaderboards", "Рейтинг"]] },
+  ["/store", "Магазин"],
+  { label: "Сообщество", items: [["/rules", "Правила"], ["/support", "Поддержка"], ["/link", "Привязка аккаунтов"]] },
+];
+const enNav: readonly NavEntry[] = [
+  { label: "Servers", items: [["/servers", "Server list"], ["/wipes", "Wipes"], ["/leaderboards", "Leaderboard"]] },
+  ["/store", "Store"],
+  { label: "Community", items: [["/rules", "Rules"], ["/support", "Support"], ["/link", "Link accounts"]] },
+];
 function App({ initialPath }: { initialPath?: string } = {}) {
   const getPath = () => initialPath ?? (typeof window !== "undefined" ? window.location.pathname.replace(/\/$/, "") || "/" : "/");
   const [path, setPath] = useState(getPath);
@@ -31,6 +35,18 @@ function App({ initialPath }: { initialPath?: string } = {}) {
     ? (routePath === "/" ? "/" : routePath)
     : (routePath === "/" ? "/en" : "/en" + routePath);
 
+  // Close an open header dropdown on an outside click or Escape.
+  useEffect(() => {
+    const close = (event: Event) => {
+      if (event instanceof KeyboardEvent && event.key !== "Escape") return;
+      document.querySelectorAll<HTMLDetailsElement>(".nav-group[open]").forEach((group) => {
+        if (event instanceof KeyboardEvent || !group.contains(event.target as Node)) group.open = false;
+      });
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", close); };
+  }, []);
   useEffect(() => {
     const onPop = () => { setPath(window.location.pathname.replace(/\/$/, "") || "/"); setMenuOpen(false); };
     window.addEventListener("popstate", onPop);
@@ -87,6 +103,8 @@ function App({ initialPath }: { initialPath?: string } = {}) {
     : null;
   const activePage = currentPages[routePath] ?? dynamicServerPage;
 
+  const navLink = ([url, label]: NavItem) => <a key={url} href={localize(url)} aria-current={routePath === url ? "page" : undefined} onClick={() => setMenuOpen(false)}>{label}</a>;
+
   return <div className="app-shell">
     <a className="skip-link" href="#main-content">{isEnglish ? "Skip to content" : "Перейти к содержимому"}</a>
     <header className="header">
@@ -94,11 +112,17 @@ function App({ initialPath }: { initialPath?: string } = {}) {
         <img src="/brand/rustylub-logo.jpeg" width="1280" height="853" alt="" /><span>Rusty.Lub</span>
       </a>
       <nav id="primary-navigation" className={"main-nav " + (menuOpen ? "nav-open" : "")} aria-label={isEnglish ? "Main navigation" : "Основная навигация"}>
-        {nav.map(([url, label]) => <a key={url} href={localize(url)} aria-current={routePath === url ? "page" : undefined} onClick={() => setMenuOpen(false)}>{label}</a>)}
+        {nav.map((entry) => "items" in entry
+          ? <details className="nav-group" name="nav-group" key={entry.label}>
+              <summary className={entry.items.some(([url]) => routePath === url) ? "is-current" : undefined}>{entry.label}</summary>
+              <div>{entry.items.map(navLink)}</div>
+            </details>
+          : navLink(entry))}
+        <a href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">Discord</a>
       </nav>
       <div className="header-actions">
         <a className="language-switch" href={languageHref} lang={isEnglish ? "ru" : "en"} aria-label={isEnglish ? "Switch to Russian" : "Switch to English"}>{isEnglish ? "RU" : "EN"}</a>
-        <a className="header-discord" href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">Discord</a>
+        <a className="steam-button" href={localize("/account")}>{isEnglish ? "Sign in" : "Войти"}<span>{isEnglish ? " with Steam" : " через Steam"}</span></a>
       </div>
       <button className="mobile-menu" type="button" onClick={() => setMenuOpen(!menuOpen)} aria-label={menuOpen ? (isEnglish ? "Close menu" : "Закрыть меню") : (isEnglish ? "Open menu" : "Открыть меню")} aria-expanded={menuOpen} aria-controls="primary-navigation">{menuOpen ? "✕" : "☰"}</button>
     </header>
