@@ -86,7 +86,7 @@ namespace Oxide.Plugins
                     _sessions[player.userID] = DateTime.UtcNow;
 
             _queueTimer = timer.Every(Mathf.Clamp(_config.RetryInterval, 5f, 120f), ProcessQueue);
-            _gatherTimer = timer.Every(60f, FlushGatherBuffer);
+            _gatherTimer = timer.Every(300f, FlushGatherBuffer);
             ProcessQueue();
         }
 
