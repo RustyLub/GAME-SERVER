@@ -62,7 +62,6 @@ namespace Oxide.Plugins
         {
             var now = DateTime.UtcNow;
             if ((now - _lastWipeStartUtc).TotalMinutes < 10) return;
-            _lastWipeStartUtc = now;
             var moscow = TimeZoneInfo.ConvertTimeFromUtc(now, TimeZoneInfo.FindSystemTimeZoneById("Europe/Moscow"));
             StartWipePeriod(moscow.Day == 7 ? "global" : "map");
         }
