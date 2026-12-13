@@ -3,6 +3,7 @@ import { SITE_CONFIG, formatNextWipe } from "../config/site";
 import { ConnectBox, Home, IslandMap, NextWipe, ServerFacts, ServerList } from "../components/Server";
 
 import OnlineCount from "../components/OnlineCount";
+import PlayerLeaderboard from "../components/PlayerLeaderboard";
 const AccountPanel = lazy(() => import("../AccountPanel"));
 
 const title = (heading: ReactNode, subtitle?: string) => (
@@ -102,7 +103,7 @@ export function LinkPageEn() {
  return <section className="content-section page-section">{title("Link your accounts","Sign in through Steam, then link Discord to your Rusty.Lub profile.")}<Suspense fallback={<div className="page-panel" role="status">LOADING…</div>}><AccountPanel language="en" /></Suspense></section>;
 }
 export function LeaderboardsPageEn() {
- return <section className="content-section page-section">{title("Leaderboard","The leaderboard is coming soon.")}{panel(<><h2>Coming soon</h2><p className="page-lead">The leaderboard will appear after a verified source of game statistics is connected. No player data is collected or fabricated at this time.</p></>)}</section>;
+ return <section className="content-section page-section">{title("Player leaderboard","Live game-server statistics: current wipe, previous wipe archive and all-time player records.")}<PlayerLeaderboard lang="en" /></section>;
 }
 export function StorePageEn() {
  return <section className="content-section page-section">{title("Store","One-time VIP Queue Pass valid for 7 days.")}{panel(<><h2>VIP Queue Pass, 7 days</h2><p className="page-lead">The pass uses Rust’s native queue-skip permission. The server remains strictly Vanilla: no Carbon, Oxide or other plugins. It does not provide items, resources, boosted rates or guarantee an available slot. The validity period starts after payment confirmation and permission issuance.</p><Suspense fallback={<div className="page-panel" role="status">LOADING…</div>}><AccountPanel language="en" /></Suspense></>)}</section>;
