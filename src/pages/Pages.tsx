@@ -53,7 +53,7 @@ export function ServersPage() {
 }
 export function ServerDetailsPage({ slug = SITE_CONFIG.server.slug }: { slug?: string }) {
  const server = SITE_CONFIG.servers.find((item) => item.slug === slug) ?? SITE_CONFIG.server;
- return <section className="content-section page-section"><div className="page-heading"><h1>{server.name}</h1><p className="page-lead">{"Параметры, дата вайпа и как зайти."}</p></div><div className="split"><div><OnlineCount id={server.battlemetricsId} host={server.host} lang="ru" /><ConnectBox server={server} lang="ru" /><NextWipe lang="ru" /><ServerFacts server={server} lang="ru" /></div><IslandMap lang="ru" /></div></section>;
+ return <section className="content-section page-section"><div className="page-heading"><h1>{server.name}</h1><p className="page-lead">{"Параметры, дата вайпа и как зайти."}</p></div><div className="split"><div><OnlineCount id={server.battlemetricsId} lang="ru" /><ConnectBox server={server} lang="ru" /><NextWipe lang="ru" /><ServerFacts server={server} lang="ru" /></div><IslandMap lang="ru" /></div></section>;
 }
 export function WipesPage() {
  const wipe = formatNextWipe("ru-RU");

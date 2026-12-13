@@ -84,37 +84,24 @@ export function Home({ lang }: { lang: Lang }) {
   const prefix = en ? "/en" : "";
   const server = SITE_CONFIG.server;
   return <>
-    <section className="hero">
-      <img className="hero-logo" src="/brand/rustylub-logo.jpeg" width="1280" height="853" alt={en ? "Rusty.Lub logo" : "Логотип Rusty.Lub"} />
-      <h1>{en ? "Welcome to Rusty.Lub" : "Добро пожаловать на Rusty.Lub"}</h1>
-      <p className="hero-lead">{en ? "Classic European Rust. Vanilla x1, no donations or plugins." : "Классический европейский Rust. Vanilla x1, без доната и плагинов."}</p>
-      <div className="hero-actions">
-        <a className="btn btn-red" href="#server">{en ? "Play" : "Играть"}</a>
-        <a className="btn btn-ghost" href={prefix + "/link"}>{en ? "Link accounts" : "Привязать аккаунты"}</a>
+    <section className="showcase">
+      <div className="showcase-info">
+        <h1>{server.name}</h1>
+        <p className="showcase-lead">{en ? "Classic European Rust. Vanilla x1, no donations or plugins." : "Классический европейский Rust. Vanilla x1, без доната и плагинов."}</p>
+        <OnlineCount id={server.battlemetricsId} lang={lang} />
+        {hasStatus && <ServerStatus language={lang} />}
+        <NextWipe lang={lang} />
+        <WipeCountdown lang={lang} />
+        <ConnectBox server={server} lang={lang} />
       </div>
+      <figure className="showcase-map">
+        <a href={RUSTMAPS_URL} target="_blank" rel="noreferrer"><img src={RUSTMAPS_EMBED_IMAGE} width="1200" height="1200" alt={en ? "Current server map" : "Текущая карта сервера"} /></a>
+        <figcaption><a href={RUSTMAPS_URL} target="_blank" rel="noreferrer">{en ? "Open the full map on RustMaps" : "Открыть полную карту на RustMaps"}</a></figcaption>
+      </figure>
     </section>
-    <section className="content-section" id="server">
-      <h2>{en ? "Our server" : "Наш сервер"}</h2>
-      <article className="server-feature">
-        <a className="server-feature-map" href={RUSTMAPS_URL} target="_blank" rel="noreferrer">
-          <img src={RUSTMAPS_EMBED_IMAGE} width="1200" height="1200" alt={en ? "Current server map" : "Текущая карта сервера"} />
-          <span>{en ? "Open the full map on RustMaps" : "Открыть полную карту на RustMaps"}</span>
-        </a>
-        <div className="server-feature-body">
-          <h3><a href={prefix + "/servers/" + server.slug}>{server.name}</a></h3>
-          <p>{en ? `Vanilla x1, teams up to ${server.teamLimit}, alliances allowed, ${server.maxPlayers} slots` : `Vanilla x1, команды до ${server.teamLimit}, альянсы разрешены, ${server.maxPlayers} слотов`}</p>
-          <OnlineCount id={server.battlemetricsId} host={server.host} lang={lang} />
-          <NextWipe lang={lang} />
-          <WipeCountdown lang={lang} />
-          <ConnectBox server={server} lang={lang} />
-        </div>
-      </article>
-    </section>
-    <section className="content-section split">
-      <div>
+    <section className="content-section">
       <h2>{en ? "What the server is like" : "Что за сервер"}</h2>
       <p>{en ? "Classic Vanilla gameplay with no gameplay plugins or boosted rates. No donations. Clans and alliances are allowed; one team can have up to 12 players." : "Классический Vanilla без игровых плагинов и повышенных рейтов. Без доната. Кланы и альянсы разрешены, в одной команде — до 12 игроков."}</p>
-      </div>
       <ServerFacts server={server} lang={lang} />
     </section>
     <section className="content-section">

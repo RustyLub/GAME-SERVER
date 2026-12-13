@@ -21,7 +21,7 @@ export function ServersPageEn() {
 }
 export function ServerDetailsPageEn({ slug = SITE_CONFIG.server.slug }: { slug?: string }) {
  const server = SITE_CONFIG.servers.find((item) => item.slug === slug) ?? SITE_CONFIG.server;
- return <section className="content-section page-section"><div className="page-heading"><h1>{server.name}</h1><p className="page-lead">{"Settings, wipe date and how to join."}</p></div><div className="split"><div><OnlineCount id={server.battlemetricsId} host={server.host} lang="en" /><ConnectBox server={server} lang="en" /><NextWipe lang="en" /><ServerFacts server={server} lang="en" /></div><IslandMap lang="en" /></div></section>;
+ return <section className="content-section page-section"><div className="page-heading"><h1>{server.name}</h1><p className="page-lead">{"Settings, wipe date and how to join."}</p></div><div className="split"><div><OnlineCount id={server.battlemetricsId} lang="en" /><ConnectBox server={server} lang="en" /><NextWipe lang="en" /><ServerFacts server={server} lang="en" /></div><IslandMap lang="en" /></div></section>;
 }
 export function WipesPageEn() {
  const wipe = formatNextWipe("en-GB");
