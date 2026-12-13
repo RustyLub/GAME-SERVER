@@ -27,7 +27,7 @@ export function ConnectBox({ server, lang }: { server: Server; lang: Lang }) {
 export function NextWipe({ lang }: { lang: Lang }) {
   const en = lang === "en";
   const wipe = formatNextWipe(en ? "en-GB" : "ru-RU");
-  return <p className="next-wipe">{en ? "Next wipe: " : "Следующий вайп: "}<strong suppressHydrationWarning>{wipe.date.replace(/\\s?г\\.$/, "")}, {wipe.time.replace("MSK", en ? "Moscow time" : "МСК")}</strong></p>;
+  return <p className="next-wipe">{en ? (wipe.kind === "global" ? "Next Global wipe: " : "Next map wipe: ") : (wipe.kind === "global" ? "Следующий Global wipe: " : "Следующий вайп карты: ")}<strong suppressHydrationWarning>{wipe.date.replace(/\\s?г\\.$/, "")}, {wipe.time.replace("MSK", en ? "Moscow time" : "МСК")}</strong></p>;
 }
 
 export function ServerFacts({ server, lang }: { server: Server; lang: Lang }) {
@@ -38,7 +38,7 @@ export function ServerFacts({ server, lang }: { server: Server; lang: Lang }) {
     [en ? "Team limit" : "Команда", en ? `up to ${server.teamLimit} players` : `до ${server.teamLimit} человек`],
     [en ? "Slots" : "Слоты", String(server.maxPlayers)],
     [en ? "Region" : "Регион", en ? "Europe" : "Европа"],
-    [en ? "Wipe" : "Вайп", en ? "1st and 3rd Thursday of the month" : "1-й и 3-й четверг месяца"],
+    [en ? "Wipe" : "Вайп", en ? "Global on the 7th · map on the 22nd" : "Global — 7-го · карта — 22-го"],
   ];
   return <dl className="facts">{rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>;
 }
@@ -70,7 +70,7 @@ export function Home({ lang }: { lang: Lang }) {
     <section className="hero">
       <div className="hero-copy">
         <h1>{server.name}</h1>
-        <p className="hero-lead">{en ? "Classic Rust on a European server. Vanilla rates, no plugins, teams of up to 12, two wipes a month." : "Классический Rust на европейском сервере. Рейты x1, без плагинов, команды до 12 человек, вайп дважды в месяц."}</p>
+        <p className="hero-lead">{en ? "Classic European Rust server. Vanilla x1, no donations or plugins, teams up to 12, alliances allowed, 200 slots. Two wipes per month." : "Классический европейский Rust. Vanilla x1, без доната и плагинов, команды до 12 игроков, альянсы разрешены, 200 слотов. Два вайпа в месяц."}</p>
         {hasStatus && <ServerStatus language={lang} />}
         <ConnectBox server={server} lang={lang} />
         <NextWipe lang={lang} />
@@ -80,7 +80,7 @@ export function Home({ lang }: { lang: Lang }) {
     <section className="content-section split">
       <IslandMap lang={lang} />
       <div><h2>{en ? "What the server is like" : "Что за сервер"}</h2>
-        <p>{en ? "Gameplay follows the classic vanilla ruleset. You start with a rock and a torch and everything else is up to you." : "Игра идёт по классическим правилам vanilla. На старте камень и факел, дальше всё зависит от тебя."}</p>
+        <p>{en ? "Classic Vanilla gameplay with no gameplay plugins or boosted rates. No donations. Clans and alliances are allowed; one team can have up to 12 players." : "Классический Vanilla без игровых плагинов и повышенных рейтов. Без доната. Кланы и альянсы разрешены, в одной команде — до 12 игроков."}</p>
         <ServerFacts server={server} lang={lang} />
       </div>
     </section>
