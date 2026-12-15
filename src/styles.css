@@ -1295,7 +1295,8 @@ body { background:#f4f6f8; color:#252c35; }
 .community-accounts-heading > p { max-width:390px; margin:0; color:#687687; line-height:1.55; }
 .community-account-list { display:grid; gap:10px; }
 .community-account-card { display:flex; align-items:center; gap:16px; min-width:0; padding:16px; border:1px solid #e6eaf0; border-radius:9px; background:#fbfcfd; }
-.community-account-mark { display:grid; place-items:center; flex:0 0 44px; width:44px; height:44px; border-radius:10px; color:#fff; font-size:23px; font-weight:900; }
+.community-account-mark { display:grid; place-items:center; flex:0 0 44px; width:44px; height:44px; border-radius:10px; color:#fff; }
+.community-account-mark img { display:block; width:25px; height:25px; object-fit:contain; }
 .steam-mark { background:#263c55; }
 .discord-mark { background:#5865f2; }
 .twitch-mark { background:#9146ff; }
