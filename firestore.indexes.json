@@ -41,6 +41,146 @@
           "order": "ASCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "rustStatsPlayers",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "publicStatsEnabled",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "kills",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "rustStatsPlayers",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "publicStatsEnabled",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "deaths",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "rustStatsPlayers",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "publicStatsEnabled",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "playtimeSeconds",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "rustStatsPlayers",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "publicStatsEnabled",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "resourcesGathered",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "rustStatsPlayers",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "publicStatsEnabled",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pvpKills",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "players",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "publicStatsEnabled",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "kills",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "players",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "publicStatsEnabled",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "deaths",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "players",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "publicStatsEnabled",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "playtimeSeconds",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "players",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "publicStatsEnabled",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "resourcesGathered",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "players",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "publicStatsEnabled",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pvpKills",
+          "order": "DESCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": []
