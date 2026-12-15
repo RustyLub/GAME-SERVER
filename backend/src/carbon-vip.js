@@ -115,6 +115,21 @@ export function createCarbonVipBridge({
     return jobs;
   }
 
+  async function listActive() {
+    const snapshot = await db.collection("entitlements")
+      .where("status", "==", "active")
+      .where("expiresAt", ">", Timestamp.fromMillis(now()))
+      .limit(500).get();
+    return snapshot.docs.map((doc) => {
+      const data = doc.data();
+      return {
+        steamId64: data.steamId64,
+        orderId: data.lastOrderId || data.orderId || doc.id,
+        expiresAt: data.expiresAt?.toDate?.().toISOString?.() || null,
+      };
+    }).filter((item) => typeof item.steamId64 === "string" && item.expiresAt);
+  }
+
   async function acknowledgeJob(payload) {
     if (!isValidCarbonAck(payload)) return { ok: false, error: "invalid_ack" };
     const entitlementRef = db.collection("entitlements").doc(payload.id);
@@ -173,5 +188,5 @@ export function createCarbonVipBridge({
     });
   }
 
-  return { recordHeartbeat, isOnline, claimJobs, acknowledgeJob };
+  return { recordHeartbeat, isOnline, claimJobs, listActive, acknowledgeJob };
 }
