@@ -641,7 +641,7 @@ app.post("/admin/orders/test-vip", async (req, res) => {
   try { adminUid = await authenticatedSteamUid(req); } catch { return res.status(401).json({ error: "unauthorized" }); }
   if (!isOwnerUid(adminUid)) return res.sendStatus(403);
   const steamId64 = String(req.body?.steamId64 || "");
-  const reason = typeof req.body?.reason === "string" ? req.body.reason.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, 300) : "";
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 300) : "";
   if (reason.length < 3) return res.status(400).json({ error: "reason_required" });
   if (!/^\d{17}$/.test(steamId64) ||
       BigInt(steamId64) < 76561197960265728n ||
@@ -674,7 +674,7 @@ app.post("/admin/orders/test-vip", async (req, res) => {
         userId: uid, steamId64, displayName, product: "vip_queue_pass_10d",
         amount: 0, currency: "RUB", status: "paid", paymentMode: "owner_test",
         isTest: true, paymentMethod: "owner_test", createdAt: FieldValue.serverTimestamp(),
-        paidAt: FieldValue.serverTimestamp(), vipStatus: "grant_pending", vipExpiresAt: expiry, vipPermanent: false, vipReason: reason, vipReason: reason,
+        paidAt: FieldValue.serverTimestamp(), vipStatus: "grant_pending", vipExpiresAt: expiry, vipPermanent: false, vipReason: reason,
       });
       transaction.set(entitlementRef, {
         userId: uid, steamId64, displayName, orderId, lastOrderId: orderId,
@@ -807,7 +807,7 @@ app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
       BigInt(steamId64) > 76561202255233023n) return res.status(400).json({ error: "invalid_steam_id" });
 
   const duration = req.body?.duration === "permanent" ? "permanent" : req.body?.duration === "10d" ? "10d" : "";
-  const reason = typeof req.body?.reason === "string" ? req.body.reason.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, 300) : "";
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 300) : "";
   if (!duration) return res.status(400).json({ error: "invalid_duration" });
   if (reason.length < 3) return res.status(400).json({ error: "reason_required" });
   if (CARBON_SYNC_SECRET.length < 32 || !await carbonVipBridge.isOnline()) return res.status(503).json({ error: "carbon_bridge_offline" });
@@ -871,7 +871,7 @@ app.post("/admin/users/:steamId64/vip-revoke", async (req, res) => {
   const steamId64 = String(req.params.steamId64 || "");
   if (!/^\\d{17}$/.test(steamId64) ||
       BigInt(steamId64) < 76561197960265728n || BigInt(steamId64) > 76561202255233023n) return res.status(400).json({ error: "invalid_steam_id" });
-  const reason = typeof req.body?.reason === "string" ? req.body.reason.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, 300) : "";
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 300) : "";
   if (reason.length < 3) return res.status(400).json({ error: "reason_required" });
   if (CARBON_SYNC_SECRET.length < 32 || !await carbonVipBridge.isOnline()) return res.status(503).json({ error: "carbon_bridge_offline" });
   try {
@@ -1666,12 +1666,12 @@ app.post("/internal/carbon/ack", async (req, res) => {
           const action = result.status === "active" ? "VIP выдан" : result.status === "revoked" ? "VIP снят" : "VIP истёк автоматически";
           const duration = result.status !== "active" ? "—" : entitlement.permanent === true ? "Навсегда" :
             (Number(entitlement.actionDurationDays) > 0 ? Number(entitlement.actionDurationDays) + " дней" : "10 дней");
-          await sendVipDiscordLog({
+          const sent = await sendVipDiscordLog({
             action, steamId64: entitlement.steamId64, displayName: entitlement.displayName,
             duration, reason: entitlement.actionReason || (entitlement.source === "payment" || entitlement.source === "owner_test_order" ? "Оплата VIP-заказа" : "Истечение срока"),
             occurredAt: new Date().toLocaleString("ru-RU", { timeZone: "Europe/Moscow" }),
           });
-          await entitlementSnapshot.ref.set({ discordNotifiedActionId: actionId, discordNotifiedAt: FieldValue.serverTimestamp() }, { merge: true });
+          if (sent) await entitlementSnapshot.ref.set({ discordNotifiedActionId: actionId, discordNotifiedAt: FieldValue.serverTimestamp() }, { merge: true });
         }
       } catch (discordError) {
         console.error("[VIP-DISCORD] Could not publish VIP event:", discordError?.message || "unknown error");
