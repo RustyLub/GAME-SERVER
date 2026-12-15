@@ -94,7 +94,7 @@ export function WipeCountdown({ lang }: { lang: Lang }) {
 
 export function WipeBanner({ lang, href }: { lang: Lang; href: string }) {
   const en = lang === "en";
-  const { wipes } = usePublicSiteConfig();
+  const { wipes, hasWipeRecords } = usePublicSiteConfig();
   const remote = wipes[0];
   if (!remote && hasWipeRecords) return null;
   if (remote) {
@@ -181,7 +181,7 @@ export function WipeDays({ lang }: { lang: Lang }) {
 
 export function UpcomingWipes({ lang }: { lang: Lang }) {
   const en = lang === "en";
-  const { wipes } = usePublicSiteConfig();
+  const { wipes, hasWipeRecords } = usePublicSiteConfig();
   const fallback = hasWipeRecords ? [] : getUpcomingWipes(6);
   const format = new Intl.DateTimeFormat(en ? "en-GB" : "ru-RU", {
     weekday: "long", day: "numeric", month: "long", timeZone: "UTC",
