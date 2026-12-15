@@ -37,7 +37,7 @@ export function Privacy({ lang }: { lang: Lang }) {
       <li>To create and process an order, confirm payment, grant or revoke the VIP Queue Pass and handle payment disputes or refund requests.</li>
       <li>To keep the website and server secure, prevent abuse, investigate incidents and respond to support requests.</li>
       <li>To meet legal, accounting and tax obligations where they apply.</li>
-    </ul><p>Depending on the specific operation, the legal basis may be steps taken at your request before or under an agreement, compliance with a legal obligation, or your separate consent where consent is required. A request to withdraw consent does not undo processing already lawfully carried out on another legal basis.</p> },
+    </ul><p>Depending on the specific operation, the legal basis may be steps taken at your request before or under an agreement, compliance with a legal obligation, or your separate consent where consent is required. A request to withdraw consent does not undo processing already lawfully carried out on another legal basis. Where a particular optional purpose requires consent, it will be requested separately from these terms and other documents.</p> },
     { id: "recipients", title: "Services that may receive data", body: <><ul>
       <li><strong>Valve / Steam</strong> — authentication and public Steam profile information.</li>
       <li><strong>Google Firebase / Firestore</strong> — account-related data and application database.</li>
@@ -69,7 +69,7 @@ export function Privacy({ lang }: { lang: Lang }) {
       <li>Для создания и обработки заказа, подтверждения оплаты, выдачи или отзыва VIP Queue Pass, а также рассмотрения споров и запросов на возврат.</li>
       <li>Для защиты сайта и сервера, предотвращения злоупотреблений, разбора инцидентов и ответов на обращения.</li>
       <li>Для исполнения налоговых, бухгалтерских и иных обязанностей, если они применимы.</li>
-    </ul> },
+    </ul><p>Согласие не используется как универсальное условие для работы сайта: для каждой операции применяется предусмотренное законом основание. Если для отдельной необязательной цели потребуется согласие, оно будет запрошено отдельно от пользовательского соглашения и других документов.</p> },
     { id: "recipients", title: "Какие сервисы могут получать данные", body: <><ul>
       <li><strong>Valve / Steam</strong> — авторизация и получение сведений из публичного профиля Steam.</li>
       <li><strong>Google Firebase / Firestore</strong> — данные учётных записей и база приложения.</li>
