@@ -34,7 +34,7 @@ Gameplay follows the classic Vanilla x1 ruleset; community and administration in
 - Steam OpenID sign-in with server verification and Firebase Custom Tokens.
 - Discord account linking through server-side OAuth2.
 - Owner-scoped Firestore profile and read-only order history.
-- VIP Queue Pass has a server-side Platega/RCON/Cloud Scheduler implementation for a seven-day native Rust queue-skip permission. Checkout remains disabled until merchant details, Cloud Run, RCON and Scheduler are configured and verified; no game plugin is used.
+- VIP Queue Pass Beta creates a 180 ₽ test order without charging money, grants the native Rust queue-skip right for 10 days through a separate Carbon bridge plugin, extends an existing expiry by 10 days, and automatically queues expiry. Live Platega checkout is disabled in this branch.
 - Player leaderboard remains “Скоро” until a trusted game statistics source is connected.
 - Route prerendering, sitemap, robots, canonical URLs and separate RU/EN OG artwork.
 
@@ -61,7 +61,7 @@ Requirements: Node.js 24.12+ and npm for the frontend; Cloud Run backend runtime
 
 Pushes to main run `.github/workflows/deploy-pages.yml`. CI builds and verifies both domain-specific metadata variants, checks Cloudflare routing middleware, type-checks the frontend, validates backend syntax, runs backend and Firestore tests, and deploys the interim GitHub Pages `.online` endpoint. After Cloudflare project setup and GitHub secrets are ready, `.github/workflows/deploy-cloudflare-pages.yml` can be run manually to deploy the shared dual-domain project.
 
-The static frontend and backend are separate deployments. The public `auth.rusty-lub.online` endpoint is a dedicated Firebase Hosting site that rewrites requests to the Cloud Run service. Steam/Discord callbacks, Firebase Admin, Platega webhooks and privileged RCON commands never run in GitHub Pages.
+The static frontend and backend are separate deployments. The public `auth.rusty-lub.online` endpoint is a dedicated Firebase Hosting site that rewrites requests to the Cloud Run service. Steam/Discord callbacks, Firebase Admin and privileged Carbon bridge actions never run in GitHub Pages.
 
 For a backend deployment without Google Cloud Billing, the repository also includes a Render Blueprint (`render.yaml`) and a Russian setup guide at `docs/STEAM_LOGIN_RENDER.md`. This is an alternative hosting path for the existing Steam/Firebase backend; Render Free is intended for initial testing and has cold starts. Cloud Scheduler/VIP reconciliation is not automatically migrated.
 
@@ -75,9 +75,9 @@ The existing Firebase Web App for project `rustylub` is configured as the fronte
 
 ## Security and secrets
 
-Root `.env.example` and `backend/.env.example` contain the existing public Firebase Web App configuration and non-secret deployment defaults. Firebase Web App config and `VITE_API_BASE_URL` are public client values. Firebase Admin identity, Steam/Discord/Platega credentials and RCON password stay in Cloud Run / Google Secret Manager. Never place secrets in VITE_ variables or source control.
+Root `.env.example` and `backend/.env.example` contain the existing public Firebase Web App configuration and non-secret deployment defaults. Firebase Web App config and `VITE_API_BASE_URL` are public client values. Firebase Admin identity, Steam/Discord credentials, the Carbon bridge shared secret and RCON password stay in the backend host's secret environment. Never place secrets in VITE_ variables or source control.
 
 ## Manual actions
 
-Some steps require the project owner: supplying the original `IMG_0512.jpeg` brand asset, reusing the existing Firebase project `rustylub` without rotating its Web App config, confirming Authentication and Firestore, backing up existing data/rules before publishing any rule changes, configuring Google Cloud IAM/Cloud Run and the Firebase Hosting auth proxy, creating Discord and Platega applications, enabling WebRCON, migrating both DNS zones without losing mail/game/auth records, and completing seller details for legal pages. They are listed in `docs/MANUAL_STEPS.md`.
+Some steps require the project owner: supplying the original `IMG_0512.jpeg` brand asset, reusing the existing Firebase project `rustylub` without rotating its Web App config, confirming Authentication and Firestore, backing up existing data/rules before publishing any rule changes, configuring Google Cloud IAM/Cloud Run and the Firebase Hosting auth proxy, creating Discord application credentials and configuring the Carbon bridge secret, enabling WebRCON, migrating both DNS zones without losing mail/game/auth records, and completing seller details for legal pages. They are listed in `docs/MANUAL_STEPS.md`.
 
