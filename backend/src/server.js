@@ -209,7 +209,14 @@ async function verifySteamAssertion(params, expectedState) {
 
 // Public Steam Community profile (no API key needed). Private profiles return no avatar.
 function parseSteamCommunityXml(xml, steamId64) {
-  const pick = (tag) => new RegExp("<" + tag + ">\\s*(?:<!\\[CDATA\\[)?([^<\\]]*)", "i").exec(xml)?.[1]?.trim() || "";
+  const pick = (tag) => {
+    const match = new RegExp("<" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + tag + ">", "i").exec(xml);
+    if (!match) return "";
+    const raw = match[1].trim();
+    const cdata = /^<!\[CDATA\[([\s\S]*?)\]\]>$/.exec(raw);
+    const value = cdata ? cdata[1] : raw.replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+    return value.trim();
+  };
   if (pick("steamID64") !== steamId64) return null;
   const name = pick("steamID").slice(0, 64);
   const avatar = pick("avatarFull");
@@ -483,7 +490,7 @@ app.get("/auth/steam/profile", async (req, res) => {
     if (!snapshot.exists) return res.status(404).json({ error: "profile_not_found" });
     // Name and avatar change on Steam, so refresh them when missing or older than an hour.
     const syncedAt = snapshot.data()?.steamSyncedAt?.toMillis?.() || 0;
-    if (!snapshot.data()?.avatarUrl || !snapshot.data()?.displayName || Date.now() - syncedAt > 3600_000) {
+    if (!snapshot.data()?.avatarUrl || !snapshot.data()?.displayName || String(snapshot.data()?.displayName || "").trim().length <= 4 || Date.now() - syncedAt > 300_000) {
       const fresh = await getSteamProfile(uid.slice("steam_".length));
       const update = { steamSyncedAt: FieldValue.serverTimestamp() };
       if (fresh?.displayName) update.displayName = fresh.displayName;
