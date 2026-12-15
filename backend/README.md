@@ -61,8 +61,9 @@ Keep `LEGAL_DETAILS_COMPLETE` unset or false until the seller's identity and sta
 - RCON_PASSWORD (Secret Manager mapping; used by the optional live server-status endpoint)
 - CARBON_SYNC_SECRET (secret of at least 32 bytes, shared only between the backend and `RustyLubVipQueue.cs`; never commit it)
 
-The Beta order price is fixed in backend code at 180 RUB for display and test records only. It is not a payment and does not trigger a charge.
 - STEAM_API_KEY (optional Secret Manager mapping)
+
+The Beta order price is fixed in backend code at 180 RUB for display and test records only. It is not a payment and does not trigger a charge.
 
 ## Cloud Run IAM (alternative deployment)
 
