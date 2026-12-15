@@ -148,15 +148,9 @@ export function TermsPage() {
 }
 export function AccountPage() {
  return <section className="content-section page-section">
-  <PageTitle title={"Личный кабинет"} subtitle="Профиль, статистика и Discord в одном месте." />
+  <PageTitle title={"Личный кабинет"} subtitle="Твой профиль Rusty.Lub, статистика и история игры." />
   <div className="page-account">
    <Suspense fallback={<div className="page-panel" role="status">Загрузка…</div>}><AccountPanel stats /></Suspense>
-   <dl className="account-features">
-    <div><dt>Профиль Steam</dt><dd>Ник, аватар, SteamID и ваше отображаемое имя.</dd></div>
-    <div><dt>Статистика по вайпам</dt><dd>Убийства, смерти, время в игре и ресурсы за каждый вайп.</dd></div>
-    <div><dt>Discord</dt><dd>Привязка к профилю, отвязать можно в любой момент.</dd></div>
-    <div><dt>VIP-пропуск</dt><dd>Срок действия и история заказов.</dd></div>
-   </dl>
   </div>
  </section>;
 }
