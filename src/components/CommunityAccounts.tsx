@@ -11,6 +11,7 @@ export default function CommunityAccounts({ language = "ru" }: { language?: "ru"
   const [checking, setChecking] = useState(true);
   const [twitchUrl, setTwitchUrl] = useState("");
   const [savedUrl, setSavedUrl] = useState("");
+  const [discordUsername, setDiscordUsername] = useState("");
   const [loadingLinks, setLoadingLinks] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -29,24 +30,27 @@ export default function CommunityAccounts({ language = "ru" }: { language?: "ru"
     }
     let active = true;
     setLoadingLinks(true);
-    user.getIdToken().then((token) => fetch(API + "/me/social-links", {
-      headers: { Authorization: "Bearer " + token },
-      cache: "no-store",
-    })).then(async (response) => {
-      if (!response.ok) throw new Error("links_load_failed");
-      return response.json();
-    }).then((data: { twitchUrl?: string }) => {
+    user.getIdToken().then(async (token) => {
+      const headers = { Authorization: "Bearer " + token };
+      const [linksResponse, profileResponse] = await Promise.all([
+        fetch(API + "/me/social-links", { headers, cache: "no-store" }),
+        fetch(API + "/auth/steam/profile", { headers, cache: "no-store" }),
+      ]);
+      if (!linksResponse.ok) throw new Error("links_load_failed");
+      const links = await linksResponse.json();
+      const profile = profileResponse.ok ? await profileResponse.json() : {};
       if (!active) return;
-      const value = typeof data.twitchUrl === "string" ? data.twitchUrl : "";
+      const value = typeof links.twitchUrl === "string" ? links.twitchUrl : "";
       setTwitchUrl(value);
       setSavedUrl(value);
+      setDiscordUsername(typeof profile.discordUsername === "string" ? profile.discordUsername : "");
     }).catch(() => {
       if (active) setError(t("Не удалось загрузить связанные аккаунты.", "Could not load linked accounts."));
     }).finally(() => {
       if (active) setLoadingLinks(false);
     });
     return () => { active = false; };
-  }, [user, t]);
+  }, [user, en]);
 
   async function linkDiscord() {
     if (!user) {
@@ -120,8 +124,8 @@ export default function CommunityAccounts({ language = "ru" }: { language?: "ru"
       </article>
       <article className="community-account-card">
         <div className="community-account-mark discord-mark">D</div>
-        <div className="community-account-info"><h3>Discord</h3><p>{t("Привяжи Discord к своему аккаунту Rusty.Lub.", "Connect your Discord account to Rusty.Lub.")}</p></div>
-        <button type="button" className="community-account-action" onClick={linkDiscord} disabled={checking || busy}>{user ? t("Привязать Discord", "Link Discord") : t("Войти через Steam", "Sign in with Steam")}</button>
+        <div className="community-account-info"><h3>Discord</h3><p>{discordUsername ? t("Подключён аккаунт: ", "Connected account: ") + discordUsername : t("Привяжи Discord к своему аккаунту Rusty.Lub.", "Connect your Discord account to Rusty.Lub.")}</p></div>
+        <button type="button" className="community-account-action" onClick={linkDiscord} disabled={checking || busy}>{user ? (discordUsername ? t("Перепривязать", "Reconnect") : t("Привязать Discord", "Link Discord")) : t("Войти через Steam", "Sign in with Steam")}</button>
       </article>
       <article className="community-account-card community-account-card-twitch">
         <div className="community-account-mark twitch-mark">T</div>
