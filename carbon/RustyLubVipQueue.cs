@@ -161,6 +161,7 @@ namespace Oxide.Plugins
         private void OnServerInitialized()
         {
             RestoreRecords();
+            _localExpiryTimer = timer.Every(30f, ExpireLocalRecords);
             if (string.IsNullOrWhiteSpace(_config.ApiBaseUrl) ||
                 !Uri.TryCreate(_config.ApiBaseUrl, UriKind.Absolute, out var apiUri) ||
                 apiUri.Scheme != Uri.UriSchemeHttps ||
@@ -172,7 +173,7 @@ namespace Oxide.Plugins
                 return;
             }
             if (string.IsNullOrWhiteSpace(_config.SharedSecret) ||
-                _config.SharedSecret.Length < 32 ||
+                _config.SharedSecret.Length < 32 || _config.SharedSecret.StartsWith("SET_A_RANDOM_") ||
                 _config.SharedSecret.StartsWith("SET_THE_SAME_"))
             {
                 PrintError("Set SharedSecret to the same random secret (at least 32 characters) as CARBON_SYNC_SECRET. VIP delivery is disabled.");
@@ -180,7 +181,6 @@ namespace Oxide.Plugins
             }
 
             _pollTimer = timer.Every(_config.PollIntervalSeconds, PollQueue);
-            _localExpiryTimer = timer.Every(30f, ExpireLocalRecords);
             timer.Once(3f, PollQueue);
             Puts("VIP Queue Pass Carbon bridge started. Poll interval: " + _config.PollIntervalSeconds + " seconds.");
         }
