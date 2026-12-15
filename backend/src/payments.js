@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 
-export const VIP_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
+export const VIP_DURATION_MS = 10 * 24 * 60 * 60 * 1000;
 
 export const PLATEGA_STATUSES = new Set([
   "CONFIRMED",
@@ -44,7 +44,7 @@ export function buildPlategaCreateRequest({
   return {
     paymentMethod,
     paymentDetails: { amount: Number(amount), currency: "RUB" },
-    description: "Rusty.Lub VIP Queue Pass — 7 days",
+    description: "Rusty.Lub VIP Queue Pass — 10 days",
     return: frontendOrigin + "/account?payment=success",
     failedUrl: frontendOrigin + "/store?payment=failed",
     payload: orderId,
@@ -121,24 +121,17 @@ export function isCheckoutLockActive(lock, now = Date.now()) {
 
 export function isValidVipRuntimeConfig({
   legalDetailsComplete, merchantId, plategaSecret, plategaApiBase,
-  schedulerServiceAccount, rconHost, rconPort, rconProtocol,
-  rconPassword, vipPriceRub, paymentMethod,
+  carbonSyncSecret, vipPriceRub, paymentMethod,
 }) {
   let api;
   try { api = new URL(plategaApiBase); } catch { return false; }
-  const validHost = typeof rconHost === "string" &&
-    !["localhost", "127.0.0.1"].includes(rconHost.toLowerCase()) &&
-    /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$/i.test(rconHost);
-  const validSchedulerAccount = typeof schedulerServiceAccount === "string" &&
-    /^[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z][a-z0-9-]*\.iam\.gserviceaccount\.com$/i.test(schedulerServiceAccount);
   return api.protocol === "https:" &&
     ["api.eu.payplatform.cc", "api.payplatform.cc"].includes(api.hostname) &&
     !api.username && !api.password && api.pathname === "/" && !api.search && !api.hash &&
     legalDetailsComplete === true &&
     typeof merchantId === "string" && merchantId.trim().length > 0 &&
     typeof plategaSecret === "string" && plategaSecret.length > 0 &&
-    validSchedulerAccount && validHost && Number.isInteger(rconPort) && rconPort >= 1 && rconPort <= 65535 &&
-    rconProtocol === "wss" && typeof rconPassword === "string" && rconPassword.length > 0 &&
+    typeof carbonSyncSecret === "string" && carbonSyncSecret.length >= 32 &&
     Number.isInteger(vipPriceRub) && vipPriceRub > 0 &&
     [2, 3, 11, 12, 13, 14].includes(paymentMethod);
 }
