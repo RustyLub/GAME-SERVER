@@ -8,6 +8,7 @@ import { getAuth } from "firebase-admin/auth";
 import { FieldPath, FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { buildPlategaCreateRequest, constantTimeEqual, isFullyRefunded, paymentEventKey, validatePlategaTransaction, VIP_DURATION_MS, isSafePlategaRedirect, isCheckoutLockActive, isValidVipRuntimeConfig, calculateVipPeriod } from "./payments.js";
 import { createCachedServerStatusReader } from "./server-status.js";
+import { createAdminCmsRouter, createPublicSiteConfigHandler } from "./admin-cms.js";
 import { readPlayerStats, readPlayerRank } from "./my-stats.js";
 import { cleanPlayerStats } from "./stat-keys.js";
 import { persistCreatedVipOrder } from "./payment-order.js";
@@ -115,7 +116,7 @@ app.use((req, res, next) => {
   const allowedOrigin = requestFrontendOrigin(req);
   if (allowedOrigin) {
     res.setHeader("Access-Control-Allow-Origin", allowedOrigin);
-    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
     res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
     res.setHeader("Access-Control-Allow-Credentials", "true");
   }
@@ -1188,6 +1189,19 @@ app.get("/public/server-status", async (_req, res) => {
     return res.status(503).json({ online: null, available: false });
   }
 });
+
+// CMS endpoints reuse the existing Steam OpenID -> Firebase Custom Token identity.
+// Only the verified steam_<SteamID64> UID is accepted; roles are resolved server-side.
+app.use("/api/admin", createAdminCmsRouter({
+  db,
+  auth,
+  ownerSteamId: OWNER_STEAM_ID,
+  adminWhitelist: process.env.ADMIN_WHITELIST || "",
+  getServerStatus: readCachedServerStatus,
+}));
+
+// Public site data is deliberately read-only and contains no private player/admin fields.
+app.get("/public/site-config", createPublicSiteConfigHandler(db));
 
 
 
