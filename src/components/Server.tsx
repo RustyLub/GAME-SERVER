@@ -135,7 +135,7 @@ export function WipeDays({ lang }: { lang: Lang }) {
       <div><dt>{en ? "1st Thu" : "1-й чт"}</dt><dd><strong>Global wipe</strong>{en ? "First Thursday of the month, with the game update. Blueprints are reset." : "Первый четверг месяца, вместе с обновлением игры. Чертежи сбрасываются."}</dd></div>
       <div><dt>{en ? "3rd Thu" : "3-й чт"}</dt><dd><strong>{en ? "Map wipe" : "Вайп карты"}</strong>{en ? "Third Thursday, two weeks after the global wipe. Blueprints stay." : "Третий четверг, через две недели после Global. Чертежи остаются."}</dd></div>
     </dl>
-    <p>{en ? "Both at 22:00 Moscow time. Changes are announced on Discord." : "Оба в 22:00 по Москве. О переносах пишем в Discord."}</p>
+    <p>{en ? "22:00 Moscow time in winter and 21:00 in summer. Changes are announced on Discord." : "Зимой — 22:00 МСК, летом — 21:00 МСК. О переносах сообщаем в Discord."}</p>
   </>;
 }
 
