@@ -18,11 +18,11 @@ Node.js 22+ / Express service. The production frontend defaults to the Render se
 - GET /me/player-stats/public-consent and POST /me/player-stats/public-consent — read, grant or withdraw separate public leaderboard consent, requires Firebase bearer token and allowed frontend Origin.
 - GET /vip/config — public availability and price configuration (no secrets).
 - GET /vip/me — current user entitlement, requires Firebase bearer token.
-- POST /payments/orders — create an idempotent Platega checkout order, requires Firebase bearer token.
-- POST /payments/platega/callback — verifies Platega headers and authoritative transaction state, then updates order and VIP entitlement.
-- POST /internal/vip/reconcile — verifies a Google-signed Cloud Scheduler OIDC token and retries grants/revocations and seven-day expiry.
+- POST /vip/order — creates an idempotent 180 RUB Beta test order; no payment provider is called and no money is charged. Requires Firebase bearer token and an online Carbon bridge.
+- GET /internal/carbon/jobs — leases pending grant and due expiry jobs to the authenticated Carbon plugin.
+- POST /internal/carbon/ack — accepts a lease-bound result from the Carbon plugin and updates entitlement/order state.
 
-Payment routes create a Platega transaction, verify callbacks using the documented X-MerchantId/X-Secret headers and a server-side GET transaction check, then issue a 7-day native Rust queue-skip permission through RCON. Callback events and RCON retries are idempotent. Expiry and dispute/chargeback revocation run through a Cloud Scheduler OIDC worker. No Carbon or Oxide plugin is involved.
+VIP Queue Pass is currently in Beta mode. The backend creates a test-only order for 180 RUB, records `charged: false`, and never calls Platega or any other payment provider. Each order extends the player's existing expiry by 10 days (or starts from the current time if no pass is active). Firestore stores the entitlement and delivery queues. A separate Carbon plugin polls the authenticated job API, applies the native Rust queue-skip command, persists `users.cfg`, and acknowledges the job. The backend schedules expiry and the plugin removes the queue-skip right when the latest expiry is reached. The old Platega checkout and callback routes are disabled in this branch.
 
 ## Security
 
@@ -41,7 +41,7 @@ Payment routes create a Platega transaction, verify callbacks using the document
 
 The production frontend's default API base is `https://rustylub-auth.onrender.com`. The repository's `render.yaml` defines the Render web service `rustylub-auth`, with `rootDir: backend`, region `frankfurt`, plan `free` and `autoDeploy: true`. A push to the configured Git branch should trigger a Render deploy, but the actual deploy state must be checked in the Render dashboard and at `/health`.
 
-The blueprint does not contain all runtime secrets. Configure the remaining values in the Render service environment, including the Firebase service-account secret file at `/etc/secrets/firebase-service-account.json`, Steam/Discord credentials, RCON settings, Platega credentials and `RUST_STATS_INGEST_SECRET`. Do not place secret values in GitHub Actions `VITE_*` variables or the repository.
+The blueprint does not contain all runtime secrets. Configure the remaining values in the Render service environment, including the Firebase service-account secret file at `/etc/secrets/firebase-service-account.json`, Steam/Discord credentials, RCON settings, `CARBON_SYNC_SECRET` and `RUST_STATS_INGEST_SECRET`. Do not place secret values in GitHub Actions `VITE_*` variables or the repository.
 
 Keep `LEGAL_DETAILS_COMPLETE` unset or false until the seller's identity and status, separate purchase offer, acceptance evidence and actual receipt-delivery process are completed and verified. The Render configuration alone does not prove that the flag is disabled in the live service.
 
@@ -58,11 +58,10 @@ Keep `LEGAL_DETAILS_COMPLETE` unset or false until the seller's identity and sta
 - DISCORD_REDIRECT_URI=<BACKEND_PUBLIC_URL>/auth/discord/callback
 - RCON_PROTOCOL=wss (production requires TLS-protected WebSocket)
 - RCON_HOST / RCON_PORT (optional; point to a TLS WebSocket proxy)
-- RCON_PASSWORD (Secret Manager mapping; required for live status and VIP)
-- PLATEGA_API_BASE, PLATEGA_MERCHANT_ID, PLATEGA_PAYMENT_METHOD, VIP_PRICE_RUB
-- PLATEGA_SECRET (Secret Manager mapping)
-- VIP_SCHEDULER_SERVICE_ACCOUNT (Google service account email used for OIDC scheduler requests)
-- LEGAL_DETAILS_COMPLETE=true only after seller identity, tax and refund terms are completed and reviewed
+- RCON_PASSWORD (Secret Manager mapping; used by the optional live server-status endpoint)
+- CARBON_SYNC_SECRET (secret of at least 32 bytes, shared only between the backend and `RustyLubVipQueue.cs`; never commit it)
+
+The Beta order price is fixed in backend code at 180 RUB for display and test records only. It is not a payment and does not trigger a charge.
 - STEAM_API_KEY (optional Secret Manager mapping)
 
 ## Cloud Run IAM (alternative deployment)
@@ -108,13 +107,13 @@ The backend test suite includes Firestore Emulator rules tests. A real Steam cal
 - steamOpenIdNonces/{sha256(nonce)}
 - discordAuthStates/{sha256(state)}
 - discordLinks/{discordId}
-- orders/{orderId} — owner-readable Platega order and payment lifecycle.
-- paymentRequests/{hash} — checkout idempotency records.
-- paymentEvents/{eventKey} — deduplicated provider callback/refund events.
-- entitlements/{orderId} — server-managed VIP Queue Pass state and expiry.
-- paymentLocks/{uid} — per-user checkout lock with expiry.
+- vipOrders/{orderId} — Beta test order record with `charged: false`.
+- vipBetaRequests/{hash} — idempotency records for test-order creation.
+- vipEntitlements/{steamId64} — server-managed VIP Queue Pass state and expiry.
+- vipDeliveryQueue/{orderId} — Carbon grant jobs with retry leases.
+- vipExpiryQueue/{steamId64} — scheduled Carbon expiry jobs.
 - publicStatsConsents/{steamId64} — current publication choice and allowed data categories.
 - publicStatsConsentEvents/{eventId} — append-only record of each consent grant or withdrawal.
 
-Configure Firestore TTL on `expiresAt` for `steamAuthExchanges`, `steamOpenIdNonces`, `discordAuthStates` and `paymentLocks`. Application code independently checks expiration; TTL is cleanup only. The scheduler also marks abandoned creating/pending orders expired and releases their per-user payment lock.
+Configure Firestore TTL on `expiresAt` for `steamAuthExchanges`, `steamOpenIdNonces` and `discordAuthStates`. Application code independently checks expiration; TTL is cleanup only. Carbon job leases are retried after their lease expires.
 
