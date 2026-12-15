@@ -71,7 +71,7 @@ export function extractHoldBoostOrder(payload) {
   const orderId = record?.order_id ?? record?.orderId ?? record?.id ?? data?.order_id ?? data?.orderId ?? null;
   const rawStatus = record?.status ?? record?.order_status ?? data?.status;
   const status = typeof rawStatus === "string" ? rawStatus.toUpperCase() : "PENDING";
-  const progress = record?.progress ?? record?.completed ?? record?.boosted ?? null;
+  const progress = record?.boosts_done ?? record?.progress ?? record?.boosted ?? null;
   return {
     orderId: typeof orderId === "string" || typeof orderId === "number" ? String(orderId) : null,
     status: ["PENDING", "PROCESSING", "COMPLETED", "FAILED"].includes(status) ? status : "PROCESSING",
