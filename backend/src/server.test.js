@@ -363,3 +363,19 @@ test("reads a Steam community profile without an API key", () => {
   assert.equal(parseSteamCommunityXml(xml, "76561198000000001"), null);
   assert.equal(parseSteamCommunityXml("<profile><steamID64>76561198000000000</steamID64><steamID>X</steamID><avatarFull>http://insecure/x.jpg</avatarFull></profile>", "76561198000000000").avatarUrl, null);
 });
+
+
+test("all CMS API endpoints reject requests without a Firebase bearer token", async () => {
+  const server = createServer(app);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const address = server.address();
+    for (const path of ["/api/admin/dashboard", "/api/admin/server", "/api/admin/wipes"]) {
+      const response = await fetch(`http://127.0.0.1:${address.port}${path}`);
+      assert.equal(response.status, 401, path);
+    }
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
