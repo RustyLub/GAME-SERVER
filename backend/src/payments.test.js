@@ -13,6 +13,7 @@ import {
   isSafePlategaRedirect,
   isCheckoutLockActive,
   isValidVipRuntimeConfig,
+  calculateVipPeriod,
 } from "./payments.js";
 
 const steamId64 = "76561198000000000";
@@ -33,6 +34,25 @@ test("Platega credentials are compared without timing-safe length errors", () =>
   assert.equal(constantTimeEqual("secret", "secreT"), false);
   assert.equal(constantTimeEqual("secret", "short"), false);
   assert.equal(constantTimeEqual("", "secret"), false);
+});
+
+test("renews an active VIP from its existing expiry, without overlapping paid periods", () => {
+  const now = 1_800_000_000_000;
+  const currentExpiry = now + 6 * 24 * 60 * 60 * 1000;
+  const period = calculateVipPeriod(currentExpiry, now);
+  assert.equal(period.startsAtMs, currentExpiry);
+  assert.equal(period.endsAtMs, currentExpiry + VIP_DURATION_MS);
+  assert.equal(period.endsAtMs - now, 16 * 24 * 60 * 60 * 1000);
+});
+
+test("starts a new VIP period immediately when no valid active period remains", () => {
+  const now = 1_800_000_000_000;
+  assert.deepEqual(calculateVipPeriod(null, now), {
+    startsAtMs: now, endsAtMs: now + VIP_DURATION_MS,
+  });
+  assert.deepEqual(calculateVipPeriod(now - 1, now), {
+    startsAtMs: now, endsAtMs: now + VIP_DURATION_MS,
+  });
 });
 
 test("VIP Queue Pass duration is exactly ten days", () => {
