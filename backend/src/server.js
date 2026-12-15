@@ -781,7 +781,6 @@ app.post("/internal/rust-stats/event", async (req, res) => {
         expiresAt: Timestamp.fromMillis(Date.now() + 30 * 24 * 60 * 60 * 1000),
       });
     });
-    publicStatsCache.clear();
     return res.status(202).json({ ok: true });
   } catch (error) {
     if (error?.message?.startsWith("invalid_")) return res.status(400).json({ error: error.message });
@@ -883,7 +882,7 @@ app.post("/me/player-stats/public-consent", async (req, res) => {
       enabled,
       dataCategories,
       documentVersion: "public-stats-2026-12-15-v1",
-      documentHash: sha256("Rusty.Lub public leaderboard consent v1: in-game name; Steam profile link and SteamID64; kills, deaths, K/D, playtime, gathered resources and PvP kills; current wipe, archived wipes and all-time; public website visitors; voluntary, withdrawable at any time."),
+      documentHash: sha256("Я отдельно разрешаю показывать всем посетителям сайта мой игровой ник, ссылку на профиль Steam и статистику: убийства, смерти, K/D, время в игре, собранные ресурсы и PvP-убийства за текущие и прошлые вайпы, а также за всё время. Согласие добровольное; его можно отозвать здесь в любой момент. Без этого согласия данные не выводятся в публичный рейтинг. I separately allow the website to show my in-game name, Steam profile link and statistics — kills, deaths, K/D, playtime, gathered resources and PvP kills — for current and previous wipes and all time. This is voluntary and can be withdrawn here at any time. Without this consent, my data is not shown in the public leaderboard."),
       publicId: previousData.publicId || crypto.randomUUID(),
       ...(enabled ? { grantedAt: FieldValue.serverTimestamp(), revokedAt: FieldValue.delete() } : { revokedAt: FieldValue.serverTimestamp() }),
       updatedAt: FieldValue.serverTimestamp(),
