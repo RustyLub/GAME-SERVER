@@ -148,8 +148,8 @@ export function ServerShowcase({ server, lang }: { server: Server; lang: Lang })
       <div className="showcase-info">
         <h1>{currentServer.name}</h1>
         <p className="showcase-lead">{en ? "European vanilla x1, no gameplay plugins." : "Европейский Vanilla x1 без игровых плагинов."}</p>
-        <OnlineCount id={server.battlemetricsId} lang={lang} />
-        {hasStatus && server.statusAvailable && <ServerStatus language={lang} />}
+        <OnlineCount id={currentServer.battlemetricsId} lang={lang} />
+        {hasStatus && currentServer.statusAvailable && <ServerStatus language={lang} />}
         <NextWipe lang={lang} />
         <WipeCountdown lang={lang} />
         <ConnectBox server={currentServer} lang={lang} />
