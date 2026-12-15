@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readPlayerStats } from "./my-stats.js";
-import { cleanPlayerStats } from "./stat-keys.js";
+import { cleanPlayerStats, SUM_KEYS, MAX_KEYS } from "./stat-keys.js";
 
 const steamId = "76561198000000000";
 
@@ -46,6 +46,14 @@ test("keeps only known positive counters from the plugin", () => {
     cleanPlayerStats({ add: { kills: 2, wood: -5, hack: 9, stones: 1.5 }, max: { longestKill: 46, kills: 1 } }),
     { add: { kills: 2 }, max: { longestKill: 46 } },
   );
+});
+
+test("accepts every declared Rusty.Lub player-stat counter", () => {
+  const add = Object.fromEntries(SUM_KEYS.map((key) => [key, 1]));
+  const max = Object.fromEntries(MAX_KEYS.map((key) => [key, 10]));
+  const cleaned = cleanPlayerStats({ add, max });
+  assert.deepEqual(Object.keys(cleaned.add).sort(), [...SUM_KEYS].sort());
+  assert.deepEqual(Object.keys(cleaned.max).sort(), [...MAX_KEYS].sort());
 });
 
 test("a player with no records gets an empty result", async () => {
