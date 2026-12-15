@@ -1363,11 +1363,11 @@ app.get("/vip/me", async (req, res) => {
 app.get("/internal/carbon/jobs", async (req, res) => {
   if (!isCarbonBridgeRequest(req)) return res.sendStatus(401);
   try {
-    await carbonVipBridge.recordHeartbeat();
     const [jobs, active] = await Promise.all([
       carbonVipBridge.claimJobs(20),
       carbonVipBridge.listActive(),
     ]);
+    await carbonVipBridge.recordHeartbeat();
     return res.status(200).json({ jobs, active });
   } catch (error) {
     console.error("Carbon VIP job poll failed:", error?.message || "unknown error");
