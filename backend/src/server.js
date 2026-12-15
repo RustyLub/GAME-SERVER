@@ -8,7 +8,8 @@ import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { buildPlategaCreateRequest, buildVipGrantCommand, buildVipRemoveCommand, constantTimeEqual, isFullyRefunded, paymentEventKey, validatePlategaTransaction, VIP_DURATION_MS, isSafePlategaRedirect, isCheckoutLockActive, isValidVipRuntimeConfig } from "./payments.js";
 import { createCachedServerStatusReader } from "./server-status.js";
-import { readPlayerStats } from "./my-stats.js";
+import { readPlayerStats, readPlayerRank } from "./my-stats.js";
+import { cleanPlayerStats } from "./stat-keys.js";
 import { createVipEntitlementProcessor } from "./vip-entitlement.js";
 import { persistCreatedVipOrder } from "./payment-order.js";
 import { parseFrontendOrigins, resolveFrontendOrigin } from "./frontend-origin.js";
@@ -91,6 +92,8 @@ const STATE_COOKIE = "rustylub_steam_state";
 const EXCHANGE_COLLECTION = "steamAuthExchanges";
 
 app.disable("x-powered-by");
+// Game statistics arrive in batches, so this one route accepts a larger body.
+app.use("/internal/rust-stats/event", express.json({ limit: "64kb", type: "application/json" }));
 app.use(express.json({ limit: "2kb", type: "application/json" }));
 app.use(express.urlencoded({ extended: false, limit: "2kb", type: "application/x-www-form-urlencoded" }));
 app.use((req, res, next) => {
@@ -703,6 +706,40 @@ function addPlayerStatsUpdate(transaction, playerId, displayName, wipeId, deltas
   for (const update of updates) transaction.set(update.ref, update.data, { merge: true });
 }
 
+// One event carries up to 40 players, which keeps Firestore writes low.
+async function addStatsBatch(transaction, players, wipeId, publicStatsByPlayer) {
+  if (!Array.isArray(players) || players.length < 1 || players.length > 40) throw new Error("invalid_batch");
+  const rows = players.map((entry) => {
+    if (!validSteamId64(entry?.playerId)) throw new Error("invalid_player_id");
+    const refs = [
+      db.collection(RUST_STATS_COLLECTION).doc(entry.playerId),
+      db.collection(RUST_STATS_WIPES_COLLECTION).doc(wipeId).collection("players").doc(entry.playerId),
+    ];
+    return { id: entry.playerId, name: safePlayerName(entry.displayName), refs, ...cleanPlayerStats(entry) };
+  });
+  if (new Set(rows.map((row) => row.id)).size !== rows.length) throw new Error("invalid_batch");
+  // Records such as the longest kill need the old value, and all reads come before writes.
+  const maxRefs = rows.filter((row) => Object.keys(row.max).length).flatMap((row) => row.refs);
+  const previous = maxRefs.length ? await transaction.getAll(...maxRefs) : [];
+  const before = new Map(previous.map((doc) => [doc.ref.path, doc.data() || {}]));
+  for (const row of rows) {
+    for (const ref of row.refs) {
+      const data = {
+        steamId64: row.id,
+        ...(row.name ? { displayName: row.name } : {}),
+        publicStatsEnabled: publicStatsByPlayer.get(row.id) === true,
+        updatedAt: FieldValue.serverTimestamp(),
+        lastSeenAt: FieldValue.serverTimestamp(),
+      };
+      // Zero increments keep the leaderboard's sort fields present on every document.
+      for (const key of ["kills", "deaths", "pvpKills", "playtimeSeconds", "resourcesGathered"]) data[key] = FieldValue.increment(row.add[key] || 0);
+      for (const [key, amount] of Object.entries(row.add)) data[key] = FieldValue.increment(amount);
+      for (const [key, value] of Object.entries(row.max)) data[key] = Math.max(value, Number(before.get(ref.path)?.[key] || 0));
+      transaction.set(ref, data, { merge: true });
+    }
+  }
+}
+
 function statsSecretMatches(value) {
   if (!RUST_STATS_INGEST_SECRET || typeof value !== "string") return false;
   const expected = Buffer.from(RUST_STATS_INGEST_SECRET);
@@ -718,12 +755,14 @@ app.post("/internal/rust-stats/event", async (req, res) => {
   const body = req.body || {};
   const eventId = typeof body.eventId === "string" && /^[A-Za-z0-9_-]{8,80}$/.test(body.eventId) ? body.eventId : "";
   const type = typeof body.type === "string" ? body.type : "";
-  if (!eventId || !["wipe_start", "session_end", "player_kill", "player_death", "resource_gathered"].includes(type)) {
+  if (!eventId || !["wipe_start", "session_end", "player_kill", "player_death", "resource_gathered", "stats_batch"].includes(type)) {
     return res.status(400).json({ error: "invalid_event" });
   }
   const eventRef = db.collection("rustStatsEvents").doc(sha256(eventId));
-  const affectedPlayerIds = type === "wipe_start" ? [] : [body.playerId, ...(type === "player_kill" ? [body.victimId] : [])];
-  if (!validSteamId64(body.playerId) && type !== "wipe_start") return res.status(400).json({ error: "invalid_player_id" });
+  const batchPlayers = type === "stats_batch" && Array.isArray(body.players) && body.players.length >= 1 && body.players.length <= 40 ? body.players : null;
+  if (type === "stats_batch" && (!batchPlayers || !batchPlayers.every((entry) => validSteamId64(entry?.playerId)))) return res.status(400).json({ error: "invalid_batch" });
+  const affectedPlayerIds = type === "wipe_start" ? [] : type === "stats_batch" ? [...new Set(batchPlayers.map((entry) => entry.playerId))] : [body.playerId, ...(type === "player_kill" ? [body.victimId] : [])];
+  if (type !== "stats_batch" && !validSteamId64(body.playerId) && type !== "wipe_start") return res.status(400).json({ error: "invalid_player_id" });
   if (type === "player_kill" && !validSteamId64(body.victimId)) return res.status(400).json({ error: "invalid_victim_id" });
   try {
     const consentSnapshots = await Promise.all(affectedPlayerIds.map((id) => db.collection("publicStatsConsents").doc(id).get()));
@@ -745,16 +784,21 @@ app.post("/internal/rust-stats/event", async (req, res) => {
       } else {
         const current = await transaction.get(RUST_STATS_META_DOC);
         let wipeId = current.data()?.currentWipeId;
+        let startTracking = null;
         if (typeof wipeId !== "string" || !wipeId) {
           wipeId = "tracking-" + new Date().toISOString().slice(0, 10).replace(/-/g, "");
-          transaction.set(db.collection(RUST_STATS_WIPES_COLLECTION).doc(wipeId), {
-            wipeId, kind: "tracking", label: "Статистика с момента подключения", startedAt: Timestamp.now(),
-          }, { merge: true });
-          transaction.set(RUST_STATS_META_DOC, { currentWipeId: wipeId, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+          startTracking = () => {
+            transaction.set(db.collection(RUST_STATS_WIPES_COLLECTION).doc(wipeId), {
+              wipeId, kind: "tracking", label: "Статистика с момента подключения", startedAt: Timestamp.now(),
+            }, { merge: true });
+            transaction.set(RUST_STATS_META_DOC, { currentWipeId: wipeId, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+          };
         }
         const playerId = body.playerId;
         const name = safePlayerName(body.displayName);
-        if (type === "session_end") {
+        if (type === "stats_batch") {
+          await addStatsBatch(transaction, batchPlayers, wipeId, publicStatsByPlayer);
+        } else if (type === "session_end") {
           const seconds = Number(body.seconds);
           if (!Number.isInteger(seconds) || seconds < 0 || seconds > 604800) throw new Error("invalid_session_duration");
           if (seconds > 0) addPlayerStatsUpdate(transaction, playerId, name, wipeId, { playtimeSeconds: seconds, sessions: 1 }, publicStatsByPlayer.get(playerId));
@@ -774,6 +818,7 @@ app.post("/internal/rust-stats/event", async (req, res) => {
           if (!Number.isInteger(amount) || amount < 1 || amount > 1000000) throw new Error("invalid_resource_amount");
           addPlayerStatsUpdate(transaction, playerId, name, wipeId, { resourcesGathered: amount }, publicStatsByPlayer.get(playerId));
         }
+        startTracking?.();
       }
       transaction.create(eventRef, {
         type,
@@ -964,6 +1009,21 @@ app.get("/me/player-stats", async (req, res) => {
     return res.status(200).json(await readPlayerStats(db, uid.slice("steam_".length)));
   } catch (error) {
     console.error("Own Rust stats read failed:", error?.message || "unknown error");
+    return res.status(503).json({ error: "stats_unavailable" });
+  }
+});
+
+app.get("/me/player-stats/rank", async (req, res) => {
+  let uid;
+  try { uid = await authenticatedSteamUid(req); }
+  catch { return res.status(401).json({ error: "unauthorized" }); }
+  res.setHeader("Cache-Control", "private, no-store");
+  const wipeId = typeof req.query.wipeId === "string" && /^[A-Za-z0-9_-]{6,48}$/.test(req.query.wipeId) ? req.query.wipeId : "";
+  if (!wipeId) return res.status(400).json({ error: "invalid_wipe_id" });
+  try {
+    return res.status(200).json(await readPlayerRank(db, uid.slice("steam_".length), wipeId));
+  } catch (error) {
+    console.error("Rust stats rank read failed:", error?.message || "unknown error");
     return res.status(503).json({ error: "stats_unavailable" });
   }
 });

@@ -1,3 +1,4 @@
+import { VIP_PRICE_RUB } from "./config/site";
 import { useEffect, useState } from "react";
 import { onAuthStateChanged, signInWithCustomToken, signOut, type User } from "firebase/auth";
 import { collection, getDocs, limit, orderBy, query, where } from "firebase/firestore/lite";
@@ -254,7 +255,15 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   }
 
   async function purchaseVip() {
-    if (!auth?.currentUser || !apiBase) return;
+    setMessage(""); setError("");
+    if (!vipConfig?.enabled) {
+      setMessage(t("Оплата пока недоступна: мы подключаем платёжную систему. Покупка откроется в ближайшее время, деньги сейчас не списываются.", "Payment is not available yet: we are connecting the payment system. Purchases will open soon, and nothing is charged now."));
+      return;
+    }
+    if (!auth?.currentUser || !apiBase) {
+      setMessage(t("Чтобы купить пропуск, сначала войди через Steam: он привяжется к твоему аккаунту.", "Sign in with Steam first, so the pass is tied to your account."));
+      return;
+    }
     setBusy(true); setError("");
     try {
       const token = await auth.currentUser.getIdToken();
@@ -308,10 +317,11 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
       {vipEntitlement?.status === "active" && vipEntitlement.expiresAt
         ? <p className="store-checkout-status">{t("VIP Queue Pass активен до", "VIP Queue Pass active until")} {new Date(vipEntitlement.expiresAt).toLocaleString(en ? "en-GB" : "ru-RU")}</p>
         : <p className="store-checkout-copy">{t("Для оформления покупки войди через Steam.", "Sign in through Steam to complete your purchase.")}</p>}
-      <button className="btn btn-red store-buy-button" type="button" onClick={purchaseVip} disabled={!vipConfig?.enabled || vipEntitlement?.status === "active"}>{vipConfig?.enabled ? t("КУПИТЬ VIP PASS", "BUY VIP PASS") : t("ПОКУПКА ВРЕМЕННО НЕДОСТУПНА", "PURCHASE UNAVAILABLE")}</button>
+      <button className="btn btn-red store-buy-button" type="button" onClick={purchaseVip} disabled={vipEntitlement?.status === "active"}>{t("КУПИТЬ ЗА ", "BUY FOR ")}{vipConfig?.price ?? VIP_PRICE_RUB} ₽</button>
       {orders.length > 0 && <div className="store-order-history"><small>{t("ПОСЛЕДНИЕ ЗАКАЗЫ", "RECENT ORDERS")}</small>{orders.slice(0,3).map((order) => <div className="account-order" key={order.id}><span>#{order.id.slice(0,10)}</span><b>{order.amount != null ? order.amount + " " + (order.currency || "RUB") : "—"}</b><em>{statusLabel(order.status,en)}</em></div>)}</div>}
     </> : <>
       <p className="store-checkout-copy">{t("Войди через Steam, чтобы оформить VIP Queue Pass.", "Sign in through Steam to purchase the VIP Queue Pass.")}</p>
+      <button className="btn btn-red store-buy-button" type="button" onClick={purchaseVip}>{t("КУПИТЬ ЗА ", "BUY FOR ")}{vipConfig?.price ?? VIP_PRICE_RUB} ₽</button>
       <button className="btn btn-steam store-buy-button" type="button" onClick={loginWithSteam}>{t("ВОЙТИ ЧЕРЕЗ STEAM", "SIGN IN WITH STEAM")}</button>
     </>}
     {error && <p className="form-message form-error" role="alert">{error}</p>}

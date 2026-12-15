@@ -1,5 +1,7 @@
 // One player's own numbers: the all-time total plus a row for every wipe they played.
-const FIELDS = ["kills", "deaths", "playtimeSeconds", "resourcesGathered"];
+import { MAX_KEYS, SUM_KEYS } from "./stat-keys.js";
+
+const FIELDS = [...SUM_KEYS, ...MAX_KEYS];
 
 function totals(data) {
   return Object.fromEntries(FIELDS.map((field) => [field, Number(data?.[field] || 0)]));
@@ -16,6 +18,7 @@ export async function readPlayerStats(db, steamId64, { wipeLimit = 24 } = {}) {
     : [];
   return {
     steamId64,
+    lastSeenAt: lifetime.data()?.lastSeenAt?.toDate?.().toISOString() || null,
     alltime: lifetime.exists ? totals(lifetime.data()) : null,
     wipes: wipes.docs.flatMap((wipe, index) => {
       if (!rows[index]?.exists) return [];
@@ -28,4 +31,18 @@ export async function readPlayerStats(db, steamId64, { wipeLimit = 24 } = {}) {
       }];
     }),
   };
+}
+
+// Place among everyone who played the wipe. Count queries avoid reading the whole list.
+export async function readPlayerRank(db, steamId64, wipeId) {
+  const players = db.collection("rustStatsWipes").doc(wipeId).collection("players");
+  const own = await players.doc(steamId64).get();
+  if (!own.exists) return { total: 0, ranks: {} };
+  const count = async (query) => (await query.count().get()).data().count;
+  const keys = ["kills", "resourcesGathered", "playtimeSeconds"];
+  const [total, ...above] = await Promise.all([
+    count(players),
+    ...keys.map((key) => count(players.where(key, ">", Number(own.data()[key] || 0)))),
+  ]);
+  return { total, ranks: Object.fromEntries(keys.map((key, index) => [key, above[index] + 1])) };
 }

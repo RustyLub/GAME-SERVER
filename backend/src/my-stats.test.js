@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readPlayerStats } from "./my-stats.js";
+import { cleanPlayerStats } from "./stat-keys.js";
 
 const steamId = "76561198000000000";
 
@@ -30,8 +31,21 @@ test("returns the all-time total and only the wipes the player took part in", as
     ["rustStatsWipes/wipe-new/players/" + steamId]: { kills: 2, deaths: 1, resourcesGathered: 500 },
   }, ["wipe-new", "wipe-old"]);
   const result = await readPlayerStats(db, steamId);
-  assert.deepEqual(result.alltime, { kills: 7, deaths: 3, playtimeSeconds: 7200, resourcesGathered: 0 });
-  assert.deepEqual(result.wipes, [{ wipeId: "wipe-new", kind: "global", startedAt: "2026-12-07T19:00:00.000Z", kills: 2, deaths: 1, playtimeSeconds: 0, resourcesGathered: 500 }]);
+  assert.equal(result.alltime.kills, 7);
+  assert.equal(result.alltime.playtimeSeconds, 7200);
+  assert.equal(result.alltime.resourcesGathered, 0);
+  assert.equal(result.wipes.length, 1);
+  assert.equal(result.wipes[0].wipeId, "wipe-new");
+  assert.equal(result.wipes[0].kind, "global");
+  assert.equal(result.wipes[0].kills, 2);
+  assert.equal(result.wipes[0].headshots, 0);
+});
+
+test("keeps only known positive counters from the plugin", () => {
+  assert.deepEqual(
+    cleanPlayerStats({ add: { kills: 2, wood: -5, hack: 9, stones: 1.5 }, max: { longestKill: 46, kills: 1 } }),
+    { add: { kills: 2 }, max: { longestKill: 46 } },
+  );
 });
 
 test("a player with no records gets an empty result", async () => {

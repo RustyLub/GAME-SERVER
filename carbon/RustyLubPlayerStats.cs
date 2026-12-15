@@ -7,23 +7,25 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RustyLubPlayerStats", "Rusty.Lub", "1.0.0")]
+    [Info("RustyLubPlayerStats", "Rusty.Lub", "1.1.0")]
     [Description("Collects public player statistics for the Rusty.Lub website.")]
     public class RustyLubPlayerStats : RustPlugin
     {
         private PluginConfig _config;
         private readonly Dictionary<ulong, DateTime> _sessions = new Dictionary<ulong, DateTime>();
-        private readonly Dictionary<ulong, GatherBuffer> _gatherBuffer = new Dictionary<ulong, GatherBuffer>();
+        private readonly Dictionary<ulong, PlayerBuffer> _buffer = new Dictionary<ulong, PlayerBuffer>();
+        private readonly HashSet<ulong> _lootedContainers = new HashSet<ulong>();
         private List<Dictionary<string, object>> _queue = new List<Dictionary<string, object>>();
         private Timer _queueTimer;
-        private Timer _gatherTimer;
+        private Timer _flushTimer;
         private bool _sending;
         private DateTime _lastWipeStartUtc = DateTime.MinValue;
 
-        private class GatherBuffer
+        private class PlayerBuffer
         {
             public string DisplayName;
-            public int Amount;
+            public readonly Dictionary<string, int> Add = new Dictionary<string, int>();
+            public int LongestKill;
         }
 
         private class PluginConfig
@@ -36,6 +38,9 @@ namespace Oxide.Plugins
 
             [JsonProperty("Queue retry interval seconds")]
             public float RetryInterval = 15f;
+
+            [JsonProperty("Flush interval seconds")]
+            public float FlushInterval = 600f;
         }
 
         protected override void LoadDefaultConfig()
@@ -89,21 +94,16 @@ namespace Oxide.Plugins
                     _sessions[player.userID] = DateTime.UtcNow;
 
             _queueTimer = timer.Every(Mathf.Clamp(_config.RetryInterval, 5f, 120f), ProcessQueue);
-            _gatherTimer = timer.Every(300f, FlushGatherBuffer);
+            _flushTimer = timer.Every(Mathf.Clamp(_config.FlushInterval, 60f, 900f), FlushStats);
             ProcessQueue();
         }
 
         private void Unload()
         {
-            FlushGatherBuffer();
-            foreach (var pair in _sessions)
-            {
-                var player = BasePlayer.FindByID(pair.Key);
-                if (player != null) SaveSession(player, pair.Value);
-            }
+            FlushStats();
             _sessions.Clear();
             _queueTimer?.Destroy();
-            _gatherTimer?.Destroy();
+            _flushTimer?.Destroy();
             SaveQueue();
         }
 
@@ -116,63 +116,119 @@ namespace Oxide.Plugins
         private void OnPlayerDisconnected(BasePlayer player, string reason)
         {
             if (player == null || !IsValidSteamId(player.userID)) return;
+            AddPlaytime(player, DateTime.UtcNow);
+            _sessions.Remove(player.userID);
+        }
+
+        private void AddPlaytime(BasePlayer player, DateTime now)
+        {
             DateTime started;
-            if (_sessions.TryGetValue(player.userID, out started))
-            {
-                SaveSession(player, started);
-                _sessions.Remove(player.userID);
-            }
+            if (!_sessions.TryGetValue(player.userID, out started)) return;
+            Add(player, "playtimeSeconds", (int)Math.Min(604800, (now - started).TotalSeconds));
+            _sessions[player.userID] = now;
         }
 
-        private void OnServerSave()
+        private PlayerBuffer Buffer(BasePlayer player)
         {
-            FlushGatherBuffer();
+            if (player == null || !IsValidSteamId(player.userID)) return null;
+            PlayerBuffer buffer;
+            if (!_buffer.TryGetValue(player.userID, out buffer))
+                _buffer[player.userID] = buffer = new PlayerBuffer();
+            buffer.DisplayName = player.displayName;
+            return buffer;
+        }
+
+        private void Add(BasePlayer player, string key, int amount = 1)
+        {
+            if (amount < 1) return;
+            var buffer = Buffer(player);
+            if (buffer == null) return;
+            int current;
+            buffer.Add.TryGetValue(key, out current);
+            buffer.Add[key] = Math.Min(100000000, current + amount);
+        }
+
+        // Sends everything collected since the last flush, 40 players per request.
+        private void FlushStats()
+        {
             var now = DateTime.UtcNow;
-            foreach (var pair in new Dictionary<ulong, DateTime>(_sessions))
+            foreach (var player in BasePlayer.activePlayerList)
+                if (player != null && IsValidSteamId(player.userID)) AddPlaytime(player, now);
+
+            var batch = new List<object>();
+            foreach (var pair in _buffer)
             {
-                var player = BasePlayer.FindByID(pair.Key);
-                if (player == null) continue;
-                SaveSession(player, pair.Value, now);
-                _sessions[pair.Key] = now;
+                if (pair.Value.Add.Count == 0 && pair.Value.LongestKill == 0) continue;
+                var max = new Dictionary<string, int>();
+                if (pair.Value.LongestKill > 0) max["longestKill"] = pair.Value.LongestKill;
+                batch.Add(new Dictionary<string, object>
+                {
+                    ["playerId"] = pair.Key.ToString(),
+                    ["displayName"] = pair.Value.DisplayName,
+                    ["add"] = pair.Value.Add,
+                    ["max"] = max
+                });
+                if (batch.Count < 40) continue;
+                EnqueueEvent("stats_batch", new Dictionary<string, object> { ["players"] = batch });
+                batch = new List<object>();
             }
+            if (batch.Count > 0) EnqueueEvent("stats_batch", new Dictionary<string, object> { ["players"] = batch });
+            _buffer.Clear();
         }
 
-        private void SaveSession(BasePlayer player, DateTime started, DateTime? ended = null)
-        {
-            var seconds = (int)Math.Floor(((ended ?? DateTime.UtcNow) - started).TotalSeconds);
-            if (seconds < 1) return;
-            EnqueueEvent("session_end", new Dictionary<string, object>
-            {
-                ["playerId"] = player.userID.ToString(),
-                ["displayName"] = player.displayName,
-                ["seconds"] = Math.Min(seconds, 604800)
-            });
-        }
-
+        // All hooks below only observe the game and never change it.
         private void OnEntityDeath(BaseCombatEntity entity, HitInfo info)
         {
+            if (entity == null) return;
             var victim = entity as BasePlayer;
-            if (victim == null || !IsValidSteamId(victim.userID)) return;
-
             var attacker = info == null ? null : info.InitiatorPlayer;
-            if (attacker != null && IsValidSteamId(attacker.userID) && attacker.userID != victim.userID)
+
+            if (victim != null && IsValidSteamId(victim.userID))
             {
-                EnqueueEvent("player_kill", new Dictionary<string, object>
+                Add(victim, "deaths");
+                if (info != null && info.damageTypes.GetMajorityDamageType() == Rust.DamageType.Suicide)
                 {
-                    ["playerId"] = attacker.userID.ToString(),
-                    ["displayName"] = attacker.displayName,
-                    ["victimId"] = victim.userID.ToString(),
-                    ["victimName"] = victim.displayName
-                });
+                    Add(victim, "suicides");
+                    return;
+                }
+                if (attacker == null || attacker == victim || !IsValidSteamId(attacker.userID)) return;
+                Add(attacker, "kills");
+                Add(attacker, "pvpKills");
+                if (info.isHeadshot) Add(attacker, "headshots");
+                var buffer = Buffer(attacker);
+                if (info.IsProjectile())
+                    buffer.LongestKill = Math.Max(buffer.LongestKill, Mathf.RoundToInt(info.ProjectileDistance));
+                return;
             }
-            else
-            {
-                EnqueueEvent("player_death", new Dictionary<string, object>
-                {
-                    ["playerId"] = victim.userID.ToString(),
-                    ["displayName"] = victim.displayName
-                });
-            }
+
+            if (attacker == null || !IsValidSteamId(attacker.userID)) return;
+            if (victim != null) { Add(attacker, "npcKills"); return; }
+
+            var name = entity.ShortPrefabName;
+            if (name == "bear" || name == "polarbear" || name == "boar" || name == "stag" || name == "wolf" || name == "wolf2"
+                || name == "chicken" || name == "horse" || name == "crocodile" || name == "tiger" || name == "panther")
+                Add(attacker, "animalKills");
+            else if (name == "patrolhelicopter") Add(attacker, "heliKills");
+            else if (name == "bradleyapc") Add(attacker, "bradleyKills");
+            else if (name.Contains("barrel") && entity is LootContainer) Add(attacker, "barrelsBroken");
+        }
+
+        private void OnPlayerWound(BasePlayer player, HitInfo info)
+        {
+            var attacker = info == null ? null : info.InitiatorPlayer;
+            if (player == null || attacker == null || attacker == player || !IsValidSteamId(player.userID)) return;
+            Add(attacker, "wounds");
+        }
+
+        private void OnWeaponFired(BaseProjectile projectile, BasePlayer player, ItemModProjectile mod, ProtoBuf.ProjectileShoot shoot)
+        {
+            if (shoot != null && shoot.projectiles != null) Add(player, "bulletsFired", shoot.projectiles.Count);
+        }
+
+        private void OnPlayerAttack(BasePlayer attacker, HitInfo info)
+        {
+            var target = info == null ? null : info.HitEntity as BasePlayer;
+            if (target != null && IsValidSteamId(target.userID) && info.IsProjectile()) Add(attacker, "bulletsHit");
         }
 
         private void OnDispenserGather(ResourceDispenser dispenser, BasePlayer player, Item item)
@@ -180,47 +236,89 @@ namespace Oxide.Plugins
             RecordGather(player, item);
         }
 
+        private void OnDispenserBonus(ResourceDispenser dispenser, BasePlayer player, Item item)
+        {
+            RecordGather(player, item);
+        }
+
         private void OnCollectiblePickup(CollectibleEntity collectible, BasePlayer player)
         {
-            if (collectible == null || player == null || !IsValidSteamId(player.userID)) return;
-            var amount = 0;
-            if (collectible.itemList != null)
-                foreach (var itemAmount in collectible.itemList)
-                    if (itemAmount != null) amount += Mathf.CeilToInt(itemAmount.amount);
-            RecordGather(player, amount);
+            if (collectible == null || collectible.itemList == null) return;
+            foreach (var itemAmount in collectible.itemList)
+                if (itemAmount != null && itemAmount.itemDef != null)
+                    RecordResource(player, itemAmount.itemDef.shortname, Mathf.CeilToInt(itemAmount.amount));
         }
 
         private void RecordGather(BasePlayer player, Item item)
         {
-            if (item == null) return;
-            RecordGather(player, item.amount);
+            if (item != null) RecordResource(player, item.info.shortname, item.amount);
         }
 
-        private void RecordGather(BasePlayer player, int amount)
+        private void RecordResource(BasePlayer player, string shortname, int amount)
         {
-            if (player == null || !IsValidSteamId(player.userID) || amount < 1) return;
-            GatherBuffer buffer;
-            if (!_gatherBuffer.TryGetValue(player.userID, out buffer))
-                _gatherBuffer[player.userID] = buffer = new GatherBuffer { DisplayName = player.displayName };
-            buffer.DisplayName = player.displayName;
-            buffer.Amount = Math.Min(100000000, buffer.Amount + amount);
+            Add(player, "resourcesGathered", amount);
+            if (shortname == "wood") Add(player, "wood", amount);
+            else if (shortname == "stones") Add(player, "stones", amount);
+            else if (shortname == "metal.ore") Add(player, "metalOre", amount);
+            else if (shortname == "sulfur.ore") Add(player, "sulfurOre", amount);
+            else if (shortname == "hq.metal.ore") Add(player, "hqmOre", amount);
+            else if (shortname == "cloth") Add(player, "cloth", amount);
         }
 
-        private void FlushGatherBuffer()
+        private void OnEntityBuilt(Planner plan, GameObject go)
         {
-            if (_gatherBuffer.Count == 0) return;
-            var snapshot = new Dictionary<ulong, GatherBuffer>(_gatherBuffer);
-            _gatherBuffer.Clear();
-            foreach (var pair in snapshot)
-            {
-                if (pair.Value.Amount < 1) continue;
-                EnqueueEvent("resource_gathered", new Dictionary<string, object>
-                {
-                    ["playerId"] = pair.Key.ToString(),
-                    ["displayName"] = pair.Value.DisplayName,
-                    ["amount"] = pair.Value.Amount
-                });
-            }
+            if (plan == null || go == null) return;
+            var entity = go.ToBaseEntity();
+            Add(plan.GetOwnerPlayer(), entity is BuildingBlock ? "blocksPlaced" : "deployablesPlaced");
+        }
+
+        private void OnStructureUpgrade(BaseCombatEntity entity, BasePlayer player, BuildingGrade.Enum grade)
+        {
+            Add(player, "upgrades");
+        }
+
+        private void OnRocketLaunched(BasePlayer player, BaseEntity entity)
+        {
+            Add(player, "rocketsLaunched");
+        }
+
+        private void OnExplosiveThrown(BasePlayer player, BaseEntity entity)
+        {
+            if (entity == null) return;
+            var name = entity.ShortPrefabName;
+            if (name == "explosive.timed.deployed") Add(player, "c4Thrown");
+            else if (name == "explosive.satchel.deployed") Add(player, "satchelsThrown");
+            else if (name != "grenade.beancan.deployed") return;
+            Add(player, "explosivesThrown");
+        }
+
+        private void OnLootEntity(BasePlayer player, LootContainer container)
+        {
+            if (container == null || container.net == null) return;
+            var name = container.ShortPrefabName;
+            var airdrop = name == "supply_drop";
+            if ((!airdrop && !name.Contains("crate")) || !_lootedContainers.Add(container.net.ID.Value)) return;
+            Add(player, airdrop ? "airdropsLooted" : "cratesLooted");
+        }
+
+        private void OnGrowableGathered(GrowableEntity growable, Item item, BasePlayer player)
+        {
+            Add(player, "plantsHarvested");
+        }
+
+        private void OnFishCatch(Item fish, BaseFishingRod rod, BasePlayer player)
+        {
+            Add(player, "fishCaught");
+        }
+
+        private void OnItemCraftFinished(ItemCraftTask task, Item item, ItemCrafter crafter)
+        {
+            if (crafter != null) Add(crafter.owner, "itemsCrafted");
+        }
+
+        private void OnVendingTransaction(VendingMachine machine, BasePlayer buyer)
+        {
+            Add(buyer, "vendingPurchases");
         }
 
         [ConsoleCommand("rustylubstats.startwipe")]
@@ -241,6 +339,9 @@ namespace Oxide.Plugins
             var now = DateTime.UtcNow;
             if ((now - _lastWipeStartUtc).TotalMinutes < 10) return;
             _lastWipeStartUtc = now;
+            // Send the old wipe's numbers before the new wipe begins.
+            FlushStats();
+            _lootedContainers.Clear();
             var wipeId = now.ToString("yyyyMMddHHmmss");
             var label = now.ToString("yyyy-MM-dd HH:mm") + " UTC";
             EnqueueEvent("wipe_start", new Dictionary<string, object>
