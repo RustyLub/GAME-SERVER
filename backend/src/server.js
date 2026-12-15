@@ -641,7 +641,7 @@ app.post("/admin/orders/test-vip", async (req, res) => {
   try { adminUid = await authenticatedSteamUid(req); } catch { return res.status(401).json({ error: "unauthorized" }); }
   if (!isOwnerUid(adminUid)) return res.sendStatus(403);
   const steamId64 = String(req.body?.steamId64 || "");
-  if (!/^\\d{17}$/.test(steamId64) ||
+  if (!/^\d{17}$/.test(steamId64) ||
       BigInt(steamId64) < 76561197960265728n ||
       BigInt(steamId64) > 76561202255233023n) {
     return res.status(400).json({ error: "invalid_steam_id" });
