@@ -330,6 +330,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
 
   if (user) return <RustoriaProfile
     user={user}
+    apiBase={apiBase}
     profile={profile}
     language={language}
     onLogout={logout}
