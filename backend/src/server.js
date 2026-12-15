@@ -826,6 +826,7 @@ app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
     const grantId = crypto.randomUUID();
     const auditRef = db.collection("adminVipGrants").doc(grantId);
 
+    let grantedPermanent = false;
     const expiresAt = await db.runTransaction(async (transaction) => {
       const snapshot = await transaction.get(entitlementRef);
       const current = snapshot.exists ? snapshot.data() : {};
@@ -833,6 +834,7 @@ app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
           (current.status === "revoke_pending" && ["suspended", "revoked"].includes(current.revokeToStatus))) throw new Error("vip_suspended");
       const currentExpiry = current.expiresAt?.toMillis?.();
       const permanent = duration === "permanent" || current.permanent === true;
+      grantedPermanent = permanent;
       const base = Number.isFinite(currentExpiry) && currentExpiry > Date.now() ? currentExpiry : Date.now();
       const nextExpiry = permanent ? null : Timestamp.fromMillis(base + VIP_DURATION_MS);
       const entitlementData = {
@@ -857,7 +859,7 @@ app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
       });
       return nextExpiry?.toDate?.().toISOString?.() || null;
     });
-    return res.status(202).json({ ok: true, steamId64, status: "grant_pending", duration, permanent: duration === "permanent", expiresAt });
+    return res.status(202).json({ ok: true, steamId64, status: "grant_pending", duration, permanent: grantedPermanent, expiresAt });
   } catch (error) {
     if (error?.message === "vip_suspended") return res.status(409).json({ error: "vip_suspended" });
     console.error("Admin VIP grant failed:", error?.message || "unknown error");
