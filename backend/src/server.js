@@ -1913,23 +1913,8 @@ app.post("/internal/carbon/ack", async (req, res) => {
   if (!isValidCarbonAck(req.body)) return res.status(400).json({ error: "invalid_ack" });
   try {
     const result = await carbonVipBridge.acknowledgeJob(req.body);
-    if (result.ok && req.body.success === false) {
-      try {
-        const entitlementSnapshot = await db.collection("entitlements").doc(req.body.id).get();
-        const entitlement = entitlementSnapshot.data() || {};
-        await sendVipDiscordLog({
-          action: "Ошибка выдачи VIP",
-          steamId64: entitlement.steamId64,
-          displayName: entitlement.displayName,
-          duration: entitlement.permanent === true ? "Навсегда" :
-            (Number(entitlement.actionDurationDays) > 0 ? Number(entitlement.actionDurationDays) + " дней" : "10 дней"),
-          reason: [entitlement.actionReason, entitlement.lastDeliveryError].filter(Boolean).join(" · ") || "Carbon не смог выдать VIP",
-          occurredAt: new Date().toLocaleString("ru-RU", { timeZone: "Europe/Moscow" }),
-        });
-      } catch (discordError) {
-        console.error("[VIP-DISCORD] Could not publish VIP delivery failure:", discordError?.message || "unknown error");
-      }
-    }
+    // Failed delivery attempts stay in backend diagnostics and retry with backoff.
+    // Do not post every transient Carbon failure to Discord.
     if (result.ok && req.body.success === true && ["active", "revoked", "expired"].includes(result.status)) {
       try {
         const entitlementSnapshot = await db.collection("entitlements").doc(req.body.id).get();
