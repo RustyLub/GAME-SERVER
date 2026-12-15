@@ -150,6 +150,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
         <a href={localize("/privacy")}>{isEnglish ? "Privacy" : "Конфиденциальность"}</a>
         <a href={localize("/terms")}>{isEnglish ? "Terms" : "Условия"}</a>
         <a href={localize("/cookies")}>Cookies</a>
+        <a href={localize("/rules")}>{isEnglish ? "Server rules" : "Правила сервера"}</a>
         <a href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">Discord</a>
         <a href="mailto:rusty.lub-slq@inbox.ru">rusty.lub-slq@inbox.ru</a>
       </nav>
