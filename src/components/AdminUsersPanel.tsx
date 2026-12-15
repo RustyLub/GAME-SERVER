@@ -93,10 +93,15 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
       let latestExpiry = typeof payload.expiresAt === "string" ? payload.expiresAt : "";
       for (let attempt = 0; attempt < 8; attempt++) {
         await new Promise((resolve) => window.setTimeout(resolve, 2000));
-        const statusResponse = await fetch(apiBase + "/admin/users/" + encodeURIComponent(row.steamId64) + "/vip-status", {
-          headers: { Authorization: "Bearer " + token },
-          cache: "no-store",
-        });
+        let statusResponse: Response;
+        try {
+          statusResponse = await fetch(apiBase + "/admin/users/" + encodeURIComponent(row.steamId64) + "/vip-status", {
+            headers: { Authorization: "Bearer " + token },
+            cache: "no-store",
+          });
+        } catch {
+          break;
+        }
         if (!statusResponse.ok) break;
         const statusPayload = await statusResponse.json().catch(() => ({}));
         latestStatus = typeof statusPayload.status === "string" ? statusPayload.status : latestStatus;
