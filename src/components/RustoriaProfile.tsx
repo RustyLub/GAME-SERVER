@@ -50,7 +50,7 @@ export default function RustoriaProfile({
             : <div className="rustoria-avatar rustoria-avatar-fallback">{displayName.slice(0, 1).toUpperCase()}</div>}
           <div className="rustoria-profile-title">
             <div className="rustoria-eyebrow">{t("ПРОФИЛЬ ИГРОКА", "PLAYER PROFILE")}</div>
-            <h1 style={{ maxWidth: "100%", whiteSpace: "normal", overflow: "visible", overflowWrap: "anywhere", textOverflow: "clip" }}>{displayName}</h1>
+            <h1 className="rustoria-full-player-name" title={displayName}>{displayName}</h1>
             <div className="rustoria-user-id">
               Steam ID: {steamId}
               <button type="button" onClick={copyId} aria-label={t("Скопировать Steam ID", "Copy Steam ID")}>▣</button>
