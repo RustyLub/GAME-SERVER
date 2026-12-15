@@ -306,6 +306,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
         <section className="account-orders"><small>{t("ИСТОРИЯ ЗАКАЗОВ", "ORDER HISTORY")}</small>{orders.length ? orders.map((order) => <div className="account-order" key={order.id}><span>#{order.id.slice(0, 10)}</span><b>{order.amount != null ? order.amount + " " + (order.currency || "RUB") : "—"}</b><em>{statusLabel(order.status, en)}</em>{order.createdAt?.toDate && <time>{order.createdAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")}</time>}</div>) : <p>{t("Заказов пока нет.", "No orders yet.")}</p>}</section>
         <section className="account-public-stats">
           <small>{t("ПУБЛИЧНЫЙ РЕЙТИНГ", "PUBLIC LEADERBOARD")}</small>
+          {publicStatsConsent === null && <p className="account-disclaimer">{t("Загружаем настройку публикации…", "Loading publication setting…")}</p>}
           <p>{t(
             "Отдельно разрешаю показывать всем посетителям сайта мой игровой ник, ссылку на профиль Steam и статистику: убийства, смерти, K/D, время в игре, собранные ресурсы и PvP-убийства за текущие и прошлые вайпы, а также за всё время. Согласие добровольное; его можно отозвать здесь в любой момент. Без этого согласия данные не выводятся в публичный рейтинг.",
             "I separately allow the website to show my in-game name, Steam profile link and statistics — kills, deaths, K/D, playtime, gathered resources and PvP kills — for current and previous wipes and all time. This is voluntary and can be withdrawn here at any time. Without this consent, my data is not shown in the public leaderboard."
@@ -320,6 +321,8 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
             <span>{t("Разрешаю публикацию перечисленных данных в публичном рейтинге Rusty.Lub.", "I agree to publish the listed data in the Rusty.Lub public leaderboard.")}</span>
           </label>
           <p className="account-disclaimer">{t("Получатель — неопределённый круг посетителей сайта. Согласие на публикацию не является условием входа на сервер или использования аккаунта.", "Recipient: an unlimited audience of website visitors. Consent to publication is not required to join the server or use your account.")}</p>
+          {error && <p className="form-message form-error" role="alert">{error}</p>}
+          {message && <p className="account-message" role="status">{message}</p>}
         </section>
       </section>}
   />;
