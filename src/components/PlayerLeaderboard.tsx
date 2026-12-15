@@ -4,7 +4,7 @@ type Scope = "current" | "alltime";
 type Sort = "kills" | "deaths" | "playtimeSeconds" | "resourcesGathered" | "pvpKills";
 type Player = { steamId64?: string; displayName: string; kills: number | null; deaths: number | null; kd: number | null; playtimeSeconds: number | null; resourcesGathered: number | null; pvpKills: number | null };
 type Wipe = { wipeId: string; kind: string; label: string; startedAt: string | null };
-type StatsResponse = { scope: Scope; wipeId: string | null; players: Player[] };
+type StatsResponse = { scope: Scope; wipeId: string | null; consentRequired: boolean; consentVersion: string; players: Player[] };
 type Props = { lang: "ru" | "en" };
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
@@ -55,7 +55,8 @@ export default function PlayerLeaderboard({ lang }: Props) {
         const response = await fetch(API_BASE + "/public/player-stats?" + params.toString());
         if (!response.ok) throw new Error("unavailable");
         const data = await response.json() as StatsResponse;
-        if (active) { setPlayers(Array.isArray(data.players) ? data.players : []); setFailed(false); }
+        if (data.consentRequired !== true || !Array.isArray(data.players)) throw new Error("consent_gate_not_active");
+        if (active) { setPlayers(data.players); setFailed(false); }
       } catch {
         if (active) { setPlayers([]); setFailed(true); }
       } finally { if (active) setLoading(false); }
