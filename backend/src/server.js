@@ -666,7 +666,7 @@ app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
   if (!isOwnerUid(adminUid)) return res.sendStatus(403);
 
   const steamId64 = String(req.params.steamId64 || "");
-  if (!/^\\d{17}$/.test(steamId64) ||
+  if (!/^\d{17}$/.test(steamId64) ||
       BigInt(steamId64) < 76561197960265728n ||
       BigInt(steamId64) > 76561202255233023n) {
     return res.status(400).json({ error: "invalid_steam_id" });
