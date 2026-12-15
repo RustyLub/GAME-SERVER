@@ -1647,6 +1647,7 @@ function isPlategaCheckoutEnabled() {
 
 function holdBoostMonthOneStock(stock) {
   const value = stock?.month1 ?? stock?.data?.month1 ?? stock?.stock?.month1 ?? null;
+  if (value === null || value === undefined) return null;
   if (Number.isInteger(value)) return value;
   if (value && typeof value === "object") {
     for (const key of ["available", "quantity", "count", "stock"]) {
