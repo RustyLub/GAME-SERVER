@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { auth } from "../lib/firebase";
 
 type Scope = "current" | "alltime";
 type Sort = "kills" | "deaths" | "playtimeSeconds" | "resourcesGathered" | "pvpKills";
@@ -35,7 +36,10 @@ export default function PlayerLeaderboard({ lang }: Props) {
     let active = true;
     const loadWipes = async () => {
       try {
-        const response = await fetch(API_BASE + "/public/player-stats/wipes");
+        const user = auth?.currentUser;
+        if (!user) throw new Error("owner_auth_required");
+        const token = await user.getIdToken();
+        const response = await fetch(API_BASE + "/public/player-stats/wipes", { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
         if (!response.ok) throw new Error("unavailable");
         const data = await response.json() as { wipes?: Wipe[] };
         if (active) setWipes(Array.isArray(data.wipes) ? data.wipes : []);
@@ -52,7 +56,10 @@ export default function PlayerLeaderboard({ lang }: Props) {
       try {
         const params = new URLSearchParams({ scope, sort, limit: "50" });
         if (scope === "current" && wipeId) params.set("wipeId", wipeId);
-        const response = await fetch(API_BASE + "/public/player-stats?" + params.toString());
+        const user = auth?.currentUser;
+        if (!user) throw new Error("owner_auth_required");
+        const token = await user.getIdToken();
+        const response = await fetch(API_BASE + "/public/player-stats?" + params.toString(), { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
         if (!response.ok) throw new Error("unavailable");
         const data = await response.json() as StatsResponse;
         if (data.consentRequired !== true || !Array.isArray(data.players)) throw new Error("consent_gate_not_active");
