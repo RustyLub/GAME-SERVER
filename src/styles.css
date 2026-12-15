@@ -166,6 +166,49 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .92em; overflo
 .my-stats .stats-table th:first-child { text-align: left; }
 .account-form, .vip-shop { display: flex; flex-direction: column; gap: 14px; }
 .account-profile { display: flex; align-items: center; gap: 14px; }
+
+/* Rustoria-inspired account dashboard */
+.page-account { width: 100%; }
+.page-account > .account-panel { width: 100%; max-width: none; padding: 0; overflow: hidden; background: #17191d; border-color: #303238; }
+.page-account .account-profile { min-height: 150px; padding: 28px 32px; gap: 22px; background: radial-gradient(ellipse at 18% 0%, rgba(128,72,55,.22), transparent 60%), #191b20; border-bottom: 1px solid #303238; }
+.page-account .account-profile > div { gap: 7px; }
+.page-account .account-profile small { font-size: 10px; letter-spacing: .14em; }
+.page-account .account-profile strong { color: #f2f2f2; font: 700 clamp(20px, 3vw, 30px) var(--display); }
+.page-account .account-steam-id { font-size: 12px; letter-spacing: .04em; }
+.account-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 20px 32px 0; background: #17191d; }
+.account-tabs button { min-height: 48px; padding: 12px 8px; border: 0; border-bottom: 2px solid transparent; background: #1d1f24; color: #9b9da4; font: 700 11px var(--display); letter-spacing: .12em; cursor: pointer; transition: background .18s, color .18s, border-color .18s; }
+.account-tabs button:hover { color: #fff; background: #27292f; }
+.account-tabs button.is-active { color: #fff; background: #303238; border-bottom-color: var(--red); }
+.account-tab-panel { min-height: 260px; padding: 26px 32px 32px; background: #17191d; }
+.account-tab-panel .my-stats { margin: 0; }
+.account-tab-panel .my-stats h2 { margin: 0 0 20px; font: 700 19px var(--display); letter-spacing: .04em; }
+.account-metric-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.account-metric { min-height: 100px; display: flex; flex-direction: column; justify-content: center; gap: 9px; padding: 18px; border: 1px solid #34363c; border-radius: 8px; background: #1d1f24; }
+.account-metric small { color: #999da6; font-size: 10px; letter-spacing: .13em; }
+.account-metric strong { color: #f3f3f3; font: 700 25px var(--display); overflow-wrap: anywhere; }
+.account-empty-state { margin-top: 22px; padding: 22px; border: 1px solid #34363c; border-radius: 8px; background: #1d1f24; }
+.account-empty-state strong { font: 700 18px var(--display); }
+.account-empty-state p { margin-bottom: 0; color: var(--muted); }
+.page-account .account-vip, .page-account .account-orders { margin-top: 0; padding: 0 0 22px; border: 0; }
+.page-account .account-orders { padding-top: 22px; border-top: 1px solid #34363c; }
+.page-account .account-linked-service { margin: 0; padding: 0 0 22px; border: 0; }
+.page-account .account-order { grid-template-columns: minmax(0,1fr) auto auto; align-items: center; padding: 14px 0; }
+.page-account .account-order time { grid-column: auto; }
+.page-account > .account-panel > .btn { margin: 0 32px 28px; }
+@media (max-width: 680px) {
+ .page-account .account-profile { min-height: 120px; padding: 22px 18px; gap: 15px; }
+ .page-account .account-avatar, .page-account .account-avatar-image { width: 68px; height: 68px; flex-basis: 68px; }
+ .account-tabs { padding: 14px 14px 0; gap: 3px; }
+ .account-tabs button { min-height: 44px; padding: 9px 3px; font-size: 9px; letter-spacing: .06em; }
+ .account-tab-panel { padding: 20px 16px 24px; }
+ .account-metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+ .account-metric { min-height: 86px; padding: 13px; }
+ .account-metric strong { font-size: 21px; }
+ .page-account .account-order { grid-template-columns: 1fr auto; }
+ .page-account .account-order time { grid-column: 1 / -1; }
+ .page-account > .account-panel > .btn { margin: 0 16px 22px; }
+}
+
 .account-profile-meta { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .account-avatar, .account-avatar-image { width: 88px; height: 88px; object-fit: cover; border-radius: 8px; flex: 0 0 88px; }
 .account-avatar { display: flex; align-items: center; justify-content: center; background: #2a2724; }
