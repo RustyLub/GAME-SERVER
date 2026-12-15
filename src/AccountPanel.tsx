@@ -7,7 +7,7 @@ import RustoriaProfile from "./components/RustoriaProfile";
 
 type SteamProfile = { displayName?: string; steamId?: string; avatarUrl?: string; discordId?: string; discordUsername?: string; discordAvatarUrl?: string; discordGuildJoinStatus?: string };
 type OrderRow = {
-  id: string; status?: string; amount?: number; currency?: string;
+  id: string; status?: string; amount?: number; currency?: string; product?: string; boostAmount?: number; boostStatus?: string; boostProgress?: number | null;
   createdAt?: { toDate?: () => Date };
   vipPeriodStartsAt?: { toDate?: () => Date };
   vipPeriodEndsAt?: { toDate?: () => Date };
@@ -22,6 +22,9 @@ function statusLabel(status: string | undefined, english: boolean) {
     disputed: ["Оспаривается", "Disputed"], chargebacked: ["Оспорен банком", "Charged back"],
     creation_failed: ["Ошибка создания", "Creation failed"], demo_granted: ["Тестовая выдача", "Demo grant"], active: ["Активен", "Active"],
     grant_pending: ["Выдаётся", "Grant pending"], revoke_pending: ["Снимается", "Revocation pending"],
+    SUBMITTING: ["Передаётся поставщику", "Submitting to provider"], PENDING: ["В очереди", "Queued"],
+    PROCESSING: ["Выполняются бусты", "Boosts in progress"], COMPLETED: ["Выполнено", "Completed"],
+    FAILED: ["Требуется проверка поддержки", "Support review required"],
     suspended: ["Приостановлен", "Suspended"], revoked: ["Отозван", "Revoked"],
   };
   const pair = labels[status || ""];
@@ -208,6 +211,38 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     return () => { active = false; };
   }, [user]);
 
+  useEffect(() => {
+    const firestore = db;
+    if (!user || !firestore || !apiBase) return;
+    let active = true;
+    let running = false;
+    const refreshBoostOrders = async () => {
+      if (running) return;
+      running = true;
+      try {
+        const current = await getDocs(query(collection(firestore, "orders"), where("userId", "==", user.uid), orderBy("createdAt", "desc"), limit(30)));
+        const pending = current.docs.filter((item) => {
+          const data = item.data();
+          return data.product === "discord_boosts_month1" && data.status === "paid" &&
+            !["COMPLETED", "FAILED"].includes(String(data.boostStatus || ""));
+        }).slice(0, 5);
+        if (!pending.length) return;
+        const token = await user.getIdToken();
+        await Promise.all(pending.map((item) => fetch(apiBase + "/discord-boosts/orders/" + encodeURIComponent(item.id), {
+          headers: { Authorization: "Bearer " + token }, cache: "no-store",
+        }).catch(() => null)));
+        if (!active) return;
+        const refreshed = await getDocs(query(collection(firestore, "orders"), where("userId", "==", user.uid), orderBy("createdAt", "desc"), limit(10)));
+        setOrders(refreshed.docs.map((item) => ({ id: item.id, ...item.data() } as OrderRow)));
+      } catch {
+        // Keep the last known order state visible if a status refresh is temporarily unavailable.
+      } finally { running = false; }
+    };
+    void refreshBoostOrders();
+    const interval = window.setInterval(() => { void refreshBoostOrders(); }, 20000);
+    return () => { active = false; window.clearInterval(interval); };
+  }, [user]);
+
   function updatePublicStatsCategory(category: string, checked: boolean) {
     setPublicStatsCategories((current) => checked
       ? Array.from(new Set([...current, category]))
@@ -391,7 +426,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     discordLinked={!!profile.discordId}
     ordersPanel={      <section className="account-orders-panel">
         <section className="account-vip"><small>{t("RUSTY.LUB STORE", "RUSTY.LUB STORE")}</small><h2>VIP QUEUE PASS · 10 {t("ДНЕЙ", "DAYS")}</h2><p>{t("Штатное право пропуска очереди Rust. Без предметов, повышенных рейтов и игровых плагинов. Свободный слот не гарантируется.", "Native Rust queue-skip permission. No items, boosted rates or game plugins. A free slot is not guaranteed.")}</p>{vipEntitlement?.permanent ? <p className="vip-entitlement-status">{t("ПОСТОЯННЫЙ VIP", "PERMANENT VIP")}</p> : vipEntitlement?.status === "active" && vipEntitlement.expiresAt ? <p className="vip-entitlement-status">{t("АКТИВЕН ДО", "ACTIVE UNTIL")} {new Date(vipEntitlement.expiresAt).toLocaleString(en ? "en-GB" : "ru-RU")}. {t("Продление добавит следующие 10 дней после окончания текущего срока.", "Renewal adds the next 10 days after the current period ends.")}</p> : vipEntitlement && !["expired", "revoked"].includes(vipEntitlement.status) ? <p className="vip-entitlement-status">{t("СТАТУС ПРОПУСКА", "PASS STATUS")}: {statusLabel(vipEntitlement.status, en)}</p> : null}{vipConfig?.enabled ? (!vipEntitlement?.permanent && <button className="btn btn-red" type="button" onClick={purchaseVip} disabled={busy}>{vipEntitlement?.status === "active" ? t("ПРОДЛИТЬ НА СЛЕДУЮЩИЙ ПЕРИОД", "RENEW FOR NEXT PERIOD") : t("КУПИТЬ ЗА", "BUY FOR")} {vipConfig.price} {vipConfig.currency}</button>) : <p className="account-disclaimer">{t("Покупка пока недоступна.", "Checkout is not available yet.")}</p>}</section>
-        <section className="account-orders"><small>{t("ИСТОРИЯ ЗАКАЗОВ", "ORDER HISTORY")}</small>{orders.length ? orders.map((order) => <div className="account-order" key={order.id}><span>#{order.id.slice(0, 10)}</span><b>{order.amount != null ? order.amount + " " + (order.currency || "RUB") : "—"}</b><em>{statusLabel(order.status, en)}</em>{order.vipPeriodStartsAt?.toDate && order.vipPeriodEndsAt?.toDate && <time>{t("Период", "Period")}: {order.vipPeriodStartsAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")} — {order.vipPeriodEndsAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")}</time>}{order.createdAt?.toDate && <time>{order.createdAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")}</time>}</div>) : <p>{t("Заказов пока нет.", "No orders yet.")}</p>}</section>
+        <section className="account-orders"><small>{t("ИСТОРИЯ ЗАКАЗОВ", "ORDER HISTORY")}</small>{orders.length ? orders.map((order) => <div className="account-order" key={order.id}><span>#{order.id.slice(0, 10)}{order.product === "discord_boosts_month1" ? " · Discord Boosts" : ""}</span><b>{order.product === "discord_boosts_month1" ? (order.boostAmount || "—") + " " + t("бустов", "boosts") + " · " + (order.amount ?? "—") + " ₽" : order.amount != null ? order.amount + " " + (order.currency || "RUB") : "—"}</b><em>{statusLabel(order.product === "discord_boosts_month1" ? (order.boostStatus || order.status) : order.status, en)}</em>{order.product === "discord_boosts_month1" && order.boostProgress != null && <time>{t("Прогресс", "Progress")}: {order.boostProgress}</time>}{order.vipPeriodStartsAt?.toDate && order.vipPeriodEndsAt?.toDate && <time>{t("Период", "Period")}: {order.vipPeriodStartsAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")} — {order.vipPeriodEndsAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")}</time>}{order.createdAt?.toDate && <time>{order.createdAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")}</time>}</div>) : <p>{t("Заказов пока нет.", "No orders yet.")}</p>}</section>
         <section className="account-public-stats">
           <small>{t("ПУБЛИЧНЫЙ РЕЙТИНГ", "PUBLIC LEADERBOARD")}</small>
           {publicStatsConsent === null && <p className="account-disclaimer">{t("Загружаем настройку публикации…", "Loading publication setting…")}</p>}

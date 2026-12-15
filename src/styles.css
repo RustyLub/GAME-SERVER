@@ -833,7 +833,14 @@ body { background:#f4f6f8; color:#252c35; }
 .account-disclaimer,.account-message,.steam-login-copy,.vip-shop-note,.vip-info-message { color:#707b89; }
 .steam-login-mark { border-color:#c7d4df; background:#edf3f8; color:#34495b; }
 .vip-refresh { border-color:#dfe3e8; color:#46515e; }
-.store-layout { width:min(100%,920px); margin:0 auto; }
+.store-layout { width:min(100%,920px); margin:0 auto; display:grid; gap:20px; }
+.discord-boost-field { display:grid; gap:8px; margin:16px 0; color:#46515e; font-size:14px; font-weight:700; }
+.discord-boost-field input,.discord-boost-field select { width:100%; min-height:46px; padding:10px 12px; border:1px solid #d9dfe6; border-radius:4px; background:#fff; color:#252c35; font:inherit; }
+.discord-boost-field input:focus,.discord-boost-field select:focus { outline:2px solid rgba(181,61,48,.25); border-color:#b53d30; }
+.discord-boost-total { display:flex; align-items:center; justify-content:space-between; margin:18px 0; padding:14px 0; border-top:1px solid #e5e8ec; border-bottom:1px solid #e5e8ec; color:#5f6b79; }
+.discord-boost-total strong { color:#252c35; font-size:24px; }
+.discord-boost-product .vip-shop-price small { color:#788392; font-size:14px; font-weight:600; }
+
 .store-product-card { padding:clamp(22px,4vw,38px); }
 .store-product-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:20px; margin-bottom:22px; }
 .store-product-heading small,.store-order-history > small { color:#788392; font-size:12px; font-weight:800; letter-spacing:.12em; }
