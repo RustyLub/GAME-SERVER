@@ -743,6 +743,16 @@ namespace Oxide.Plugins
             if (customers.Add(buyer.userID)) AddById(ownerId, "", "uniqueCustomers", 1);
         }
 
+        private void OnMissionStarted(BaseMission mission, BaseMission.MissionInstance instance, BasePlayer assignee)
+        {
+            if (IsValidPlayer(assignee)) Add(assignee, "missionsStarted");
+        }
+
+        private void OnMissionSucceeded(BaseMission mission, BaseMission.MissionInstance instance, BasePlayer assignee)
+        {
+            if (IsValidPlayer(assignee)) Add(assignee, "missionsCompleted");
+        }
+
         private object OnItemAction(Item item, string action, BasePlayer player)
         {
             if (!IsValidPlayer(player) || item == null || string.IsNullOrEmpty(action)) return null;
