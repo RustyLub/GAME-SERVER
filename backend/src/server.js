@@ -2102,7 +2102,7 @@ app.post("/payments/platega/callback", async (req, res) => {
           } else {
             update.boostStatus = deliverySnapshot.data()?.status || "SUBMITTING";
           }
-        } else if (["DISPUTED", "CHARGEBACKED"].includes(status) || fullyRefunded) {
+        } else if (["DISPUTED", "CHARGEBACKED", "PARTIALLY_REFUNDED"].includes(status) || fullyRefunded) {
           update.boostReviewRequired = true;
         }
         if (lockSnapshot.exists && lockSnapshot.data()?.orderId === order.id) transaction.update(orderLockRef, {
