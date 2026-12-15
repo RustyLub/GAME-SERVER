@@ -43,6 +43,7 @@ namespace Oxide.Plugins
             public string steamId64;
             public string orderId;
             public string expiresAt;
+            public bool permanent;
         }
 
         private class VipJob
