@@ -5,7 +5,7 @@ import { OAuth2Client } from "google-auth-library";
 import { isExpectedSchedulerIdentity, normalizeCloudRunAudience } from "./scheduler-auth.js";
 import { applicationDefault, cert, getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
-import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
+import { FieldPath, FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { buildPlategaCreateRequest, buildVipGrantCommand, buildVipRemoveCommand, constantTimeEqual, isFullyRefunded, paymentEventKey, validatePlategaTransaction, VIP_DURATION_MS, isSafePlategaRedirect, isCheckoutLockActive, isValidVipRuntimeConfig } from "./payments.js";
 import { createCachedServerStatusReader } from "./server-status.js";
 import { readPlayerStats, readPlayerRank } from "./my-stats.js";
@@ -306,6 +306,7 @@ async function createOrUpdateSteamUser(steamId64) {
       steamId64,
       authProvider: "steam",
       updatedAt: FieldValue.serverTimestamp(),
+      lastLoginAt: FieldValue.serverTimestamp(),
       ...(displayName ? { displayName } : {}),
       ...(avatarUrl ? { avatarUrl } : {}),
     };
@@ -545,6 +546,52 @@ app.get("/auth/steam/profile", async (req, res) => {
     return res.status(200).json({ ...snapshot.data(), role: isOwnerUid(uid) ? "owner" : "player", isOwner: isOwnerUid(uid) });
   } catch {
     return res.status(401).json({ error: "unauthorized" });
+  }
+});
+
+app.get("/admin/users", async (req, res) => {
+  let uid;
+  try {
+    uid = await authenticatedSteamUid(req);
+  } catch {
+    return res.status(401).json({ error: "unauthorized" });
+  }
+  if (!isOwnerUid(uid)) return res.sendStatus(403);
+
+  const rawCursor = typeof req.query.cursor === "string" ? req.query.cursor : "";
+  if (rawCursor && !/^steam_\d{17}$/.test(rawCursor)) {
+    return res.status(400).json({ error: "invalid_cursor" });
+  }
+
+  try {
+    const pageSize = 200;
+    let usersQuery = db.collection("users")
+      .orderBy(FieldPath.documentId())
+      .limit(pageSize);
+    if (rawCursor) usersQuery = usersQuery.startAfter(rawCursor);
+    const snapshot = await usersQuery.get();
+    const users = await Promise.all(snapshot.docs.map(async (document) => {
+      const data = document.data() || {};
+      let authUser = null;
+      try { authUser = await auth.getUser(document.id); } catch {}
+      const registeredAt = data.createdAt?.toDate?.()?.toISOString?.() ||
+        (authUser?.metadata?.creationTime ? new Date(authUser.metadata.creationTime).toISOString() : null);
+      const lastAuthorizedAt = data.lastLoginAt?.toDate?.()?.toISOString?.() ||
+        (authUser?.metadata?.lastSignInTime ? new Date(authUser.metadata.lastSignInTime).toISOString() : null);
+      const steamId64 = typeof data.steamId64 === "string" ? data.steamId64 :
+        (typeof data.steamId === "string" ? data.steamId : document.id.replace(/^steam_/, ""));
+      const nickname = typeof data.displayName === "string" && data.displayName.trim()
+        ? data.displayName.trim()
+        : (typeof authUser?.displayName === "string" ? authUser.displayName : "Steam Player");
+      return { steamId64, nickname, registeredAt, lastAuthorizedAt };
+    }));
+    return res.status(200).json({
+      users,
+      nextCursor: snapshot.size === pageSize ? snapshot.docs[snapshot.docs.length - 1].id : null,
+    });
+  } catch (error) {
+    console.error("Admin user list failed:", error?.message || "unknown error");
+    return res.status(500).json({ error: "user_list_failed" });
   }
 });
 
