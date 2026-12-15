@@ -887,6 +887,17 @@ app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
       });
       return nextExpiry?.toDate?.().toISOString?.() || null;
     });
+    try {
+      await sendVipDiscordLog({
+        action: "VIP поставлен в очередь",
+        steamId64, displayName,
+        duration: grantedPermanent ? "Навсегда" : "10 дней",
+        reason,
+        occurredAt: new Date().toLocaleString("ru-RU", { timeZone: "Europe/Moscow" }),
+      });
+    } catch (discordError) {
+      console.error("[VIP-DISCORD] Could not publish VIP queued event:", discordError?.message || "unknown error");
+    }
     return res.status(202).json({ ok: true, steamId64, status: "grant_pending", duration, permanent: grantedPermanent, expiresAt });
   } catch (error) {
     if (error?.message === "vip_suspended") return res.status(409).json({ error: "vip_suspended" });
@@ -1728,6 +1739,23 @@ app.post("/internal/carbon/ack", async (req, res) => {
   if (!isValidCarbonAck(req.body)) return res.status(400).json({ error: "invalid_ack" });
   try {
     const result = await carbonVipBridge.acknowledgeJob(req.body);
+    if (result.ok && req.body.success === false) {
+      try {
+        const entitlementSnapshot = await db.collection("entitlements").doc(req.body.id).get();
+        const entitlement = entitlementSnapshot.data() || {};
+        await sendVipDiscordLog({
+          action: "Ошибка выдачи VIP",
+          steamId64: entitlement.steamId64,
+          displayName: entitlement.displayName,
+          duration: entitlement.permanent === true ? "Навсегда" :
+            (Number(entitlement.actionDurationDays) > 0 ? Number(entitlement.actionDurationDays) + " дней" : "10 дней"),
+          reason: [entitlement.actionReason, entitlement.lastDeliveryError].filter(Boolean).join(" · ") || "Carbon не смог выдать VIP",
+          occurredAt: new Date().toLocaleString("ru-RU", { timeZone: "Europe/Moscow" }),
+        });
+      } catch (discordError) {
+        console.error("[VIP-DISCORD] Could not publish VIP delivery failure:", discordError?.message || "unknown error");
+      }
+    }
     if (result.ok && req.body.success === true && ["active", "revoked", "expired"].includes(result.status)) {
       try {
         const entitlementSnapshot = await db.collection("entitlements").doc(req.body.id).get();
