@@ -15,7 +15,7 @@ function statusLabel(status: string | undefined, english: boolean) {
     paid: ["Оплачен", "Paid"], canceled: ["Отменён", "Canceled"], expired: ["Истёк", "Expired"],
     refunded: ["Возвращён", "Refunded"], partially_refunded: ["Частичный возврат", "Partially refunded"],
     disputed: ["Оспаривается", "Disputed"], chargebacked: ["Оспорен банком", "Charged back"],
-    creation_failed: ["Ошибка создания", "Creation failed"], active: ["Активен", "Active"],
+    creation_failed: ["Ошибка создания", "Creation failed"], demo_granted: ["Тестовая выдача", "Demo grant"], active: ["Активен", "Active"],
     grant_pending: ["Выдаётся", "Grant pending"], revoke_pending: ["Снимается", "Revocation pending"],
     suspended: ["Приостановлен", "Suspended"], revoked: ["Отозван", "Revoked"],
   };
