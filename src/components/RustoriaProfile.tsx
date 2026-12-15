@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { User } from "firebase/auth";
+import MyStats from "./MyStats";
 
 type Profile = {
   displayName?: string;
@@ -9,6 +10,7 @@ type Profile = {
 };
 type Props = {
   user: User;
+  apiBase: string;
   profile: Profile;
   language: "ru" | "en";
   onLogout: () => void;
@@ -19,7 +21,7 @@ type Props = {
 type Tab = "stats" | "wipes" | "clan" | "orders";
 
 export default function RustoriaProfile({
-  user, profile, language, onLogout, onLinkDiscord, discordLinked, ordersPanel,
+  user, apiBase, profile, language, onLogout, onLinkDiscord, discordLinked, ordersPanel,
 }: Props) {
   const en = language === "en";
   const t = (ru: string, english: string) => en ? english : ru;
@@ -81,31 +83,11 @@ export default function RustoriaProfile({
       </nav>
 
       {tab === "stats" && <section className="rustoria-content" id="profile-stats">
-        <div className="rustoria-section-head">
-          <div><small>{t("СТАТИСТИКА ИГРОКА", "PLAYER STATISTICS")}</small><h2>Stats</h2></div>
-        </div>
-        <div className="rustoria-hidden">
-          <div className="rustoria-lock">—</div>
-          <h3>{t("Статистика пока не подключена", "Statistics are not connected yet")}</h3>
-          <p>{t(
-            "Данные появятся после подключения Carbon-плагина и передачи статистики с игрового сервера.",
-            "Statistics will appear after the Carbon plugin is connected and game-server data ingestion is enabled."
-          )}</p>
-        </div>
+        <MyStats user={user} apiBase={apiBase} language={language} view="overview" />
       </section>}
 
-      {tab === "wipes" && <section className="rustoria-content">
-        <div className="rustoria-section-head">
-          <div><small>{t("ИСТОРИЯ СЕРВЕРА", "SERVER HISTORY")}</small><h2>Wipes</h2></div>
-        </div>
-        <div className="rustoria-hidden">
-          <div className="rustoria-lock">—</div>
-          <h3>{t("История вайпов пока не загружена", "Wipe history is not available yet")}</h3>
-          <p>{t(
-            "Здесь будут отображаться реальные вайпы сервера после подключения записи событий через Carbon.",
-            "Real server wipes will appear here once wipe events are recorded through Carbon."
-          )}</p>
-        </div>
+      {tab === "wipes" && <section className="rustoria-content" id="profile-wipes">
+        <MyStats user={user} apiBase={apiBase} language={language} view="wipes" />
       </section>}
 
       {tab === "clan" && <section className="rustoria-content" id="clan">
