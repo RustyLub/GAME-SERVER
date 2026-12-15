@@ -8,6 +8,7 @@ type AdminUserRow = {
   lastAuthorizedAt: string | null;
   vipStatus: string | null;
   vipExpiresAt: string | null;
+  vipPermanent?: boolean;
 };
 
 export default function AdminUsersPanel({ user, apiBase, language }: {
@@ -56,21 +57,24 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
 
   useEffect(() => { void load(null, false); }, [load]);
 
-  async function grantVip(row: AdminUserRow) {
-    const prompt = en
-      ? `Grant a 10-day VIP Queue Pass to ${row.nickname} (SteamID64: ${row.steamId64})? The pass will be added to any remaining VIP time.`
-      : `Выдать ${row.nickname} VIP Queue Pass на 10 дней? Новый срок добавится к оставшемуся времени. SteamID64: ${row.steamId64}`;
-    if (!window.confirm(prompt)) return;
+  async function grantVip(row: AdminUserRow, duration: "10d" | "permanent") {
+    const reason = window.prompt(en ? "Reason for granting VIP (required):" : "Причина выдачи VIP (обязательно):")?.trim() || "";
+    if (reason.length < 3) {
+      setError(en ? "Enter a reason of at least 3 characters." : "Укажи причину не короче 3 символов.");
+      return;
+    }
+    const durationLabel = duration === "permanent" ? (en ? "permanently" : "навсегда") : (en ? "for 10 days" : "на 10 дней");
+    if (!window.confirm(en
+      ? `Grant VIP ${durationLabel} to ${row.nickname} (SteamID64: ${row.steamId64})? Reason: ${reason}`
+      : `Выдать VIP ${row.nickname} ${durationLabel}? SteamID64: ${row.steamId64}. Причина: ${reason}`)) return;
 
-    setGrantingSteamId(row.steamId64);
-    setError("");
-    setNotice("");
+    setGrantingSteamId(row.steamId64); setError(""); setNotice("");
     try {
       const token = await user.getIdToken();
       const response = await fetch(apiBase + "/admin/users/" + encodeURIComponent(row.steamId64) + "/vip-grant", {
         method: "POST",
         headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-        body: JSON.stringify({}),
+        body: JSON.stringify({ duration, reason }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -79,68 +83,67 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
           user_not_found: ["Пользователь не найден.", "User was not found."],
           carbon_bridge_offline: ["Плагин на сервере не подключён. VIP не выдан.", "The server plugin is offline. VIP was not granted."],
           vip_suspended: ["Для этого аккаунта выдача VIP приостановлена.", "VIP grants are suspended for this account."],
-          admin_vip_grant_failed: ["Не удалось создать заявку на VIP.", "Could not create the VIP grant."],
+          reason_required: ["Укажи причину выдачи VIP.", "A grant reason is required."],
         };
-        throw new Error(errors[payload.error]?.[en ? 1 : 0] || (response.status === 403
-          ? (en ? "Access denied." : "Доступ запрещён.")
-          : (en ? "Could not grant VIP." : "Не удалось выдать VIP.")));
+        throw new Error(errors[payload.error]?.[en ? 1 : 0] || (en ? "Could not grant VIP." : "Не удалось выдать VIP."));
       }
-
       setRows((current) => current.map((item) => item.steamId64 === row.steamId64
-        ? { ...item, vipStatus: "grant_pending", vipExpiresAt: payload.expiresAt || null }
+        ? { ...item, vipStatus: "grant_pending", vipExpiresAt: payload.expiresAt || null, vipPermanent: duration === "permanent" }
         : item));
-
-      let latestStatus = "grant_pending";
-      let latestExpiry = typeof payload.expiresAt === "string" ? payload.expiresAt : "";
-      for (let attempt = 0; attempt < 8; attempt++) {
-        await new Promise((resolve) => window.setTimeout(resolve, 2000));
-        let statusResponse: Response;
-        try {
-          statusResponse = await fetch(apiBase + "/admin/users/" + encodeURIComponent(row.steamId64) + "/vip-status", {
-            headers: { Authorization: "Bearer " + token },
-            cache: "no-store",
-          });
-        } catch {
-          break;
-        }
-        if (!statusResponse.ok) break;
-        const statusPayload = await statusResponse.json().catch(() => ({}));
-        latestStatus = typeof statusPayload.status === "string" ? statusPayload.status : latestStatus;
-        latestExpiry = typeof statusPayload.expiresAt === "string" ? statusPayload.expiresAt : latestExpiry;
-        setRows((current) => current.map((item) => item.steamId64 === row.steamId64
-          ? { ...item, vipStatus: latestStatus, vipExpiresAt: latestExpiry || null }
-          : item));
-        if (latestStatus !== "grant_pending") break;
-      }
-
-      if (latestStatus === "active") {
-        setNotice(en
-          ? `VIP Queue Pass is active for ${row.nickname} until ${latestExpiry ? date(latestExpiry) : "—"}.`
-          : `VIP Queue Pass активирован для ${row.nickname} до ${latestExpiry ? date(latestExpiry) : "—"}.`);
-      } else {
-        setNotice(en
-          ? "The grant request was sent. The hosting plugin has not confirmed delivery yet; refresh the list to check its status."
-          : "Заявка отправлена. Плагин на хостинге ещё не подтвердил выдачу; обнови список, чтобы проверить статус.");
-      }
+      setNotice(en
+        ? `VIP grant request sent for ${row.nickname} (${durationLabel}). It will be logged after Carbon confirms delivery.`
+        : `Заявка на выдачу VIP для ${row.nickname} отправлена (${durationLabel}). Запись в Discord появится после подтверждения Carbon.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : (en ? "Request failed." : "Ошибка запроса."));
-    } finally {
-      setGrantingSteamId(null);
+    } finally { setGrantingSteamId(null); }
+  }
+
+  async function revokeVip(row: AdminUserRow) {
+    const reason = window.prompt(en ? "Reason for removing VIP (required):" : "Причина снятия VIP (обязательно):")?.trim() || "";
+    if (reason.length < 3) {
+      setError(en ? "Enter a reason of at least 3 characters." : "Укажи причину не короче 3 символов.");
+      return;
     }
+    if (!window.confirm(en
+      ? `Remove VIP from ${row.nickname} (SteamID64: ${row.steamId64})? Reason: ${reason}`
+      : `Снять VIP у ${row.nickname} (SteamID64: ${row.steamId64})? Причина: ${reason}`)) return;
+    setGrantingSteamId(row.steamId64); setError(""); setNotice("");
+    try {
+      const token = await user.getIdToken();
+      const response = await fetch(apiBase + "/admin/users/" + encodeURIComponent(row.steamId64) + "/vip-revoke", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        body: JSON.stringify({ reason }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error === "vip_not_active"
+        ? (en ? "This user has no active VIP." : "У пользователя нет активного VIP.")
+        : (en ? "Could not remove VIP." : "Не удалось снять VIP."));
+      setRows((current) => current.map((item) => item.steamId64 === row.steamId64
+        ? { ...item, vipStatus: "revoke_pending" }
+        : item));
+      setNotice(en
+        ? `VIP removal requested for ${row.nickname}. Discord will be notified after Carbon confirms it.`
+        : `Заявка на снятие VIP у ${row.nickname} отправлена. Discord получит запись после подтверждения Carbon.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : (en ? "Request failed." : "Ошибка запроса."));
+    } finally { setGrantingSteamId(null); }
   }
 
   async function createTestOrder(row: AdminUserRow) {
     const prompt = en
       ? `Create a simulated paid VIP order for ${row.nickname}? No real payment will be charged.`
       : `Создать тестовый заказ VIP для ${row.nickname}? Реального списания денег не будет.`;
-    if (!window.confirm(prompt)) return;
+    const reason = window.prompt(en ? "Reason for this test VIP grant (required):" : "Причина тестовой выдачи VIP (обязательно):")?.trim() || "";
+    if (reason.length < 3) { setError(en ? "Enter a reason of at least 3 characters." : "Укажи причину не короче 3 символов."); return; }
+    if (!window.confirm(prompt + (en ? "\\nReason: " : "\\nПричина: ") + reason)) return;
     setTestOrderSteamId(row.steamId64); setError(""); setNotice("");
     try {
       const token = await user.getIdToken();
       const response = await fetch(apiBase + "/admin/orders/test-vip", {
         method: "POST",
         headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-        body: JSON.stringify({ steamId64: row.steamId64 }),
+        body: JSON.stringify({ steamId64: row.steamId64, reason }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error === "vip_suspended"
@@ -206,14 +209,20 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
             <td data-label="VIP Queue Pass">
               <span className={"admin-users-vip-status" + (row.vipStatus === "active" ? " is-active" : "")}>
                 {vipStatusLabel(row.vipStatus)}
-                {row.vipExpiresAt && <small>{en ? "Until " : "До "}{date(row.vipExpiresAt)}</small>}
+                {row.vipPermanent ? <small>{en ? "Permanent" : "Навсегда"}</small> : row.vipExpiresAt && <small>{en ? "Until " : "До "}{date(row.vipExpiresAt)}</small>}
               </span>
               <button className="btn btn-red admin-users-grant" type="button"
                 disabled={grantingSteamId !== null}
-                onClick={() => void grantVip(row)}>
-                {grantingSteamId === row.steamId64
-                  ? (en ? "Sending…" : "Отправка…")
-                  : (en ? "Grant VIP · 10 days" : "Выдать VIP · 10 дней")}
+                onClick={() => void grantVip(row, "10d")}>
+                {grantingSteamId === row.steamId64 ? (en ? "Sending…" : "Отправка…") : (en ? "Grant VIP · 10 days" : "Выдать VIP · 10 дней")}
+              </button>
+              <button className="btn admin-users-grant" type="button" disabled={grantingSteamId !== null}
+                onClick={() => void grantVip(row, "permanent")}>
+                {en ? "Grant VIP · permanent" : "Выдать VIP · навсегда"}
+              </button>
+              <button className="btn admin-users-grant" type="button" disabled={grantingSteamId !== null || !["active", "grant_pending"].includes(row.vipStatus || "")}
+                onClick={() => void revokeVip(row)}>
+                {en ? "Remove VIP" : "Снять VIP"}
               </button>
               <button className="btn admin-users-grant" type="button"
                 disabled={testOrderSteamId !== null}
