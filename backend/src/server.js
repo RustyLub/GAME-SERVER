@@ -609,6 +609,89 @@ app.get("/auth/steam/profile", async (req, res) => {
   }
 });
 
+app.get("/admin/orders", async (req, res) => {
+  let uid;
+  try { uid = await authenticatedSteamUid(req); } catch { return res.status(401).json({ error: "unauthorized" }); }
+  if (!isOwnerUid(uid)) return res.sendStatus(403);
+  try {
+    const snapshot = await db.collection("orders").orderBy("createdAt", "desc").limit(100).get();
+    const orders = snapshot.docs.map((doc) => {
+      const data = doc.data() || {};
+      return {
+        id: doc.id, userId: data.userId || null, steamId64: data.steamId64 || null,
+        displayName: data.displayName || "Steam Player", product: data.product || "unknown",
+        amount: Number.isFinite(data.amount) ? data.amount : null, currency: data.currency || "RUB",
+        status: data.status || "unknown", paymentMode: data.paymentMode || "provider",
+        isTest: data.isTest === true, paymentMethod: data.paymentMethod || null,
+        createdAt: data.createdAt?.toDate?.()?.toISOString?.() || null,
+        paidAt: data.paidAt?.toDate?.()?.toISOString?.() || null,
+        vipStatus: data.vipStatus || null,
+        vipExpiresAt: data.vipExpiresAt?.toDate?.()?.toISOString?.() || null,
+      };
+    });
+    return res.status(200).json({ orders });
+  } catch (error) {
+    console.error("Admin orders list failed:", error?.message || "unknown error");
+    return res.status(503).json({ error: "admin_orders_unavailable" });
+  }
+});
+
+app.post("/admin/orders/test-vip", async (req, res) => {
+  let adminUid;
+  try { adminUid = await authenticatedSteamUid(req); } catch { return res.status(401).json({ error: "unauthorized" }); }
+  if (!isOwnerUid(adminUid)) return res.sendStatus(403);
+  const steamId64 = String(req.body?.steamId64 || "");
+  if (!/^\\d{17}$/.test(steamId64) ||
+      BigInt(steamId64) < 76561197960265728n ||
+      BigInt(steamId64) > 76561202255233023n) {
+    return res.status(400).json({ error: "invalid_steam_id" });
+  }
+  try {
+    const uid = "steam_" + steamId64;
+    const profileSnapshot = await db.collection("users").doc(uid).get();
+    if (!profileSnapshot.exists) return res.status(404).json({ error: "user_not_found" });
+    const profile = profileSnapshot.data() || {};
+    const displayName = String(profile.customDisplayName || profile.displayName || "Rusty.Lub Player").slice(0, 64);
+    const orderId = crypto.randomUUID();
+    const orderRef = db.collection("orders").doc(orderId);
+    const entitlementSnapshot = await db.collection("entitlements").where("userId", "==", uid).limit(20).get();
+    const existing = [...entitlementSnapshot.docs].sort((a, b) =>
+      (b.data()?.expiresAt?.toMillis?.() || 0) - (a.data()?.expiresAt?.toMillis?.() || 0))[0];
+    const entitlementRef = existing?.ref || db.collection("entitlements").doc(uid);
+    const expiresAt = await db.runTransaction(async (transaction) => {
+      const entitlement = await transaction.get(entitlementRef);
+      const current = entitlement.exists ? entitlement.data() || {} : {};
+      if (current.status === "suspended" ||
+          (current.status === "revoke_pending" && ["suspended", "revoked"].includes(current.revokeToStatus))) {
+        throw new Error("vip_suspended");
+      }
+      const currentExpiry = current.expiresAt?.toMillis?.();
+      const base = Number.isFinite(currentExpiry) && currentExpiry > Date.now() ? currentExpiry : Date.now();
+      const expiry = Timestamp.fromMillis(base + VIP_DURATION_MS);
+      transaction.create(orderRef, {
+        userId: uid, steamId64, displayName, product: "vip_queue_pass_10d",
+        amount: 0, currency: "RUB", status: "paid", paymentMode: "owner_test",
+        isTest: true, paymentMethod: "owner_test", createdAt: FieldValue.serverTimestamp(),
+        paidAt: FieldValue.serverTimestamp(), vipStatus: "grant_pending", vipExpiresAt: expiry,
+      });
+      transaction.set(entitlementRef, {
+        userId: uid, steamId64, displayName, orderId, lastOrderId: orderId,
+        status: "grant_pending", expiresAt: expiry, source: "owner_test_order",
+        revokeToStatus: FieldValue.delete(), processingToken: FieldValue.delete(),
+        processingUntil: FieldValue.delete(), lastDeliveryError: FieldValue.delete(),
+        updatedAt: FieldValue.serverTimestamp(),
+        ...(entitlement.exists ? {} : { createdAt: FieldValue.serverTimestamp() }),
+      }, { merge: true });
+      return expiry.toDate().toISOString();
+    });
+    return res.status(201).json({ ok: true, orderId, steamId64, status: "paid", vipStatus: "grant_pending", expiresAt, isTest: true });
+  } catch (error) {
+    if (error?.message === "vip_suspended") return res.status(409).json({ error: "vip_suspended" });
+    console.error("Owner test VIP order failed:", error?.message || "unknown error");
+    return res.status(503).json({ error: "test_order_failed" });
+  }
+});
+
 app.get("/admin/users", async (req, res) => {
   let uid;
   try {
