@@ -41,7 +41,7 @@ export default function RustoriaProfile({ user, profile, language, onLogout, onL
     <div className="rustoria-profile-meta">
      <div><small>{t("БАЛАНС","BALANCE")}</small><strong>3 253 000</strong><span>{t("Баланс аккаунта","Account balance")}</span></div>
      <div><small>{t("КЛАН","CLAN")}</small><strong>E A C</strong><span>{t("5 участников","5 members")}</span></div>
-     <div className="rustoria-privacy"><span className="rustoria-private-pill"><i/> {t("ПРИВАТНЫЙ ПРОФИЛЬ","PRIVATE PROFILE")}</span><button type="button" onClick={onLogout}>{t("ВЫЙТИ","SIGN OUT")}</button><button type="button" onClick={onLinkDiscord}>{discordLinked?t("DISCORD ПРИВЯЗАН":"DISCORD LINKED":"LINK DISCORD")}</button></div>
+     <div className="rustoria-privacy"><span className="rustoria-private-pill"><i/> {t("ПРИВАТНЫЙ ПРОФИЛЬ","PRIVATE PROFILE")}</span><button type="button" onClick={onLogout}>{t("ВЫЙТИ","SIGN OUT")}</button><button type="button" onClick={onLinkDiscord}>{discordLinked ? "DISCORD LINKED" : "LINK DISCORD"}</button></div>
     </div>
    </section>
    <nav className="rustoria-tabs" aria-label={t("Разделы профиля","Profile tabs")}>
