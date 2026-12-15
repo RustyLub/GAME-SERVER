@@ -786,3 +786,75 @@ body:has(.rustoria-page) {
   .app-shell:has(.rustoria-page) .rustoria-content { padding: 22px 14px 34px; }
   .app-shell:has(.rustoria-page) .rustoria-footer { padding: 20px 14px 30px; }
 }
+
+
+/* Site-wide light interface */
+:root {
+  --black:#ffffff;
+  --stone:#f4f6f8;
+  --slab:#ffffff;
+  --line:#e1e5ea;
+  --silver:#252c35;
+  --muted:#707b89;
+  --red:#c6402e;
+  --red-bright:#c6402e;
+  color:#252c35;
+  background:#f4f6f8;
+  color-scheme:light;
+}
+body { background:#f4f6f8; color:#252c35; }
+.app-shell { min-height:100vh; background:#f4f6f8; color:#252c35; }
+.header { background:#fff; border-bottom:1px solid #e1e5ea; color:#252c35; box-shadow:0 2px 8px rgb(22 30 42 / 4%); }
+.main-nav a,.nav-group summary { color:#566170; }
+.main-nav a:hover,.main-nav a[aria-current="page"],.nav-group summary:hover,.nav-group[open] summary,.nav-group summary.is-current { color:#252c35; }
+.nav-group > div { border-color:#e1e5ea; background:#fff; box-shadow:0 12px 30px rgb(20 28 40 / 12%); }
+.nav-group > div a { color:#566170; }
+.language-switch,.mobile-menu { border-color:#dfe3e8; color:#313944; }
+.mobile-menu { background:#fff; }
+.content-section,.account-band { color:#252c35; }
+.content-section + .content-section { border-top-color:#e1e5ea; }
+.page-lead,.rules-grid p,.discord-band p { color:#707b89; }
+.page-section .page-lead strong,.facts dd,.wipe-days strong { color:#252c35; }
+.server-card,.wipe-panel,.account-panel,.page-panel,.wipe-days > div,.server-list li,.stats-table-wrap,.stats-archive select {
+  border-color:#e1e5ea;
+  background:#fff;
+  color:#252c35;
+  box-shadow:0 4px 18px rgb(26 39 55 / 4%);
+}
+.server-list p,.facts dt,.wipe-panel-top,.wipe-panel-bottom,.countdown,.next-wipe { color:#707b89; }
+.facts > div,.rule-row,.faq-section details { border-color:#e1e5ea; }
+.countdown span,.connect-line { border-color:#e1e5ea; background:#fff; color:#252c35; }
+.countdown b,.next-wipe strong { color:#252c35; }
+.connect-line button { border-left-color:#e1e5ea; background:#f0f2f5; color:#394351; }
+.connect-line button:hover { background:#e5e9ee; }
+.btn-ghost { border-color:#cfd5dd; color:#394351; }
+.stats-scope button,.stats-sort button { border-color:#dfe3e8; background:#fff; color:#596575; }
+.stats-scope button.is-active,.stats-sort button.is-active { border-color:#c6402e; background:#fff2ef; color:#9e3327; }
+.stats-archive select { color:#303946; }
+.stats-table th,.stats-table td { border-bottom-color:#e8ebef; color:#424d5b; }
+.stats-table th { color:#748090; }
+.stats-table tbody tr:hover { background:#f6f8fa; }
+.footer { border-top-color:#e1e5ea; background:#fff; color:#707b89; }
+.footer a { color:#586473; }
+.account-disclaimer,.account-message,.steam-login-copy,.vip-shop-note,.vip-info-message { color:#707b89; }
+.steam-login-mark { border-color:#c7d4df; background:#edf3f8; color:#34495b; }
+.vip-refresh { border-color:#dfe3e8; color:#46515e; }
+.store-layout { width:min(100%,920px); margin:0 auto; }
+.store-product-card { padding:clamp(22px,4vw,38px); }
+.store-product-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:20px; margin-bottom:22px; }
+.store-product-heading small,.store-order-history > small { color:#788392; font-size:12px; font-weight:800; letter-spacing:.12em; }
+.store-product-heading h2 { margin:8px 0 0; color:#252c35; }
+.store-product-badge { flex:0 0 auto; padding:8px 12px; border:1px solid #f0d8d4; border-radius:4px; background:#fff5f2; color:#b53d30; font-size:12px; font-weight:900; letter-spacing:.08em; }
+.store-product-card .vip-shop-price { margin:14px 0; color:#252c35; font-size:clamp(34px,5vw,46px); }
+.store-product-card ul { padding-left:22px; color:#5f6b79; }
+.store-product-card li { padding:3px 0; }
+.store-checkout { margin-top:26px; padding-top:22px; border-top:1px solid #e5e8ec; }
+.store-checkout-copy,.store-checkout-status { color:#687483; }
+.store-checkout-status { font-weight:700; }
+.store-buy-button { min-width:240px; }
+.store-order-history { margin-top:24px; padding-top:18px; border-top:1px solid #e5e8ec; }
+.store-order-history .account-order { border-bottom-color:#e8ebef; }
+@media(max-width:620px) {
+  .store-product-heading { flex-direction:column; }
+  .store-buy-button { width:100%; }
+}
