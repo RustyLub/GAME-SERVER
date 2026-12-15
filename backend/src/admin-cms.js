@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import { FieldValue } from "firebase-admin/firestore";
 
 const ROLES = new Set(["owner", "administrator", "moderator"]);
 const WIPE_TYPES = new Set(["global", "map"]);
@@ -9,9 +9,9 @@ const MOSCOW_TZ = "Europe/Moscow";
 
 export function parseAdminWhitelist(value = "") {
   const result = new Map();
-  for (const entry of String(value).split(/[;,\\s]+/).filter(Boolean)) {
+  for (const entry of String(value).split(/[;,\s]+/).filter(Boolean)) {
     const [steamId64, requestedRole] = entry.split(":");
-    if (!/^\\d{17}$/.test(steamId64 || "")) continue;
+    if (!/^\d{17}$/.test(steamId64 || "")) continue;
     const role = ROLES.has(requestedRole) ? requestedRole : "administrator";
     result.set(steamId64, role);
   }
@@ -21,8 +21,8 @@ export function parseAdminWhitelist(value = "") {
 // Moscow has a fixed UTC+3 offset; the form's date/time is interpreted as MSK,
 // independent of the browser and server process timezone.
 export function moscowDateTimeToMillis(date, time) {
-  if (typeof date !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date) ||
-      typeof time !== "string" || !/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(time)) {
+  if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+      typeof time !== "string" || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) {
     throw new Error("invalid_datetime");
   }
   const [year, month, day] = date.split("-").map(Number);
@@ -64,11 +64,11 @@ export function validateServerInput(input) {
       return url.protocol === "https:" && !url.username && !url.password;
     } catch { return false; }
   };
-  if (!name || !/^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(address) ||
+  if (!name || !/^(?:\d{1,3}\.){3}\d{1,3}$/.test(address) ||
       !Number.isInteger(port) || port < 1 || port > 65535 ||
       !Number.isInteger(teamLimit) || teamLimit < 1 || teamLimit > 12 ||
       !Number.isInteger(slots) || slots < 1 || slots > 500 ||
-      !/^\\d{1,20}$/.test(battleMetricsId) ||
+      !/^\d{1,20}$/.test(battleMetricsId) ||
       !validHttps(rustMapsUrl) || !validHttps(rustMapsImageUrl)) {
     throw new Error("invalid_server");
   }
@@ -124,13 +124,13 @@ export function createAdminCmsRouter({
   };
 
   router.use(async (req, res, next) => {
-    const match = /^Bearer\\s+(.+)$/i.exec(String(req.headers.authorization || ""));
+    const match = /^Bearer\s+(.+)$/i.exec(String(req.headers.authorization || ""));
     if (!match) return res.status(401).json({ error: "unauthorized" });
     try {
       const decoded = await auth.verifyIdToken(match[1]);
       const uid = String(decoded.uid || "");
       const steamId64 = uid.startsWith("steam_") ? uid.slice(6) : "";
-      if (!/^\\d{17}$/.test(steamId64)) return res.status(403).json({ error: "admin_access_required" });
+      if (!/^\d{17}$/.test(steamId64)) return res.status(403).json({ error: "admin_access_required" });
 
       let role = steamId64 === ownerSteamId ? "owner" : whitelist.get(steamId64);
       if (!role) {
@@ -148,13 +148,9 @@ export function createAdminCmsRouter({
 
   router.use((req, res, next) => {
     const role = req.admin?.role;
-    const ownerOnly = ["/server", "/wipes", "/wipes/:id"];
     const isWrite = req.method !== "GET";
     const isConfigWrite = isWrite && (req.path === "/server" || req.path.startsWith("/wipes"));
     if (isConfigWrite && role !== "owner" && role !== "administrator") {
-      return res.status(403).json({ error: "insufficient_permissions" });
-    }
-    if (ownerOnly.includes(req.route?.path) && role !== "owner") {
       return res.status(403).json({ error: "insufficient_permissions" });
     }
     next();
