@@ -890,7 +890,7 @@ app.post("/admin/users/:steamId64/vip-revoke", async (req, res) => {
     if (!profile.exists) return res.status(404).json({ error: "user_not_found" });
     const data = profile.data() || {};
     const displayName = String(data.customDisplayName || data.displayName || "Rusty.Lub Player").slice(0, 64);
-    const entitlements = await db.collection("entitlements").where("userId", "==", uid).limit(20).get();
+    const entitlements = await db.collection("entitlements").where("userId", "==", uid).get();
     const candidates = entitlements.docs.filter((doc) =>
       ["active", "grant_pending", "revoke_pending"].includes(doc.data()?.status));
     if (!candidates.length) return res.status(409).json({ error: "vip_not_active" });
