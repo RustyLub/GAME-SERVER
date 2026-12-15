@@ -122,6 +122,12 @@ function App({ initialPath }: { initialPath?: string } = {}) {
 
   return <div className="app-shell">
     <a className="skip-link" href="#main-content">{isEnglish ? "Skip to content" : "Перейти к содержимому"}</a>
+    <svg aria-hidden="true" focusable="false" width="0" height="0" style={{ position: "absolute", overflow: "hidden" }}>
+      <filter id="rustylub-logo-cutout" colorInterpolationFilters="sRGB">
+        <feColorMatrix type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 1 1 1 0 0" />
+        <feComponentTransfer><feFuncA type="linear" slope="1.4" intercept="-0.03" /></feComponentTransfer>
+      </filter>
+    </svg>
     {routePath === "/" && <WipeBanner lang={isEnglish ? "en" : "ru"} href={localize("/servers")} />}
     <header className="header">
       <a className="logo" href={localize("/")} aria-label="Rusty.Lub — home">
