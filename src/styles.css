@@ -968,3 +968,9 @@ body { background:#f4f6f8; color:#252c35; }
   margin-top: 2px;
   accent-color: var(--red);
 }
+
+
+/* Profile buttons on the light theme: readable text, visible borders. */
+.app-shell:has(.rustoria-page) .rustoria-privacy .rustoria-discord-button { border-color: #cfd5dd; background: #f0f2f5; color: #2f3742; }
+.app-shell:has(.rustoria-page) .rustoria-privacy .rustoria-discord-button:hover { border-color: #c6402e; background: #fff; color: #9e3327; }
+.app-shell:has(.rustoria-page) .rustoria-avatar-fallback { background: #7c8695; color: #fff; }

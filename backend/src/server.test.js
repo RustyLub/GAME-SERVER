@@ -16,7 +16,7 @@ process.env.RCON_PORT = "443";
 process.env.RCON_PROTOCOL = "wss";
 process.env.RCON_PASSWORD = "test-password";
 
-const { app, parseCookies, sha256, steamIdFromClaim, buildSteamOpenIdUrl, verifySteamAssertion, buildDiscordAuthorizeUrl, parseRustServerInfo, sendRconCommand, requestFrontendOrigin } =
+const { parseSteamCommunityXml, app, parseCookies, sha256, steamIdFromClaim, buildSteamOpenIdUrl, verifySteamAssertion, buildDiscordAuthorizeUrl, parseRustServerInfo, sendRconCommand, requestFrontendOrigin } =
   await import("./server.js");
 
 test("accepts a canonical SteamID64 claimed_id", () => {
@@ -336,4 +336,11 @@ test("public leaderboard consent cannot be read or changed without Steam sign-in
   } finally {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
+});
+
+test("reads a Steam community profile without an API key", () => {
+  const xml = "<profile><steamID64>76561198000000000</steamID64><steamID><![CDATA[Seo Rusty]]></steamID><avatarFull><![CDATA[https://avatars.steamstatic.com/abc_full.jpg]]></avatarFull></profile>";
+  assert.deepEqual(parseSteamCommunityXml(xml, "76561198000000000"), { displayName: "Seo Rusty", avatarUrl: "https://avatars.steamstatic.com/abc_full.jpg" });
+  assert.equal(parseSteamCommunityXml(xml, "76561198000000001"), null);
+  assert.equal(parseSteamCommunityXml("<profile><steamID64>76561198000000000</steamID64><steamID>X</steamID><avatarFull>http://insecure/x.jpg</avatarFull></profile>", "76561198000000000").avatarUrl, null);
 });

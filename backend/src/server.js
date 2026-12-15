@@ -205,11 +205,36 @@ async function verifySteamAssertion(params, expectedState) {
   return steamId64;
 }
 
-async function getSteamProfile(steamId64) {
-  if (!STEAM_API_KEY) {
-    console.warn("Steam profile lookup skipped: STEAM_API_KEY is not configured.");
+// Public Steam Community profile (no API key needed). Private profiles return no avatar.
+function parseSteamCommunityXml(xml, steamId64) {
+  const pick = (tag) => new RegExp("<" + tag + ">\\s*(?:<!\\[CDATA\\[)?([^<\\]]*)", "i").exec(xml)?.[1]?.trim() || "";
+  if (pick("steamID64") !== steamId64) return null;
+  const name = pick("steamID").slice(0, 64);
+  const avatar = pick("avatarFull");
+  return {
+    displayName: name || null,
+    avatarUrl: /^https:\/\/[^\s]+$/.test(avatar) ? avatar : null,
+  };
+}
+
+async function getSteamCommunityProfile(steamId64) {
+  try {
+    const response = await fetch("https://steamcommunity.com/profiles/" + steamId64 + "/?xml=1", { signal: AbortSignal.timeout(8000) });
+    if (!response.ok) throw new Error("Steam community returned HTTP " + response.status);
+    return parseSteamCommunityXml(await response.text(), steamId64);
+  } catch (error) {
+    console.error("Steam community profile lookup failed:", error?.message || "unknown error");
     return null;
   }
+}
+
+async function getSteamProfile(steamId64) {
+  if (!STEAM_API_KEY) return getSteamCommunityProfile(steamId64);
+  const viaApi = await getSteamApiProfile(steamId64);
+  return viaApi?.displayName && viaApi?.avatarUrl ? viaApi : (await getSteamCommunityProfile(steamId64)) || viaApi;
+}
+
+async function getSteamApiProfile(steamId64) {
   try {
     const url = new URL("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/");
     url.searchParams.set("key", STEAM_API_KEY);
@@ -451,8 +476,22 @@ app.get("/auth/steam/callback", async (req, res) => {
 app.get("/auth/steam/profile", async (req, res) => {
   try {
     const uid = await authenticatedSteamUid(req);
-    const snapshot = await db.collection("users").doc(uid).get();
+    const profileRef = db.collection("users").doc(uid);
+    let snapshot = await profileRef.get();
     if (!snapshot.exists) return res.status(404).json({ error: "profile_not_found" });
+    // Name and avatar change on Steam, so refresh them when missing or older than an hour.
+    const syncedAt = snapshot.data()?.steamSyncedAt?.toMillis?.() || 0;
+    if (!snapshot.data()?.avatarUrl || !snapshot.data()?.displayName || Date.now() - syncedAt > 3600_000) {
+      const fresh = await getSteamProfile(uid.slice("steam_".length));
+      const update = { steamSyncedAt: FieldValue.serverTimestamp() };
+      if (fresh?.displayName) update.displayName = fresh.displayName;
+      if (fresh?.avatarUrl) update.avatarUrl = fresh.avatarUrl;
+      await profileRef.set(update, { merge: true });
+      if (fresh?.displayName || fresh?.avatarUrl) {
+        await auth.updateUser(uid, { ...(fresh.displayName ? { displayName: fresh.displayName } : {}), ...(fresh.avatarUrl ? { photoURL: fresh.avatarUrl } : {}) }).catch(() => {});
+      }
+      snapshot = await profileRef.get();
+    }
     return res.status(200).json(snapshot.data());
   } catch {
     return res.status(401).json({ error: "unauthorized" });
@@ -1412,4 +1451,4 @@ if (process.env.NODE_ENV !== "test") {
   });
 }
 
-export { app, parseCookies, sha256, steamIdFromClaim, buildSteamOpenIdUrl, verifySteamAssertion, buildDiscordAuthorizeUrl, parseRustServerInfo, sendRconCommand, processVipEntitlement, processVipQueueWorker, isVipCheckoutEnabled, isVipSchedulerRequest, requestFrontendOrigin };
+export { parseSteamCommunityXml, app, parseCookies, sha256, steamIdFromClaim, buildSteamOpenIdUrl, verifySteamAssertion, buildDiscordAuthorizeUrl, parseRustServerInfo, sendRconCommand, processVipEntitlement, processVipQueueWorker, isVipCheckoutEnabled, isVipSchedulerRequest, requestFrontendOrigin };
