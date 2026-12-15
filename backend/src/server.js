@@ -738,7 +738,9 @@ app.get("/admin/users", async (req, res) => {
           status: entitlement.status || "unknown",
           expiresAt: entitlement.expiresAt?.toDate?.()?.toISOString?.() || null,
           permanent: entitlement.permanent === true,
-          processingUntil: entitlement.processingUntil?.toDate?.()?.toISOString?.() || null,
+          processingUntil: entitlement.processingUntil?.toDate?.()?.toISOString?.() ||
+            (entitlement.status === "grant_pending" && entitlement.updatedAt?.toMillis
+              ? new Date(entitlement.updatedAt.toMillis() + 60_000).toISOString() : null),
           deliveryError: typeof entitlement.lastDeliveryError === "string" ? entitlement.lastDeliveryError : null,
           expiry,
         });
@@ -848,8 +850,13 @@ app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
       if (current.status === "suspended" ||
           (current.status === "revoke_pending" && ["suspended", "revoked"].includes(current.revokeToStatus))) throw new Error("vip_suspended");
       if (current.status === "active" && current.permanent === true) throw new Error("vip_already_permanent");
+      const nowMs = Date.now();
       const processingUntil = current.processingUntil?.toMillis?.();
-      if (current.status === "grant_pending" && Number.isFinite(processingUntil) && processingUntil > Date.now()) {
+      const updatedAtMs = current.updatedAt?.toMillis?.();
+      const pendingUntil = Number.isFinite(processingUntil)
+        ? processingUntil
+        : (Number.isFinite(updatedAtMs) ? updatedAtMs + 60_000 : 0);
+      if (current.status === "grant_pending" && pendingUntil > nowMs) {
         throw new Error("vip_grant_pending");
       }
       const currentExpiry = current.expiresAt?.toMillis?.();
