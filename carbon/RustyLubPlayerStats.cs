@@ -845,10 +845,19 @@ namespace Oxide.Plugins
             if (IsValidPlayer(player) && item != null) Add(player, "itemsDropped", item.amount);
         }
 
-        private object OnWireConnect(BasePlayer player, IOEntity entity1, int inputs, IOEntity entity2, int outputs)
+        private object OnWireConnect(BasePlayer player, IOEntity entity1, int inputs, IOEntity entity2, int outputs, List<Vector3> linePoints, List<float> slackLevels)
         {
             if (!IsValidPlayer(player) || entity1 == null || entity2 == null) return null;
-            float distance = Vector3.Distance(entity1.transform.position, entity2.transform.position);
+            float distance = 0f;
+            if (linePoints != null && linePoints.Count > 1)
+            {
+                for (int i = 1; i < linePoints.Count; i++)
+                    distance += Vector3.Distance(linePoints[i - 1], linePoints[i]);
+            }
+            else
+            {
+                distance = Vector3.Distance(entity1.transform.position, entity2.transform.position);
+            }
             Add(player, "wiringMeters", Mathf.Max(1, Mathf.CeilToInt(distance)));
             return null;
         }
