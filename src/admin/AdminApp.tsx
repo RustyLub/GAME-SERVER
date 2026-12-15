@@ -20,7 +20,7 @@ type DashboardData = {
   nextWipe: Wipe | null;
 };
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").trim().replace(/\/$/, "");
+const API_BASE = (import.meta.env.VITE_API_BASE_URL?.trim() || "https://rustylub-auth.onrender.com").replace(/\/$/, "");
 const NAV: { id: AdminPage; label: string; icon: string; group: string }[] = [
   { id: "dashboard", label: "Дашборд", icon: "▦", group: "ОБЗОР" },
   { id: "server", label: "Сервер", icon: "◈", group: "УПРАВЛЕНИЕ" },
