@@ -1350,3 +1350,57 @@ body { background:#f4f6f8; color:#252c35; }
   .admin-users-heading { gap:12px; }
   .admin-users-table { min-width:720px; }
 }
+
+
+/* RustMaps previews: show the complete square map instead of cropping it. */
+.server-overview-map {
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+  justify-content: start;
+  align-items: center;
+}
+.server-overview-map > a {
+  width: 100%;
+  max-width: 240px;
+  aspect-ratio: 1 / 1;
+}
+.server-overview-map img {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
+}
+.showcase {
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 420px);
+  align-items: center;
+}
+.showcase-map {
+  width: 100%;
+  max-width: 420px;
+  min-width: 0;
+  justify-self: end;
+  align-self: center;
+}
+.showcase-map img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
+  background: #101820;
+}
+@media (max-width: 900px) {
+  .showcase-map {
+    width: min(100%, 420px);
+    max-width: 420px;
+    justify-self: center;
+  }
+}
+@media (max-width: 720px) {
+  .server-overview-map {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .server-overview-map > a {
+    width: min(100%, 240px);
+    max-width: 240px;
+  }
+}
