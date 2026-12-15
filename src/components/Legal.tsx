@@ -28,7 +28,7 @@ export function Privacy({ lang }: { lang: Lang }) {
       <li><strong>Game statistics:</strong> SteamID64, in-game name, kills, deaths, playtime, sessions and gathered resources. Public display is enabled only after a separate opt-in.</li>
       <li><strong>Public statistics consent:</strong> the choice to enable or withdraw publication, the selected data categories, the consent text version and hash, and the time of each action.</li>
       <li><strong>Orders and digital services:</strong> order ID, SteamID64, display name, product, quantity, amount, currency, Discord server invite where relevant, payment-provider transaction ID, payment/refund/dispute status, supplier order status, timestamps and entitlement or delivery status.</li>
-      <li><strong>Technical and security data:</strong> IP address, request time, browser/device information and security logs processed by hosting and infrastructure providers.</li>
+      <li><strong>Technical and security data:</strong> IP address and request time. To detect possible multiple accounts registered from the same IP, the backend creates an HMAC hash of the IP and counts new accounts associated with it over the previous 180 days. The raw IP address is not stored in the account-matching database; the hash is used to identify repeated registrations. Discord security notifications receive the account count, not the original IP address.</li>
       <li><strong>Support messages:</strong> the contact details and information you choose to include when contacting the project.</li>
     </ul><p>The payment integration currently forms a technical email-like value from the SteamID64 for the payment request. It is not a personal mailbox and must not be used to contact you. The payment provider may also receive the order amount, currency, product description and transaction metadata. Do not enter card data on Rusty.Lub pages.</p></> },
     { id: "purposes", title: "Why and on what basis data is used", body: <><ul>
@@ -36,7 +36,7 @@ export function Privacy({ lang }: { lang: Lang }) {
       <li>To link Discord when you request it and to maintain that link until you remove it.</li>
       <li>To record game events and calculate statistics; to display a player's data in the public leaderboard only after a separate opt-in and to record or withdraw that choice.</li>
       <li>To create and process store orders, confirm payment, deliver or revoke the VIP Queue Pass or Discord Boosts, and handle payment disputes or refund requests.</li>
-      <li>To keep the website and server secure, prevent abuse, investigate incidents and respond to support requests.</li>
+      <li>To keep the website and server secure, prevent abuse and possible multi-account registration, investigate incidents and respond to support requests. A shared IP is a review signal, not automatic proof of a violation.</li>
       <li>To meet legal, accounting and tax obligations where they apply.</li>
     </ul><p>Depending on the specific operation, the legal basis may be steps taken at your request before or under an agreement, compliance with a legal obligation, or your separate consent where consent is required. A request to withdraw consent does not undo processing already lawfully carried out on another legal basis. Where a particular optional purpose requires consent, it will be requested separately from these terms and other documents.</p></> },
     { id: "recipients", title: "Services that may receive data", body: <><ul>
@@ -61,7 +61,7 @@ export function Privacy({ lang }: { lang: Lang }) {
       <li><strong>Игровая статистика:</strong> SteamID64, игровой ник, убийства, смерти, время в игре, игровые сессии и собранные ресурсы. Публичное отображение включается только после отдельного согласия.</li>
       <li><strong>Согласие на публикацию статистики:</strong> выбор включить или отозвать публикацию, категории данных, версия и хеш текста согласия, время каждого действия.</li>
       <li><strong>Заказы и цифровые услуги:</strong> номер заказа, SteamID64, отображаемое имя, товар, количество, сумма, валюта, приглашение Discord-сервера при необходимости, идентификатор транзакции у платёжного провайдера, статусы оплаты, возврата или спора, статус заказа у поставщика, даты и состояние выдачи услуги.</li>
-      <li><strong>Технические данные и безопасность:</strong> IP-адрес, время запроса, сведения о браузере и устройстве, которые обрабатываются хостингом и инфраструктурными сервисами.</li>
+      <li><strong>Технические данные и безопасность:</strong> IP-адрес и время запроса. Для выявления возможной регистрации нескольких аккаунтов с одного IP backend формирует HMAC-хеш IP и учитывает число новых аккаунтов за последние 180 дней. Сам IP-адрес в базе сопоставления аккаунтов не хранится; хеш используется для выявления повторных регистраций. В Discord отправляется количество аккаунтов, а не исходный IP-адрес.</li>
       <li><strong>Обращения в поддержку:</strong> контактные данные и сведения, которые вы сами указываете в сообщении.</li>
     </ul><p>В текущей интеграции оплаты для платёжного запроса технически формируется значение в формате адреса электронной почты на основе SteamID64. Это не почтовый ящик и не адрес для связи с вами. Платёжный провайдер также может получать сумму, валюту, описание товара и технические данные заказа. Не вводите данные банковской карты на страницах Rusty.Lub.</p></> },
     { id: "purposes", title: "Для чего и на каком основании используются данные", body: <><ul>
@@ -69,7 +69,7 @@ export function Privacy({ lang }: { lang: Lang }) {
       <li>Для привязки Discord по вашему запросу и сохранения связи аккаунтов до её удаления.</li>
       <li>Для учёта игровых событий и расчёта статистики; публичный рейтинг показывается только после отдельного согласия, факт его выдачи и отзыва фиксируется.</li>
       <li>Для создания и обработки заказов магазина, подтверждения оплаты, выдачи или отзыва VIP Queue Pass и Discord Boosts, а также рассмотрения споров и запросов на возврат.</li>
-      <li>Для защиты сайта и сервера, предотвращения злоупотреблений, разбора инцидентов и ответов на обращения.</li>
+      <li>Для защиты сайта и сервера, предотвращения злоупотреблений и возможной регистрации мультиаккаунтов, разбора инцидентов и ответов на обращения. Совпадение IP является сигналом для проверки, а не автоматическим доказательством нарушения.</li>
       <li>Для исполнения налоговых, бухгалтерских и иных обязанностей, если они применимы.</li>
     </ul><p>Основанием обработки в зависимости от операции служат действия по вашему запросу до заключения договора и исполнение договора, обязанность выполнить требования закона либо отдельное согласие, когда оно действительно необходимо. Отзыв согласия не прекращает обработку, для которой сохраняется другое законное основание. Согласие не используется как универсальное условие для работы сайта: если для отдельной необязательной цели оно потребуется, его запросят отдельно от пользовательского соглашения и других документов.</p></> },
     { id: "recipients", title: "Какие сервисы могут получать данные", body: <><ul>
