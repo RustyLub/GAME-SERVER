@@ -680,7 +680,7 @@ function statsIncrement(data, field, amount = 1) {
   data[field] = FieldValue.increment(amount);
 }
 
-function addPlayerStatsUpdate(transaction, playerId, displayName, wipeId, deltas) {
+function addPlayerStatsUpdate(transaction, playerId, displayName, wipeId, deltas, publicStatsEnabled = false) {
   const lifetimeRef = db.collection(RUST_STATS_COLLECTION).doc(playerId);
   const wipeRef = db.collection(RUST_STATS_WIPES_COLLECTION).doc(wipeId).collection("players").doc(playerId);
   const updates = [lifetimeRef, wipeRef].map((ref) => ({
@@ -688,6 +688,7 @@ function addPlayerStatsUpdate(transaction, playerId, displayName, wipeId, deltas
     data: {
       steamId64: playerId,
       ...(displayName ? { displayName } : {}),
+      publicStatsEnabled: publicStatsEnabled === true,
       kills: FieldValue.increment(deltas.kills || 0),
       deaths: FieldValue.increment(deltas.deaths || 0),
       pvpKills: FieldValue.increment(deltas.pvpKills || 0),
@@ -720,6 +721,10 @@ app.post("/internal/rust-stats/event", async (req, res) => {
     return res.status(400).json({ error: "invalid_event" });
   }
   const eventRef = db.collection("rustStatsEvents").doc(sha256(eventId));
+  const affectedPlayerIds = type === "wipe_start" ? [] : [body.playerId, ...(type === "player_kill" ? [body.victimId] : [])];
+  if (affectedPlayerIds.some((id) => !validSteamId64(id))) return res.status(400).json({ error: "invalid_player_id" });
+  const consentSnapshots = await Promise.all(affectedPlayerIds.map((id) => db.collection("publicStatsConsents").doc(id).get()));
+  const publicStatsByPlayer = new Map(affectedPlayerIds.map((id, index) => [id, consentSnapshots[index].exists && consentSnapshots[index].data()?.enabled === true]));
   try {
     await db.runTransaction(async (transaction) => {
       const existing = await transaction.get(eventRef);
@@ -747,27 +752,25 @@ app.post("/internal/rust-stats/event", async (req, res) => {
         }
         const playerId = body.playerId;
         const name = safePlayerName(body.displayName);
-        if (!validSteamId64(playerId)) throw new Error("invalid_player_id");
         if (type === "session_end") {
           const seconds = Number(body.seconds);
           if (!Number.isInteger(seconds) || seconds < 0 || seconds > 604800) throw new Error("invalid_session_duration");
-          if (seconds > 0) addPlayerStatsUpdate(transaction, playerId, name, wipeId, { playtimeSeconds: seconds, sessions: 1 });
+          if (seconds > 0) addPlayerStatsUpdate(transaction, playerId, name, wipeId, { playtimeSeconds: seconds, sessions: 1 }, publicStatsByPlayer.get(playerId));
         } else if (type === "player_death") {
-          addPlayerStatsUpdate(transaction, playerId, name, wipeId, { deaths: 1 });
+          addPlayerStatsUpdate(transaction, playerId, name, wipeId, { deaths: 1 }, publicStatsByPlayer.get(playerId));
         } else if (type === "player_kill") {
           const victimId = body.victimId;
           const victimName = safePlayerName(body.victimName);
-          if (!validSteamId64(victimId)) throw new Error("invalid_victim_id");
           if (playerId === victimId) {
-            addPlayerStatsUpdate(transaction, playerId, name, wipeId, { deaths: 1 });
+            addPlayerStatsUpdate(transaction, playerId, name, wipeId, { deaths: 1 }, publicStatsByPlayer.get(playerId));
           } else {
-            addPlayerStatsUpdate(transaction, playerId, name, wipeId, { kills: 1, pvpKills: 1 });
-            addPlayerStatsUpdate(transaction, victimId, victimName, wipeId, { deaths: 1 });
+            addPlayerStatsUpdate(transaction, playerId, name, wipeId, { kills: 1, pvpKills: 1 }, publicStatsByPlayer.get(playerId));
+            addPlayerStatsUpdate(transaction, victimId, victimName, wipeId, { deaths: 1 }, publicStatsByPlayer.get(victimId));
           }
         } else if (type === "resource_gathered") {
           const amount = Number(body.amount);
           if (!Number.isInteger(amount) || amount < 1 || amount > 1000000) throw new Error("invalid_resource_amount");
-          addPlayerStatsUpdate(transaction, playerId, name, wipeId, { resourcesGathered: amount });
+          addPlayerStatsUpdate(transaction, playerId, name, wipeId, { resourcesGathered: amount }, publicStatsByPlayer.get(playerId));
         }
       }
       transaction.create(eventRef, {
@@ -804,26 +807,103 @@ app.get("/public/player-stats", async (req, res) => {
       if (!wipeId) return res.status(200).json({ scope, wipeId: null, players: [] });
       collection = db.collection(RUST_STATS_WIPES_COLLECTION).doc(wipeId).collection("players");
     }
-    const snapshot = await collection.orderBy(sort, "desc").limit(limit).get();
-    const players = snapshot.docs.map((doc) => {
-      const data = doc.data();
-      const kills = Number(data.kills || 0);
-      const deaths = Number(data.deaths || 0);
-      return {
-        steamId64: data.steamId64 || doc.id,
-        displayName: safePlayerName(data.displayName) || "Unknown player",
-        kills, deaths,
-        kd: deaths > 0 ? Number((kills / deaths).toFixed(2)) : kills,
-        playtimeSeconds: Number(data.playtimeSeconds || 0),
-        resourcesGathered: Number(data.resourcesGathered || 0),
-        pvpKills: Number(data.pvpKills || 0),
-      };
-    });
-    res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=30");
+    const [snapshot, consentSnapshot] = await Promise.all([
+      collection.where("publicStatsEnabled", "==", true).orderBy(sort, "desc").get(),
+      db.collection("publicStatsConsents").where("enabled", "==", true).get(),
+    ]);
+    const consents = new Map(consentSnapshot.docs.map((doc) => [doc.id, doc.data()]));
+    const players = snapshot.docs
+      .filter((doc) => {
+        const consent = consents.get(doc.id);
+        return consent?.enabled === true && consent?.dataCategories?.includes("displayName") && consent?.dataCategories?.includes("gameStatistics");
+      })
+      .slice(0, limit)
+      .map((doc) => {
+        const data = doc.data();
+        const consent = consents.get(doc.id);
+        const kills = Number(data.kills || 0);
+        const deaths = Number(data.deaths || 0);
+        return {
+          publicId: consent.publicId || doc.id,
+          ...(consent.dataCategories.includes("steamProfileLink") ? { steamId64: doc.id } : {}),
+          displayName: safePlayerName(data.displayName) || "Unknown player",
+          kills, deaths,
+          kd: deaths > 0 ? Number((kills / deaths).toFixed(2)) : kills,
+          playtimeSeconds: Number(data.playtimeSeconds || 0),
+          resourcesGathered: Number(data.resourcesGathered || 0),
+          pvpKills: Number(data.pvpKills || 0),
+        };
+      });
+    res.setHeader("Cache-Control", "public, max-age=15, stale-while-revalidate=15");
     return res.status(200).json({ scope, wipeId: wipeId || null, players });
   } catch (error) {
     console.error("Public Rust stats read failed:", error?.message || "unknown error");
     return res.status(503).json({ error: "stats_unavailable" });
+  }
+});
+
+app.get("/me/player-stats/public-consent", async (req, res) => {
+  if (!requestFrontendOrigin(req)) return res.sendStatus(403);
+  try {
+    const uid = await authenticatedSteamUid(req);
+    const steamId64 = uid.slice("steam_".length);
+    const snapshot = await db.collection("publicStatsConsents").doc(steamId64).get();
+    const data = snapshot.data() || {};
+    res.setHeader("Cache-Control", "private, no-store");
+    return res.status(200).json({
+      enabled: data.enabled === true,
+      dataCategories: Array.isArray(data.dataCategories) ? data.dataCategories : [],
+      documentVersion: data.documentVersion || null,
+    });
+  } catch {
+    return res.status(401).json({ error: "unauthorized" });
+  }
+});
+
+app.post("/me/player-stats/public-consent", async (req, res) => {
+  if (!requestFrontendOrigin(req)) return res.sendStatus(403);
+  if (!req.is("application/json")) return res.sendStatus(415);
+  if (typeof req.body?.enabled !== "boolean") return res.status(400).json({ error: "invalid_consent_choice" });
+  try {
+    const uid = await authenticatedSteamUid(req);
+    const steamId64 = uid.slice("steam_".length);
+    const consentRef = db.collection("publicStatsConsents").doc(steamId64);
+    const previous = await consentRef.get();
+    const previousData = previous.data() || {};
+    const enabled = req.body.enabled;
+    const dataCategories = enabled ? ["displayName", "steamProfileLink", "gameStatistics"] : [];
+    await consentRef.set({
+      userId: uid,
+      steamId64,
+      enabled,
+      dataCategories,
+      documentVersion: "public-stats-2026-12-15-v1",
+      publicId: previousData.publicId || crypto.randomUUID(),
+      ...(enabled ? { grantedAt: FieldValue.serverTimestamp(), revokedAt: FieldValue.delete() } : { revokedAt: FieldValue.serverTimestamp() }),
+      updatedAt: FieldValue.serverTimestamp(),
+      source: "account-public-stats-control",
+    }, { merge: true });
+
+    const [lifetime, wipePeriods] = await Promise.all([
+      db.collection(RUST_STATS_COLLECTION).doc(steamId64).get(),
+      db.collection(RUST_STATS_WIPES_COLLECTION).get(),
+    ]);
+    const refs = [];
+    if (lifetime.exists) refs.push(lifetime.ref);
+    const playerSnapshots = await Promise.all(wipePeriods.docs.map((wipe) => wipe.ref.collection("players").doc(steamId64).get()));
+    for (const player of playerSnapshots) if (player.exists) refs.push(player.ref);
+    for (let offset = 0; offset < refs.length; offset += 450) {
+      const batch = db.batch();
+      for (const ref of refs.slice(offset, offset + 450)) {
+        batch.update(ref, { publicStatsEnabled: enabled, updatedAt: FieldValue.serverTimestamp() });
+      }
+      await batch.commit();
+    }
+    res.setHeader("Cache-Control", "private, no-store");
+    return res.status(200).json({ ok: true, enabled, dataCategories });
+  } catch (error) {
+    console.error("Public stats consent update failed:", error?.message || "unknown error");
+    return res.status(503).json({ error: "public_stats_consent_update_failed" });
   }
 });
 
