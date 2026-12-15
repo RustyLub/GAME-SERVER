@@ -15,8 +15,8 @@ function statusLabel(status: string | undefined, english: boolean) {
     paid: ["Оплачен", "Paid"], canceled: ["Отменён", "Canceled"], expired: ["Истёк", "Expired"],
     refunded: ["Возвращён", "Refunded"], partially_refunded: ["Частичный возврат", "Partially refunded"],
     disputed: ["Оспаривается", "Disputed"], chargebacked: ["Оспорен банком", "Charged back"],
-    creation_failed: ["Ошибка создания", "Creation failed"], active: ["Активен", "Active"],
-    grant_pending: ["Выдаётся", "Grant pending"], revoke_pending: ["Снимается", "Revocation pending"],
+    creation_failed: ["Ошибка создания", "Creation failed"], active: ["Активен", "Active"], test_created: ["Тестовый заказ", "Beta test order"], delivered: ["Выдан", "Delivered"], pending_delivery: ["Ожидает выдачи", "Pending delivery"],
+    grant_pending: ["Выдаётся", "Grant pending"], pending_delivery: ["Ожидает выдачи", "Pending delivery"], test_created: ["Тестовый заказ", "Beta test order"], delivered: ["Выдан", "Delivered"], revoke_pending: ["Снимается", "Revocation pending"],
     suspended: ["Приостановлен", "Suspended"], revoked: ["Отозван", "Revoked"],
   };
   const pair = labels[status || ""];
