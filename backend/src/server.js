@@ -1307,7 +1307,7 @@ async function plategaRequest(url, options = {}) {
   return payload;
 }
 
-const carbonVipBridge = createCarbonVipBridge({ db, FieldValue, Timestamp });
+const carbonVipBridge = createCarbonVipBridge({ db, FieldValue, Timestamp, durationMs: VIP_DURATION_MS });
 
 async function processVipQueueWorker() {
   const expired = await db.collection("entitlements").where("status", "==", "active")
