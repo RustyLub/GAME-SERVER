@@ -1526,3 +1526,18 @@ body { background:#f4f6f8; color:#252c35; }
 .admin-users-actions .admin-users-revoke { border:1px solid #b83232; background:#fff; color:#a52a2a; }
 .admin-users-actions .admin-users-revoke:hover { background:#fff2f2; border-color:#8f2020; }
 .admin-users-table { min-width:1160px; }
+
+
+/* Classic store layout: simple catalog cards, restrained borders and typography. */
+.store-layout{width:min(100%,1080px);grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:18px}
+.store-product-card{min-width:0;height:100%;padding:26px;border:1px solid #e1e5ea;border-radius:6px;background:#fff;box-shadow:none}
+.store-product-heading{align-items:center;margin-bottom:18px;padding-bottom:15px;border-bottom:1px solid #e8ebef}
+.store-product-heading h2{margin:0;color:#252c35;font-size:21px;font-weight:700}.store-product-heading small,.store-product-badge{display:none}
+.store-product-period{flex:0 0 auto;color:#687483;font-size:13px;font-weight:600}
+.store-product-card .vip-shop-price{margin:12px 0;font-size:34px;line-height:1.15}
+.store-product-card>p:not(.vip-shop-price){color:#5f6b79;line-height:1.55}
+.store-product-card ul{margin:16px 0;padding-left:19px;color:#5f6b79;font-size:14px;line-height:1.6}
+.store-product-card .store-buy-button{width:100%}.store-product-card .discord-boost-total{margin:16px 0}
+.store-product-card .store-checkout-copy{font-size:12px;line-height:1.5}.store-product-card .discord-boost-field{margin:14px 0}
+.store-product-card .discord-boost-field input,.store-product-card .discord-boost-field select{border-radius:5px}
+@media(max-width:760px){.store-layout{grid-template-columns:minmax(0,1fr)}}
