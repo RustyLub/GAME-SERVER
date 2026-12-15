@@ -127,13 +127,9 @@ export function createCarbonVipBridge({
   }
 
   async function listActive() {
-    const [snapshot, permanentSnapshot] = await Promise.all([
-      db.collection("entitlements").where("status", "==", "active")
-        .where("expiresAt", ">", Timestamp.fromMillis(now())).limit(500).get(),
-      db.collection("entitlements").where("status", "==", "active")
-        .where("permanent", "==", true).limit(500).get(),
-    ]);
-    return [...snapshot.docs, ...permanentSnapshot.docs].map((doc) => {
+    const snapshot = await db.collection("entitlements")
+      .where("status", "==", "active").limit(1000).get();
+    return snapshot.docs.map((doc) => {
       const data = doc.data();
       return {
         steamId64: data.steamId64,
@@ -141,7 +137,8 @@ export function createCarbonVipBridge({
         expiresAt: data.expiresAt?.toDate?.().toISOString?.() || null,
         permanent: data.permanent === true,
       };
-    }).filter((item) => typeof item.steamId64 === "string" && (item.permanent || item.expiresAt));
+    }).filter((item) => typeof item.steamId64 === "string" &&
+      (item.permanent || (item.expiresAt && Date.parse(item.expiresAt) > now())));
   }
 
   async function acknowledgeJob(payload) {
