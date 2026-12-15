@@ -1652,7 +1652,7 @@ async function sendVipDiscordLog({ action, steamId64, displayName, duration, rea
     throw new Error("VIP Discord webhook URL is invalid");
   }
   if (webhookUrl.protocol !== "https:" ||
-      !/^\\/api\\/webhooks\\/\\d+\\/[^/]+$/.test(webhookUrl.pathname) ||
+      !/^\/api\/webhooks\/\d+\/[^/]+$/.test(webhookUrl.pathname) ||
       !["discord.com", "discordapp.com"].includes(webhookUrl.hostname.toLowerCase())) {
     throw new Error("VIP Discord webhook URL has an unexpected format");
   }
