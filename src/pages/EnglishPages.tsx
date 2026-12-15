@@ -180,8 +180,8 @@ export function StorePageEn() {
   {title("Store","Queue skip only. No items or resources are sold.")}
   <div className="store-layout">
    <div className="server-card store-product-card">
-    <div className="store-product-heading"><div><small>RUSTY.LUB · EU MEDIUM</small><h2>VIP Queue Pass, 7 days</h2></div><span className="store-product-badge">7 DAYS</span></div>
-    <p className="vip-shop-price">{VIP_PRICE_RUB} ₽</p>
+    <div className="store-product-heading"><div><small>RUSTY.LUB · EU MEDIUM</small><h2>VIP Queue Pass, 10 days</h2></div><span className="store-product-badge">7 DAYS</span></div>
+    <p className="vip-shop-price">{VIP_PRICE_RUB} ₽</p><p className="vip-shop-beta">BETA TEST · 10 DAYS · NO CHARGE</p>
     <p>Skip the queue when you connect to a busy server.</p>
     <ul>
      <li>A native Rust feature with no gameplay advantage.</li>
