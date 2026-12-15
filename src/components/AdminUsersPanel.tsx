@@ -83,6 +83,7 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
           user_not_found: ["Пользователь не найден.", "User was not found."],
           carbon_bridge_offline: ["Плагин на сервере не подключён. VIP не выдан.", "The server plugin is offline. VIP was not granted."],
           vip_suspended: ["Для этого аккаунта выдача VIP приостановлена.", "VIP grants are suspended for this account."],
+          invalid_duration: ["Выбран неверный срок VIP.", "Invalid VIP duration."],
           reason_required: ["Укажи причину выдачи VIP.", "A grant reason is required."],
         };
         throw new Error(errors[payload.error]?.[en ? 1 : 0] || (en ? "Could not grant VIP." : "Не удалось выдать VIP."));
@@ -93,6 +94,7 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
       setNotice(en
         ? `VIP grant request sent for ${row.nickname} (${durationLabel}). It will be logged after Carbon confirms delivery.`
         : `Заявка на выдачу VIP для ${row.nickname} отправлена (${durationLabel}). Запись в Discord появится после подтверждения Carbon.`);
+      await load(null, false);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : (en ? "Request failed." : "Ошибка запроса."));
     } finally { setGrantingSteamId(null); }
@@ -125,6 +127,7 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
       setNotice(en
         ? `VIP removal requested for ${row.nickname}. Discord will be notified after Carbon confirms it.`
         : `Заявка на снятие VIP у ${row.nickname} отправлена. Discord получит запись после подтверждения Carbon.`);
+      await load(null, false);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : (en ? "Request failed." : "Ошибка запроса."));
     } finally { setGrantingSteamId(null); }
@@ -200,6 +203,7 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
             <th>{en ? "Registered" : "Дата регистрации"}</th>
             <th>{en ? "Last authorization" : "Последняя авторизация"}</th>
             <th>VIP Queue Pass</th>
+            <th>{en ? "VIP management" : "Управление VIP"}</th>
           </tr></thead>
           <tbody>{rows.map((row) => <tr key={row.steamId64}>
             <td data-label={en ? "Nickname" : "Никнейм"}>{row.nickname || "Steam Player"}</td>
@@ -211,6 +215,8 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
                 {vipStatusLabel(row.vipStatus)}
                 {row.vipPermanent ? <small>{en ? "Permanent" : "Навсегда"}</small> : row.vipExpiresAt && <small>{en ? "Until " : "До "}{date(row.vipExpiresAt)}</small>}
               </span>
+            </td>
+            <td data-label={en ? "VIP management" : "Управление VIP"} className="admin-users-actions">
               <button className="btn btn-red admin-users-grant" type="button"
                 disabled={grantingSteamId !== null}
                 onClick={() => void grantVip(row, "10d")}>
@@ -220,7 +226,8 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
                 onClick={() => void grantVip(row, "permanent")}>
                 {en ? "Grant VIP · permanent" : "Выдать VIP · навсегда"}
               </button>
-              <button className="btn admin-users-grant" type="button" disabled={grantingSteamId !== null || !["active", "grant_pending"].includes(row.vipStatus || "")}
+              <button className="btn admin-users-grant admin-users-revoke" type="button"
+                disabled={grantingSteamId !== null}
                 onClick={() => void revokeVip(row)}>
                 {en ? "Remove VIP" : "Снять VIP"}
               </button>
