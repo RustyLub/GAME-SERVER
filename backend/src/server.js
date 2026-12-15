@@ -1712,16 +1712,7 @@ async function isVipSchedulerRequest(req) {
   } catch { return false; }
 }
 
-app.post("/internal/vip/reconcile", async (req, res) => {
-  if (!await isVipSchedulerRequest(req)) return res.sendStatus(401);
-  try {
-    const processed = await processVipQueueWorker();
-    return res.status(200).json({ ok: true, processed });
-  } catch (error) {
-    console.error("VIP queue worker failed:", error?.message || "unknown error");
-    return res.status(503).json({ ok: false, error: "vip_worker_failed" });
-  }
-});
+app.post("/internal/vip/reconcile", (_req, res) => res.status(410).json({ error: "beta_mode_only" }));
 
 if (process.env.NODE_ENV !== "test") {
   app.listen(PORT, "0.0.0.0", () => {
