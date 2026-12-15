@@ -208,7 +208,7 @@ export function StorePage() {
   <PageTitle title={"Магазин"} subtitle="Только пропуск очереди. Предметы и ресурсы за деньги не продаются." />
   <div className="store-layout">
    <div className="server-card store-product-card">
-    <div className="store-product-heading"><div><small>RUSTY.LUB · EU MEDIUM</small><h2>VIP Queue Pass на 10 дней</h2></div><span className="store-product-badge">7 ДНЕЙ</span></div>
+    <div className="store-product-heading"><div><small>RUSTY.LUB · EU MEDIUM</small><h2>VIP Queue Pass на 10 дней</h2></div><span className="store-product-badge">10 ДНЕЙ</span></div>
     <p className="vip-shop-price">{VIP_PRICE_RUB} ₽</p>
     <p>Заходи на сервер без очереди, когда все места заняты ожидающими.</p>
     <ul>
