@@ -22,6 +22,9 @@ namespace Oxide.Plugins
         private readonly Dictionary<ulong, DateTime> _sessions = new Dictionary<ulong, DateTime>();
         private readonly HashSet<ulong> _lootedContainers = new HashSet<ulong>();
         private readonly Dictionary<ulong, HashSet<ulong>> _vendingCustomers = new Dictionary<ulong, HashSet<ulong>>();
+        private readonly Dictionary<ulong, int> _pendingVendingSpent = new Dictionary<ulong, int>();
+        private readonly Dictionary<ulong, int> _pendingVendingPurchases = new Dictionary<ulong, int>();
+        private readonly Dictionary<ulong, int> _pendingDronePurchases = new Dictionary<ulong, int>();
         private readonly Dictionary<ulong, ulong> _recyclerUsers = new Dictionary<ulong, ulong>();
         private List<Dictionary<string, object>> _queue = new List<Dictionary<string, object>>();
         private Timer _retryTimer;
@@ -770,21 +773,18 @@ namespace Oxide.Plugins
             if (crafter != null) Add(crafter.owner, "itemsCrafted");
         }
 
-        private void OnVendingTransaction(VendingMachine machine, BasePlayer buyer, int sellOrderId, int numberOfTransactions, ItemContainer targetContainer)
+        private object OnVendingTransaction(VendingMachine machine, BasePlayer buyer, int sellOrderId, int numberOfTransactions, ItemContainer targetContainer)
         {
-            if (!IsValidPlayer(buyer) || numberOfTransactions <= 0) return;
-            Add(buyer, "purchases", numberOfTransactions);
-            Add(buyer, "vendingPurchases", numberOfTransactions);
-            if (machine != null && machine.sellOrders != null && machine.sellOrders.sellOrders != null &&
-                sellOrderId >= 0 && sellOrderId < machine.sellOrders.sellOrders.Count)
-            {
-                var order = machine.sellOrders.sellOrders[sellOrderId];
-                int currencyPerTransaction = VendingMachine.GetTotalPriceForOrder(order);
-                if (currencyPerTransaction > 0)
-                    Add(buyer, "itemsSpent", currencyPerTransaction * numberOfTransactions);
-            }
-            if (machine != null && (machine.ShortPrefabName ?? "").IndexOf("drone", StringComparison.OrdinalIgnoreCase) >= 0)
-                Add(buyer, "dronePurchases", numberOfTransactions);
+            if (!IsValidPlayer(buyer) || numberOfTransactions <= 0 || machine == null ||
+                machine.sellOrders == null || machine.sellOrders.sellOrders == null ||
+                sellOrderId < 0 || sellOrderId >= machine.sellOrders.sellOrders.Count) return null;
+            var order = machine.sellOrders.sellOrders[sellOrderId];
+            int currencyPerTransaction = VendingMachine.GetTotalPriceForOrder(order);
+            _pendingVendingSpent[buyer.userID] = Math.Max(0, currencyPerTransaction * numberOfTransactions);
+            _pendingVendingPurchases[buyer.userID] = numberOfTransactions;
+            if ((machine.ShortPrefabName ?? "").IndexOf("drone", StringComparison.OrdinalIgnoreCase) >= 0)
+                _pendingDronePurchases[buyer.userID] = numberOfTransactions;
+            return null;
         }
 
         private void OnGiveSoldItem(VendingMachine machine, Item soldItem, BasePlayer buyer)
@@ -792,6 +792,25 @@ namespace Oxide.Plugins
             if (machine == null || soldItem == null || !IsValidPlayer(buyer)) return;
             Add(buyer, "itemsBought", soldItem.amount);
             Add(buyer, "itemsReceived", soldItem.amount);
+            int purchases;
+            if (_pendingVendingPurchases.TryGetValue(buyer.userID, out purchases))
+            {
+                Add(buyer, "purchases", purchases);
+                Add(buyer, "vendingPurchases", purchases);
+                _pendingVendingPurchases.Remove(buyer.userID);
+            }
+            int spent;
+            if (_pendingVendingSpent.TryGetValue(buyer.userID, out spent))
+            {
+                if (spent > 0) Add(buyer, "itemsSpent", spent);
+                _pendingVendingSpent.Remove(buyer.userID);
+            }
+            int dronePurchases;
+            if (_pendingDronePurchases.TryGetValue(buyer.userID, out dronePurchases))
+            {
+                Add(buyer, "dronePurchases", dronePurchases);
+                _pendingDronePurchases.Remove(buyer.userID);
+            }
             ulong ownerId = machine.OwnerID;
             if (ownerId < 76561197960265728UL || ownerId > 76561202255233023UL) return;
             AddById(ownerId, "", "sales", 1);
