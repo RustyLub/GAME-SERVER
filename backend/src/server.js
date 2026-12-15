@@ -903,13 +903,13 @@ app.post("/admin/users/:steamId64/vip-revoke", async (req, res) => {
           ["active", "grant_pending", "revoke_pending"].includes(snapshot.data()?.status));
       if (!currentRecords.length) throw new Error("vip_not_active");
 
-      for (const { snapshot, ref } of currentRecords) {
+      for (const [index, { snapshot, ref }] of currentRecords.entries()) {
         const current = snapshot.data() || {};
         transaction.update(ref, {
           status: "revoke_pending", revokeToStatus: "revoked",
           actionDurationLabel: current.permanent === true ? "Навсегда" :
             (Number(current.actionDurationDays) > 0 ? Number(current.actionDurationDays) + " дней" : "10 дней"),
-          permanent: false, actionType: "revoke", actionReason: reason,
+          permanent: false, actionType: index === 0 ? "revoke" : "revoke_linked", actionReason: reason,
           actionActor: adminUid, actionId, displayName, steamId64,
           processingToken: FieldValue.delete(), processingUntil: FieldValue.delete(),
           updatedAt: FieldValue.serverTimestamp(),
@@ -1705,7 +1705,7 @@ app.post("/internal/carbon/ack", async (req, res) => {
         const entitlementSnapshot = await db.collection("entitlements").doc(req.body.id).get();
         const entitlement = entitlementSnapshot.data() || {};
         const actionId = String(entitlement.actionId || entitlement.lastOrderId || req.body.id);
-        if (entitlement.discordNotifiedActionId !== actionId) {
+        if (entitlement.actionType !== "revoke_linked" && entitlement.discordNotifiedActionId !== actionId) {
           const action = result.status === "active" ? "VIP выдан" : result.status === "revoked" ? "VIP снят" : "VIP истёк автоматически";
           const duration = entitlement.actionDurationLabel ||
             (entitlement.permanent === true ? "Навсегда" :
