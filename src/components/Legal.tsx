@@ -40,8 +40,8 @@ export function Privacy({ lang }: { lang: Lang }) {
     </ul><p>Depending on the specific operation, the legal basis may be steps taken at your request before or under an agreement, compliance with a legal obligation, or your separate consent where consent is required. A request to withdraw consent does not undo processing already lawfully carried out on another legal basis.</p> },
     { id: "recipients", title: "Services that may receive data", body: <><ul>
       <li><strong>Valve / Steam</strong> — authentication and public Steam profile information.</li>
-      <li><strong>Google Firebase / Firestore and Firebase Hosting</strong> — account-related data, application database and website delivery.</li>
-      <li><strong>Render</strong> — hosting and operation of the authentication and application backend.</li>
+      <li><strong>Google Firebase / Firestore</strong> — account-related data and application database.</li>
+      <li><strong>GitHub Pages</strong> — publication of the static website. <strong>Render</strong> — hosting and operation of the authentication and application backend.</li>
       <li><strong>Discord</strong> — OAuth account linking when you choose to connect Discord.</li>
       <li><strong>Platega</strong> — payment initiation and transaction processing. It receives the information included in the payment request and payment-provider metadata.</li>
       <li><strong>BattleMetrics and RustMaps</strong> — embedded or linked server status and map content. When your browser directly requests their content, those providers may receive technical connection data such as your IP address.</li>
@@ -72,8 +72,8 @@ export function Privacy({ lang }: { lang: Lang }) {
     </ul> },
     { id: "recipients", title: "Какие сервисы могут получать данные", body: <><ul>
       <li><strong>Valve / Steam</strong> — авторизация и получение сведений из публичного профиля Steam.</li>
-      <li><strong>Google Firebase / Firestore и Firebase Hosting</strong> — данные учётных записей, база приложения и доставка сайта.</li>
-      <li><strong>Render</strong> — размещение и работа сервера авторизации и backend приложения.</li>
+      <li><strong>Google Firebase / Firestore</strong> — данные учётных записей и база приложения.</li>
+      <li><strong>GitHub Pages</strong> — публикация статической версии сайта. <strong>Render</strong> — размещение и работа сервера авторизации и backend приложения.</li>
       <li><strong>Discord</strong> — привязка аккаунта через OAuth, если вы сами выбрали эту функцию.</li>
       <li><strong>Platega</strong> — создание платежа и обработка транзакции. Провайдер получает сведения, переданные в платёжном запросе, и технические метаданные.</li>
       <li><strong>BattleMetrics и RustMaps</strong> — содержимое виджетов или ссылок со статусом сервера и картой. При прямом запросе браузером их ресурсов эти сервисы могут получать технические данные соединения, в том числе IP-адрес.</li>
