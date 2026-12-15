@@ -90,8 +90,8 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
             ? t("Discord привязан. Автоматическое вступление на сервер пока не настроено.", "Discord linked. Automatic server joining is not configured yet.")
             : t("Discord успешно привязан.", "Discord account linked successfully."));
     }
-    if (params.get("payment") === "success") setMessage(t("Вернулся со страницы оплаты. Ожидаем подтверждение Platega — возврат на сайт сам по себе не означает оплату.", "Returned from checkout. Waiting for Platega confirmation — the redirect itself does not mean the payment succeeded."));
-    if (params.get("payment") === "failed") setError(t("Оплата не завершена. Новый платёж можно создать из личного кабинета.", "Payment was not completed. You can start a new checkout from your account."));
+    if (params.get("payment") === "success") setMessage(t("Старый платёжный адрес больше не используется. VIP Queue Pass работает в тестовом Beta-режиме без списания денег.", "The old payment return address is no longer used. VIP Queue Pass is in Beta test mode with no charge."));
+    if (params.get("payment") === "failed") setError(t("Старый платёжный сценарий отключён. Тестовый VIP Queue Pass оформляется в Beta-режиме без списания денег.", "The old payment flow is disabled. VIP Queue Pass Beta tests do not charge money."));
     const discordError = params.get("discordError");
     if (discordError) {
       const errors: Record<string, [string, string]> = {
