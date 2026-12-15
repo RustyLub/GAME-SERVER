@@ -627,6 +627,9 @@ app.get("/admin/orders", async (req, res) => {
         paidAt: data.paidAt?.toDate?.()?.toISOString?.() || null,
         vipStatus: data.vipStatus || null,
         vipExpiresAt: data.vipExpiresAt?.toDate?.()?.toISOString?.() || null,
+        vipPermanent: data.vipPermanent === true,
+        vipReason: data.vipReason || null,
+        vipRevocationReason: data.vipRevocationReason || null,
       };
     });
     return res.status(200).json({ orders });
