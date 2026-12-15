@@ -173,9 +173,9 @@ export function LeaderboardsPage() {
 export function StorePage() {
  return <section className="content-section page-section">
   <PageTitle title={"Магазин"} subtitle="Только пропуск очереди. Предметы и ресурсы за деньги не продаются." />
-  <div className="page-columns">
-   <div className="server-card">
-    <h2>VIP Queue Pass на 7 дней</h2>
+  <div className="store-layout">
+   <div className="server-card store-product-card">
+    <div className="store-product-heading"><div><small>RUSTY.LUB · EU MEDIUM</small><h2>VIP Queue Pass на 7 дней</h2></div><span className="store-product-badge">7 ДНЕЙ</span></div>
     <p className="vip-shop-price">{VIP_PRICE_RUB} ₽</p>
     <p>Заходи на сервер без очереди, когда все места заняты ожидающими.</p>
     <ul>
@@ -185,8 +185,8 @@ export function StorePage() {
      <li>Продавец — самозанятый (плательщик налога на профессиональный доход).</li>
     </ul>
     <p><a className="text-link" href="/terms">Условия покупки и возврата</a></p>
+    <Suspense fallback={<div className="page-panel" role="status">Загрузка…</div>}><AccountPanel storeMode /></Suspense>
    </div>
-   <Suspense fallback={<div className="page-panel" role="status">Загрузка…</div>}><AccountPanel /></Suspense>
   </div>
  </section>;
 }
