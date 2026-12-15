@@ -4,6 +4,7 @@ import { SITE_CONFIG, VIP_PRICE_RUB } from "../config/site";
 import { Home, NextWipe, ServerList, ServerShowcase, ServerOverview, WipeCountdown, UpcomingWipes, WipeDays } from "../components/Server";
 
 import PlayerLeaderboard from "../components/PlayerLeaderboard";
+import DiscordBoostCheckout from "../components/DiscordBoostCheckout";
 import { auth } from "../lib/firebase";
 import { useEffect, useState } from "react";
 const AccountPanel = lazy(() => import("../AccountPanel"));
@@ -22,7 +23,7 @@ export const pageMeta: Record<string, { title: string; description: string }> = 
   "/account": { title: "Личный кабинет — Rusty.Lub", description: "Вход через Steam и профиль игрока Rusty.Lub." },
   "/link": { title: "Привязка аккаунтов — Rusty.Lub", description: "Связь игровых и community-аккаунтов Rusty.Lub." },
   "/leaderboards": { title: "Статистика игроков — Rusty.Lub", description: "Рейтинг игроков Rusty.Lub EU Medium за текущий вайп, прошлые вайпы и всё время." },
-  "/store": { title: "VIP Queue Pass — Магазин Rusty.Lub", description: "Разовый VIP Queue Pass на 10 дней для игровых серверов Rusty.Lub." },
+  "/store": { title: "Магазин — Rusty.Lub", description: "VIP Queue Pass и Discord Boosts для сообщества Rusty.Lub." },
   "/en": { title: "Rusty.Lub — Rust server network and gaming community", description: "Rusty.Lub EU Medium: classic vanilla Rust, connection address, wipe schedule and rules." },
   "/en/servers": { title: "Rusty.Lub Servers — Game Server Directory", description: "Browse the Rusty.Lub server network and choose a game server." },
   "/en/community": { title: "Official Rusty.Lub Platforms", description: "Official communities, website, game tools and Rusty.Lub contacts." },
@@ -219,7 +220,7 @@ export function LeaderboardsPage() {
 }
 export function StorePage() {
  return <section className="content-section page-section">
-  <PageTitle title={"Магазин"} subtitle="Только пропуск очереди. Предметы и ресурсы за деньги не продаются." />
+  <PageTitle title={"Магазин"} subtitle="VIP Queue Pass и бусты Discord. Игровые предметы и ресурсы не продаются." />
   <div className="store-layout">
    <div className="server-card store-product-card">
     <div className="store-product-heading"><div><small>RUSTY.LUB · EU MEDIUM</small><h2>VIP Queue Pass на 10 дней</h2></div><span className="store-product-badge">10 ДНЕЙ</span></div>
@@ -234,6 +235,7 @@ export function StorePage() {
     <p><a className="text-link" href="/terms">Условия покупки и возврата</a></p>
     <Suspense fallback={<div className="page-panel" role="status">Загрузка…</div>}><AccountPanel storeMode /></Suspense>
    </div>
+   <DiscordBoostCheckout />
   </div>
  </section>;
 }
