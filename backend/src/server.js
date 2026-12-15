@@ -661,9 +661,10 @@ app.post("/admin/orders/test-vip", async (req, res) => {
     const orderRef = db.collection("orders").doc(orderId);
     const entitlementSnapshot = await db.collection("entitlements").where("userId", "==", uid).limit(20).get();
     const existing = [...entitlementSnapshot.docs].sort((a, b) =>
-      (b.data()?.expiresAt?.toMillis?.() || 0) - (a.data()?.expiresAt?.toMillis?.() || 0))[0];
+      (b.data()?.permanent === true ? Number.MAX_SAFE_INTEGER : (b.data()?.expiresAt?.toMillis?.() || 0)) -
+      (a.data()?.permanent === true ? Number.MAX_SAFE_INTEGER : (a.data()?.expiresAt?.toMillis?.() || 0)))[0];
     const entitlementRef = existing?.ref || db.collection("entitlements").doc(uid);
-    const expiresAt = await db.runTransaction(async (transaction) => {
+    const grantResult = await db.runTransaction(async (transaction) => {
       const entitlement = await transaction.get(entitlementRef);
       const current = entitlement.exists ? entitlement.data() || {} : {};
       if (current.status === "suspended" ||
@@ -671,26 +672,27 @@ app.post("/admin/orders/test-vip", async (req, res) => {
         throw new Error("vip_suspended");
       }
       const currentExpiry = current.expiresAt?.toMillis?.();
+      const permanent = current.permanent === true;
       const base = Number.isFinite(currentExpiry) && currentExpiry > Date.now() ? currentExpiry : Date.now();
-      const expiry = Timestamp.fromMillis(base + VIP_DURATION_MS);
+      const expiry = permanent ? null : Timestamp.fromMillis(base + VIP_DURATION_MS);
       transaction.create(orderRef, {
         userId: uid, steamId64, displayName, product: "vip_queue_pass_10d",
         amount: 0, currency: "RUB", status: "paid", paymentMode: "owner_test",
         isTest: true, paymentMethod: "owner_test", createdAt: FieldValue.serverTimestamp(),
-        paidAt: FieldValue.serverTimestamp(), vipStatus: "grant_pending", vipExpiresAt: expiry, vipPermanent: false, vipReason: reason,
+        paidAt: FieldValue.serverTimestamp(), vipStatus: "grant_pending", vipExpiresAt: expiry, vipPermanent: permanent, vipReason: reason,
       });
       transaction.set(entitlementRef, {
         userId: uid, steamId64, displayName, orderId, lastOrderId: orderId,
-        status: "grant_pending", expiresAt: expiry, permanent: false, source: "owner_test_order",
-        actionType: "grant", actionReason: reason, actionActor: adminUid, actionId: orderId, actionDurationDays: 10,
+        status: "grant_pending", ...(permanent ? { expiresAt: FieldValue.delete() } : { expiresAt: expiry }), permanent, source: "owner_test_order",
+        actionType: "grant", actionReason: reason, actionActor: adminUid, actionId: orderId, actionDurationDays: permanent ? null : 10,
         revokeToStatus: FieldValue.delete(), processingToken: FieldValue.delete(),
         processingUntil: FieldValue.delete(), lastDeliveryError: FieldValue.delete(),
         updatedAt: FieldValue.serverTimestamp(),
         ...(entitlement.exists ? {} : { createdAt: FieldValue.serverTimestamp() }),
       }, { merge: true });
-      return expiry.toDate().toISOString();
+      return { expiresAt: expiry?.toDate?.()?.toISOString?.() || null, permanent };
     });
-    return res.status(201).json({ ok: true, orderId, steamId64, status: "paid", vipStatus: "grant_pending", expiresAt, isTest: true });
+    return res.status(201).json({ ok: true, orderId, steamId64, status: "paid", vipStatus: "grant_pending", expiresAt: grantResult.expiresAt, permanent: grantResult.permanent, isTest: true });
   } catch (error) {
     if (error?.message === "vip_suspended") return res.status(409).json({ error: "vip_suspended" });
     console.error("Owner test VIP order failed:", error?.message || "unknown error");
