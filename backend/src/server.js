@@ -246,11 +246,19 @@ async function createOrUpdateSteamUser(steamId64) {
     if (!existingAuthUser) throw new Error("Firebase user lookup returned no user.");
   } catch (error) {
     if (error?.code !== "auth/user-not-found") throw error;
-    await auth.createUser({
-      uid,
-      ...(displayName ? { displayName } : {}),
-      ...(avatarUrl ? { photoURL: avatarUrl } : {}),
-    });
+    try {
+      await auth.createUser({
+        uid,
+        ...(displayName ? { displayName } : {}),
+        ...(avatarUrl ? { photoURL: avatarUrl } : {}),
+      });
+    } catch (createError) {
+      if (createError?.code !== "auth/uid-already-exists") throw createError;
+      const authUpdates = {};
+      if (profile?.displayName) authUpdates.displayName = profile.displayName;
+      if (profile?.avatarUrl) authUpdates.photoURL = profile.avatarUrl;
+      if (Object.keys(authUpdates).length) await auth.updateUser(uid, authUpdates);
+    }
   }
 
   await db.runTransaction(async (transaction) => {
