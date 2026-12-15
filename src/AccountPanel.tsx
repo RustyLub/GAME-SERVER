@@ -366,7 +366,9 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
         ? <p className="store-checkout-status">{t("У тебя постоянный VIP Queue Pass.", "You have a permanent VIP Queue Pass.")}</p>
         : vipEntitlement?.status === "active" && vipEntitlement.expiresAt
           ? <p className="store-checkout-status">{t("VIP Queue Pass активен до", "VIP Queue Pass active until")} {new Date(vipEntitlement.expiresAt).toLocaleString(en ? "en-GB" : "ru-RU")}. {t("Новая покупка добавит 10 дней после этой даты.", "A new purchase adds 10 days after this date.")}</p>
-          : <p className="store-checkout-copy">{t("Для оформления покупки войди через Steam.", "Sign in through Steam to complete your purchase.")}</p>}
+          : vipEntitlement
+            ? <p className="store-checkout-status">{t("Статус VIP Queue Pass:", "VIP Queue Pass status:")} {statusLabel(vipEntitlement.status, en)}{vipEntitlement.expiresAt ? " · " + new Date(vipEntitlement.expiresAt).toLocaleString(en ? "en-GB" : "ru-RU") : ""}</p>
+            : <p className="store-checkout-copy">{t("Для оформления покупки войди через Steam.", "Sign in through Steam to complete your purchase.")}</p>}
       {!vipEntitlement?.permanent && <button className="btn btn-red store-buy-button" type="button" onClick={purchaseVip} disabled={busy}>{vipEntitlement?.status === "active" ? t("ПРОДЛИТЬ НА 10 ДНЕЙ · ", "RENEW FOR 10 DAYS · ") : t("КУПИТЬ ЗА ", "BUY FOR ")}{vipConfig?.price ?? VIP_PRICE_RUB} ₽</button>}
       {orders.length > 0 && <div className="store-order-history"><small>{t("ПОСЛЕДНИЕ ЗАКАЗЫ", "RECENT ORDERS")}</small>{orders.slice(0,3).map((order) => <div className="account-order" key={order.id}><span>#{order.id.slice(0,10)}</span><b>{order.amount != null ? order.amount + " " + (order.currency || "RUB") : "—"}</b><em>{statusLabel(order.status,en)}</em></div>)}</div>}
     </> : <>
