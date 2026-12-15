@@ -37,7 +37,7 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .92em; overflo
 /* The header and hero stay pure black so the logo file sits on them without a visible edge. */
 .header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 24px; min-height: 76px; padding: 0 max(18px, calc((100% - 1160px) / 2)); background: var(--black); border-bottom: 1px solid var(--line); }
 .logo { display: flex; align-items: center; gap: 4px; font: 800 26px var(--display); text-decoration: none; white-space: nowrap; }
-.logo img { width: 108px; height: 72px; margin-left: -22px; }
+.logo img { display:block; width:76px; height:76px; margin:0; object-fit:cover; mix-blend-mode:screen; }
 .main-nav { display: flex; flex: 1; justify-content: center; gap: 22px; }
 .main-nav a, .language-switch { text-decoration: none; font-weight: 500; font-size: 17px; }
 .main-nav a { color: var(--muted); padding: 6px 0; border-bottom: 2px solid transparent; }
@@ -260,8 +260,8 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .92em; overflo
   .rules-grid, .rule-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .connect .btn { width: 100%; }
 }
-@media (max-width: 520px) { .hero-actions, .hero-actions .btn, .server-list-actions, .server-list-actions .btn { width: 100%; } .steam-button span { display: none; } .logo span { display: none; } .logo img { margin-left: -16px; } .countdown span { display: flex; flex-direction: column; min-width: 0; flex: 1; padding: 8px 4px; }  }
-@media (max-width: 360px) { .logo span { display: none; } .logo img { margin-left: -16px; } }
+@media (max-width: 520px) { .hero-actions, .hero-actions .btn, .server-list-actions, .server-list-actions .btn { width: 100%; } .steam-button span { display: none; } .countdown span { display: flex; flex-direction: column; min-width: 0; flex: 1; padding: 8px 4px; }  }
+@media (max-width: 360px) { }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 
 .online-count { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; color: var(--muted); }
@@ -468,10 +468,6 @@ main { flex: 1; }
 
 /* Full Rustoria-inspired profile experience */
 .rustoria-page { width:100%; color:#e8eaf0; background:#0e1015; font-family:Inter,"Plus Jakarta Sans",system-ui,sans-serif; }
-.rustoria-announcement { min-height:48px; display:flex; align-items:center; justify-content:center; gap:13px; padding:9px 22px; background:#a93625; color:#fff; font-size:12px; }
-.rustoria-announcement>span { font-weight:800; letter-spacing:.025em; }
-.rustoria-announcement p { margin:0; color:#ffe7e1; }
-.rustoria-announcement a { margin-left:8px; padding:6px 13px; border:1px solid #f1b0a3; color:#fff; text-decoration:none; font-size:10px; font-weight:900; letter-spacing:.12em; }
 .rustoria-profile-shell { width:min(1120px,calc(100% - 48px)); margin:46px auto 70px; border:1px solid #262a35; border-radius:9px; overflow:hidden; background:#12151c; box-shadow:0 22px 80px #0005; }
 .rustoria-profile-card { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(400px,1fr); align-items:center; gap:34px; padding:34px 36px; border-bottom:1px solid #292d38; background:#151821; }
 .rustoria-profile-main { display:flex; align-items:center; gap:22px; min-width:0; }
@@ -557,7 +553,7 @@ main { flex: 1; }
 .rustoria-cookie button { flex:0 0 auto; padding:10px 16px; border:0; border-radius:3px; background:#c6402e; color:#fff; cursor:pointer; font-size:9px; font-weight:900; letter-spacing:.1em; }
 @media(max-width:900px){.rustoria-profile-card{grid-template-columns:1fr}.rustoria-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){
- .rustoria-announcement{flex-wrap:wrap;gap:5px 10px;text-align:center}.rustoria-announcement p{flex-basis:100%;font-size:10px}
+ 
  .rustoria-profile-shell{width:calc(100% - 20px);margin:18px auto 40px}.rustoria-profile-card{gap:20px;padding:22px 17px}
  .rustoria-profile-main{align-items:flex-start;gap:13px}.rustoria-avatar{width:72px;height:72px;flex-basis:72px}
  .rustoria-profile-title h1{font-size:20px}.rustoria-user-id{font-size:8px;overflow-wrap:anywhere}
@@ -574,10 +570,8 @@ main { flex: 1; }
 
 /* Account route header treatment */
 .app-shell:has(.rustoria-page) > .footer { display:none; }
-.rustoria-announcement { width:100%; }
 .header .steam-button { border-color:#c84634; background:#c84634; color:#fff; font-weight:800; }
 .header .steam-button:hover { border-color:#e05a45; background:#e05a45; }
-@media(max-width:620px){.rustoria-announcement{padding:9px 10px}.rustoria-announcement p{line-height:1.35}.rustoria-announcement a{padding:5px 9px}}
 
 
 /* Light appearance — scoped exclusively to the account route */
