@@ -839,7 +839,13 @@ app.get("/public/player-stats", async (req, res) => {
       }];
     });
     rows.sort((a, b) => Number(b[sort] || 0) - Number(a[sort] || 0) || a.displayName.localeCompare(b.displayName));
-    const payload = { scope, wipeId: wipeId || null, players: rows.slice(0, limit) };
+    const payload = {
+      scope,
+      wipeId: wipeId || null,
+      consentRequired: true,
+      consentVersion: "public-stats-2026-12-15-v4",
+      players: rows.slice(0, limit),
+    };
     if (publicStatsCache.size > 200) publicStatsCache.clear();
     publicStatsCache.set(cacheKey, { expiresAt: Date.now() + 15_000, payload });
     res.setHeader("Cache-Control", "public, max-age=15, stale-while-revalidate=15");
