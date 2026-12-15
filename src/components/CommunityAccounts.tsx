@@ -1,0 +1,138 @@
+import { useEffect, useState } from "react";
+import { onAuthStateChanged, type User } from "firebase/auth";
+import { auth } from "../lib/firebase";
+
+const API = (import.meta.env.VITE_API_BASE_URL?.trim() || "https://rustylub-auth.onrender.com").replace(/\/$/, "");
+
+export default function CommunityAccounts({ language = "ru" }: { language?: "ru" | "en" }) {
+  const en = language === "en";
+  const t = (ru: string, english: string) => en ? english : ru;
+  const [user, setUser] = useState<User | null>(null);
+  const [checking, setChecking] = useState(true);
+  const [twitchUrl, setTwitchUrl] = useState("");
+  const [savedUrl, setSavedUrl] = useState("");
+  const [loadingLinks, setLoadingLinks] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  useEffect(() => onAuthStateChanged(auth, (current) => {
+    setUser(current);
+    setChecking(false);
+  }, () => setChecking(false)), []);
+
+  useEffect(() => {
+    if (!user) {
+      setTwitchUrl("");
+      setSavedUrl("");
+      return;
+    }
+    let active = true;
+    setLoadingLinks(true);
+    user.getIdToken().then((token) => fetch(API + "/me/social-links", {
+      headers: { Authorization: "Bearer " + token },
+      cache: "no-store",
+    })).then(async (response) => {
+      if (!response.ok) throw new Error("links_load_failed");
+      return response.json();
+    }).then((data: { twitchUrl?: string }) => {
+      if (!active) return;
+      const value = typeof data.twitchUrl === "string" ? data.twitchUrl : "";
+      setTwitchUrl(value);
+      setSavedUrl(value);
+    }).catch(() => {
+      if (active) setError(t("Не удалось загрузить связанные аккаунты.", "Could not load linked accounts."));
+    }).finally(() => {
+      if (active) setLoadingLinks(false);
+    });
+    return () => { active = false; };
+  }, [user, t]);
+
+  async function linkDiscord() {
+    if (!user) {
+      window.location.assign("/account");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const token = await user.getIdToken();
+      const form = document.createElement("form");
+      form.method = "POST";
+      form.action = API + "/auth/discord/start";
+      const field = document.createElement("input");
+      field.type = "hidden";
+      field.name = "idToken";
+      field.value = token;
+      form.appendChild(field);
+      document.body.appendChild(form);
+      form.submit();
+    } catch {
+      setBusy(false);
+      setError(t("Не удалось начать привязку Discord.", "Could not start Discord linking."));
+    }
+  }
+
+  async function saveTwitch() {
+    if (!user) {
+      window.location.assign("/account");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const token = await user.getIdToken();
+      const response = await fetch(API + "/me/social-links", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        body: JSON.stringify({ twitchUrl }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        if (data.error === "invalid_twitch_url") throw new Error(t("Укажи корректную ссылку вида https://www.twitch.tv/имя_канала.", "Enter a valid link such as https://www.twitch.tv/channel_name."));
+        throw new Error(t("Не удалось сохранить ссылку Twitch.", "Could not save the Twitch link."));
+      }
+      const value = typeof data.twitchUrl === "string" ? data.twitchUrl : "";
+      setTwitchUrl(value);
+      setSavedUrl(value);
+      setMessage(t("Ссылка Twitch сохранена.", "Twitch link saved."));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("Ошибка сохранения.", "Could not save changes."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const steamId = user?.uid.replace(/^steam_/, "") || "";
+  const dirty = twitchUrl !== savedUrl;
+
+  return <section className="community-accounts">
+    <div className="community-accounts-heading">
+      <div><p className="eyebrow">{t("ВАШИ ПЛАТФОРМЫ", "YOUR PLATFORMS")}</p><h2>{t("Связанные аккаунты", "Connected accounts")}</h2></div>
+      <p>{t("Управляй связью Steam, Discord и Twitch в одном месте.", "Manage your Steam, Discord and Twitch connections in one place.")}</p>
+    </div>
+    <div className="community-account-list">
+      <article className="community-account-card">
+        <div className="community-account-mark steam-mark">S</div>
+        <div className="community-account-info"><h3>Steam</h3><p>{user ? t("Основной аккаунт Rusty.Lub", "Your primary Rusty.Lub account") : t("Используется для входа на сайт", "Used to sign in to the website")}</p>{user && <small>SteamID64: {steamId}</small>}</div>
+        <span className={user ? "community-account-status is-linked" : "community-account-status"}>{checking ? t("Проверка…", "Checking…") : user ? t("Привязан", "Connected") : t("Не выполнен вход", "Not signed in")}</span>
+      </article>
+      <article className="community-account-card">
+        <div className="community-account-mark discord-mark">D</div>
+        <div className="community-account-info"><h3>Discord</h3><p>{t("Привяжи Discord к своему аккаунту Rusty.Lub.", "Connect your Discord account to Rusty.Lub.")}</p></div>
+        <button type="button" className="community-account-action" onClick={linkDiscord} disabled={checking || busy}>{user ? t("Привязать Discord", "Link Discord") : t("Войти через Steam", "Sign in with Steam")}</button>
+      </article>
+      <article className="community-account-card community-account-card-twitch">
+        <div className="community-account-mark twitch-mark">T</div>
+        <div className="community-account-info"><h3>Twitch</h3><p>{t("Добавь ссылку на свой канал, чтобы другие игроки могли найти твои трансляции.", "Add your channel link so other players can find your streams.")}</p>
+          <div className="community-twitch-edit"><input type="url" value={twitchUrl} onChange={(event) => setTwitchUrl(event.target.value)} placeholder="https://www.twitch.tv/your_channel" disabled={!user || loadingLinks || busy} aria-label="Twitch URL" />{savedUrl && <a href={savedUrl} target="_blank" rel="noreferrer">{t("Открыть канал", "Open channel")}</a>}</div>
+        </div>
+        <button type="button" className="community-account-action" onClick={saveTwitch} disabled={checking || busy || loadingLinks || !user || !dirty}>{busy ? t("Сохранение…", "Saving…") : t("Сохранить", "Save")}</button>
+      </article>
+    </div>
+    {!user && !checking && <p className="community-accounts-note">{t("Войди через Steam, чтобы привязать Discord и сохранить ссылку Twitch.", "Sign in with Steam to link Discord and save your Twitch URL.")} <a href="/account">{t("Открыть личный кабинет", "Open account")}</a></p>}
+    {error && <p className="form-message form-error" role="alert">{error}</p>}
+    {message && <p className="account-message" role="status">{message}</p>}
+  </section>;
+}
