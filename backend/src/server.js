@@ -1653,7 +1653,7 @@ async function sendVipDiscordLog({ action, steamId64, displayName, duration, rea
   const response = await fetch("https://discord.com/api/v10/channels/" + VIP_DISCORD_LOG_CHANNEL_ID + "/messages", {
     method: "POST",
     headers: { Authorization: "Bot " + DISCORD_BOT_TOKEN, "Content-Type": "application/json" },
-    body: JSON.stringify({ content: lines.join("\\n").slice(0, 1900), allowed_mentions: { parse: [] } }),
+    body: JSON.stringify({ content: lines.join("\n").slice(0, 1900), allowed_mentions: { parse: [] } }),
     signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) throw new Error("Discord VIP log returned HTTP " + response.status);
