@@ -105,6 +105,8 @@ The backend test suite includes Firestore Emulator rules tests. A real Steam cal
 - paymentEvents/{eventKey} — deduplicated provider callback/refund events.
 - entitlements/{orderId} — server-managed VIP Queue Pass state and expiry.
 - paymentLocks/{uid} — per-user checkout lock with expiry.
+- publicStatsConsents/{steamId64} — current publication choice and allowed data categories.
+- publicStatsConsentEvents/{eventId} — append-only record of each consent grant or withdrawal.
 
 Configure Firestore TTL on `expiresAt` for `steamAuthExchanges`, `steamOpenIdNonces`, `discordAuthStates` and `paymentLocks`. Application code independently checks expiration; TTL is cleanup only. The scheduler also marks abandoned creating/pending orders expired and releases their per-user payment lock.
 
