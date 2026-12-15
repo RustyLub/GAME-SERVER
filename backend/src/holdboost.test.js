@@ -19,7 +19,7 @@ test("rejects non-Discord invite hosts and malformed codes", () => {
 });
 
 test("normalizes HoldBoost order responses", () => {
-  assert.deepEqual(extractHoldBoostOrder({ data: { order_id: 123, status: "completed", progress: "4" } }), {
+  assert.deepEqual(extractHoldBoostOrder({ id: 123, status: "completed", boosts_done: "4" }), {
     orderId: "123", status: "COMPLETED", progress: 4,
   });
   assert.equal(extractHoldBoostOrder({ status: "unknown" }).status, "PROCESSING");
