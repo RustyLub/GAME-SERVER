@@ -67,12 +67,14 @@ export async function getDiscordBoostOrder({ apiKey, orderId }) {
 
 export function extractHoldBoostOrder(payload) {
   const data = payload?.data && typeof payload.data === "object" ? payload.data : payload;
-  const orderId = data?.order_id ?? data?.orderId ?? data?.id ?? null;
-  const status = typeof data?.status === "string" ? data.status.toUpperCase() : "PENDING";
-  const progress = data?.progress ?? data?.completed ?? data?.boosted ?? null;
+  const record = data?.order && typeof data.order === "object" ? data.order : data;
+  const orderId = record?.order_id ?? record?.orderId ?? record?.id ?? data?.order_id ?? data?.orderId ?? null;
+  const rawStatus = record?.status ?? record?.order_status ?? data?.status;
+  const status = typeof rawStatus === "string" ? rawStatus.toUpperCase() : "PENDING";
+  const progress = record?.progress ?? record?.completed ?? record?.boosted ?? null;
   return {
     orderId: typeof orderId === "string" || typeof orderId === "number" ? String(orderId) : null,
     status: ["PENDING", "PROCESSING", "COMPLETED", "FAILED"].includes(status) ? status : "PROCESSING",
-    progress: Number.isFinite(Number(progress)) ? Number(progress) : null,
+    progress: progress !== null && progress !== undefined && progress !== "" && Number.isFinite(Number(progress)) ? Number(progress) : null,
   };
 }
