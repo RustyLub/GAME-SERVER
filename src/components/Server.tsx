@@ -217,8 +217,8 @@ export function ServerOverview({ server, lang }: { server: Server; lang: Lang })
     </div>
     <div className="server-overview-toolbar">
       <figure className="server-overview-map">
-        <a href={RUSTMAPS_URL} target="_blank" rel="noreferrer">
-          <img src={RUSTMAPS_EMBED_IMAGE} width="1200" height="1200" loading="lazy" alt={en ? "Rusty.Lub current server map on RustMaps" : "Мини-карта Rusty.Lub на RustMaps"} />
+        <a href={mapUrl} target="_blank" rel="noreferrer">
+          <img src={mapImage} width="1200" height="1200" loading="lazy" alt={en ? "Rusty.Lub current server map on RustMaps" : "Мини-карта Rusty.Lub на RustMaps"} />
         </a>
         <figcaption><a href={mapUrl} target="_blank" rel="noreferrer">{en ? "RustMaps" : "Rust Maps"}</a></figcaption>
       </figure>
