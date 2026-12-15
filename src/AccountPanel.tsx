@@ -71,7 +71,7 @@ export default function AccountPanel({ language = "ru", stats = false }: { langu
     if (params.get("payment") === "success") setMessage(t("Вернулся со страницы оплаты. Ожидаем подтверждение Platega — возврат на сайт сам по себе не означает оплату.", "Returned from checkout. Waiting for Platega confirmation — the redirect itself does not mean the payment succeeded."));
     if (params.get("payment") === "failed") setError(t("Оплата не завершена. Новый платёж можно создать из личного кабинета.", "Payment was not completed. You can start a new checkout from your account."));
     const discordError = params.get("discordError");
-    if (discordError) setError(t("Не удалось привязать Discord. Проверь настройки OAuth или используй другой Discord-аккаунт.", "Could not link Discord. Check OAuth settings or use another Discord account."));
+    if (discordError) setError(t("Не удалось привязать Discord. Попробуй ещё раз или используй другой Discord-аккаунт.", "Could not link Discord. Try again or use another Discord account."));
     if (params.has("discordLinked") || params.has("discordError") || params.has("payment")) {
       params.delete("discordLinked"); params.delete("discordError"); params.delete("payment");
       window.history.replaceState({}, document.title, window.location.pathname + (params.toString() ? "?" + params.toString() : "") + window.location.hash);

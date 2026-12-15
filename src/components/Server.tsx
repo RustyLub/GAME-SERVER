@@ -135,7 +135,7 @@ export function Home({ lang }: { lang: Lang }) {
   return <>
     <section className="hero">
       <h1>{en ? "Welcome to Rusty.Lub" : "Добро пожаловать на Rusty.Lub"}</h1>
-      <p>{en ? "Vanilla x1 with no items for money. A fresh map twice a month." : "Рейты x1, без предметов за деньги. Новая карта дважды в месяц."}</p>
+      <p>{en ? "Everything here is earned by playing: normal rates, no items for money, teams of up to 12." : "Здесь всё добывают сами: обычные рейты, никаких предметов за деньги, команды до 12 человек."}</p>
       <div className="hero-actions">
         <a className="btn btn-red" href={"steam://connect/" + server.address}>{en ? "Play" : "Играть"}</a>
         <a className="btn btn-ghost" href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">{en ? "Join Discord" : "Зайти в Discord"}</a>
