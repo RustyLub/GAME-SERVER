@@ -22,7 +22,7 @@ Node.js 22+ / Express service. The production frontend defaults to the Render se
 - GET /internal/carbon/jobs — leases pending grant and due expiry jobs to the authenticated Carbon plugin.
 - POST /internal/carbon/ack — accepts a lease-bound result from the Carbon plugin and updates entitlement/order state.
 
-VIP Queue Pass is currently in Beta mode. The backend creates a test-only order for 180 RUB, records `charged: false`, and never calls Platega or any other payment provider. Each order extends the player's existing expiry by 10 days (or starts from the current time if no pass is active). Firestore stores the entitlement and delivery queues. A separate Carbon plugin polls the authenticated job API, applies the native Rust queue-skip command, persists `users.cfg`, and acknowledges the job. The backend schedules expiry and the plugin removes the queue-skip right when the latest expiry is reached. The old Platega checkout and callback routes are disabled in this branch.
+VIP Queue Pass is currently in Beta mode. The backend creates a test-only order for 180 RUB, records `charged: false`, and never calls Platega or any other payment provider. Each order extends the player's existing expiry by 10 days (or starts from the current time if no pass is active). Firestore stores the entitlement and delivery queues. A separate Carbon plugin polls the authenticated job API, applies the native Rust queue-skip command, persists `users.cfg`, and acknowledges the job. The backend schedules expiry and the plugin removes the queue-skip right when the latest expiry is reached. The old Platega checkout, callback route and legacy RCON scheduler endpoint are disabled in this branch.
 
 ## Security
 
