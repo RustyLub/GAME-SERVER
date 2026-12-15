@@ -7,40 +7,47 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RustyLubPlayerStats", "Rusty.Lub", "1.1.0")]
-    [Description("Collects public player statistics for the Rusty.Lub website.")]
+    [Info("RustyLubPlayerStats", "Rusty.Lub", "2.0.0")]
+    [Description("Collects Rust player statistics and reliably sends them to the Rusty.Lub website.")]
     public class RustyLubPlayerStats : RustPlugin
     {
+        private const int BatchSize = 40;
+        private const int MaxQueueSize = 10000;
+        private const int FlushSeconds = 600;
+        private const string DefaultEndpoint = "https://rustylub-auth.onrender.com/internal/rust-stats/event";
+        private const string DefaultSecret = "CHANGE_ME_TO_A_LONG_RANDOM_SECRET";
+
         private PluginConfig _config;
-        private readonly Dictionary<ulong, DateTime> _sessions = new Dictionary<ulong, DateTime>();
         private readonly Dictionary<ulong, PlayerBuffer> _buffer = new Dictionary<ulong, PlayerBuffer>();
+        private readonly Dictionary<ulong, DateTime> _sessions = new Dictionary<ulong, DateTime>();
         private readonly HashSet<ulong> _lootedContainers = new HashSet<ulong>();
         private List<Dictionary<string, object>> _queue = new List<Dictionary<string, object>>();
-        private Timer _queueTimer;
+        private Timer _retryTimer;
         private Timer _flushTimer;
         private bool _sending;
+        private bool _flushInProgress;
         private DateTime _lastWipeStartUtc = DateTime.MinValue;
+
+        private class PluginConfig
+        {
+            [JsonProperty("Stats API endpoint")]
+            public string Endpoint = DefaultEndpoint;
+
+            [JsonProperty("Ingestion secret")]
+            public string Secret = DefaultSecret;
+
+            [JsonProperty("Queue retry interval seconds")]
+            public float RetryInterval = 15f;
+
+            [JsonProperty("Flush interval seconds")]
+            public int FlushInterval = FlushSeconds;
+        }
 
         private class PlayerBuffer
         {
             public string DisplayName;
             public readonly Dictionary<string, int> Add = new Dictionary<string, int>();
             public int LongestKill;
-        }
-
-        private class PluginConfig
-        {
-            [JsonProperty("Stats API endpoint")]
-            public string Endpoint = "https://YOUR-BACKEND-URL/internal/rust-stats/event";
-
-            [JsonProperty("Ingestion secret")]
-            public string Secret = "CHANGE_ME_TO_A_LONG_RANDOM_SECRET";
-
-            [JsonProperty("Queue retry interval seconds")]
-            public float RetryInterval = 15f;
-
-            [JsonProperty("Flush interval seconds")]
-            public float FlushInterval = 600f;
         }
 
         protected override void LoadDefaultConfig()
@@ -52,210 +59,444 @@ namespace Oxide.Plugins
         protected override void LoadConfig()
         {
             base.LoadConfig();
-            _config = Config.ReadObject<PluginConfig>() ?? new PluginConfig();
-            if (string.IsNullOrWhiteSpace(_config.Endpoint) || string.IsNullOrWhiteSpace(_config.Secret))
-                PrintWarning("Set the Stats API endpoint and ingestion secret in the plugin config.");
+            try
+            {
+                _config = Config.ReadObject<PluginConfig>();
+            }
+            catch (Exception ex)
+            {
+                PrintError("Config could not be read: " + ex.Message + ". A default config was created.");
+                _config = new PluginConfig();
+            }
+
+            if (_config == null) _config = new PluginConfig();
+            if (string.IsNullOrWhiteSpace(_config.Endpoint)) _config.Endpoint = DefaultEndpoint;
+            if (_config.RetryInterval < 5f || _config.RetryInterval > 120f) _config.RetryInterval = 15f;
+            // The website aggregates in fixed ten-minute windows.
+            _config.FlushInterval = FlushSeconds;
+            SaveConfig();
         }
 
-        protected override void SaveConfig() => Config.WriteObject(_config, true);
-
-        private bool IsValidSteamId(ulong id)
+        protected override void SaveConfig()
         {
-            return id >= 76561197960265728UL && id <= 76561202255233023UL;
+            Config.WriteObject(_config, true);
         }
 
         private void Init()
         {
-            try
-            {
-                _queue = Interface.Oxide.DataFileSystem.ReadObject<List<Dictionary<string, object>>>(Name) ?? new List<Dictionary<string, object>>();
-            }
-            catch
-            {
-                _queue = new List<Dictionary<string, object>>();
-            }
-        }
-
-        private void OnNewSave(string filename)
-        {
-            var now = DateTime.UtcNow;
-            if ((now - _lastWipeStartUtc).TotalMinutes < 10) return;
-            var moscow = now.AddHours(3);
-            // Global wipe follows the monthly game update: first Thursday, possibly finishing after midnight.
-            var isGlobal = (moscow.DayOfWeek == DayOfWeek.Thursday && moscow.Day <= 7)
-                || (moscow.DayOfWeek == DayOfWeek.Friday && moscow.Day >= 2 && moscow.Day <= 8 && moscow.Hour < 6);
-            StartWipePeriod(isGlobal ? "global" : "map");
+            LoadQueue();
         }
 
         private void OnServerInitialized()
         {
-            foreach (var player in BasePlayer.activePlayerList)
-                if (player != null && IsValidSteamId(player.userID))
-                    _sessions[player.userID] = DateTime.UtcNow;
+            if (!IsConfigured())
+            {
+                PrintError("Statistics are disabled until a valid ingestion secret is set in the plugin config.");
+            }
 
-            _queueTimer = timer.Every(Mathf.Clamp(_config.RetryInterval, 5f, 120f), ProcessQueue);
-            _flushTimer = timer.Every(Mathf.Clamp(_config.FlushInterval, 60f, 900f), FlushStats);
+            foreach (BasePlayer player in BasePlayer.activePlayerList)
+            {
+                if (IsValidPlayer(player))
+                {
+                    _sessions[player.userID] = DateTime.UtcNow;
+                }
+            }
+
+            _retryTimer = timer.Every(_config.RetryInterval, ProcessQueue);
+            _flushTimer = timer.Every(FlushSeconds, FlushStats);
+            PrintWarning("RustyLubPlayerStats 2.0.0 loaded. Statistics flush interval: 600 seconds. Pending events: " + _queue.Count + ".");
             ProcessQueue();
         }
 
         private void Unload()
         {
+            // Save the current counters before the plugin is unloaded. The queue is persisted
+            // before any network request, so a restart or timeout does not discard collected data.
             FlushStats();
-            _sessions.Clear();
-            _queueTimer?.Destroy();
-            _flushTimer?.Destroy();
             SaveQueue();
+            if (_retryTimer != null) _retryTimer.Destroy();
+            if (_flushTimer != null) _flushTimer.Destroy();
+            _retryTimer = null;
+            _flushTimer = null;
+            _sending = false;
         }
 
-        private void OnPlayerConnected(BasePlayer player)
+        private bool IsValidPlayer(BasePlayer player)
         {
-            if (player == null || !IsValidSteamId(player.userID)) return;
-            _sessions[player.userID] = DateTime.UtcNow;
+            return player != null && player.userID >= 76561197960265728UL && player.userID <= 76561202255233023UL;
         }
 
-        private void OnPlayerDisconnected(BasePlayer player, string reason)
+        private bool IsConfigured()
         {
-            if (player == null || !IsValidSteamId(player.userID)) return;
-            AddPlaytime(player, DateTime.UtcNow);
-            _sessions.Remove(player.userID);
+            return _config != null &&
+                !string.IsNullOrWhiteSpace(_config.Endpoint) &&
+                _config.Endpoint.StartsWith("https://", StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrWhiteSpace(_config.Secret) &&
+                _config.Secret != DefaultSecret &&
+                _config.Secret.Length >= 32;
+        }
+
+        private void LoadQueue()
+        {
+            try
+            {
+                List<Dictionary<string, object>> saved =
+                    Interface.Oxide.DataFileSystem.ReadObject<List<Dictionary<string, object>>>(Name);
+                _queue = saved ?? new List<Dictionary<string, object>>();
+            }
+            catch (Exception ex)
+            {
+                _queue = new List<Dictionary<string, object>>();
+                PrintError("Could not restore the pending statistics queue: " + ex.Message);
+            }
+        }
+
+        private bool SaveQueue()
+        {
+            try
+            {
+                Interface.Oxide.DataFileSystem.WriteObject(Name, _queue);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                PrintError("Could not save the pending statistics queue: " + ex.Message);
+                return false;
+            }
+        }
+
+        private PlayerBuffer GetBuffer(BasePlayer player)
+        {
+            if (!IsValidPlayer(player)) return null;
+
+            PlayerBuffer result;
+            if (!_buffer.TryGetValue(player.userID, out result))
+            {
+                result = new PlayerBuffer();
+                _buffer[player.userID] = result;
+            }
+
+            result.DisplayName = player.displayName;
+            return result;
+        }
+
+        private void Add(BasePlayer player, string key, int amount)
+        {
+            if (amount <= 0) return;
+
+            PlayerBuffer data = GetBuffer(player);
+            if (data == null) return;
+
+            int current;
+            data.Add.TryGetValue(key, out current);
+            long total = (long)current + amount;
+            data.Add[key] = (int)Math.Min(100000000L, total);
+        }
+
+        private void Add(BasePlayer player, string key)
+        {
+            Add(player, key, 1);
         }
 
         private void AddPlaytime(BasePlayer player, DateTime now)
         {
+            if (!IsValidPlayer(player)) return;
+
             DateTime started;
-            if (!_sessions.TryGetValue(player.userID, out started)) return;
-            Add(player, "playtimeSeconds", (int)Math.Min(604800, (now - started).TotalSeconds));
+            if (!_sessions.TryGetValue(player.userID, out started))
+            {
+                _sessions[player.userID] = now;
+                return;
+            }
+
+            int seconds = (int)Math.Max(0, Math.Min(604800, (now - started).TotalSeconds));
+            if (seconds > 0) Add(player, "playtimeSeconds", seconds);
             _sessions[player.userID] = now;
         }
 
-        private PlayerBuffer Buffer(BasePlayer player)
+        private void OnPlayerConnected(BasePlayer player)
         {
-            if (player == null || !IsValidSteamId(player.userID)) return null;
-            PlayerBuffer buffer;
-            if (!_buffer.TryGetValue(player.userID, out buffer))
-                _buffer[player.userID] = buffer = new PlayerBuffer();
-            buffer.DisplayName = player.displayName;
-            return buffer;
+            if (!IsValidPlayer(player)) return;
+            _sessions[player.userID] = DateTime.UtcNow;
+            GetBuffer(player);
         }
 
-        private void Add(BasePlayer player, string key, int amount = 1)
+        private void OnPlayerDisconnected(BasePlayer player, string reason)
         {
-            if (amount < 1) return;
-            var buffer = Buffer(player);
-            if (buffer == null) return;
-            int current;
-            buffer.Add.TryGetValue(key, out current);
-            buffer.Add[key] = Math.Min(100000000, current + amount);
+            if (!IsValidPlayer(player)) return;
+            AddPlaytime(player, DateTime.UtcNow);
+            _sessions.Remove(player.userID);
         }
 
-        // Sends everything collected since the last flush, 40 players per request.
+        // Every ten minutes, take a snapshot and enqueue it. Buffer counters are cleared
+        // only after the persistent queue has been saved successfully.
         private void FlushStats()
         {
-            var now = DateTime.UtcNow;
-            foreach (var player in BasePlayer.activePlayerList)
-                if (player != null && IsValidSteamId(player.userID)) AddPlaytime(player, now);
-
-            var batch = new List<object>();
-            foreach (var pair in _buffer)
+            if (_flushInProgress || _buffer.Count == 0) return;
+            if (!IsConfigured())
             {
-                if (pair.Value.Add.Count == 0 && pair.Value.LongestKill == 0) continue;
-                var max = new Dictionary<string, int>();
-                if (pair.Value.LongestKill > 0) max["longestKill"] = pair.Value.LongestKill;
-                batch.Add(new Dictionary<string, object>
-                {
-                    ["playerId"] = pair.Key.ToString(),
-                    ["displayName"] = pair.Value.DisplayName,
-                    ["add"] = pair.Value.Add,
-                    ["max"] = max
-                });
-                if (batch.Count < 40) continue;
-                EnqueueEvent("stats_batch", new Dictionary<string, object> { ["players"] = batch });
-                batch = new List<object>();
+                PrintWarning("Statistics flush skipped: configure a valid HTTPS endpoint and ingestion secret first. Collected counters remain in memory.");
+                return;
             }
-            if (batch.Count > 0) EnqueueEvent("stats_batch", new Dictionary<string, object> { ["players"] = batch });
-            _buffer.Clear();
+
+            _flushInProgress = true;
+            try
+            {
+                DateTime now = DateTime.UtcNow;
+                foreach (BasePlayer player in BasePlayer.activePlayerList)
+                {
+                    if (IsValidPlayer(player)) AddPlaytime(player, now);
+                }
+
+                List<ulong> playerIds = new List<ulong>(_buffer.Keys);
+                List<Dictionary<string, object>> newEvents = new List<Dictionary<string, object>>();
+                List<object> batch = new List<object>();
+
+                foreach (ulong playerId in playerIds)
+                {
+                    PlayerBuffer data;
+                    if (!_buffer.TryGetValue(playerId, out data) || (data.Add.Count == 0 && data.LongestKill <= 0))
+                        continue;
+
+                    Dictionary<string, int> additions = new Dictionary<string, int>(data.Add);
+                    Dictionary<string, int> maxima = new Dictionary<string, int>();
+                    if (data.LongestKill > 0) maxima["longestKill"] = data.LongestKill;
+
+                    Dictionary<string, object> row = new Dictionary<string, object>();
+                    row["playerId"] = playerId.ToString();
+                    row["displayName"] = data.DisplayName ?? "";
+                    row["add"] = additions;
+                    row["max"] = maxima;
+                    batch.Add(row);
+
+                    if (batch.Count == BatchSize)
+                    {
+                        newEvents.Add(CreateBatchEvent(batch));
+                        batch = new List<object>();
+                    }
+                }
+
+                if (batch.Count > 0) newEvents.Add(CreateBatchEvent(batch));
+                if (newEvents.Count == 0) return;
+
+                if (_queue.Count + newEvents.Count > MaxQueueSize)
+                {
+                    PrintError("Statistics queue is full. Current counters were kept; no new data was discarded.");
+                    return;
+                }
+
+                List<Dictionary<string, object>> oldQueue = _queue;
+                List<Dictionary<string, object>> combined = new List<Dictionary<string, object>>(oldQueue);
+                combined.AddRange(newEvents);
+                _queue = combined;
+
+                if (!SaveQueue())
+                {
+                    _queue = oldQueue;
+                    return;
+                }
+
+                foreach (ulong playerId in playerIds) _buffer.Remove(playerId);
+                PrintWarning("Statistics snapshot queued: " + newEvents.Count + " batch(es), " + batch.Count + " remaining rows. Pending events: " + _queue.Count + ".");
+                ProcessQueue();
+            }
+            catch (Exception ex)
+            {
+                PrintError("Statistics flush failed; in-memory counters were retained: " + ex.Message);
+            }
+            finally
+            {
+                _flushInProgress = false;
+            }
         }
 
-        // All hooks below only observe the game and never change it.
+        private Dictionary<string, object> CreateBatchEvent(List<object> players)
+        {
+            Dictionary<string, object> item = new Dictionary<string, object>();
+            item["eventId"] = Guid.NewGuid().ToString("N");
+            item["type"] = "stats_batch";
+            item["players"] = new List<object>(players);
+            return item;
+        }
+
+        private void EnqueueEvent(string type, Dictionary<string, object> values)
+        {
+            if (!IsConfigured())
+            {
+                PrintWarning("Cannot queue " + type + ": the statistics endpoint or ingestion secret is not configured.");
+                return;
+            }
+
+            if (_queue.Count >= MaxQueueSize)
+            {
+                PrintError("Statistics queue is full. Event " + type + " was not queued.");
+                return;
+            }
+
+            Dictionary<string, object> item = new Dictionary<string, object>();
+            item["eventId"] = Guid.NewGuid().ToString("N");
+            item["type"] = type;
+            foreach (KeyValuePair<string, object> pair in values) item[pair.Key] = pair.Value;
+
+            _queue.Add(item);
+            if (!SaveQueue())
+            {
+                _queue.RemoveAt(_queue.Count - 1);
+                return;
+            }
+            ProcessQueue();
+        }
+
+        private void ProcessQueue()
+        {
+            if (_sending || _queue.Count == 0 || !IsConfigured()) return;
+
+            Dictionary<string, object> current = _queue[0];
+            string payload;
+            try
+            {
+                payload = JsonConvert.SerializeObject(current);
+            }
+            catch (Exception ex)
+            {
+                PrintError("Could not serialize queued statistics event: " + ex.Message);
+                return;
+            }
+
+            _sending = true;
+            Dictionary<string, string> headers = new Dictionary<string, string>();
+            headers["Authorization"] = "Bearer " + _config.Secret;
+            headers["Content-Type"] = "application/json";
+            headers["Accept"] = "application/json";
+
+            webrequest.Enqueue(_config.Endpoint, payload, (code, response) =>
+            {
+                _sending = false;
+
+                // Backend responds 202 after the Firestore transaction is committed.
+                if (code >= 200 && code < 300)
+                {
+                    if (_queue.Count > 0 && object.ReferenceEquals(_queue[0], current))
+                    {
+                        _queue.RemoveAt(0);
+                        if (!SaveQueue())
+                        {
+                            // Keep the event in memory and on disk for an idempotent retry.
+                            _queue.Insert(0, current);
+                            return;
+                        }
+                    }
+
+                    ProcessQueue();
+                    return;
+                }
+
+                string detail = string.IsNullOrEmpty(response) ? "no response body" : response;
+                if (detail.Length > 240) detail = detail.Substring(0, 240);
+                PrintWarning("Statistics API returned HTTP " + code + ". Event retained for retry. " + detail);
+            }, this, RequestMethod.POST, headers, 20f);
+        }
+
         private void OnEntityDeath(BaseCombatEntity entity, HitInfo info)
         {
             if (entity == null) return;
-            var victim = entity as BasePlayer;
-            var attacker = info == null ? null : info.InitiatorPlayer;
 
-            if (victim != null && IsValidSteamId(victim.userID))
+            BasePlayer victim = entity as BasePlayer;
+            BasePlayer attacker = info == null ? null : info.InitiatorPlayer;
+
+            if (IsValidPlayer(victim))
             {
                 Add(victim, "deaths");
-                if (info != null && info.damageTypes.GetMajorityDamageType() == Rust.DamageType.Suicide)
+                if (info != null && info.damageTypes != null &&
+                    info.damageTypes.GetMajorityDamageType() == Rust.DamageType.Suicide)
                 {
                     Add(victim, "suicides");
                     return;
                 }
-                if (attacker == null || attacker == victim || !IsValidSteamId(attacker.userID)) return;
+
+                if (!IsValidPlayer(attacker) || attacker.userID == victim.userID) return;
                 Add(attacker, "kills");
                 Add(attacker, "pvpKills");
-                if (info.isHeadshot) Add(attacker, "headshots");
-                var buffer = Buffer(attacker);
-                if (info.IsProjectile())
-                    buffer.LongestKill = Math.Max(buffer.LongestKill, Mathf.RoundToInt(info.ProjectileDistance));
+                if (info != null && info.isHeadshot) Add(attacker, "headshots");
+                if (info != null && info.IsProjectile())
+                {
+                    PlayerBuffer data = GetBuffer(attacker);
+                    if (data != null) data.LongestKill = Math.Max(data.LongestKill, Mathf.Clamp(Mathf.RoundToInt(info.ProjectileDistance), 0, 100000));
+                }
                 return;
             }
 
-            if (attacker == null || !IsValidSteamId(attacker.userID)) return;
-            if (victim != null) { Add(attacker, "npcKills"); return; }
+            if (!IsValidPlayer(attacker)) return;
 
-            var name = entity.ShortPrefabName;
-            if (name == "bear" || name == "polarbear" || name == "boar" || name == "stag" || name == "wolf" || name == "wolf2"
-                || name == "chicken" || name == "horse" || name == "crocodile" || name == "tiger" || name == "panther")
+            if (victim != null)
+            {
+                Add(attacker, "npcKills");
+                return;
+            }
+
+            string prefab = entity.ShortPrefabName ?? "";
+            if (prefab == "bear" || prefab == "polarbear" || prefab == "boar" ||
+                prefab == "stag" || prefab == "wolf" || prefab == "wolf2" ||
+                prefab == "chicken" || prefab == "horse")
                 Add(attacker, "animalKills");
-            else if (name == "patrolhelicopter") Add(attacker, "heliKills");
-            else if (name == "bradleyapc") Add(attacker, "bradleyKills");
-            else if (name.Contains("barrel") && entity is LootContainer) Add(attacker, "barrelsBroken");
+            else if (prefab == "patrolhelicopter")
+                Add(attacker, "heliKills");
+            else if (prefab == "bradleyapc")
+                Add(attacker, "bradleyKills");
+            else if (prefab.Contains("barrel") && entity is LootContainer)
+                Add(attacker, "barrelsBroken");
         }
 
         private void OnPlayerWound(BasePlayer player, HitInfo info)
         {
-            var attacker = info == null ? null : info.InitiatorPlayer;
-            if (player == null || attacker == null || attacker == player || !IsValidSteamId(player.userID)) return;
+            if (!IsValidPlayer(player) || info == null) return;
+            BasePlayer attacker = info.InitiatorPlayer;
+            if (!IsValidPlayer(attacker) || attacker.userID == player.userID) return;
             Add(attacker, "wounds");
         }
 
         private void OnWeaponFired(BaseProjectile projectile, BasePlayer player, ItemModProjectile mod, ProtoBuf.ProjectileShoot shoot)
         {
-            if (shoot != null && shoot.projectiles != null) Add(player, "bulletsFired", shoot.projectiles.Count);
+            if (!IsValidPlayer(player) || shoot == null || shoot.projectiles == null) return;
+            Add(player, "bulletsFired", shoot.projectiles.Count);
         }
 
         private void OnPlayerAttack(BasePlayer attacker, HitInfo info)
         {
-            var target = info == null ? null : info.HitEntity as BasePlayer;
-            if (target != null && IsValidSteamId(target.userID) && info.IsProjectile()) Add(attacker, "bulletsHit");
+            if (!IsValidPlayer(attacker) || info == null || !info.IsProjectile()) return;
+            BasePlayer target = info.HitEntity as BasePlayer;
+            if (IsValidPlayer(target) && target.userID != attacker.userID) Add(attacker, "bulletsHit");
         }
 
         private void OnDispenserGather(ResourceDispenser dispenser, BasePlayer player, Item item)
         {
-            RecordGather(player, item);
+            RecordResource(player, item);
         }
 
         private void OnDispenserBonus(ResourceDispenser dispenser, BasePlayer player, Item item)
         {
-            RecordGather(player, item);
+            RecordResource(player, item);
         }
 
         private void OnCollectiblePickup(CollectibleEntity collectible, BasePlayer player)
         {
-            if (collectible == null || collectible.itemList == null) return;
-            foreach (var itemAmount in collectible.itemList)
-                if (itemAmount != null && itemAmount.itemDef != null)
-                    RecordResource(player, itemAmount.itemDef.shortname, Mathf.CeilToInt(itemAmount.amount));
+            if (collectible == null || collectible.itemList == null || !IsValidPlayer(player)) return;
+            foreach (ItemAmount amount in collectible.itemList)
+            {
+                if (amount != null && amount.itemDef != null)
+                    RecordResource(player, amount.itemDef.shortname, Mathf.CeilToInt(amount.amount));
+            }
         }
 
-        private void RecordGather(BasePlayer player, Item item)
+        private void RecordResource(BasePlayer player, Item item)
         {
-            if (item != null) RecordResource(player, item.info.shortname, item.amount);
+            if (item == null || item.info == null) return;
+            RecordResource(player, item.info.shortname, item.amount);
         }
 
         private void RecordResource(BasePlayer player, string shortname, int amount)
         {
+            if (!IsValidPlayer(player) || amount <= 0) return;
             Add(player, "resourcesGathered", amount);
             if (shortname == "wood") Add(player, "wood", amount);
             else if (shortname == "stones") Add(player, "stones", amount);
@@ -268,47 +509,53 @@ namespace Oxide.Plugins
         private void OnEntityBuilt(Planner plan, GameObject go)
         {
             if (plan == null || go == null) return;
-            var entity = go.ToBaseEntity();
-            Add(plan.GetOwnerPlayer(), entity is BuildingBlock ? "blocksPlaced" : "deployablesPlaced");
+            BasePlayer owner = plan.GetOwnerPlayer();
+            if (!IsValidPlayer(owner)) return;
+            BaseEntity entity = go.ToBaseEntity();
+            if (entity == null) return;
+            Add(owner, entity is BuildingBlock ? "blocksPlaced" : "deployablesPlaced");
         }
 
         private void OnStructureUpgrade(BaseCombatEntity entity, BasePlayer player, BuildingGrade.Enum grade)
         {
-            Add(player, "upgrades");
+            if (IsValidPlayer(player)) Add(player, "upgrades");
         }
 
         private void OnRocketLaunched(BasePlayer player, BaseEntity entity)
         {
-            Add(player, "rocketsLaunched");
+            if (IsValidPlayer(player)) Add(player, "rocketsLaunched");
         }
 
         private void OnExplosiveThrown(BasePlayer player, BaseEntity entity)
         {
-            if (entity == null) return;
-            var name = entity.ShortPrefabName;
-            if (name == "explosive.timed.deployed") Add(player, "c4Thrown");
-            else if (name == "explosive.satchel.deployed") Add(player, "satchelsThrown");
-            else if (name != "grenade.beancan.deployed") return;
-            Add(player, "explosivesThrown");
+            if (!IsValidPlayer(player) || entity == null) return;
+            string prefab = entity.ShortPrefabName ?? "";
+            if (prefab == "explosive.timed.deployed") Add(player, "c4Thrown");
+            else if (prefab == "explosive.satchel.deployed") Add(player, "satchelsThrown");
+            else if (prefab == "grenade.beancan.deployed") Add(player, "explosivesThrown");
+            else return;
+            if (prefab != "grenade.beancan.deployed") Add(player, "explosivesThrown");
         }
 
         private void OnLootEntity(BasePlayer player, LootContainer container)
         {
-            if (container == null || container.net == null) return;
-            var name = container.ShortPrefabName;
-            var airdrop = name == "supply_drop";
-            if ((!airdrop && !name.Contains("crate")) || !_lootedContainers.Add(container.net.ID.Value)) return;
+            if (!IsValidPlayer(player) || container == null || container.net == null) return;
+            string prefab = container.ShortPrefabName ?? "";
+            bool airdrop = prefab == "supply_drop";
+            if (!airdrop && !prefab.Contains("crate")) return;
+            ulong id = container.net.ID.Value;
+            if (!_lootedContainers.Add(id)) return;
             Add(player, airdrop ? "airdropsLooted" : "cratesLooted");
         }
 
         private void OnGrowableGathered(GrowableEntity growable, Item item, BasePlayer player)
         {
-            Add(player, "plantsHarvested");
+            if (IsValidPlayer(player)) Add(player, "plantsHarvested");
         }
 
         private void OnFishCatch(Item fish, BaseFishingRod rod, BasePlayer player)
         {
-            Add(player, "fishCaught");
+            if (IsValidPlayer(player)) Add(player, "fishCaught");
         }
 
         private void OnItemCraftFinished(ItemCraftTask task, Item item, ItemCrafter crafter)
@@ -318,93 +565,50 @@ namespace Oxide.Plugins
 
         private void OnVendingTransaction(VendingMachine machine, BasePlayer buyer)
         {
-            Add(buyer, "vendingPurchases");
+            if (IsValidPlayer(buyer)) Add(buyer, "vendingPurchases");
         }
 
         [ConsoleCommand("rustylubstats.startwipe")]
-        private void StartWipe(ConsoleSystem.Arg arg)
+        private void StartWipeCommand(ConsoleSystem.Arg arg)
         {
+            if (arg == null) return;
             if (arg.Connection != null && arg.Connection.authLevel < 2)
             {
                 arg.ReplyWith("Permission denied.");
                 return;
             }
-            var kind = arg.GetString(0, "map").ToLowerInvariant() == "global" ? "global" : "map";
+
+            string kind = arg.GetString(0, "map").ToLowerInvariant() == "global" ? "global" : "map";
             StartWipePeriod(kind);
-            arg.ReplyWith("Rusty.Lub stats: new " + kind + " wipe period queued.");
+            arg.ReplyWith("Rusty.Lub statistics: " + kind + " wipe event queued.");
+        }
+
+        private void OnNewSave(string filename)
+        {
+            DateTime now = DateTime.UtcNow;
+            if ((now - _lastWipeStartUtc).TotalMinutes < 10) return;
+
+            DateTime moscow = now.AddHours(3);
+            bool globalWipe = (moscow.DayOfWeek == DayOfWeek.Thursday && moscow.Day <= 7) ||
+                (moscow.DayOfWeek == DayOfWeek.Friday && moscow.Day >= 2 && moscow.Day <= 8 && moscow.Hour < 6);
+            StartWipePeriod(globalWipe ? "global" : "map");
         }
 
         private void StartWipePeriod(string kind)
         {
-            var now = DateTime.UtcNow;
+            DateTime now = DateTime.UtcNow;
             if ((now - _lastWipeStartUtc).TotalMinutes < 10) return;
-            _lastWipeStartUtc = now;
-            // Send the old wipe's numbers before the new wipe begins.
+
+            // Flush previous wipe counters before announcing the next wipe.
             FlushStats();
+            _lastWipeStartUtc = now;
             _lootedContainers.Clear();
-            var wipeId = now.ToString("yyyyMMddHHmmss");
-            var label = now.ToString("yyyy-MM-dd HH:mm") + " UTC";
-            EnqueueEvent("wipe_start", new Dictionary<string, object>
-            {
-                ["wipeId"] = wipeId,
-                ["wipeKind"] = kind,
-                ["label"] = label
-            });
-        }
 
-        private void EnqueueEvent(string type, Dictionary<string, object> values)
-        {
-            if (string.IsNullOrWhiteSpace(_config.Secret) || _config.Secret == "CHANGE_ME_TO_A_LONG_RANDOM_SECRET" ||
-                string.IsNullOrWhiteSpace(_config.Endpoint) || _config.Endpoint.Contains("YOUR-BACKEND-URL"))
-            {
-                PrintWarning("Stats plugin is not configured. Event was not queued.");
-                return;
-            }
-
-            var payload = new Dictionary<string, object>
-            {
-                ["eventId"] = Guid.NewGuid().ToString("N"),
-                ["type"] = type
-            };
-            foreach (var pair in values) payload[pair.Key] = pair.Value;
-            _queue.Add(payload);
-            if (_queue.Count > 5000) _queue.RemoveAt(0);
-            SaveQueue();
-            ProcessQueue();
-        }
-
-        private void ProcessQueue()
-        {
-            if (_sending || _queue.Count == 0) return;
-            if (string.IsNullOrWhiteSpace(_config.Secret) || _config.Secret == "CHANGE_ME_TO_A_LONG_RANDOM_SECRET") return;
-
-            _sending = true;
-            var payload = JsonConvert.SerializeObject(_queue[0]);
-            var headers = new Dictionary<string, string>
-            {
-                ["Authorization"] = "Bearer " + _config.Secret,
-                ["Content-Type"] = "application/json"
-            };
-
-            webrequest.Enqueue(_config.Endpoint, payload, (code, response) =>
-            {
-                _sending = false;
-                if (code >= 200 && code < 300)
-                {
-                    if (_queue.Count > 0) _queue.RemoveAt(0);
-                    SaveQueue();
-                    ProcessQueue();
-                }
-                else
-                {
-                    PrintWarning("Stats API returned HTTP " + code + ". Event remains queued.");
-                }
-            }, this, RequestMethod.POST, headers, 10f);
-        }
-
-        private void SaveQueue()
-        {
-            Interface.Oxide.DataFileSystem.WriteObject(Name, _queue);
+            Dictionary<string, object> values = new Dictionary<string, object>();
+            values["wipeId"] = now.ToString("yyyyMMddHHmmss");
+            values["wipeKind"] = kind == "global" ? "global" : "map";
+            values["label"] = now.ToString("yyyy-MM-dd HH:mm") + " UTC";
+            EnqueueEvent("wipe_start", values);
         }
     }
 }
