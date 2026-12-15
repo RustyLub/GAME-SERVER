@@ -6,7 +6,7 @@ import { isExpectedSchedulerIdentity, normalizeCloudRunAudience } from "./schedu
 import { applicationDefault, cert, getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { FieldPath, FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
-import { buildPlategaCreateRequest, constantTimeEqual, isFullyRefunded, paymentEventKey, validatePlategaTransaction, VIP_DURATION_MS, isSafePlategaRedirect, isCheckoutLockActive, isValidVipRuntimeConfig } from "./payments.js";
+import { buildPlategaCreateRequest, constantTimeEqual, isFullyRefunded, paymentEventKey, validatePlategaTransaction, VIP_DURATION_MS, isSafePlategaRedirect, isCheckoutLockActive, isValidVipRuntimeConfig, calculateVipPeriod } from "./payments.js";
 import { createCachedServerStatusReader } from "./server-status.js";
 import { readPlayerStats, readPlayerRank } from "./my-stats.js";
 import { cleanPlayerStats } from "./stat-keys.js";
@@ -627,6 +627,8 @@ app.get("/admin/orders", async (req, res) => {
         paidAt: data.paidAt?.toDate?.()?.toISOString?.() || null,
         vipStatus: data.vipStatus || null,
         vipExpiresAt: data.vipExpiresAt?.toDate?.()?.toISOString?.() || null,
+        vipPeriodStartsAt: data.vipPeriodStartsAt?.toDate?.()?.toISOString?.() || null,
+        vipPeriodEndsAt: data.vipPeriodEndsAt?.toDate?.()?.toISOString?.() || null,
         vipPermanent: data.vipPermanent === true,
         vipReason: data.vipReason || null,
         vipRevocationReason: data.vipRevocationReason || null,
@@ -1626,11 +1628,16 @@ app.get("/vip/me", async (req, res) => {
   if (!requestFrontendOrigin(req)) return res.sendStatus(403);
   try {
     const uid = await authenticatedSteamUid(req);
-    const snapshot = await db.collection("entitlements").where("userId", "==", uid).limit(10).get();
+    const snapshot = await db.collection("entitlements").where("userId", "==", uid).limit(20).get();
     const items = snapshot.docs.map((doc) => {
       const data = doc.data();
-      return { id: doc.id, status: data.status || "unknown", expiresAt: data.expiresAt?.toDate?.().toISOString() || null };
-    }).sort((a, b) => String(b.expiresAt || "").localeCompare(String(a.expiresAt || "")));
+      return {
+        id: doc.id, status: data.status || "unknown",
+        expiresAt: data.expiresAt?.toDate?.().toISOString() || null,
+        permanent: data.permanent === true,
+      };
+    }).sort((a, b) => Number(b.permanent) - Number(a.permanent) ||
+      String(b.expiresAt || "").localeCompare(String(a.expiresAt || "")));
     return res.status(200).json({ entitlement: items[0] || null });
   } catch { return res.status(401).json({ error: "unauthorized" }); }
 });
@@ -1746,6 +1753,9 @@ app.post("/payments/orders", async (req, res) => {
       return item.status === "suspended" || (item.status === "revoke_pending" && ["suspended", "revoked"].includes(item.revokeToStatus));
     });
     if (active) return res.status(409).json({ error: "vip_suspended" });
+    if (entitlements.docs.some((doc) => doc.data()?.permanent === true && ["active", "grant_pending"].includes(doc.data()?.status))) {
+      return res.status(409).json({ error: "vip_permanent" });
+    }
     const recentOrders = await db.collection("orders").where("userId", "==", uid).limit(20).get();
     const pendingOrder = recentOrders.docs.some((doc) => {
       const item = doc.data();
@@ -1772,6 +1782,9 @@ app.post("/payments/orders", async (req, res) => {
         return item.status === "suspended" || (item.status === "revoke_pending" && ["suspended", "revoked"].includes(item.revokeToStatus));
       });
       if (hasActiveEntitlement) return { suspended: true };
+      if (currentEntitlements.docs.some((doc) => doc.data()?.permanent === true && ["active", "grant_pending"].includes(doc.data()?.status))) {
+        return { permanent: true };
+      }
       if (lock.exists && isCheckoutLockActive(lock.data())) {
         return { locked: true };
       }
@@ -1790,6 +1803,7 @@ app.post("/payments/orders", async (req, res) => {
       return { existing: false, orderId, status: "creating" };
     });
     if (reservation.suspended) return res.status(409).json({ error: "vip_suspended" });
+    if (reservation.permanent) return res.status(409).json({ error: "vip_permanent" });
     if (reservation.locked) return res.status(409).json({ error: "payment_already_pending" });
     if (reservation.existing) {
       if (reservation.redirectUrl) return res.status(200).json({ orderId: reservation.orderId, redirectUrl: reservation.redirectUrl });
@@ -1910,16 +1924,23 @@ app.post("/payments/platega/callback", async (req, res) => {
         if (!blocked) {
           const currentExpiry = currentEntitlement.expiresAt?.toMillis?.();
           const permanent = currentEntitlement.permanent === true;
-          const baseExpiry = Number.isFinite(currentExpiry) && currentExpiry > Date.now() ? currentExpiry : Date.now();
-          const nextExpiry = permanent ? null : Timestamp.fromMillis(baseExpiry + VIP_DURATION_MS);
-          orderUpdate.vipExpiresAt = nextExpiry;
-          orderUpdate.vipPermanent = permanent;
+          if (permanent) {
+            orderUpdate.deliveryReviewRequired = true;
+            orderUpdate.vipStatus = "delivery_review_required";
+          } else {
+            const period = calculateVipPeriod(currentExpiry, Date.now(), VIP_DURATION_MS);
+            const periodStartsAt = Timestamp.fromMillis(period.startsAtMs);
+            const periodEndsAt = Timestamp.fromMillis(period.endsAtMs);
+            orderUpdate.vipPeriodStartsAt = periodStartsAt;
+            orderUpdate.vipPeriodEndsAt = periodEndsAt;
+            orderUpdate.vipExpiresAt = periodEndsAt;
+          }
           const entitlementData = {
             userId: order.userId, orderId: currentEntitlement.orderId || order.id,
             lastOrderId: order.id, steamId64: order.steamId64, displayName: order.displayName,
-            status: "grant_pending", ...(permanent ? { expiresAt: FieldValue.delete() } : { expiresAt: nextExpiry }), permanent,
+            status: "grant_pending", expiresAt: periodEndsAt, permanent: false,
             source: "payment", actionType: "grant", actionReason: "Оплата VIP-заказа",
-            actionActor: "payment", actionId: order.id, actionDurationDays: permanent ? null : 10,
+            actionActor: "payment", actionId: order.id, actionDurationDays: 10,
             revokeToStatus: FieldValue.delete(), processingToken: FieldValue.delete(),
             processingUntil: FieldValue.delete(), lastDeliveryError: FieldValue.delete(),
             updatedAt: FieldValue.serverTimestamp(),
