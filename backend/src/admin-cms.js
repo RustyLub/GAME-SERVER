@@ -150,7 +150,7 @@ export function createAdminCmsRouter({
     const match = /^Bearer\s+(.+)$/i.exec(String(req.headers.authorization || ""));
     if (!match) return res.status(401).json({ error: "unauthorized" });
     try {
-      const decoded = await auth.verifyIdToken(match[1]);
+      const decoded = await auth.verifyIdToken(match[1], true);
       const uid = String(decoded.uid || "");
       const steamId64 = uid.startsWith("steam_") ? uid.slice(6) : "";
       if (!/^\d{17}$/.test(steamId64)) return res.status(403).json({ error: "admin_access_required" });
@@ -159,7 +159,7 @@ export function createAdminCmsRouter({
       if (!role) {
         const adminSnapshot = await db.collection("admins").doc(steamId64).get();
         const admin = adminSnapshot.exists ? adminSnapshot.data() : null;
-        if (admin && admin.active !== false && ROLES.has(admin.role)) role = admin.role;
+        if (admin?.active === true && ROLES.has(admin.role)) role = admin.role;
       }
       if (!role) return res.status(403).json({ error: "admin_access_required" });
       req.admin = { uid, steamId64, role };
