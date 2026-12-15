@@ -566,3 +566,11 @@ main { flex: 1; }
  .rustoria-footer{width:calc(100% - 28px);flex-direction:column}.rustoria-footer nav{flex-wrap:wrap;gap:12px}
  .rustoria-cookie{right:8px;bottom:8px;left:8px;align-items:flex-start;flex-direction:column;gap:10px;padding:13px}
 }
+
+
+/* Account route header treatment */
+.app-shell:has(.rustoria-page) > .footer { display:none; }
+.rustoria-announcement { width:100%; }
+.header .steam-button { border-color:#c84634; background:#c84634; color:#fff; font-weight:800; }
+.header .steam-button:hover { border-color:#e05a45; background:#e05a45; }
+@media(max-width:620px){.rustoria-announcement{padding:9px 10px}.rustoria-announcement p{line-height:1.35}.rustoria-announcement a{padding:5px 9px}}
