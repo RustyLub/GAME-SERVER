@@ -3,6 +3,7 @@ import { onAuthStateChanged, signInWithCustomToken, signOut, type User } from "f
 import { collection, getDocs, limit, orderBy, query, where } from "firebase/firestore/lite";
 import { auth, db } from "./lib/firebase";
 import MyStats from "./components/MyStats";
+import RustoriaProfile from "./components/RustoriaProfile";
 
 type SteamProfile = { displayName?: string; steamId?: string; avatarUrl?: string; discordId?: string; discordUsername?: string; discordAvatarUrl?: string };
 type OrderRow = { id: string; status?: string; amount?: number; currency?: string; createdAt?: { toDate?: () => Date } };
@@ -255,48 +256,18 @@ export default function AccountPanel({ language = "ru", stats = false }: { langu
     </div>;
   }
 
-  if (user) return (
-    <div className="account-dashboard">
-      <section className="account-identity">
-        <div className="account-identity-main">
-          {profile.avatarUrl
-            ? <img className="account-avatar-image" src={profile.avatarUrl} alt={t("Аватар Steam игрока", "Steam player avatar")} loading="lazy" decoding="async" width="104" height="104" referrerPolicy="no-referrer" />
-            : <span className="account-avatar">{(profile.displayName || user.displayName || "R").slice(0, 1).toUpperCase()}</span>}
-          <div className="account-identity-name">
-            <small>{t("ПРОФИЛЬ ИГРОКА", "PLAYER PROFILE")}</small>
-            <strong>{profile.displayName || user.displayName || t("Игрок Rusty.Lub", "Rusty.Lub player")}</strong>
-            <span className="account-steam-id">{profile.steamId ? "SteamID64: " + profile.steamId : t("Steam-профиль подтверждён", "Steam profile verified")}{profile.steamId && <button className="account-copy-id" type="button" onClick={() => navigator.clipboard.writeText(profile.steamId!).then(() => setMessage(t("Steam ID скопирован.", "Steam ID copied."))).catch(() => setError(t("Не удалось скопировать Steam ID.", "Could not copy Steam ID.")))} aria-label={t("Скопировать Steam ID", "Copy Steam ID")}>⧉</button>}</span>
-          </div>
-        </div>
-        <div className="account-identity-details">
-          <div className="identity-detail"><small>{t("БАЛАНС", "BALANCE")}</small><strong>—</strong><span>{t("Нет данных", "No data")}</span></div>
-          <div className="identity-detail"><small>{t("КЛАН", "CLAN")}</small><strong>—</strong><span>{t("Не состоит в клане", "No clan")}</span></div>
-          <div className="identity-detail identity-detail-actions"><a href="/link">{t("ПРИВЯЗКА DISCORD", "LINK DISCORD")}</a><button type="button" onClick={logout} disabled={busy}>{t("ВЫЙТИ", "SIGN OUT")}</button></div>
-        </div>
-      </section>
-
-      {stats && <nav className="account-tabs" aria-label={t("Разделы профиля", "Profile sections")}>
-        {([["stats", t("СТАТИСТИКА", "STATS")], ["wipes", t("ВАЙПЫ", "WIPES")], ["clan", t("КЛАН", "CLAN")], ["orders", t("ЗАКАЗЫ", "ORDERS")]] as const).map(([key, label]) =>
-          <button key={key} type="button" className={activeTab === key ? "is-active" : ""} aria-pressed={activeTab === key} onClick={() => setActiveTab(key)}>{label}</button>)}
-      </nav>}
-
-      {stats && activeTab === "stats" && <section className="account-tab-panel account-stats-panel"><MyStats user={user} apiBase={apiBase} language={language} view="overview" /></section>}
-      {stats && activeTab === "wipes" && <section className="account-tab-panel"><MyStats user={user} apiBase={apiBase} language={language} view="wipes" /></section>}
-      {stats && activeTab === "clan" && <section className="account-tab-panel account-clan-panel">
-        <div className="account-clan-heading"><div><small>{t("КОМАНДА", "TEAM")}</small><h2>{t("Клан", "Clan")}</h2></div><span className="account-status-muted">{t("НЕТ КЛАНА", "NO CLAN")}</span></div>
-        <div className="account-clan-empty"><strong>{t("Ты пока не состоишь в клане", "You are not in a clan yet")}</strong><p>{t("Здесь будет отображаться состав команды, участники и общая статистика клана после подключения клановой системы.", "Your team roster, members and combined clan statistics will appear here when clan integration is available.")}</p></div>
-        <div className="account-linked-service"><div><small>DISCORD</small><strong>{profile.discordUsername || t("Не привязан", "Not linked")}</strong>{profile.discordId && <span>Discord ID: {profile.discordId}</span>}</div>{profile.discordId ? <button className="btn btn-ghost" type="button" onClick={unlinkDiscord} disabled={busy}>{t("ОТВЯЗАТЬ", "UNLINK")}</button> : <button className="btn btn-ghost" type="button" onClick={linkDiscord} disabled={busy || !apiBase}>{t("ПРИВЯЗАТЬ DISCORD", "LINK DISCORD")}</button>}</div>
-      </section>}
-      {stats && activeTab === "orders" && <section className="account-tab-panel account-orders-panel">
+  if (user) return <RustoriaProfile
+    user={user}
+    profile={profile}
+    language={language}
+    onLogout={logout}
+    onLinkDiscord={linkDiscord}
+    discordLinked={!!profile.discordId}
+    ordersPanel={      <section className="account-orders-panel">
         <section className="account-vip"><small>{t("RUSTY.LUB STORE", "RUSTY.LUB STORE")}</small><h2>VIP QUEUE PASS · 7 {t("ДНЕЙ", "DAYS")}</h2><p>{t("Штатное право пропуска очереди Rust. Без предметов, повышенных рейтов и игровых плагинов. Свободный слот не гарантируется.", "Native Rust queue-skip permission. No items, boosted rates or game plugins. A free slot is not guaranteed.")}</p>{vipEntitlement?.status === "active" && vipEntitlement.expiresAt ? <p className="vip-entitlement-status">{t("АКТИВЕН ДО", "ACTIVE UNTIL")} {new Date(vipEntitlement.expiresAt).toLocaleString(en ? "en-GB" : "ru-RU")}</p> : vipEntitlement && !["expired", "revoked"].includes(vipEntitlement.status) ? <p className="vip-entitlement-status">{t("СТАТУС ПРОПУСКА", "PASS STATUS")}: {statusLabel(vipEntitlement.status, en)}</p> : null}{vipConfig?.enabled ? <button className="btn btn-red" type="button" onClick={purchaseVip} disabled={busy || vipEntitlement?.status === "active"}>{t("КУПИТЬ ЗА", "BUY FOR")} {vipConfig.price} {vipConfig.currency}</button> : <p className="account-disclaimer">{t("Покупка пока недоступна.", "Checkout is not available yet.")}</p>}</section>
         <section className="account-orders"><small>{t("ИСТОРИЯ ЗАКАЗОВ", "ORDER HISTORY")}</small>{orders.length ? orders.map((order) => <div className="account-order" key={order.id}><span>#{order.id.slice(0, 10)}</span><b>{order.amount != null ? order.amount + " " + (order.currency || "RUB") : "—"}</b><em>{statusLabel(order.status, en)}</em>{order.createdAt?.toDate && <time>{order.createdAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")}</time>}</div>) : <p>{t("Заказов пока нет.", "No orders yet.")}</p>}</section>
-      </section>}
-
-      {!stats && <section className="account-tab-panel"><div className="account-linked-service"><div><small>DISCORD</small><strong>{profile.discordUsername || t("Не привязан", "Not linked")}</strong>{profile.discordId && <span>Discord ID: {profile.discordId}</span>}</div>{profile.discordId ? <button className="btn btn-ghost" type="button" onClick={unlinkDiscord} disabled={busy}>{t("ОТВЯЗАТЬ", "UNLINK")}</button> : <button className="btn btn-ghost" type="button" onClick={linkDiscord} disabled={busy || !apiBase}>{t("ПРИВЯЗАТЬ DISCORD", "LINK DISCORD")}</button>}</div></section>}
-      {message && <p className="account-message" role="status">{message}</p>}
-      {error && <p className="form-message form-error" role="alert">{error}</p>}
-    </div>
-  );
+      </section>}}
+  />;
 
   return (
     <div className="account-panel">
