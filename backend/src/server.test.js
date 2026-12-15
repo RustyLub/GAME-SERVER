@@ -363,3 +363,30 @@ test("reads a Steam community profile without an API key", () => {
   assert.equal(parseSteamCommunityXml(xml, "76561198000000001"), null);
   assert.equal(parseSteamCommunityXml("<profile><steamID64>76561198000000000</steamID64><steamID>X</steamID><avatarFull>http://insecure/x.jpg</avatarFull></profile>", "76561198000000000").avatarUrl, null);
 });
+
+
+test("disables real Platega checkout and callbacks in VIP Queue Pass Beta", async () => {
+  const server = createServer(app);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const address = server.address();
+    const base = `http://127.0.0.1:${address.port}`;
+    const checkout = await fetch(base + "/payments/orders", {
+      method: "POST",
+      headers: { Origin: "https://rusty-lub.online", "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    assert.equal(checkout.status, 410);
+    assert.deepEqual(await checkout.json(), { error: "beta_mode_only" });
+
+    const callback = await fetch(base + "/payments/platega/callback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    assert.equal(callback.status, 404);
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
