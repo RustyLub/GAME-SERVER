@@ -9,6 +9,7 @@ const AccountPanel = lazy(() => import("../AccountPanel"));
 export const pageMeta: Record<string, { title: string; description: string }> = {
   "/": { title: "Rusty.Lub — европейский сервер Rust Vanilla x1", description: "Сервер Rusty.Lub EU Medium: классический Rust x1, адрес подключения, расписание вайпов и правила." },
   "/servers": { title: "Серверы Rusty.Lub — каталог игровых серверов", description: "Сервер Rusty.Lub EU Medium: онлайн, дата вайпа и подключение." },
+  "/community": { title: "Сообщество Rusty.Lub — новости и объявления", description: "Новости, объявления и события сообщества Rusty.Lub." },
   "/wipes": { title: "Вайпы серверов Rusty.Lub", description: "Расписание плановых вайпов игровых серверов сети Rusty.Lub." },
   "/rules": { title: "Правила — Rusty.Lub", description: "Правила честной игры и поведения в сообществе Rusty.Lub." },
   "/support": { title: "Поддержка — Rusty.Lub", description: "Ответы на вопросы и способы связаться с командой Rusty.Lub." },
@@ -41,6 +42,15 @@ for (const server of SITE_CONFIG.servers) {
 function PageTitle({ title, subtitle }: { title: ReactNode; subtitle?: string }) {
   return <div className="section-heading page-heading"><div><h1>{title}</h1>{subtitle && <p className="page-lead">{subtitle}</p>}</div></div>;
 }
+function BattleMetricsAnnouncement() {
+ return <article className="server-card" style={{ marginTop: 24 }}>
+  <p className="eyebrow">RUSTY.LUB · ОБЪЯВЛЕНИЕ</p>
+  <h2>Важное объявление для игроков</h2>
+  <p>25 декабря 2026 года в 22:00 МСК.</p>
+  <p>Подробности опубликованы на BattleMetrics.</p>
+  <a className="text-link" href="https://battlemetrics.ru/news/8" target="_blank" rel="noreferrer">Открыть публикацию BattleMetrics</a>
+ </article>;
+}
 function DiscordLink() { return <a className="text-link" href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">Открыть Discord</a>; }
 export function HomePage() {
  return <Home lang="ru" />;
@@ -49,9 +59,10 @@ export function ServersPage() {
  return <section className="content-section page-section">
   <PageTitle title={"Серверы"} subtitle="Один европейский сервер. Нажми «Играть», чтобы подключиться через Steam." />
   <ServerList lang="ru" />
+  <BattleMetricsAnnouncement />
  </section>;
 }
-export function ServerDetailsPage({ slug = SITE_CONFIG.server.slug }: { slug?: string }) {
+export function CommunityPage() {\n return <section className="content-section page-section">\n  <PageTitle title={"Сообщество"} subtitle="Новости и объявления Rusty.Lub." />\n  <BattleMetricsAnnouncement />\n </section>;\n}\nexport function ServerDetailsPage({ slug = SITE_CONFIG.server.slug }: { slug?: string }) {
  const server = SITE_CONFIG.servers.find((item) => item.slug === slug) ?? SITE_CONFIG.server;
  return <ServerShowcase server={server} lang="ru" />;
 }
