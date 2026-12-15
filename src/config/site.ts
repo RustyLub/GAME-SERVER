@@ -39,7 +39,7 @@ function firstThursday(year: number, monthIndex: number) {
 export function getUpcomingWipes(count: number, now = new Date()) {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: SITE_CONFIG.wipe.timezone, year: "numeric", month: "2-digit" }).formatToParts(now);
   const part = (type: string) => Number(parts.find((item) => item.type === type)?.value);
-  const { hour, mapWipeAfterDays, timezone } = SITE_CONFIG.wipe;
+  const { mapWipeAfterDays, timezone } = SITE_CONFIG.wipe;
   return Array.from({ length: Math.ceil(count / 2) + 2 }, (_, offset) => {
     const month = part("month") - 1 + offset;
     const globalDate = firstThursday(part("year"), month);
