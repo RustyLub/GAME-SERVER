@@ -88,7 +88,7 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
         throw new Error(errors[payload.error]?.[en ? 1 : 0] || (en ? "Could not grant VIP." : "Не удалось выдать VIP."));
       }
       setRows((current) => current.map((item) => item.steamId64 === row.steamId64
-        ? { ...item, vipStatus: "grant_pending", vipExpiresAt: payload.expiresAt || null, vipPermanent: duration === "permanent" }
+        ? { ...item, vipStatus: "grant_pending", vipExpiresAt: payload.expiresAt || null, vipPermanent: payload.permanent === true }
         : item));
       setNotice(en
         ? `VIP grant request sent for ${row.nickname} (${durationLabel}). It will be logged after Carbon confirms delivery.`
