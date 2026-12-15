@@ -828,7 +828,6 @@ app.get("/public/player-stats", async (req, res) => {
       const kills = Number(data.kills || 0);
       const deaths = Number(data.deaths || 0);
       return [{
-        publicId: consent.publicId || doc.id,
         ...(selected.has("steamProfileLink") ? { steamId64: doc.id } : {}),
         displayName: selected.has("displayName") ? (safePlayerName(data.displayName) || "Unknown player") : "__anonymous__",
         kills: selected.has("kills") ? kills : null,
