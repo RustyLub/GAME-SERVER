@@ -1605,8 +1605,10 @@ app.post("/payments/platega/callback", async (req, res) => {
 
       if (status === "CONFIRMED") {
         const currentEntitlement = entitlementSnapshot.exists ? entitlementSnapshot.data() : {};
-        const blocked = currentEntitlement.status === "suspended" ||
-          (currentEntitlement.status === "revoke_pending" && ["suspended", "revoked"].includes(currentEntitlement.revokeToStatus));
+        const disputeResolved = currentEntitlement.status === "suspended" &&
+          currentOrder.data()?.lastProviderStatus === "DISPUTED";
+        const blocked = !disputeResolved && (currentEntitlement.status === "suspended" ||
+          (currentEntitlement.status === "revoke_pending" && ["suspended", "revoked"].includes(currentEntitlement.revokeToStatus)));
         if (!blocked) {
           const currentExpiry = currentEntitlement.expiresAt?.toMillis?.();
           const baseExpiry = Number.isFinite(currentExpiry) && currentExpiry > Date.now() ? currentExpiry : Date.now();
