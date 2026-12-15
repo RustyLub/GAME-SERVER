@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { onAuthStateChanged, type User } from "firebase/auth";
+import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../lib/firebase";
 
 const API = (import.meta.env.VITE_API_BASE_URL?.trim() || "https://rustylub-auth.onrender.com").replace(/\/$/, "");
@@ -17,15 +17,23 @@ export default function CommunityAccounts({ language = "ru" }: { language?: "ru"
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  useEffect(() => onAuthStateChanged(auth, (current) => {
-    setUser(current);
-    setChecking(false);
-  }, () => setChecking(false)), []);
+  useEffect(() => {
+    if (!auth) {
+      setChecking(false);
+      return;
+    }
+    return onAuthStateChanged(auth, (current) => {
+      setUser(current);
+      setChecking(false);
+    }, () => setChecking(false));
+  }, []);
 
   useEffect(() => {
     if (!user) {
       setTwitchUrl("");
       setSavedUrl("");
+      setDiscordUsername("");
+      setLoadingLinks(false);
       return;
     }
     let active = true;
