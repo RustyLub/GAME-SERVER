@@ -42,7 +42,7 @@ export function Privacy({ lang }: { lang: Lang }) {
     { id: "recipients", title: "Services that may receive data", body: <><ul>
       <li><strong>Valve / Steam</strong> — authentication and public Steam profile information.</li>
       <li><strong>Google Firebase / Firestore</strong> — account-related data and application database.</li>
-      <li><strong>GitHub Pages</strong> — publication of the static website. <strong>Render</strong> — hosting and operation of the production authentication and application backend; the current Render configuration specifies Frankfurt, Germany. The repository also contains an alternative Cloud Run deployment script; if a Cloud Run instance is used in production, its region and processing must also be included in this notice.</li>
+      <li><strong>GitHub Pages</strong> — publication of the static website. <strong>Render</strong> — hosting and operation of the production authentication and application backend; the current Render configuration specifies Frankfurt, Germany.</li>
       <li><strong>Discord</strong> — OAuth account linking when you choose to connect Discord.</li>
       <li><strong>Platega</strong> — payment initiation and transaction processing. It receives the information included in the payment request and payment-provider metadata.</li>
       <li><strong>BattleMetrics and RustMaps</strong> — embedded or linked server status and map content. When your browser directly requests their content, those providers may receive technical connection data such as your IP address.</li>
@@ -75,7 +75,7 @@ export function Privacy({ lang }: { lang: Lang }) {
     { id: "recipients", title: "Какие сервисы могут получать данные", body: <><ul>
       <li><strong>Valve / Steam</strong> — авторизация и получение сведений из публичного профиля Steam.</li>
       <li><strong>Google Firebase / Firestore</strong> — данные учётных записей и база приложения.</li>
-      <li><strong>GitHub Pages</strong> — публикация статической версии сайта. <strong>Render</strong> — размещение production-сервера авторизации и backend приложения; в текущей конфигурации Render указан регион Frankfurt, Germany. В репозитории также остался альтернативный скрипт развёртывания в Cloud Run: если такой экземпляр используется в production, его регион и обработку данных также необходимо отразить в этом документе.</li>
+      <li><strong>GitHub Pages</strong> — публикация статической версии сайта. <strong>Render</strong> — размещение production-сервера авторизации и backend приложения; в текущей конфигурации Render указан регион Frankfurt, Germany.</li>
       <li><strong>Discord</strong> — привязка аккаунта через OAuth, если вы сами выбрали эту функцию.</li>
       <li><strong>Platega</strong> — создание платежа и обработка транзакции. Провайдер получает сведения, переданные в платёжном запросе, и технические метаданные.</li>
       <li><strong>BattleMetrics и RustMaps</strong> — содержимое виджетов или ссылок со статусом сервера и картой. При прямом запросе браузером их ресурсов эти сервисы могут получать технические данные соединения, в том числе IP-адрес.</li>
