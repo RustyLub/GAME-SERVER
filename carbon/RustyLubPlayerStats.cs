@@ -564,7 +564,11 @@ namespace Oxide.Plugins
             else if (prefab == "bradleyapc")
                 Add(attacker, "bradleyKills");
             else if (prefab.Contains("barrel") && entity is LootContainer)
+            {
                 Add(attacker, "barrelsBroken");
+                LootContainer barrel = entity as LootContainer;
+                AddScrapFromContainer(attacker, barrel == null ? null : barrel.inventory, "barrelScrap");
+            }
         }
 
         private void OnPlayerWound(BasePlayer player, HitInfo info)
@@ -697,6 +701,18 @@ namespace Oxide.Plugins
             if (prefab != "grenade.beancan.deployed") Add(player, "explosivesThrown");
         }
 
+        private void AddScrapFromContainer(BasePlayer player, ItemContainer inventory, string key)
+        {
+            if (!IsValidPlayer(player) || inventory == null || inventory.itemList == null) return;
+            int scrap = 0;
+            foreach (Item item in inventory.itemList)
+            {
+                if (item != null && item.info != null && item.info.shortname == "scrap")
+                    scrap = (int)Math.Min(100000000L, (long)scrap + item.amount);
+            }
+            if (scrap > 0) Add(player, key, scrap);
+        }
+
         private void OnLootEntity(BasePlayer player, BaseEntity targetEntity)
         {
             if (!IsValidPlayer(player) || targetEntity == null) return;
@@ -713,6 +729,7 @@ namespace Oxide.Plugins
             ulong id = container.net.ID.Value;
             if (!_lootedContainers.Add(id)) return;
             Add(player, airdrop ? "airdropsLooted" : "cratesLooted");
+            if (!airdrop) AddScrapFromContainer(player, container.inventory, "crateScrap");
         }
 
         private object OnItemRecycleAmount(Item slot, int amount, Recycler recycler)
