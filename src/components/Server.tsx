@@ -166,7 +166,15 @@ export function ServerOverview({ server, lang }: { server: Server; lang: Lang })
           ? "Classic Rust Vanilla x1: standard gathering and crafting rates, no paid items or gameplay advantages."
           : "Классический Rust Vanilla x1: стандартные рейты добычи и крафта, никаких платных предметов и игровых преимуществ."}</p>
       </div>
-      <a className="btn btn-red" href={"steam://connect/" + server.address}>{en ? "Connect" : "Подключиться"}</a>
+    </div>
+    <div className="server-overview-toolbar">
+      <figure className="server-overview-map">
+        <a href={RUSTMAPS_URL} target="_blank" rel="noreferrer">
+          <img src={RUSTMAPS_EMBED_IMAGE} width="1200" height="1200" loading="lazy" alt={en ? "Rusty.Lub current server map on RustMaps" : "Мини-карта Rusty.Lub на RustMaps"} />
+        </a>
+        <figcaption><a href={RUSTMAPS_URL} target="_blank" rel="noreferrer">{en ? "RustMaps" : "Rust Maps"}</a></figcaption>
+      </figure>
+      <BattleMetricsLinks lang={lang} />
     </div>
     <div className="server-overview-details">
       <div>
@@ -182,15 +190,6 @@ export function ServerOverview({ server, lang }: { server: Server; lang: Lang })
         <a className="text-link" href={(en ? "/en" : "") + "/wipes"}>{en ? "Full wipe schedule" : "Полное расписание вайпов"}</a>
       </div>
     </div>
-    <div className="server-overview-battlemetrics">
-      <BattleMetricsLinks lang={lang} />
-    </div>
-    <figure className="server-overview-map">
-      <a href={RUSTMAPS_URL} target="_blank" rel="noreferrer">
-        <img src={RUSTMAPS_EMBED_IMAGE} width="1200" height="1200" loading="lazy" alt={en ? "Rusty.Lub current server map on RustMaps" : "Мини-карта Rusty.Lub на RustMaps"} />
-      </a>
-      <figcaption><a href={RUSTMAPS_URL} target="_blank" rel="noreferrer">{en ? "Open full map on RustMaps" : "Открыть полную карту на RustMaps"}</a></figcaption>
-    </figure>
   </article>;
 }
 
