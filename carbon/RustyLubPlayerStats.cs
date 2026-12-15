@@ -25,6 +25,7 @@ namespace Oxide.Plugins
         private List<Dictionary<string, object>> _queue = new List<Dictionary<string, object>>();
         private Timer _retryTimer;
         private Timer _flushTimer;
+        private Timer _activityTimer;
         private bool _sending;
         private bool _flushInProgress;
         private DateTime _lastWipeStartUtc = DateTime.MinValue;
@@ -105,6 +106,7 @@ namespace Oxide.Plugins
 
             _retryTimer = timer.Every(_config.RetryInterval, ProcessQueue);
             _flushTimer = timer.Every(FlushSeconds, FlushStats);
+            _activityTimer = timer.Every(10f, TrackActivityTime);
             PrintWarning("RustyLubPlayerStats 2.0.0 loaded. Statistics flush interval: " + FlushSeconds + " seconds. Pending events: " + _queue.Count + ".");
             ProcessQueue();
         }
@@ -117,8 +119,10 @@ namespace Oxide.Plugins
             SaveQueue();
             if (_retryTimer != null) _retryTimer.Destroy();
             if (_flushTimer != null) _flushTimer.Destroy();
+            if (_activityTimer != null) _activityTimer.Destroy();
             _retryTimer = null;
             _flushTimer = null;
+            _activityTimer = null;
             _sending = false;
         }
 
@@ -246,6 +250,52 @@ namespace Oxide.Plugins
             int seconds = (int)Math.Max(0, Math.Min(604800, (now - started).TotalSeconds));
             if (seconds > 0) Add(player, "playtimeSeconds", seconds);
             _sessions[player.userID] = now;
+        }
+
+        private void TrackActivityTime()
+        {
+            const int sampleSeconds = 10;
+            foreach (BasePlayer player in BasePlayer.activePlayerList)
+            {
+                if (!IsValidPlayer(player) || player.IsSleeping()) continue;
+                if (player.modelState != null && player.modelState.waterLevel > 0.5f)
+                    Add(player, "swimmingSeconds", sampleSeconds);
+
+                BaseMountable mounted = player.GetMounted();
+                if (mounted != null)
+                {
+                    BaseEntity mountEntity = mounted.GetParentEntity();
+                    string prefab = mountEntity == null ? (mounted.ShortPrefabName ?? "") : (mountEntity.ShortPrefabName ?? "");
+                    if (prefab.IndexOf("submarine", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        prefab.IndexOf("boat", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        prefab.IndexOf("rhib", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        prefab.IndexOf("rowboat", StringComparison.OrdinalIgnoreCase) >= 0)
+                        Add(player, "boatingSeconds", sampleSeconds);
+                    else if (prefab.IndexOf("minicopter", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        prefab.IndexOf("scraptransporthelicopter", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        prefab.IndexOf("hotairballoon", StringComparison.OrdinalIgnoreCase) >= 0)
+                        Add(player, "flyingSeconds", sampleSeconds);
+                    else if (prefab.IndexOf("modularcar", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        prefab.IndexOf("car", StringComparison.OrdinalIgnoreCase) >= 0)
+                        Add(player, "drivingSeconds", sampleSeconds);
+                }
+
+                try
+                {
+                    if (TerrainMeta.Path != null && TerrainMeta.Path.Monuments != null)
+                    {
+                        foreach (MonumentInfo monument in TerrainMeta.Path.Monuments)
+                        {
+                            if (monument != null && monument.IsInBounds(player.transform.position))
+                            {
+                                Add(player, "monumentSeconds", sampleSeconds);
+                                break;
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
         }
 
         private void OnPlayerConnected(BasePlayer player)
