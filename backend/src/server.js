@@ -923,6 +923,7 @@ app.post("/me/player-stats/public-consent", async (req, res) => {
       }
       await batch.commit();
     }
+    publicStatsCache.clear();
     res.setHeader("Cache-Control", "private, no-store");
     return res.status(200).json({ ok: true, enabled, dataCategories });
   } catch (error) {
