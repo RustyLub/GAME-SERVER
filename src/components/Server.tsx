@@ -126,9 +126,9 @@ export function ServerList({ lang }: { lang: Lang }) {
     <div>
       <h2><a href={prefix + "/servers/" + server.slug}>{server.name}</a></h2>
       <p>{en ? `Vanilla x1, Europe, teams up to ${server.teamLimit}, ${server.maxPlayers} slots` : `Vanilla x1, Европа, команды до ${server.teamLimit}, ${server.maxPlayers} слотов`}</p>
-      <OnlineCount id={currentServer.battlemetricsId} lang={lang} />
+      <OnlineCount id={server.battlemetricsId} lang={lang} />
       <NextWipe lang={lang} />
-      {hasStatus && currentServer.statusAvailable && <ServerStatus language={lang} />}
+      {hasStatus && server.statusAvailable && <ServerStatus language={lang} />}
     </div>
     <div className="server-list-actions">
       <a className="btn btn-red" href={"steam://connect/" + server.address}>{en ? "Play" : "Играть"}</a>
