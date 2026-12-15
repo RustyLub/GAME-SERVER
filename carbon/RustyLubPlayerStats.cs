@@ -352,9 +352,17 @@ namespace Oxide.Plugins
 
         private void ProcessQueue()
         {
-            if (_sending || _queue.Count == 0 || !IsConfigured()) return;
+            if (_sending || _queue.Count == 0) return;
+
+            if (!IsConfigured())
+            {
+                PrintError("Statistics delivery blocked: endpoint/secret configuration is invalid. Pending events: " + _queue.Count + ".");
+                return;
+            }
 
             Dictionary<string, object> current = _queue[0];
+            string eventId = current.ContainsKey("eventId") ? Convert.ToString(current["eventId"]) : "unknown";
+            string eventType = current.ContainsKey("type") ? Convert.ToString(current["type"]) : "unknown";
             string payload;
             try
             {
@@ -362,7 +370,7 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintError("Could not serialize queued statistics event: " + ex.Message);
+                PrintError("Could not serialize queued statistics event " + eventId + ": " + ex.Message);
                 return;
             }
 
@@ -372,32 +380,43 @@ namespace Oxide.Plugins
             headers["Content-Type"] = "application/json";
             headers["Accept"] = "application/json";
 
-            webrequest.Enqueue(_config.Endpoint, payload, (code, response) =>
-            {
-                _sending = false;
+            PrintWarning("Sending statistics event " + eventId + " (" + eventType + "). Pending events: " + _queue.Count + ".");
 
-                // Backend responds 202 after the Firestore transaction is committed.
-                if (code >= 200 && code < 300)
+            try
+            {
+                webrequest.Enqueue(_config.Endpoint, payload, (code, response) =>
                 {
-                    if (_queue.Count > 0 && object.ReferenceEquals(_queue[0], current))
+                    _sending = false;
+
+                    // Backend responds 202 only after the Firestore transaction is committed.
+                    if (code >= 200 && code < 300)
                     {
-                        _queue.RemoveAt(0);
-                        if (!SaveQueue())
+                        if (_queue.Count > 0 && object.ReferenceEquals(_queue[0], current))
                         {
-                            // Keep the event in memory and on disk for an idempotent retry.
-                            _queue.Insert(0, current);
-                            return;
+                            _queue.RemoveAt(0);
+                            if (!SaveQueue())
+                            {
+                                _queue.Insert(0, current);
+                                PrintError("Statistics event " + eventId + " was accepted (HTTP " + code + "), but queue persistence failed. It will be retried safely.");
+                                return;
+                            }
                         }
+
+                        PrintWarning("Statistics event " + eventId + " accepted by backend: HTTP " + code + ". Pending events: " + _queue.Count + ".");
+                        ProcessQueue();
+                        return;
                     }
 
-                    ProcessQueue();
-                    return;
-                }
-
-                string detail = string.IsNullOrEmpty(response) ? "no response body" : response;
-                if (detail.Length > 240) detail = detail.Substring(0, 240);
-                PrintWarning("Statistics API returned HTTP " + code + ". Event retained for retry. " + detail);
-            }, this, RequestMethod.POST, headers, 20f);
+                    string detail = string.IsNullOrEmpty(response) ? "no response body" : response;
+                    if (detail.Length > 400) detail = detail.Substring(0, 400);
+                    PrintError("Statistics delivery failed for event " + eventId + ": HTTP/status " + code + ". Event retained for retry. " + detail);
+                }, this, RequestMethod.POST, headers, 20f);
+            }
+            catch (Exception ex)
+            {
+                _sending = false;
+                PrintError("Could not start statistics HTTP request for event " + eventId + ": " + ex.Message + ". Event retained for retry.");
+            }
         }
 
         private void OnEntityDeath(BaseCombatEntity entity, HitInfo info)
