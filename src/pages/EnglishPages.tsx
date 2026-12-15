@@ -186,8 +186,7 @@ export function StorePageEn() {
     <ul>
      <li>A native Rust feature with no gameplay advantage.</li>
      <li>A free slot is not guaranteed.</li>
-     <li>Beta test order only. No money is charged.</li>
-     <li>This is a test order, not a payment; no funds are charged.</li>
+     <li>10-day Beta test. 180 RUB is a test amount; no money is charged.</li>
     </ul>
     <p><a className="text-link" href="/en/terms">Purchase and refund terms</a></p>
     <Suspense fallback={<div className="page-panel" role="status">Loading…</div>}><AccountPanel language="en" storeMode /></Suspense>
