@@ -298,6 +298,25 @@ test("accepts Discord OAuth form posts only from the secondary frontend origin",
   }
 });
 
+test("allows a Discord form navigation without Origin to use the configured frontend fallback", async () => {
+  const server = createServer(app);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const address = server.address();
+    const response = await fetch(`http://127.0.0.1:${address.port}/auth/discord/start`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: "idToken=invalid",
+      redirect: "manual",
+    });
+    assert.equal(response.status, 303);
+    assert.equal(response.headers.get("location"), "https://rusty-lub.online/account?discordError=unauthorized");
+  } finally {
+    if (server.listening) await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test("resolves only the configured frontend domains for API origin checks", () => {
   assert.equal(requestFrontendOrigin({ headers: { origin: "https://rusty-lub.ru" } }), "https://rusty-lub.ru");
   assert.equal(requestFrontendOrigin({ headers: { origin: "https://rusty-lub.online" } }), "https://rusty-lub.online");
