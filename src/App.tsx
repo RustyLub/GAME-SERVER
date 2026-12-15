@@ -140,7 +140,6 @@ function App({ initialPath }: { initialPath?: string } = {}) {
               <div>{entry.items.map(navLink)}</div>
             </details>
           : navLink(entry))}
-        <a href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">Discord</a>
       </nav>
       <div className="header-actions">
         <a className="language-switch" href={languageHref} lang={isEnglish ? "ru" : "en"} aria-label={isEnglish ? "Switch to Russian" : "Switch to English"}>{isEnglish ? "RU" : "EN"}</a>
