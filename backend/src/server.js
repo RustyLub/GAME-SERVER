@@ -6,12 +6,12 @@ import { isExpectedSchedulerIdentity, normalizeCloudRunAudience } from "./schedu
 import { applicationDefault, cert, getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { FieldPath, FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
-import { buildPlategaCreateRequest, buildVipGrantCommand, buildVipRemoveCommand, constantTimeEqual, isFullyRefunded, paymentEventKey, validatePlategaTransaction, VIP_DURATION_MS, isSafePlategaRedirect, isCheckoutLockActive, isValidVipRuntimeConfig } from "./payments.js";
+import { buildPlategaCreateRequest, constantTimeEqual, isFullyRefunded, paymentEventKey, validatePlategaTransaction, VIP_DURATION_MS, isSafePlategaRedirect, isCheckoutLockActive, isValidVipRuntimeConfig } from "./payments.js";
 import { createCachedServerStatusReader } from "./server-status.js";
 import { readPlayerStats, readPlayerRank } from "./my-stats.js";
 import { cleanPlayerStats } from "./stat-keys.js";
-import { createVipEntitlementProcessor } from "./vip-entitlement.js";
 import { persistCreatedVipOrder } from "./payment-order.js";
+import { createCarbonVipBridge, isValidCarbonAck } from "./carbon-vip.js";
 import { parseFrontendOrigins, resolveFrontendOrigin, resolveDiscordFrontendOrigin } from "./frontend-origin.js";
 
 function requiredEnv(name) {
@@ -65,6 +65,8 @@ const PLATEGA_SECRET = process.env.PLATEGA_SECRET || "";
 const VIP_PRICE_RUB = Number(process.env.VIP_PRICE_RUB || 0);
 const PLATEGA_PAYMENT_METHOD = Number(process.env.PLATEGA_PAYMENT_METHOD || 2);
 const VIP_SCHEDULER_SERVICE_ACCOUNT = process.env.VIP_SCHEDULER_SERVICE_ACCOUNT?.trim() || "";
+const CARBON_SYNC_SECRET = process.env.CARBON_SYNC_SECRET || "";
+const VIP_DEMO_SECRET = process.env.VIP_DEMO_SECRET || "";
 const LEGAL_DETAILS_COMPLETE = process.env.LEGAL_DETAILS_COMPLETE === "true";
 const googleAuthClient = new OAuth2Client();
 
@@ -1277,14 +1279,15 @@ function isVipCheckoutEnabled() {
     merchantId: PLATEGA_MERCHANT_ID,
     plategaSecret: PLATEGA_SECRET,
     plategaApiBase: PLATEGA_API_BASE,
-    schedulerServiceAccount: VIP_SCHEDULER_SERVICE_ACCOUNT,
-    rconHost: RCON_HOST,
-    rconPort: RCON_PORT,
-    rconProtocol: RCON_PROTOCOL,
-    rconPassword: RCON_PASSWORD,
+    carbonSyncSecret: CARBON_SYNC_SECRET,
     vipPriceRub: VIP_PRICE_RUB,
     paymentMethod: PLATEGA_PAYMENT_METHOD,
   });
+}
+
+function isCarbonBridgeRequest(req) {
+  const match = /^Bearer\s+(.+)$/i.exec(String(req.headers.authorization || ""));
+  return Boolean(CARBON_SYNC_SECRET && match && constantTimeEqual(CARBON_SYNC_SECRET, match[1]));
 }
 
 async function plategaRequest(url, options = {}) {
@@ -1304,39 +1307,20 @@ async function plategaRequest(url, options = {}) {
   return payload;
 }
 
-const processVipEntitlement = createVipEntitlementProcessor({
-  db,
-  FieldValue,
-  Timestamp,
-  sendRconCommand,
-  buildVipGrantCommand,
-  buildVipRemoveCommand,
-  durationMs: VIP_DURATION_MS,
-});
+const carbonVipBridge = createCarbonVipBridge({ db, FieldValue, Timestamp });
 
 async function processVipQueueWorker() {
-  const pending = await db.collection("entitlements").where("status", "in", ["grant_pending", "revoke_pending"]).limit(100).get();
   const expired = await db.collection("entitlements").where("status", "==", "active")
     .where("expiresAt", "<=", Timestamp.now()).limit(100).get();
   const staleOrders = await db.collection("orders").where("status", "in", ["creating", "pending"])
     .where("expiresAt", "<=", Timestamp.now()).limit(100).get();
-  const suspendedExpired = await db.collection("entitlements").where("status", "==", "suspended")
-    .where("expiresAt", "<=", Timestamp.now()).limit(100).get();
   let processed = 0;
-  for (const doc of pending.docs) {
-    await processVipEntitlement(doc.ref);
-    processed += 1;
-  }
-  for (const suspendedDoc of suspendedExpired.docs) {
+  for (const doc of expired.docs) {
     await db.runTransaction(async (transaction) => {
-      const current = await transaction.get(suspendedDoc.ref);
-      if (!current.exists || current.data()?.status !== "suspended" ||
+      const current = await transaction.get(doc.ref);
+      if (!current.exists || current.data()?.status !== "active" ||
           current.data()?.expiresAt?.toMillis?.() > Date.now()) return;
-      transaction.update(suspendedDoc.ref, {
-        status: "expired",
-        expiredAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp(),
-      });
+      transaction.update(doc.ref, { status: "revoke_pending", revokeToStatus: "expired", updatedAt: FieldValue.serverTimestamp() });
     });
     processed += 1;
   }
@@ -1347,34 +1331,20 @@ async function processVipQueueWorker() {
       if (!currentOrder.exists || !["creating", "pending"].includes(currentOrder.data()?.status) ||
           currentOrder.data()?.expiresAt?.toMillis?.() > Date.now()) return;
       transaction.update(orderDoc.ref, { status: "expired", updatedAt: FieldValue.serverTimestamp() });
-      if (lock.exists && lock.data()?.orderId === orderDoc.id) {
-        transaction.update(orderLockRef, { status: "expired", expiresAt: Timestamp.fromMillis(Date.now()), updatedAt: FieldValue.serverTimestamp() });
-      }
-    });
-    processed += 1;
-  }
-  for (const doc of expired.docs) {
-    await db.runTransaction(async (transaction) => {
-      const current = await transaction.get(doc.ref);
-      if (!current.exists || current.data()?.status !== "active" ||
-          current.data()?.expiresAt?.toMillis?.() > Date.now()) return;
-      transaction.update(doc.ref, {
-        status: "revoke_pending",
-        revokeToStatus: "expired",
-        updatedAt: FieldValue.serverTimestamp(),
+      if (lock.exists && lock.data()?.orderId === orderDoc.id) transaction.update(orderLockRef, {
+        status: "expired", expiresAt: Timestamp.fromMillis(Date.now()), updatedAt: FieldValue.serverTimestamp(),
       });
     });
-    await processVipEntitlement(doc.ref);
     processed += 1;
   }
   return processed;
 }
 
-app.get("/vip/config", (_req, res) => res.status(200).json({
-  enabled: isVipCheckoutEnabled(),
+app.get("/vip/config", async (_req, res) => res.status(200).json({
+  enabled: isVipCheckoutEnabled() && await carbonVipBridge.isOnline(),
   price: Number.isInteger(VIP_PRICE_RUB) && VIP_PRICE_RUB > 0 ? VIP_PRICE_RUB : null,
   currency: "RUB",
-  durationDays: 7,
+  durationDays: 10,
 }));
 
 app.get("/vip/me", async (req, res) => {
@@ -1390,11 +1360,76 @@ app.get("/vip/me", async (req, res) => {
   } catch { return res.status(401).json({ error: "unauthorized" }); }
 });
 
+app.get("/internal/carbon/jobs", async (req, res) => {
+  if (!isCarbonBridgeRequest(req)) return res.sendStatus(401);
+  try {
+    await carbonVipBridge.recordHeartbeat();
+    return res.status(200).json({ jobs: await carbonVipBridge.claimJobs(20) });
+  } catch (error) {
+    console.error("Carbon VIP job poll failed:", error?.message || "unknown error");
+    return res.status(503).json({ error: "carbon_jobs_unavailable" });
+  }
+});
+
+app.post("/internal/carbon/ack", async (req, res) => {
+  if (!isCarbonBridgeRequest(req)) return res.sendStatus(401);
+  if (!isValidCarbonAck(req.body)) return res.status(400).json({ error: "invalid_ack" });
+  try {
+    const result = await carbonVipBridge.acknowledgeJob(req.body);
+    return res.status(result.ok ? 200 : 409).json(result);
+  } catch (error) {
+    console.error("Carbon VIP acknowledgement failed:", error?.message || "unknown error");
+    return res.status(503).json({ error: "carbon_ack_unavailable" });
+  }
+});
+
+app.post("/internal/vip/demo-grant", async (req, res) => {
+  if (!VIP_DEMO_SECRET || VIP_DEMO_SECRET.length < 32) return res.sendStatus(404);
+  if (!constantTimeEqual(VIP_DEMO_SECRET, String(req.headers["x-vip-demo-secret"] || ""))) return res.sendStatus(401);
+  if (!isVipCheckoutEnabled() || !await carbonVipBridge.isOnline()) return res.status(503).json({ error: "carbon_bridge_offline" });
+  const steamId64 = String(req.body?.steamId64 || "");
+  if (!/^7656119\d{10}$/.test(steamId64)) return res.status(400).json({ error: "invalid_steam_id" });
+  try {
+    const uid = "steam_" + steamId64;
+    const profile = await db.collection("users").doc(uid).get();
+    const displayName = String(req.body?.displayName || profile.data()?.customDisplayName || profile.data()?.displayName || "Rusty.Lub Player").slice(0, 64);
+    const entitlementRef = db.collection("entitlements").doc("steam_" + steamId64);
+    const expiresAt = await db.runTransaction(async (transaction) => {
+      const snapshot = await transaction.get(entitlementRef);
+      const current = snapshot.exists ? snapshot.data() : {};
+      if (current.status === "suspended" ||
+          (current.status === "revoke_pending" && ["suspended", "revoked"].includes(current.revokeToStatus))) throw new Error("vip_suspended");
+      const currentExpiry = current.expiresAt?.toMillis?.();
+      const base = Number.isFinite(currentExpiry) && currentExpiry > Date.now() ? currentExpiry : Date.now();
+      const nextExpiry = Timestamp.fromMillis(base + VIP_DURATION_MS);
+      transaction.set(entitlementRef, {
+        userId: uid, steamId64, displayName,
+        orderId: current.orderId || "demo-" + crypto.randomUUID(),
+        lastOrderId: "demo-" + crypto.randomUUID(),
+        status: "grant_pending", expiresAt: nextExpiry,
+        revokeToStatus: FieldValue.delete(), processingToken: FieldValue.delete(),
+        processingUntil: FieldValue.delete(), lastDeliveryError: FieldValue.delete(),
+        source: "admin_demo", updatedAt: FieldValue.serverTimestamp(),
+        ...(snapshot.exists ? {} : { createdAt: FieldValue.serverTimestamp() }),
+      }, { merge: true });
+      return nextExpiry.toDate().toISOString();
+    });
+    await db.collection("vipDemoGrants").doc(crypto.randomUUID()).set({
+      steamId64, userId: uid, expiresAt, createdAt: FieldValue.serverTimestamp(), source: "admin_demo",
+    });
+    return res.status(202).json({ ok: true, steamId64, status: "grant_pending", expiresAt });
+  } catch (error) {
+    return res.status(error?.message === "vip_suspended" ? 409 : 503)
+      .json({ error: error?.message === "vip_suspended" ? "vip_suspended" : "demo_grant_failed" });
+  }
+});
+
 app.post("/payments/orders", async (req, res) => {
   const frontendOrigin = requestFrontendOrigin(req);
   if (!frontendOrigin) return res.sendStatus(403);
   if (!req.is("application/json")) return res.sendStatus(415);
   if (!isVipCheckoutEnabled()) return res.status(503).json({ error: "vip_checkout_not_configured" });
+  if (!await carbonVipBridge.isOnline()) return res.status(503).json({ error: "carbon_bridge_offline" });
   try {
     const uid = await authenticatedSteamUid(req);
     const steamId64 = uid.slice("steam_".length);
@@ -1404,10 +1439,9 @@ app.post("/payments/orders", async (req, res) => {
     const entitlements = await db.collection("entitlements").where("userId", "==", uid).limit(20).get();
     const active = entitlements.docs.some((doc) => {
       const item = doc.data();
-      return ["grant_pending", "revoke_pending", "suspended"].includes(item.status) ||
-        (item.status === "active" && item.expiresAt?.toMillis?.() > Date.now());
+      return item.status === "suspended" || (item.status === "revoke_pending" && ["suspended", "revoked"].includes(item.revokeToStatus));
     });
-    if (active) return res.status(409).json({ error: "vip_already_active" });
+    if (active) return res.status(409).json({ error: "vip_suspended" });
     const recentOrders = await db.collection("orders").where("userId", "==", uid).limit(20).get();
     const pendingOrder = recentOrders.docs.some((doc) => {
       const item = doc.data();
@@ -1431,10 +1465,9 @@ app.post("/payments/orders", async (req, res) => {
       if (existing.exists) return { existing: true, ...existing.data() };
       const hasActiveEntitlement = currentEntitlements.docs.some((doc) => {
         const item = doc.data();
-        return ["grant_pending", "revoke_pending", "suspended"].includes(item.status) ||
-          (item.status === "active" && item.expiresAt?.toMillis?.() > Date.now());
+        return item.status === "suspended" || (item.status === "revoke_pending" && ["suspended", "revoked"].includes(item.revokeToStatus));
       });
-      if (hasActiveEntitlement) return { alreadyActive: true };
+      if (hasActiveEntitlement) return { suspended: true };
       if (lock.exists && isCheckoutLockActive(lock.data())) {
         return { locked: true };
       }
@@ -1442,7 +1475,7 @@ app.post("/payments/orders", async (req, res) => {
       const expiresAt = Timestamp.fromMillis(Date.now() + 60 * 60 * 1000);
       transaction.create(idempotencyRef, { userId: uid, orderId, status: "creating", createdAt: FieldValue.serverTimestamp() });
       transaction.create(orderRef, {
-        userId: uid, steamId64, displayName, product: "vip_queue_pass_7d",
+        userId: uid, steamId64, displayName, product: "vip_queue_pass_10d",
         amount: VIP_PRICE_RUB, currency: "RUB", status: "creating",
         createdAt: FieldValue.serverTimestamp(), expiresAt,
       });
@@ -1452,7 +1485,7 @@ app.post("/payments/orders", async (req, res) => {
       });
       return { existing: false, orderId, status: "creating" };
     });
-    if (reservation.alreadyActive) return res.status(409).json({ error: "vip_already_active" });
+    if (reservation.suspended) return res.status(409).json({ error: "vip_suspended" });
     if (reservation.locked) return res.status(409).json({ error: "payment_already_pending" });
     if (reservation.existing) {
       if (reservation.redirectUrl) return res.status(200).json({ orderId: reservation.orderId, redirectUrl: reservation.redirectUrl });
@@ -1530,7 +1563,10 @@ app.post("/payments/platega/callback", async (req, res) => {
     const status = verified.status;
     const fullyRefunded = isFullyRefunded(verified.refundedAmount, order.amount);
     const eventRef = db.collection("paymentEvents").doc(paymentEventKey(callback.id, status, callback.refundId || "", verified.refundedAmount));
-    const entitlementRef = db.collection("entitlements").doc(order.id);
+    const userEntitlements = await db.collection("entitlements").where("userId", "==", order.userId).limit(20).get();
+    const existingEntitlementDoc = [...userEntitlements.docs].sort((a, b) =>
+      (b.data()?.expiresAt?.toMillis?.() || 0) - (a.data()?.expiresAt?.toMillis?.() || 0))[0];
+    const entitlementRef = existingEntitlementDoc?.ref || db.collection("entitlements").doc("steam_" + order.steamId64);
     const orderLockRef = db.collection("paymentLocks").doc(order.userId);
 
     await db.runTransaction(async (transaction) => {
@@ -1561,22 +1597,25 @@ app.post("/payments/platega/callback", async (req, res) => {
       }
 
       if (status === "CONFIRMED") {
-        if (!entitlementSnapshot.exists) {
-          transaction.create(entitlementRef, {
-            userId: order.userId, orderId: order.id, steamId64: order.steamId64,
-            displayName: order.displayName, status: "grant_pending",
-            createdAt: FieldValue.serverTimestamp(),
-          });
+        const currentEntitlement = entitlementSnapshot.exists ? entitlementSnapshot.data() : {};
+        const blocked = currentEntitlement.status === "suspended" ||
+          (currentEntitlement.status === "revoke_pending" && ["suspended", "revoked"].includes(currentEntitlement.revokeToStatus));
+        if (!blocked) {
+          const currentExpiry = currentEntitlement.expiresAt?.toMillis?.();
+          const baseExpiry = Number.isFinite(currentExpiry) && currentExpiry > Date.now() ? currentExpiry : Date.now();
+          const nextExpiry = Timestamp.fromMillis(baseExpiry + VIP_DURATION_MS);
+          const entitlementData = {
+            userId: order.userId, orderId: currentEntitlement.orderId || order.id,
+            lastOrderId: order.id, steamId64: order.steamId64, displayName: order.displayName,
+            status: "grant_pending", expiresAt: nextExpiry,
+            revokeToStatus: FieldValue.delete(), processingToken: FieldValue.delete(),
+            processingUntil: FieldValue.delete(), lastDeliveryError: FieldValue.delete(),
+            updatedAt: FieldValue.serverTimestamp(),
+          };
+          if (entitlementSnapshot.exists) transaction.update(entitlementRef, entitlementData);
+          else transaction.create(entitlementRef, { ...entitlementData, createdAt: FieldValue.serverTimestamp() });
         } else {
-          const currentEntitlement = entitlementSnapshot.data();
-          const disputeResolvedBeforeFirstGrant = currentEntitlement.status === "revoked" &&
-            !currentEntitlement.expiresAt && currentOrder.data()?.lastProviderStatus === "DISPUTED";
-          if (disputeResolvedBeforeFirstGrant ||
-              (["suspended", "revoke_pending"].includes(currentEntitlement.status) &&
-                (currentEntitlement.status === "suspended" || currentEntitlement.revokeToStatus === "suspended") &&
-                (!currentEntitlement.expiresAt || currentEntitlement.expiresAt.toMillis() > Date.now()))) {
-            transaction.update(entitlementRef, { status: "grant_pending", updatedAt: FieldValue.serverTimestamp() });
-          }
+          transaction.update(orderRef, { deliveryReviewRequired: true, updatedAt: FieldValue.serverTimestamp() });
         }
       } else if (status === "DISPUTED" || status === "CHARGEBACKED" || (status === "PARTIALLY_REFUNDED" && fullyRefunded)) {
         if (entitlementSnapshot.exists && ["active", "grant_pending", "suspended", "revoke_pending"].includes(entitlementSnapshot.data()?.status)) {
@@ -1589,10 +1628,6 @@ app.post("/payments/platega/callback", async (req, res) => {
       }
     });
 
-    const entitlement = await entitlementRef.get();
-    if (entitlement.exists && ["grant_pending", "revoke_pending"].includes(entitlement.data()?.status)) {
-      await processVipEntitlement(entitlementRef);
-    }
     return res.sendStatus(200);
   } catch (error) {
     console.error("Platega callback processing failed:", error?.message || "unknown error");
@@ -1631,4 +1666,4 @@ if (process.env.NODE_ENV !== "test") {
   });
 }
 
-export { parseSteamCommunityXml, app, parseCookies, sha256, steamIdFromClaim, buildSteamOpenIdUrl, verifySteamAssertion, buildDiscordAuthorizeUrl, parseRustServerInfo, sendRconCommand, processVipEntitlement, processVipQueueWorker, isVipCheckoutEnabled, isVipSchedulerRequest, requestFrontendOrigin };
+export { parseSteamCommunityXml, app, parseCookies, sha256, steamIdFromClaim, buildSteamOpenIdUrl, verifySteamAssertion, buildDiscordAuthorizeUrl, parseRustServerInfo, sendRconCommand, processVipQueueWorker, isVipCheckoutEnabled, isVipSchedulerRequest, requestFrontendOrigin };
