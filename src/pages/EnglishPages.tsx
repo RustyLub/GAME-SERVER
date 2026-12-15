@@ -4,6 +4,7 @@ import { SITE_CONFIG, VIP_PRICE_RUB } from "../config/site";
 import { Home, NextWipe, ServerList, ServerShowcase, ServerOverview, WipeCountdown, UpcomingWipes, WipeDays } from "../components/Server";
 
 import PlayerLeaderboard from "../components/PlayerLeaderboard";
+import DiscordBoostCheckout from "../components/DiscordBoostCheckout";
 import { auth } from "../lib/firebase";
 import { useEffect, useState } from "react";
 const AccountPanel = lazy(() => import("../AccountPanel"));
@@ -191,7 +192,7 @@ export function LeaderboardsPageEn() {
 }
 export function StorePageEn() {
  return <section className="content-section page-section">
-  {title("Store","Queue skip only. No items or resources are sold.")}
+  {title("Store","VIP Queue Pass and Discord server boosts. No in-game items or resources are sold.")}
   <div className="store-layout">
    <div className="server-card store-product-card">
     <div className="store-product-heading"><div><small>RUSTY.LUB · EU MEDIUM</small><h2>VIP Queue Pass for 10 days</h2></div><span className="store-product-badge">10 DAYS</span></div>
@@ -206,6 +207,7 @@ export function StorePageEn() {
     <p><a className="text-link" href="/en/terms">Purchase and refund terms</a></p>
     <Suspense fallback={<div className="page-panel" role="status">Loading…</div>}><AccountPanel language="en" storeMode /></Suspense>
    </div>
+   <DiscordBoostCheckout language="en" />
   </div>
  </section>;
 }
