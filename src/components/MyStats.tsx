@@ -50,7 +50,7 @@ export default function MyStats({ user, apiBase, language, view = "wipes" }: Pro
    .catch(()=>{if(active)setFailed(true);}); return ()=>{active=false;};
  },[user,apiBase]);
  const locale=en?"en-GB":"ru-RU", playtime=(s:number)=>Math.floor(Math.max(0,s)/3600)+t("ч, ","h, ")+Math.floor(Math.max(0,s)/60)%60+t("м","m");
- const wipeName=(w:StatRow)=>{const date=w.startedAt?new Intl.DateTimeFormat(locale,{day:"numeric",month:"long"}).format(new Date(w.startedAt)):"";const kind=w.kind==="global"?"Global":w.kind==="map"?t("Карта","Map"):t("С начала учёта","Since tracking began");return date?kind+", "+date:kind;};
+ const wipeName=(w:StatRow)=>{const date=w.startedAt?new Intl.DateTimeFormat(locale,{day:"numeric",month:"long"}).format(new Date(w.startedAt)):"";const kind=w.kind==="global"?t("Глобальный вайп","Global wipe"):w.kind==="map"?t("Карта","Map"):t("С начала учёта","Since tracking began");return date?kind+", "+date:kind;};
  const current=useMemo(()=>data?.wipes?.[0]??null,[data]);
  const activeSection=SECTIONS.find(section=>section.id===category) || SECTIONS[0];
  const format=(metric:Metric)=>{const value=Number(current?.[metric.key]||0);return metric.time?playtime(value):value.toLocaleString(locale);};
@@ -74,7 +74,7 @@ export default function MyStats({ user, apiBase, language, view = "wipes" }: Pro
   {failed?<p role="status">{t("Не удалось получить статистику. Попробуй позже.","Could not load your statistics. Try again later.")}</p>
    :!data?<p role="status">{t("Загружаем…","Loading…")}</p>
    :data.wipes.length===0?<div className="stats-empty"><strong>{t("История пока пуста","No wipe history yet")}</strong><p>{t("Данные появятся после игры на сервере.","Your data will appear after you play on the server.")}</p></div>
-   :<div className="stats-table-wrap"><table className="stats-table"><thead><tr><th>{t("Вайп","Wipe")}</th><th>KILLS</th><th>DEATHS</th><th>{t("ВРЕМЯ В ИГРЕ","TIME PLAYED")}</th><th>{t("СОБРАНО РЕСУРСОВ","RESOURCES GATHERED")}</th></tr></thead>
+   :<div className="stats-table-wrap"><table className="stats-table"><thead><tr><th>{t("Вайп","Wipe")}</th><th>{t("УБИЙСТВА","KILLS")}</th><th>{t("СМЕРТИ","DEATHS")}</th><th>{t("ВРЕМЯ В ИГРЕ","TIME PLAYED")}</th><th>{t("СОБРАНО РЕСУРСОВ","RESOURCES GATHERED")}</th></tr></thead>
     <tbody>{data.wipes.map(w=><tr key={w.wipeId}><th scope="row">{wipeName(w)}</th><td>{Number(w.kills||0).toLocaleString(locale)}</td><td>{Number(w.deaths||0).toLocaleString(locale)}</td><td>{playtime(Number(w.playtimeSeconds||0))}</td><td>{Number(w.resourcesGathered||0).toLocaleString(locale)}</td></tr>)}</tbody>
    </table></div>}
  </>}
