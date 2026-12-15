@@ -104,7 +104,7 @@ namespace Oxide.Plugins
 
             _retryTimer = timer.Every(_config.RetryInterval, ProcessQueue);
             _flushTimer = timer.Every(FlushSeconds, FlushStats);
-            PrintWarning("RustyLubPlayerStats 2.0.0 loaded. Statistics flush interval: 600 seconds. Pending events: " + _queue.Count + ".");
+            PrintWarning("RustyLubPlayerStats 2.0.0 loaded. Statistics flush interval: " + FlushSeconds + " seconds. Pending events: " + _queue.Count + ".");
             ProcessQueue();
         }
 
@@ -229,7 +229,7 @@ namespace Oxide.Plugins
             _sessions.Remove(player.userID);
         }
 
-        // Every ten minutes, take a snapshot and enqueue it. Buffer counters are cleared
+        // Every minute, take a snapshot and enqueue it. Buffer counters are cleared
         // only after the persistent queue has been saved successfully.
         private void FlushStats()
         {
