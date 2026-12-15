@@ -1,0 +1,147 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createCarbonVipBridge, isValidCarbonAck } from "./carbon-vip.js";
+
+class FakeTimestamp {
+  constructor(value) { this.value = value; }
+  toMillis() { return this.value; }
+  toDate() { return new Date(this.value); }
+}
+
+function createMemoryFirestore(seed = {}) {
+  const store = new Map();
+  for (const [collection, docs] of Object.entries(seed)) {
+    for (const [id, data] of Object.entries(docs)) store.set(collection + "/" + id, { ...data });
+  }
+  const deleteValue = Symbol("delete");
+  const FieldValue = {
+    serverTimestamp: () => new FakeTimestamp(Date.now()),
+    delete: () => deleteValue,
+  };
+  const Timestamp = { fromMillis: (value) => new FakeTimestamp(value) };
+
+  class Ref {
+    constructor(collection, id) { this.collection = collection; this.id = id; this.key = collection + "/" + id; }
+    async get() {
+      const value = store.get(this.key);
+      return { exists: value !== undefined, data: () => value, id: this.id, ref: this };
+    }
+    async set(value, options = {}) {
+      const current = options.merge ? (store.get(this.key) || {}) : {};
+      store.set(this.key, apply(current, value));
+    }
+    async update(value) {
+      if (!store.has(this.key)) throw new Error("missing document");
+      store.set(this.key, apply(store.get(this.key), value));
+    }
+  }
+
+  function apply(current, updates) {
+    const next = { ...current };
+    for (const [key, value] of Object.entries(updates)) {
+      if (value === deleteValue) delete next[key];
+      else next[key] = value;
+    }
+    return next;
+  }
+
+  class Query {
+    constructor(collection, filters = [], max = 1000) { this.collection = collection; this.filters = filters; this.max = max; }
+    where(field, op, value) { return new Query(this.collection, [...this.filters, [field, op, value]], this.max); }
+    limit(value) { return new Query(this.collection, this.filters, value); }
+    async get() {
+      const docs = [];
+      for (const [key, data] of store.entries()) {
+        if (!key.startsWith(this.collection + "/")) continue;
+        const matches = this.filters.every(([field, op, expected]) => {
+          const actual = data[field];
+          const a = typeof actual?.toMillis === "function" ? actual.toMillis() : actual;
+          const b = typeof expected?.toMillis === "function" ? expected.toMillis() : expected;
+          if (op === "==") return a === b;
+          if (op === "<=") return a <= b;
+          if (op === ">") return a > b;
+          if (op === "in") return expected.includes(a);
+          return false;
+        });
+        if (matches) docs.push({ id: key.slice(this.collection.length + 1), ref: new Ref(this.collection, key.slice(this.collection.length + 1)), data: () => data });
+        if (docs.length >= this.max) break;
+      }
+      return { docs };
+    }
+  }
+
+  const db = {
+    collection: (name) => ({
+      doc: (id) => new Ref(name, id),
+      where: (field, op, value) => new Query(name).where(field, op, value),
+    }),
+    runTransaction: async (callback) => callback({
+      get: (ref) => ref.get(),
+      update: (ref, value) => ref.update(value),
+      set: (ref, value, options) => ref.set(value, options),
+    }),
+  };
+  return { db, FieldValue, Timestamp, store };
+}
+
+test("Carbon acknowledgement schema rejects malformed or unsupported jobs", () => {
+  const valid = { type: "grant", id: "steam_76561198000000000", leaseToken: "3fa85f64-5717-4562-b3fc-2c963f66afa6", success: true };
+  assert.equal(isValidCarbonAck(valid), true);
+  assert.equal(isValidCarbonAck({ ...valid, type: "delete" }), false);
+  assert.equal(isValidCarbonAck({ ...valid, leaseToken: "bad" }), false);
+  assert.equal(isValidCarbonAck({ ...valid, success: "true" }), false);
+});
+
+test("Carbon bridge leases a paid grant, acknowledges it, syncs active records and expires it", async () => {
+  let clock = 1_800_000_000_000;
+  const steamId64 = "76561198000000000";
+  const expiry = clock + 10 * 24 * 60 * 60 * 1000;
+  const { db, FieldValue, Timestamp, store } = createMemoryFirestore({
+    entitlements: {
+      ["steam_" + steamId64]: {
+        steamId64,
+        userId: "steam_" + steamId64,
+        orderId: "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        lastOrderId: "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        status: "grant_pending",
+        expiresAt: Timestamp.fromMillis(expiry),
+      },
+    },
+  });
+  let tokenIndex = 0;
+  const bridge = createCarbonVipBridge({
+    db, FieldValue, Timestamp, now: () => clock,
+    createToken: () => ["3fa85f64-5717-4562-b3fc-2c963f66afa6", "4fa85f64-5717-4562-b3fc-2c963f66afa6"][tokenIndex++],
+  });
+
+  await bridge.recordHeartbeat();
+  assert.equal(await bridge.isOnline(), true);
+  const [grant] = await bridge.claimJobs();
+  assert.equal(grant.type, "grant");
+  assert.equal(grant.steamId64, steamId64);
+  const granted = await bridge.acknowledgeJob({
+    type: "grant", id: grant.id, leaseToken: grant.leaseToken, success: true,
+  });
+  assert.deepEqual(granted, { ok: true, status: "active" });
+  assert.equal((await bridge.listActive()).length, 1);
+
+  clock = expiry + 1;
+  const [expire] = await bridge.claimJobs();
+  assert.equal(expire.type, "expire");
+  const expired = await bridge.acknowledgeJob({
+    type: "expire", id: expire.id, leaseToken: expire.leaseToken, success: true,
+  });
+  assert.deepEqual(expired, { ok: true, status: "expired" });
+  assert.equal(store.get("entitlements/steam_" + steamId64).status, "expired");
+  assert.equal((await bridge.listActive()).length, 0);
+});
+
+test("Carbon heartbeat goes offline after the configured TTL", async () => {
+  let clock = 100_000;
+  const { db, FieldValue, Timestamp } = createMemoryFirestore();
+  const bridge = createCarbonVipBridge({ db, FieldValue, Timestamp, now: () => clock, heartbeatTtlMs: 90_000 });
+  await bridge.recordHeartbeat();
+  assert.equal(await bridge.isOnline(), true);
+  clock += 90_001;
+  assert.equal(await bridge.isOnline(), false);
+});
