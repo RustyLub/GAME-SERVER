@@ -57,7 +57,7 @@ export function validateServerInput(input) {
   const battleMetricsId = String(input.battleMetricsId || "").trim();
   const rustMapsUrl = String(input.rustMapsUrl || "").trim();
   const rustMapsImageUrl = String(input.rustMapsImageUrl || "").trim();
-  const validHttps = (value) => {
+  const validAddress = address.split(".").length === 4 && address.split(".").every(part => /^\\d{1,3}$/.test(part) && Number(part) <= 255);\n  const validHttps = (value) => {
     if (!value) return true;
     try {
       const url = new URL(value);
@@ -171,9 +171,12 @@ export function createAdminCmsRouter({
 
   router.use((req, res, next) => {
     const role = req.admin?.role;
+    const isServerOrWipeRoute = req.path === "/server" || req.path.startsWith("/wipes");
+    if (role === "moderator" && isServerOrWipeRoute) {
+      return res.status(403).json({ error: "insufficient_permissions" });
+    }
     const isWrite = req.method !== "GET";
-    const isConfigWrite = isWrite && (req.path === "/server" || req.path.startsWith("/wipes"));
-    if (isConfigWrite && role !== "owner" && role !== "administrator") {
+    if (isWrite && isServerOrWipeRoute && role !== "owner" && role !== "administrator") {
       return res.status(403).json({ error: "insufficient_permissions" });
     }
     next();
