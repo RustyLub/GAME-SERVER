@@ -1408,8 +1408,8 @@ app.post("/internal/vip/demo-grant", async (req, res) => {
       const nextExpiry = Timestamp.fromMillis(base + VIP_DURATION_MS);
       transaction.set(entitlementRef, {
         userId: uid, steamId64, displayName,
-        orderId: current.orderId || "demo-" + crypto.randomUUID(),
-        lastOrderId: "demo-" + crypto.randomUUID(),
+        orderId: current.orderId || crypto.randomUUID(),
+        lastOrderId: crypto.randomUUID(),
         status: "grant_pending", expiresAt: nextExpiry,
         revokeToStatus: FieldValue.delete(), processingToken: FieldValue.delete(),
         processingUntil: FieldValue.delete(), lastDeliveryError: FieldValue.delete(),
