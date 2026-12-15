@@ -1291,7 +1291,7 @@ body { background:#f4f6f8; color:#252c35; }
 .community-account-info small { display:block; margin-top:6px; color:#8993a1; font-size:11px; overflow-wrap:anywhere; }
 .community-account-status { flex:0 0 auto; color:#7a8492; font-size:12px; font-weight:700; }
 .community-account-status.is-linked { color:#168451; }
-.community-account-action { flex:0 0 auto; min-height:38px; padding:9px 14px; border:1px solid #d9e0e8; border-radius:7px; background:#fff; color:#303b49; font:700 12px/1.2 inherit; cursor:pointer; }
+.community-account-action { flex:0 0 auto; min-height:38px; padding:9px 14px; border:1px solid #d9e0e8; border-radius:7px; background:#fff; color:#303b49; font-family:inherit; font-size:12px; font-weight:700; line-height:1.2; cursor:pointer; }
 .community-account-action:hover:not(:disabled) { border-color:#c6402e; color:#a2352a; }
 .community-account-action:disabled { opacity:.55; cursor:not-allowed; }
 .community-twitch-edit { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:11px; }
