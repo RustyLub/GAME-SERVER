@@ -4,6 +4,7 @@ using System.Globalization;
 using Newtonsoft.Json;
 using Oxide.Core;
 using Oxide.Core.Libraries;
+using Oxide.Core.Libraries.Covalence;
 
 namespace Oxide.Plugins
 {
@@ -30,6 +31,7 @@ namespace Oxide.Plugins
             public string ApiBaseUrl = "https://rustylub-auth.onrender.com";
             public string SharedSecret = "SET_A_RANDOM_SECRET_OF_AT_LEAST_32_CHARACTERS";
             public int PollIntervalSeconds = 15;
+            public string VipChatNameColor = "#FFD700";
         }
 
         private class JobResponse { public List<VipJob> jobs = new List<VipJob>(); public List<VipRecordDto> active = new List<VipRecordDto>(); }
@@ -161,6 +163,8 @@ namespace Oxide.Plugins
         private void OnServerInitialized()
         {
             RestoreRecords();
+            if (plugins.Find("BetterChat") == null)
+                PrintWarning("VIP chat name coloring requires the BetterChat plugin. Queue bypass remains available without BetterChat.");
             _localExpiryTimer = timer.Every(30f, ExpireLocalRecords);
             if (string.IsNullOrWhiteSpace(_config.ApiBaseUrl) ||
                 !Uri.TryCreate(_config.ApiBaseUrl, UriKind.Absolute, out var apiUri) ||
@@ -321,6 +325,32 @@ namespace Oxide.Plugins
 
             if (hasCommands) server.Command("server.writecfg");
             if (changed && !SaveRecords()) PrintError("Active VIP reconciliation could not be saved to Carbon data storage.");
+        }
+
+        // BetterChat integration: VIP names are yellow in chat, including players who are server admins.
+        private void OnBetterChat(Dictionary<string, object> data)
+        {
+            if (data == null) return;
+
+            object playerValue;
+            if (!data.TryGetValue("Player", out playerValue)) return;
+            var player = playerValue as IPlayer;
+            if (player == null || !IsActiveVip(player.Id)) return;
+
+            object settingsValue;
+            if (!data.TryGetValue("UsernameSettings", out settingsValue)) return;
+            var usernameSettings = settingsValue as Dictionary<string, object>;
+            if (usernameSettings == null) return;
+
+            usernameSettings["Color"] = _config.VipChatNameColor;
+        }
+
+        private bool IsActiveVip(string steamId64)
+        {
+            VipRecord record;
+            return IsValidSteamId64(steamId64) &&
+                _records.TryGetValue(steamId64, out record) && record != null &&
+                record.expiresAtUnixMs > DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         }
 
         private void ProcessJob(VipJob job, string key)
