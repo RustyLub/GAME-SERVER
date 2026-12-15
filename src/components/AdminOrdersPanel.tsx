@@ -34,16 +34,18 @@ export default function AdminOrdersPanel({ user, apiBase, language }: {
   useEffect(() => { void load(); }, [load]);
   const date = (value: string | null) => value
     ? new Date(value).toLocaleString(en ? "en-GB" : "ru-RU") : "—";
-  const status = (value: string) => ({
+  const statusLabels: Record<string, string> = {
     paid: en ? "Paid" : "Оплачено",
     pending: en ? "Awaiting payment" : "Ожидает оплаты",
     creating: en ? "Creating" : "Создаётся",
     grant_pending: en ? "VIP delivery pending" : "Ожидает выдачи VIP",
+    retry_pending: en ? "VIP delivery retry" : "Повтор выдачи VIP",
     active: en ? "VIP active" : "VIP активен",
     expired: en ? "Expired" : "Истёк",
     creation_failed: en ? "Creation failed" : "Ошибка создания",
-    expired_payment: en ? "Expired" : "Истёк",
-  }[value] || value || "—");
+    delivery_review_required: en ? "Manual review required" : "Требуется проверка",
+  };
+  const status = (value: string) => statusLabels[value] || value || "—";
 
   return <section className="admin-users-panel">
     <div className="admin-users-heading">
