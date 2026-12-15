@@ -11,6 +11,7 @@ const AccountPanel = lazy(() => import("../AccountPanel"));
 const CommunityAccounts = lazy(() => import("../components/CommunityAccounts"));
 
 export const pageMeta: Record<string, { title: string; description: string }> = {
+  "/admin": { title: "CMS — Rusty.Lub", description: "Закрытая панель управления Rusty.Lub." },
   "/": { title: "Rusty.Lub — европейский сервер Rust Vanilla x1", description: "Сервер Rusty.Lub EU Medium: классический Rust x1, адрес подключения, расписание вайпов и правила." },
   "/servers": { title: "Серверы Rusty.Lub — каталог игровых серверов", description: "Сервер Rusty.Lub EU Medium: онлайн, дата вайпа и подключение." },
   "/community": { title: "Официальные площадки Rusty.Lub", description: "Официальные сообщества, сайт, игровые инструменты и контакты Rusty.Lub." },
