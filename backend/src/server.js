@@ -738,6 +738,8 @@ app.get("/admin/users", async (req, res) => {
           status: entitlement.status || "unknown",
           expiresAt: entitlement.expiresAt?.toDate?.()?.toISOString?.() || null,
           permanent: entitlement.permanent === true,
+          processingUntil: entitlement.processingUntil?.toDate?.()?.toISOString?.() || null,
+          deliveryError: typeof entitlement.lastDeliveryError === "string" ? entitlement.lastDeliveryError : null,
           expiry,
         });
       }
@@ -761,6 +763,8 @@ app.get("/admin/users", async (req, res) => {
         vipStatus: vip?.status || null,
         vipExpiresAt: vip?.expiresAt || null,
         vipPermanent: vip?.permanent === true,
+        vipProcessingUntil: vip?.processingUntil || null,
+        vipDeliveryError: vip?.deliveryError || null,
       };
     }));
     return res.status(200).json({
@@ -843,6 +847,12 @@ app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
       const current = snapshot.exists ? snapshot.data() : {};
       if (current.status === "suspended" ||
           (current.status === "revoke_pending" && ["suspended", "revoked"].includes(current.revokeToStatus))) throw new Error("vip_suspended");
+      if (current.status === "active" && current.permanent === true) throw new Error("vip_already_permanent");
+      const processingUntil = current.processingUntil?.toMillis?.();
+      if (current.status === "grant_pending" && Number.isFinite(processingUntil) && processingUntil > Date.now()) {
+        throw new Error("vip_grant_pending");
+      }
+      const retryingPendingGrant = current.status === "grant_pending";
       const currentExpiry = current.expiresAt?.toMillis?.();
       const permanent = duration === "permanent" || current.permanent === true;
       grantedPermanent = permanent;
@@ -851,9 +861,10 @@ app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
       const entitlementData = {
         actionDurationDays: permanent ? null : VIP_DURATION_MS / 86400000,
         userId: uid, steamId64, displayName,
-        orderId: current.orderId || grantId, lastOrderId: grantId,
+        orderId: grantId, lastOrderId: grantId,
         status: "grant_pending", permanent,
         actionType: "grant", actionReason: reason, actionActor: adminUid, actionId: grantId,
+        actionDurationLabel: permanent ? "Навсегда" : "10 дней",
         ...(permanent ? { expiresAt: FieldValue.delete() } : { expiresAt: nextExpiry }),
         revokeToStatus: FieldValue.delete(), processingToken: FieldValue.delete(),
         processingUntil: FieldValue.delete(), lastDeliveryError: FieldValue.delete(),
@@ -870,9 +881,11 @@ app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
       });
       return nextExpiry?.toDate?.().toISOString?.() || null;
     });
-    return res.status(202).json({ ok: true, steamId64, status: "grant_pending", duration, permanent: grantedPermanent, expiresAt });
+    return res.status(202).json({ ok: true, steamId64, status: "grant_pending", duration, permanent: grantedPermanent, expiresAt, retry: false });
   } catch (error) {
     if (error?.message === "vip_suspended") return res.status(409).json({ error: "vip_suspended" });
+    if (error?.message === "vip_grant_pending") return res.status(409).json({ error: "vip_grant_pending" });
+    if (error?.message === "vip_already_permanent") return res.status(409).json({ error: "vip_already_permanent" });
     console.error("Admin VIP grant failed:", error?.message || "unknown error");
     return res.status(503).json({ error: "admin_vip_grant_failed" });
   }
