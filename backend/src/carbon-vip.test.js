@@ -111,7 +111,11 @@ test("Carbon bridge leases a paid grant, acknowledges it, syncs active records a
   let tokenIndex = 0;
   const bridge = createCarbonVipBridge({
     db, FieldValue, Timestamp, now: () => clock,
-    createToken: () => ["3fa85f64-5717-4562-b3fc-2c963f66afa6", "4fa85f64-5717-4562-b3fc-2c963f66afa6"][tokenIndex++],
+    createToken: () => [
+      "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+      "4fa85f64-5717-4562-b3fc-2c963f66afa6",
+      "5fa85f64-5717-4562-b3fc-2c963f66afa6",
+    ][tokenIndex++],
   });
 
   await bridge.recordHeartbeat();
