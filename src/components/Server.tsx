@@ -188,6 +188,7 @@ export function ServerOverview({ server, lang }: { server: Server; lang: Lang })
 
 export function Home({ lang }: { lang: Lang }) {
   const en = lang === "en";
+  const prefix = en ? "/en" : "";
   const server = SITE_CONFIG.server;
   return <>
     <section className="hero">
