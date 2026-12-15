@@ -1390,14 +1390,17 @@ app.post("/internal/carbon/ack", async (req, res) => {
 app.post("/internal/vip/demo-grant", async (req, res) => {
   if (!VIP_DEMO_SECRET || VIP_DEMO_SECRET.length < 32) return res.sendStatus(404);
   if (!constantTimeEqual(VIP_DEMO_SECRET, String(req.headers["x-vip-demo-secret"] || ""))) return res.sendStatus(401);
-  if (!isVipCheckoutEnabled() || !await carbonVipBridge.isOnline()) return res.status(503).json({ error: "carbon_bridge_offline" });
+  if (CARBON_SYNC_SECRET.length < 32 || !await carbonVipBridge.isOnline()) return res.status(503).json({ error: "carbon_bridge_offline" });
   const steamId64 = String(req.body?.steamId64 || "");
   if (!/^7656119\d{10}$/.test(steamId64)) return res.status(400).json({ error: "invalid_steam_id" });
   try {
     const uid = "steam_" + steamId64;
     const profile = await db.collection("users").doc(uid).get();
     const displayName = String(req.body?.displayName || profile.data()?.customDisplayName || profile.data()?.displayName || "Rusty.Lub Player").slice(0, 64);
-    const entitlementRef = db.collection("entitlements").doc("steam_" + steamId64);
+    const userEntitlements = await db.collection("entitlements").where("userId", "==", uid).limit(20).get();
+    const existingEntitlementDoc = [...userEntitlements.docs].sort((a, b) =>
+      (b.data()?.expiresAt?.toMillis?.() || 0) - (a.data()?.expiresAt?.toMillis?.() || 0))[0];
+    const entitlementRef = existingEntitlementDoc?.ref || db.collection("entitlements").doc("steam_" + steamId64);
     const expiresAt = await db.runTransaction(async (transaction) => {
       const snapshot = await transaction.get(entitlementRef);
       const current = snapshot.exists ? snapshot.data() : {};
@@ -1588,10 +1591,10 @@ app.post("/payments/platega/callback", async (req, res) => {
         : status === "DISPUTED" ? "disputed"
         : status === "CHARGEBACKED" ? "chargebacked"
         : fullyRefunded ? "refunded" : "partially_refunded";
-      transaction.update(orderRef, {
+      const orderUpdate = {
         status: orderStatus, lastProviderStatus: status,
         refundedAmount: verified.refundedAmount, updatedAt: FieldValue.serverTimestamp(),
-      });
+      };
       if (lockSnapshot.exists && lockSnapshot.data()?.orderId === order.id) {
         transaction.update(orderLockRef, {
           status: orderStatus,
@@ -1619,7 +1622,7 @@ app.post("/payments/platega/callback", async (req, res) => {
           if (entitlementSnapshot.exists) transaction.update(entitlementRef, entitlementData);
           else transaction.create(entitlementRef, { ...entitlementData, createdAt: FieldValue.serverTimestamp() });
         } else {
-          transaction.update(orderRef, { deliveryReviewRequired: true, updatedAt: FieldValue.serverTimestamp() });
+          orderUpdate.deliveryReviewRequired = true;
         }
       } else if (status === "DISPUTED" || status === "CHARGEBACKED" || (status === "PARTIALLY_REFUNDED" && fullyRefunded)) {
         if (entitlementSnapshot.exists && ["active", "grant_pending", "suspended", "revoke_pending"].includes(entitlementSnapshot.data()?.status)) {
@@ -1630,6 +1633,7 @@ app.post("/payments/platega/callback", async (req, res) => {
           });
         }
       }
+      transaction.update(orderRef, orderUpdate);
     });
 
     return res.sendStatus(200);
