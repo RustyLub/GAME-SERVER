@@ -55,6 +55,10 @@ const DISCORD_CLIENT_SECRET = process.env.DISCORD_CLIENT_SECRET?.trim() || "";
 const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN?.trim() || "";
 const DISCORD_GUILD_ID = process.env.DISCORD_GUILD_ID?.trim() || "";
 const DISCORD_REDIRECT_URI = process.env.DISCORD_REDIRECT_URI?.trim() || (BACKEND_PUBLIC_URL + "/auth/discord/callback");
+const DISCORD_REGISTER_WEBHOOK = process.env.DISCORD_REGISTER_WEBHOOK?.trim() || "";
+const IP_HASH_SECRET = process.env.IP_HASH_SECRET?.trim() || "";
+const MULTI_ACCOUNT_WINDOW_MS = 180 * 24 * 60 * 60 * 1000;
+const MULTI_ACCOUNT_ALERT_THRESHOLD = 3;
 const DISCORD_STATE_COOKIE = "rustylub_discord_state";
 const RCON_HOST = process.env.RCON_HOST?.trim() || "";
 const RCON_PORT = Number(process.env.RCON_PORT || 0);
@@ -100,6 +104,9 @@ const STATE_COOKIE = "rustylub_steam_state";
 const EXCHANGE_COLLECTION = "steamAuthExchanges";
 
 app.disable("x-powered-by");
+app.set("trust proxy", 1);
+if (process.env.NODE_ENV === "production" && !IP_HASH_SECRET) console.warn("IP_HASH_SECRET is not configured; multi-account IP correlation is disabled.");
+if (process.env.NODE_ENV === "production" && !DISCORD_REGISTER_WEBHOOK) console.warn("DISCORD_REGISTER_WEBHOOK is not configured; registration notifications are disabled.");
 // Game statistics arrive in batches, so this one route accepts a larger body.
 app.use("/internal/rust-stats/event", express.json({ limit: "64kb", type: "application/json" }));
 app.use(express.json({ limit: "2kb", type: "application/json" }));
@@ -143,6 +150,78 @@ function parseCookies(header = "") {
 
 function sha256(value) {
   return crypto.createHash("sha256").update(value).digest("hex");
+}
+
+function normalizeClientIp(value) {
+  if (typeof value !== "string") return null;
+  let ip = value.trim();
+  if (!ip || ip.length > 64 || ip.includes("%")) return null;
+  if (ip.startsWith("::ffff:")) ip = ip.slice(7);
+  if (!/^[0-9a-fA-F:.]+$/.test(ip) || (!ip.includes(".") && !ip.includes(":"))) return null;
+  return ip.toLowerCase();
+}
+
+function hashRegistrationIp(ip) {
+  return IP_HASH_SECRET && ip ? crypto.createHmac("sha256", IP_HASH_SECRET).update(ip).digest("hex") : null;
+}
+
+async function recordRegistrationIp(uid, req) {
+  const ipHash = hashRegistrationIp(normalizeClientIp(req.ip));
+  if (!ipHash) return { accountCount: null };
+  const now = Date.now();
+  const cutoff = now - MULTI_ACCOUNT_WINDOW_MS;
+  const ref = db.collection("registrationIpBuckets").doc(ipHash);
+  let accountCount = 1;
+  await db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(ref);
+    const stored = snapshot.exists && snapshot.data()?.accounts && typeof snapshot.data().accounts === "object" ? snapshot.data().accounts : {};
+    const accounts = {};
+    for (const [accountUid, entry] of Object.entries(stored)) {
+      const registeredAtMs = Number(entry?.registeredAtMs);
+      if (Number.isFinite(registeredAtMs) && registeredAtMs >= cutoff) accounts[accountUid] = { registeredAtMs };
+    }
+    if (!accounts[uid]) accounts[uid] = { registeredAtMs: now };
+    accountCount = Object.keys(accounts).length;
+    transaction.set(ref, { accounts, accountCount, updatedAt: FieldValue.serverTimestamp(), expiresAt: Timestamp.fromMillis(now + MULTI_ACCOUNT_WINDOW_MS) });
+  });
+  await db.collection("users").doc(uid).set({
+    registrationIpHash: ipHash,
+    registrationIpAccountCount: accountCount,
+    possibleMultiAccount: accountCount >= MULTI_ACCOUNT_ALERT_THRESHOLD,
+  }, { merge: true });
+  return { accountCount };
+}
+
+async function sendRegistrationWebhook({ steamId64, displayName, avatarUrl, accountCount }) {
+  if (!DISCORD_REGISTER_WEBHOOK) return;
+  const suspicious = Number.isInteger(accountCount) && accountCount >= MULTI_ACCOUNT_ALERT_THRESHOLD;
+  const embed = {
+    title: "Новая регистрация Rusty.Lub",
+    description: "Зарегистрирован новый аккаунт через Steam.",
+    color: suspicious ? 0xD97706 : 0x8B1E2D,
+    fields: [
+      { name: "Игрок", value: String(displayName || "Steam Player").slice(0, 256), inline: true },
+      { name: "SteamID64", value: String(steamId64), inline: true },
+      { name: "Профиль", value: "[Открыть Steam](https://steamcommunity.com/profiles/" + encodeURIComponent(steamId64) + ")", inline: false },
+      { name: "Дата регистрации", value: new Date().toISOString(), inline: true },
+      { name: "Аккаунтов с этого IP за 180 дней", value: Number.isInteger(accountCount) ? String(accountCount) : "Не удалось определить", inline: true },
+      { name: "Проверка", value: suspicious ? "Возможный мультиаккаунт — требуется проверка" : "Подозрений по IP нет", inline: false },
+    ],
+    ...(avatarUrl ? { thumbnail: { url: avatarUrl } } : {}),
+    footer: { text: "Rusty.Lub • уведомления безопасности" },
+    timestamp: new Date().toISOString(),
+  };
+  try {
+    const response = await fetch(DISCORD_REGISTER_WEBHOOK, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "Rusty.Lub • Регистрации", embeds: [embed], allowed_mentions: { parse: [] } }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) console.error("Registration Discord webhook returned HTTP " + response.status);
+  } catch (error) {
+    console.error("Registration Discord webhook failed:", error?.message || "unknown error");
+  }
 }
 
 function steamIdFromClaim(claimedId) {
@@ -313,8 +392,10 @@ async function createOrUpdateSteamUser(steamId64) {
     }
   }
 
+  let isNewUser = false;
   await db.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(profileRef);
+    isNewUser = !snapshot.exists;
     const data = {
       steamId: steamId64,
       steamId64,
@@ -329,7 +410,7 @@ async function createOrUpdateSteamUser(steamId64) {
     if (!snapshot.exists) data.createdAt = FieldValue.serverTimestamp();
     transaction.set(profileRef, data, { merge: true });
   });
-  return uid;
+  return { uid, isNewUser, displayName, avatarUrl };
 }
 
 function setDiscordStateCookie(res, state) {
@@ -553,7 +634,18 @@ app.get("/auth/steam/callback", async (req, res) => {
 
     const params = new URL(req.originalUrl, BACKEND_PUBLIC_URL).searchParams;
     const steamId64 = await verifySteamAssertion(params, state);
-    const uid = await createOrUpdateSteamUser(steamId64);
+    const registration = await createOrUpdateSteamUser(steamId64);
+    const { uid, isNewUser, displayName, avatarUrl } = registration;
+    if (isNewUser) {
+      let accountCount = null;
+      try {
+        const ipResult = await recordRegistrationIp(uid, req);
+        accountCount = ipResult.accountCount;
+      } catch (ipError) {
+        console.error("Registration IP correlation failed:", ipError?.message || "unknown error");
+      }
+      await sendRegistrationWebhook({ steamId64, displayName, avatarUrl, accountCount });
+    }
     const customToken = await auth.createCustomToken(uid, { provider: "steam", steamId64, ...(isOwnerUid(uid) ? { role: "owner" } : {}) });
     const code = crypto.randomBytes(32).toString("base64url");
 
