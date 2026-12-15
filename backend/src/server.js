@@ -1583,7 +1583,7 @@ async function leaseCarbonJob(collectionName, documentId, kind) {
       attempts: FieldValue.increment(1),
       updatedAt: FieldValue.serverTimestamp(),
     }, { merge: true });
-    return { id: documentId, type: kind, steamId64: data.steamId64, leaseToken };
+    return { id: documentId, type: kind, steamId64: data.steamId64, leaseToken, orderId: entitlement.lastOrderId || data.transactionId || null, expiresAt: entitlement.expiresAt?.toDate?.().toISOString() || null };
   });
 }
 
