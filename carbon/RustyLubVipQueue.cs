@@ -9,8 +9,8 @@ using Oxide.Core.Plugins;
 
 namespace Oxide.Plugins
 {
-    [Info("RustyLubVipQueue", "Rusty.Lub", "1.3.0")]
-    [Description("Carbon bridge for paid Rusty.Lub VIP Queue Pass grants, renewals and automatic expiry.")]
+    [Info("RustyLubVipQueue", "Rusty.Lub", "1.4.0")]
+    [Description("Carbon bridge for temporary and permanent Rusty.Lub VIP Queue Pass grants, manual revocation and automatic expiry.")]
     public class RustyLubVipQueue : RustPlugin
     {
         private static RustyLubVipQueue _instance;
