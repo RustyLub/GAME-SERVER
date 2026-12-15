@@ -2,15 +2,15 @@ import { useEffect, useMemo, useState } from "react";
 
 type Scope = "current" | "alltime";
 type Sort = "kills" | "deaths" | "playtimeSeconds" | "resourcesGathered" | "pvpKills";
-type Player = { publicId: string; steamId64?: string; displayName: string; kills: number; deaths: number; kd: number; playtimeSeconds: number; resourcesGathered: number; pvpKills: number };
+type Player = { publicId: string; steamId64?: string; displayName: string; kills: number | null; deaths: number | null; kd: number | null; playtimeSeconds: number | null; resourcesGathered: number | null; pvpKills: number | null };
 type Wipe = { wipeId: string; kind: string; label: string; startedAt: string | null };
 type StatsResponse = { scope: Scope; wipeId: string | null; players: Player[] };
 type Props = { lang: "ru" | "en" };
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
 const labels = {
-  ru: { title: "Игровая статистика", subtitle: "Рейтинг игроков Rusty.Lub EU Medium. Публикуются только игроки, отдельно разрешившие показ статистики в личном кабинете.", current: "Текущий вайп", alltime: "За всё время", kills: "Убийства", deaths: "Смерти", kd: "K/D", playtime: "Время в игре", resources: "Ресурсы", pvp: "PvP убийства", player: "Игрок", loading: "Загружаем статистику…", empty: "Публичных данных пока нет. Игроки появятся здесь после отдельного разрешения на публикацию в личном кабинете.", error: "Статистика пока недоступна. Загляни позже.", wipeHistory: "Архив вайпов", currentPeriod: "Текущий период", rank: "Место", hours: "ч", days: "д", updated: "Обновление автоматически раз в минуту." },
-  en: { title: "Player statistics", subtitle: "Rusty.Lub EU Medium leaderboard. Only players who separately enable publication in their account are shown.", current: "Current wipe", alltime: "All time", kills: "Kills", deaths: "Deaths", kd: "K/D", playtime: "Playtime", resources: "Resources", pvp: "PvP kills", player: "Player", loading: "Loading statistics…", empty: "No public data yet. Players appear here only after they separately enable publication in their account.", error: "Statistics are not available yet. Check back later.", wipeHistory: "Wipe archive", currentPeriod: "Current period", rank: "Rank", hours: "h", days: "d", updated: "Automatically refreshed every minute." }
+  ru: { title: "Игровая статистика", subtitle: "Рейтинг игроков Rusty.Lub EU Medium. Публикуются только игроки, отдельно разрешившие показ статистики в личном кабинете.", current: "Текущий вайп", alltime: "За всё время", kills: "Убийства", deaths: "Смерти", kd: "K/D", playtime: "Время в игре", resources: "Ресурсы", pvp: "PvP убийства", player: "Игрок", anonymous: "Игрок без имени", loading: "Загружаем статистику…", empty: "Публичных данных пока нет. Игроки появятся здесь после отдельного разрешения на публикацию в личном кабинете.", error: "Статистика пока недоступна. Загляни позже.", wipeHistory: "Архив вайпов", currentPeriod: "Текущий период", rank: "Место", hours: "ч", days: "д", updated: "Обновление автоматически раз в минуту." },
+  en: { title: "Player statistics", subtitle: "Rusty.Lub EU Medium leaderboard. Only players who separately enable publication in their account are shown.", current: "Current wipe", alltime: "All time", kills: "Kills", deaths: "Deaths", kd: "K/D", playtime: "Playtime", resources: "Resources", pvp: "PvP kills", player: "Player", anonymous: "Anonymous player", loading: "Loading statistics…", empty: "No public data yet. Players appear here only after they separately enable publication in their account.", error: "Statistics are not available yet. Check back later.", wipeHistory: "Wipe archive", currentPeriod: "Current period", rank: "Rank", hours: "h", days: "d", updated: "Automatically refreshed every minute." }
 } as const;
 
 function formatPlaytime(seconds: number, lang: "ru" | "en") {
@@ -97,10 +97,10 @@ export default function PlayerLeaderboard({ lang }: Props) {
           <tbody>{players.map((player, index) => <tr key={player.publicId}>
             <td className="stats-rank">{index + 1}</td>
             <td>{player.steamId64
-              ? <a href={"https://steamcommunity.com/profiles/" + player.steamId64} target="_blank" rel="noreferrer">{player.displayName}</a>
-              : player.displayName}</td>
-            <td>{player.kills}</td><td>{player.deaths}</td><td>{player.kd.toFixed(2)}</td>
-            <td>{formatPlaytime(player.playtimeSeconds, lang)}</td><td>{player.resourcesGathered.toLocaleString(lang === "ru" ? "ru-RU" : "en-GB")}</td>
+              ? <a href={"https://steamcommunity.com/profiles/" + player.steamId64} target="_blank" rel="noreferrer">{player.displayName === "__anonymous__" ? t.anonymous : player.displayName}</a>
+              : player.displayName === "__anonymous__" ? t.anonymous : player.displayName}</td>
+            <td>{player.kills ?? "—"}</td><td>{player.deaths ?? "—"}</td><td>{player.kd == null ? "—" : player.kd.toFixed(2)}</td>
+            <td>{player.playtimeSeconds == null ? "—" : formatPlaytime(player.playtimeSeconds, lang)}</td><td>{player.resourcesGathered == null ? "—" : player.resourcesGathered.toLocaleString(lang === "ru" ? "ru-RU" : "en-GB")}</td>
           </tr>)}</tbody>
         </table></div>}
     <p className="stats-footnote">{t.updated}</p>
