@@ -49,7 +49,7 @@ export function BattleMetricsLinks({ lang }: { lang: Lang }) {
     <a href={"https://battlemetrics.ru/game/rust/server/" + id + "?from=widget"} target="_blank" rel="noreferrer" aria-label={en ? "Open Rusty.Lub EU Medium on BattleMetrics" : "Открыть Rusty.Lub EU Medium на BattleMetrics"} style={{ display: "block", flex: "1 1 320px", width: "100%", maxWidth: 560 }}>
       <img src={"https://battlemetrics.ru/w/560/" + id + "-light-ff5d6e.svg"} alt="Rusty.Lub EU Medium" width="560" style={{ display: "block", width: "100%", maxWidth: 560, height: "auto" }} />
     </a>
-    <a href={"steam://connect/" + SITE_CONFIG.server.address} aria-label={en ? "Connect to Rusty.Lub EU Medium" : "Подключиться к Rusty.Lub EU Medium"} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "0 0 auto" }}>
+    <a href={"steam://connect/" + server.address} aria-label={en ? "Connect to Rusty.Lub EU Medium" : "Подключиться к Rusty.Lub EU Medium"} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "0 0 auto" }}>
       <img src={"https://battlemetrics.ru/w/connect/" + id + "-light.svg"} alt={en ? "Connect" : "Подключиться"} width="160" style={{ display: "block", width: 160, maxWidth: "100%", height: "auto" }} />
     </a>
   </div>;
@@ -57,6 +57,12 @@ export function BattleMetricsLinks({ lang }: { lang: Lang }) {
 
 export function NextWipe({ lang }: { lang: Lang }) {
   const en = lang === "en";
+  const { wipes } = usePublicSiteConfig();
+  const remote = wipes[0];
+  if (remote) {
+    const label = remoteWipeLabel(remote, en ? "en-GB" : "ru-RU");
+    return <p className="next-wipe">{en ? (remote.type === "global" ? "Next Global wipe: " : "Next map wipe: ") : (remote.type === "global" ? "Следующий Global wipe: " : "Следующий вайп карты: ")}<strong>{label.date}, {label.time} {en ? "Moscow time" : "МСК"}</strong></p>;
+  }
   const wipe = formatNextWipe(en ? "en-GB" : "ru-RU");
   return <p className="next-wipe">{en ? (wipe.kind === "global" ? "Next Global wipe: " : "Next map wipe: ") : (wipe.kind === "global" ? "Следующий Global wipe: " : "Следующий вайп карты: ")}<strong suppressHydrationWarning>{wipe.date.replace(/\s?г\.$/, "")}, {wipe.time.replace("MSK", en ? "Moscow time" : "МСК")}</strong></p>;
 }
@@ -87,6 +93,12 @@ export function WipeCountdown({ lang }: { lang: Lang }) {
 
 export function WipeBanner({ lang, href }: { lang: Lang; href: string }) {
   const en = lang === "en";
+  const { wipes } = usePublicSiteConfig();
+  const remote = wipes[0];
+  if (remote) {
+    const label = remoteWipeLabel(remote, en ? "en-GB" : "ru-RU");
+    return <a className="wipe-banner" href={href}>{en ? (remote.type === "global" ? "Next Global wipe: " : "Next map wipe: ") : (remote.type === "global" ? "Следующий Global wipe: " : "Следующий вайп карты: ")}{label.date}, {label.time} {en ? "Moscow time" : "МСК"}</a>;
+  }
   const wipe = formatNextWipe(en ? "en-GB" : "ru-RU");
   return <a className="wipe-banner" href={href} suppressHydrationWarning>{en ? (wipe.kind === "global" ? "Next Global wipe: " : "Next map wipe: ") : (wipe.kind === "global" ? "Следующий Global wipe: " : "Следующий вайп карты: ")}{wipe.date.replace(/\s?г\.$/, "")}, {wipe.time.replace("MSK", en ? "Moscow time" : "МСК")}</a>;
 }
@@ -94,12 +106,12 @@ export function WipeBanner({ lang, href }: { lang: Lang; href: string }) {
 export function ServerFacts({ server, lang }: { server: Server; lang: Lang }) {
   const en = lang === "en";
   const rows = [
-    [en ? "Mode" : "Режим", "Vanilla x1"],
-    [en ? "Map" : "Карта", en ? "Procedural" : "Процедурная"],
+    [en ? "Mode" : "Режим", server.rates],
+    [en ? "Map" : "Карта", en ? server.map : "Процедурная"],
     [en ? "Team limit" : "Команда", en ? `up to ${server.teamLimit} players` : `до ${server.teamLimit} человек`],
     [en ? "Slots" : "Слоты", String(server.maxPlayers)],
-    [en ? "Region" : "Регион", en ? "Europe" : "Европа"],
-    [en ? "Wipe" : "Вайп", en ? "Global on the 1st Thursday · map on the 3rd Thursday" : "Global — 1-й четверг · карта — 3-й четверг"],
+    [en ? "Region" : "Регион", en ? server.region : "Европа"],
+    [en ? "Wipe" : "Вайп", en ? "Twice a month" : "Два раза в месяц"],
   ];
   return <dl className="facts">{rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>;
 }
@@ -168,15 +180,22 @@ export function WipeDays({ lang }: { lang: Lang }) {
 export function UpcomingWipes({ lang }: { lang: Lang }) {
   const en = lang === "en";
   const { wipes } = usePublicSiteConfig();
-  const [wipes, setWipes] = useState<ReturnType<typeof getUpcomingWipes>>([]);
-  useEffect(() => setWipes(getUpcomingWipes(6)), []);
-  const format = new Intl.DateTimeFormat(en ? "en-GB" : "ru-RU", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+  const fallback = getUpcomingWipes(6);
+  const format = new Intl.DateTimeFormat(en ? "en-GB" : "ru-RU", {
+    weekday: "long", day: "numeric", month: "long", timeZone: "UTC",
+  });
   return <div className="upcoming-wipes">
     <h2>{en ? "Coming dates" : "Ближайшие даты"}</h2>
-    <ul>{wipes.length ? wipes.map((wipe) => {
+    <ul>{wipes.length ? wipes.map(wipe => {
       const label = remoteWipeLabel(wipe, en ? "en-GB" : "ru-RU");
-      return <li key={wipe.id}><span>{label.date}, {label.time} MSK</span><strong>{wipe.type === "global" ? "Global wipe" : (en ? "Map wipe" : "Вайп карты")}</strong></li>;
-    }) : getUpcomingWipes(6).map((wipe) => <li key={wipe.date.toISOString()}><span>{format.format(wipe.date)}</span><strong>{wipe.kind === "global" ? "Global wipe" : (en ? "Map wipe" : "Вайп карты")}</strong></li>)}</ul>
+      return <li key={wipe.id}>
+        <span>{label.date}, {label.time} {en ? "Moscow time" : "МСК"}</span>
+        <strong>{wipe.type === "global" ? "Global wipe" : (en ? "Map wipe" : "Вайп карты")}</strong>
+      </li>;
+    }) : fallback.map(wipe => <li key={wipe.date.toISOString()}>
+      <span>{format.format(wipe.date)}</span>
+      <strong>{wipe.kind === "global" ? "Global wipe" : (en ? "Map wipe" : "Вайп карты")}</strong>
+    </li>)}</ul>
   </div>;
 }
 
