@@ -26,6 +26,7 @@ export function createCarbonVipBridge({
   leaseMs = 60_000,
   heartbeatTtlMs = 90_000,
   durationMs = 10 * 24 * 60 * 60 * 1000,
+  onError = (message) => console.error(message),
 }) {
   if (!db || typeof db.runTransaction !== "function") throw new TypeError("db.runTransaction is required");
   if (!FieldValue || !Timestamp) throw new TypeError("Firestore FieldValue and Timestamp are required");
@@ -48,26 +49,33 @@ export function createCarbonVipBridge({
 
   async function claimJobs(limit = 20) {
     const nowMs = now();
-    const due = await db.collection("entitlements")
-      .where("status", "==", "active")
-      .where("expiresAt", "<=", Timestamp.fromMillis(nowMs))
-      .limit(50).get();
+    // Expiration scanning is best-effort. A missing Firestore composite index
+    // must never block already queued manual grants or revocations.
+    try {
+      const due = await db.collection("entitlements")
+        .where("status", "==", "active")
+        .where("expiresAt", "<=", Timestamp.fromMillis(nowMs))
+        .limit(50).get();
 
-    for (const doc of due.docs) {
-      await db.runTransaction(async (transaction) => {
-        const current = await transaction.get(doc.ref);
-        if (!current.exists) return;
-        const data = current.data();
-        if (data.status !== "active" || millis(data.expiresAt) > now()) return;
-        transaction.update(doc.ref, {
-          status: "revoke_pending",
-          revokeToStatus: "expired",
-          actionType: "expire", actionReason: "Истёк срок действия", actionId: createToken(),
-          processingToken: FieldValue.delete(),
-          processingUntil: FieldValue.delete(),
-          updatedAt: FieldValue.serverTimestamp(),
+      for (const doc of due.docs) {
+        await db.runTransaction(async (transaction) => {
+          const current = await transaction.get(doc.ref);
+          if (!current.exists) return;
+          const data = current.data();
+          if (data.status !== "active" || millis(data.expiresAt) > now()) return;
+          transaction.update(doc.ref, {
+            status: "revoke_pending",
+            revokeToStatus: "expired",
+            actionType: "expire", actionReason: "Истёк срок действия", actionId: createToken(),
+            processingToken: FieldValue.delete(),
+            processingUntil: FieldValue.delete(),
+            updatedAt: FieldValue.serverTimestamp(),
+          });
         });
-      });
+      }
+    } catch (error) {
+      onError("Carbon VIP expiration scan failed; pending jobs will still be processed: " +
+        String(error?.message || error).slice(0, 500));
     }
 
     const pending = await db.collection("entitlements")
