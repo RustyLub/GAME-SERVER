@@ -7,6 +7,7 @@ import PlayerLeaderboard from "../components/PlayerLeaderboard";
 import { auth } from "../lib/firebase";
 import { useEffect, useState } from "react";
 const AccountPanel = lazy(() => import("../AccountPanel"));
+const CommunityAccounts = lazy(() => import("../components/CommunityAccounts"));
 
 const title = (heading: ReactNode, subtitle?: string) => (
   <div className="section-heading page-heading"><div><h1>{heading}</h1>{subtitle && <p className="page-lead">{subtitle}</p>}</div></div>
@@ -53,7 +54,8 @@ export function ServersPageEn() {
 export function CommunityPageEn() {
  return <section className="content-section page-section">
   {title("Community","Official Rusty.Lub platforms and community links.")}
-  <article className="server-card"><h2>Official Telegram</h2><p>Announcements and important updates are published on the Rusty.Lub Telegram channel.</p><a className="text-link" href="https://t.me/rustylub" target="_blank" rel="noreferrer">Open Telegram</a></article>
+  <Suspense fallback={<div className="page-panel" role="status">Loading…</div>}><CommunityAccounts language="en" /></Suspense>
+  <article className="server-card community-telegram-card"><h2>Official Telegram</h2><p>Announcements and important updates are published on the Rusty.Lub Telegram channel.</p><a className="text-link" href="https://t.me/rustylub" target="_blank" rel="noreferrer">Open Telegram</a></article>
  </section>;
 }
 export function ServerDetailsPageEn({ slug = SITE_CONFIG.server.slug }: { slug?: string }) {
