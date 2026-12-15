@@ -123,10 +123,9 @@ function App({ initialPath }: { initialPath?: string } = {}) {
   return <div className="app-shell">
     <a className="skip-link" href="#main-content">{isEnglish ? "Skip to content" : "Перейти к содержимому"}</a>
     {routePath === "/" && <WipeBanner lang={isEnglish ? "en" : "ru"} href={localize("/servers")} />}
-    {routePath === "/account" && <div className="rustoria-announcement"><span>{isEnglish ? "Your 2026 Wrapped is Here" : "Итоги 2026 уже здесь"}</span><p>{isEnglish ? "Discover your stats, rankings, and memorable moments from the year." : "Посмотри статистику, рейтинги и самые яркие моменты года."}</p><a href="#profile-stats">{isEnglish ? "VIEW" : "СМОТРЕТЬ"}</a></div>}
     <header className="header">
       <a className="logo" href={localize("/")} aria-label="Rusty.Lub — home">
-        <img src="/brand/rustylub-logo.jpeg" width="1280" height="853" alt="" /><span>Rusty.Lub</span>
+        <img src="/brand/rustylub-logo.jpeg" width="1280" height="853" alt="" />
       </a>
       <nav id="primary-navigation" className={"main-nav " + (menuOpen ? "nav-open" : "")} aria-label={isEnglish ? "Main navigation" : "Основная навигация"}>
         {nav.map((entry) => "items" in entry
