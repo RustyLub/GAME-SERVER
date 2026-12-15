@@ -145,6 +145,9 @@ export function createCarbonVipBridge({
       const snapshot = await transaction.get(entitlementRef);
       if (!snapshot.exists) return { ok: false, error: "job_not_found" };
       const data = snapshot.data();
+      const orderId = data.lastOrderId || data.orderId || "";
+      const orderRef = orderId ? db.collection("orders").doc(orderId) : null;
+      const orderSnapshot = orderRef ? await transaction.get(orderRef) : null;
       const expectedStatus = payload.type === "grant" ? "grant_pending" : "revoke_pending";
       if (data.processingToken !== payload.leaseToken || data.status !== expectedStatus) {
         return { ok: false, error: "stale_lease" };
@@ -155,6 +158,10 @@ export function createCarbonVipBridge({
           processingToken: FieldValue.delete(),
           processingUntil: FieldValue.delete(),
           lastDeliveryError: String(payload.message || "Carbon plugin reported a delivery failure").slice(0, 500),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        if (orderSnapshot?.exists) transaction.update(orderRef, {
+          vipStatus: "retry_pending", vipDeliveryError: String(payload.message || "Carbon delivery failed").slice(0, 500),
           updatedAt: FieldValue.serverTimestamp(),
         });
         return { ok: true, status: "retry_pending" };
@@ -177,6 +184,11 @@ export function createCarbonVipBridge({
           processingToken: FieldValue.delete(),
           processingUntil: FieldValue.delete(),
           lastDeliveryError: FieldValue.delete(),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        if (orderSnapshot?.exists) transaction.update(orderRef, {
+          vipStatus: "active", vipExpiresAt: data.expiresAt || null,
+          vipGrantedAt: FieldValue.serverTimestamp(), vipDeliveryError: FieldValue.delete(),
           updatedAt: FieldValue.serverTimestamp(),
         });
         return { ok: true, status: "active" };
