@@ -101,7 +101,9 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
   }
 
   async function revokeVip(row: AdminUserRow) {
-    const reason = window.prompt(en ? "Reason for removing VIP (required):" : "Причина снятия VIP (обязательно):")?.trim() || "";
+    const enteredReason = window.prompt(en ? "Reason for removing VIP (required):" : "Причина снятия VIP (обязательно):");
+    if (enteredReason === null) return;
+    const reason = enteredReason.trim();
     if (reason.length < 3) {
       setError(en ? "Enter a reason of at least 3 characters." : "Укажи причину не короче 3 символов.");
       return;
@@ -118,15 +120,22 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
         body: JSON.stringify({ reason }),
       });
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error === "vip_not_active"
-        ? (en ? "This user has no active VIP." : "У пользователя нет активного VIP.")
-        : (en ? "Could not remove VIP." : "Не удалось снять VIP."));
+      if (!response.ok) {
+        const errors: Record<string, [string, string]> = {
+          unauthorized: ["Сессия истекла. Войди снова.", "Your session expired. Sign in again."],
+          user_not_found: ["Пользователь не найден.", "User was not found."],
+          carbon_bridge_offline: ["Плагин Carbon не подключён. VIP пока не снят.", "The Carbon plugin is offline. VIP was not removed."],
+          vip_not_active: ["У пользователя нет активного VIP.", "This user has no active VIP."],
+          reason_required: ["Укажи причину не короче 3 символов.", "Enter a reason of at least 3 characters."],
+        };
+        throw new Error(errors[payload.error]?.[en ? 1 : 0] || (en ? "Could not remove VIP." : "Не удалось снять VIP."));
+      }
       setRows((current) => current.map((item) => item.steamId64 === row.steamId64
         ? { ...item, vipStatus: "revoke_pending" }
         : item));
       setNotice(en
-        ? `VIP removal requested for ${row.nickname}. Discord will be notified after Carbon confirms it.`
-        : `Заявка на снятие VIP у ${row.nickname} отправлена. Discord получит запись после подтверждения Carbon.`);
+        ? `VIP removal queued for ${row.nickname} (${Number(payload.affected) || 1} entitlement record(s)). Waiting for Carbon confirmation.`
+        : `Снятие VIP у ${row.nickname} поставлено в очередь. Записей: ${Number(payload.affected) || 1}. Ожидается подтверждение Carbon.`);
       await load(null, false);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : (en ? "Request failed." : "Ошибка запроса."));
