@@ -13,6 +13,7 @@ import { cleanPlayerStats } from "./stat-keys.js";
 import { persistCreatedVipOrder } from "./payment-order.js";
 import { createCarbonVipBridge, isValidCarbonAck } from "./carbon-vip.js";
 import { parseFrontendOrigins, resolveFrontendOrigin, resolveDiscordFrontendOrigin } from "./frontend-origin.js";
+import { createDiscordBoostOrder, getDiscordBoostOrder, getDiscordBoostStock, extractHoldBoostOrder, validateDiscordBoostAmount, normalizeDiscordInvite } from "./holdboost.js";
 
 function requiredEnv(name) {
   const value = process.env[name]?.trim();
@@ -63,6 +64,8 @@ const PLATEGA_API_BASE = process.env.PLATEGA_API_BASE?.trim() || "https://api.eu
 const PLATEGA_MERCHANT_ID = process.env.PLATEGA_MERCHANT_ID?.trim() || "";
 const PLATEGA_SECRET = process.env.PLATEGA_SECRET || "";
 const VIP_PRICE_RUB = Number(process.env.VIP_PRICE_RUB || 0);
+const DISCORD_BOOST_PRICE_RUB = 36;
+const HOLDBOOST_API_KEY = process.env.HOLDBOOST_API_KEY?.trim() || "";
 const PLATEGA_PAYMENT_METHOD = Number(process.env.PLATEGA_PAYMENT_METHOD || 2);
 const VIP_SCHEDULER_SERVICE_ACCOUNT = process.env.VIP_SCHEDULER_SERVICE_ACCOUNT?.trim() || "";
 const CARBON_SYNC_SECRET = process.env.CARBON_SYNC_SECRET || "";
@@ -1632,6 +1635,176 @@ async function processVipQueueWorker() {
   return processed;
 }
 
+function isPlategaCheckoutEnabled() {
+  let api;
+  try { api = new URL(PLATEGA_API_BASE); } catch { return false; }
+  return LEGAL_DETAILS_COMPLETE === true &&
+    ["api.eu.payplatform.cc", "api.payplatform.cc"].includes(api.hostname) &&
+    api.protocol === "https:" && !api.username && !api.password && api.pathname === "/" && !api.search && !api.hash &&
+    Boolean(PLATEGA_MERCHANT_ID && PLATEGA_SECRET) &&
+    [2, 3, 11, 12, 13, 14].includes(PLATEGA_PAYMENT_METHOD);
+}
+
+function holdBoostMonthOneStock(stock) {
+  const value = stock?.month1 ?? stock?.data?.month1 ?? stock?.stock?.month1 ?? null;
+  if (Number.isInteger(value)) return value;
+  if (value && typeof value === "object") {
+    for (const key of ["available", "quantity", "count", "stock"]) {
+      const number = Number(value[key]);
+      if (Number.isFinite(number)) return number;
+    }
+  }
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+app.get("/discord-boosts/config", async (_req, res) => {
+  if (!HOLDBOOST_API_KEY || !isPlategaCheckoutEnabled()) {
+    return res.status(200).json({ enabled: false, price: DISCORD_BOOST_PRICE_RUB, currency: "RUB", min: 2, max: 40, step: 2, boostMonths: 1 });
+  }
+  try {
+    const stock = await getDiscordBoostStock(HOLDBOOST_API_KEY);
+    const available = holdBoostMonthOneStock(stock);
+    return res.status(200).json({
+      enabled: available === null || available > 0,
+      available: available === null ? null : available,
+      price: DISCORD_BOOST_PRICE_RUB, currency: "RUB", min: 2, max: 40, step: 2, boostMonths: 1,
+    });
+  } catch {
+    return res.status(200).json({ enabled: false, price: DISCORD_BOOST_PRICE_RUB, currency: "RUB", min: 2, max: 40, step: 2, boostMonths: 1 });
+  }
+});
+
+app.post("/discord-boosts/orders", async (req, res) => {
+  const frontendOrigin = requestFrontendOrigin(req);
+  if (!frontendOrigin) return res.sendStatus(403);
+  if (!req.is("application/json")) return res.sendStatus(415);
+  if (!HOLDBOOST_API_KEY) return res.status(503).json({ error: "holdboost_not_configured" });
+  if (!isPlategaCheckoutEnabled()) return res.status(503).json({ error: "payment_not_configured" });
+  try {
+    const uid = await authenticatedSteamUid(req);
+    const amount = validateDiscordBoostAmount(req.body?.amount);
+    const guildInvite = normalizeDiscordInvite(req.body?.guildInvite);
+    const requestId = req.body?.requestId;
+    if (typeof requestId !== "string" || !/^[0-9a-f-]{36}$/i.test(requestId)) return res.status(400).json({ error: "invalid_request_id" });
+
+    const stock = await getDiscordBoostStock(HOLDBOOST_API_KEY);
+    const available = holdBoostMonthOneStock(stock);
+    if (available !== null && available < amount) return res.status(409).json({ error: "boost_stock_unavailable", available });
+
+    const pending = await db.collection("orders").where("userId", "==", uid).limit(30).get();
+    if (pending.docs.some((doc) => ["creating", "pending"].includes(doc.data()?.status) &&
+        doc.data()?.expiresAt?.toMillis?.() > Date.now())) {
+      return res.status(409).json({ error: "payment_already_pending" });
+    }
+    const profile = await db.collection("users").doc(uid).get();
+    const steamId64 = uid.slice("steam_".length);
+    const displayName = String(profile.data()?.customDisplayName || profile.data()?.displayName || "Rusty.Lub Player").slice(0, 64);
+    const orderId = crypto.randomUUID();
+    const orderRef = db.collection("orders").doc(orderId);
+    const idempotencyRef = db.collection("paymentRequests").doc(sha256(uid + ":" + requestId));
+    const orderLockRef = db.collection("paymentLocks").doc(uid);
+    const total = amount * DISCORD_BOOST_PRICE_RUB;
+    const reservation = await db.runTransaction(async (transaction) => {
+      const [existing, lock] = await Promise.all([transaction.get(idempotencyRef), transaction.get(orderLockRef)]);
+      if (existing.exists) return { existing: true, ...existing.data() };
+      if (lock.exists && isCheckoutLockActive(lock.data())) return { locked: true };
+      const expiresAt = Timestamp.fromMillis(Date.now() + 60 * 60 * 1000);
+      transaction.create(idempotencyRef, { userId: uid, orderId, status: "creating", createdAt: FieldValue.serverTimestamp() });
+      transaction.create(orderRef, {
+        userId: uid, steamId64, displayName, product: "discord_boosts_month1",
+        amount: total, currency: "RUB", boostAmount: amount, boostMonths: 1, guildInvite,
+        status: "creating", createdAt: FieldValue.serverTimestamp(), expiresAt,
+      });
+      transaction.set(orderLockRef, { userId: uid, orderId, status: "creating", expiresAt, updatedAt: FieldValue.serverTimestamp() });
+      return { existing: false, orderId };
+    });
+    if (reservation.locked) return res.status(409).json({ error: "payment_already_pending" });
+    if (reservation.existing) {
+      if (reservation.redirectUrl) return res.status(200).json({ orderId: reservation.orderId, redirectUrl: reservation.redirectUrl });
+      return res.status(409).json({ error: "order_creation_in_progress" });
+    }
+
+    try {
+      const createRequest = buildPlategaCreateRequest({
+        amount: total, orderId, steamId64, displayName,
+        paymentMethod: PLATEGA_PAYMENT_METHOD, frontendOrigin,
+        description: "Rusty.Lub — Discord Boosts (" + amount + " × 1 month)",
+      });
+      const providerResponse = await plategaRequest(PLATEGA_API_BASE.replace(/\/$/, "") + "/transaction/process", {
+        method: "POST", body: JSON.stringify(createRequest),
+      });
+      if (!isSafePlategaRedirect(providerResponse.redirect)) throw new Error("Unsafe Platega redirect URL");
+      if (typeof providerResponse.transactionId !== "string" || !/^[0-9a-f-]{36}$/i.test(providerResponse.transactionId)) {
+        throw new Error("Invalid Platega transaction ID");
+      }
+      await persistCreatedVipOrder({
+        db, orderRef, orderLockRef, idempotencyRef, orderId,
+        providerTransactionId: providerResponse.transactionId, providerStatus: providerResponse.status || "PENDING",
+        redirectUrl: new URL(providerResponse.redirect).toString(), paymentMethod: PLATEGA_PAYMENT_METHOD, FieldValue,
+      });
+      return res.status(201).json({ orderId, redirectUrl: providerResponse.redirect, amount: total, currency: "RUB" });
+    } catch (error) {
+      await db.runTransaction(async (transaction) => {
+        const [currentOrder, currentRequest, lock] = await Promise.all([
+          transaction.get(orderRef), transaction.get(idempotencyRef), transaction.get(orderLockRef),
+        ]);
+        if (currentOrder.exists && currentOrder.data()?.status === "creating") transaction.update(orderRef, { status: "creation_failed", updatedAt: FieldValue.serverTimestamp() });
+        if (currentRequest.exists) transaction.update(idempotencyRef, { status: "failed", updatedAt: FieldValue.serverTimestamp() });
+        if (lock.exists && lock.data()?.orderId === orderId) transaction.update(orderLockRef, {
+          status: "failed", expiresAt: Timestamp.fromMillis(Date.now()), updatedAt: FieldValue.serverTimestamp(),
+        });
+      });
+      console.error("Discord boost payment creation failed:", error?.message || "unknown error");
+      return res.status(502).json({ error: "payment_creation_failed" });
+    }
+  } catch (error) {
+    if (error?.message === "unauthorized") return res.status(401).json({ error: "unauthorized" });
+    if (error?.message === "invalid_boost_amount") return res.status(400).json({ error: "invalid_boost_amount" });
+    if (error?.message === "invalid_discord_invite") return res.status(400).json({ error: "invalid_discord_invite" });
+    if (error?.message === "holdboost_not_configured") return res.status(503).json({ error: "holdboost_not_configured" });
+    console.error("Discord boost order reservation failed:", error?.message || "unknown error");
+    return res.status(500).json({ error: "order_creation_failed" });
+  }
+});
+
+app.get("/discord-boosts/orders/:orderId", async (req, res) => {
+  if (!requestFrontendOrigin(req)) return res.sendStatus(403);
+  try {
+    const uid = await authenticatedSteamUid(req);
+    const orderRef = db.collection("orders").doc(req.params.orderId);
+    const snapshot = await orderRef.get();
+    if (!snapshot.exists || snapshot.data()?.userId !== uid || snapshot.data()?.product !== "discord_boosts_month1") {
+      return res.sendStatus(404);
+    }
+    const order = snapshot.data();
+    const deliveryRef = db.collection("discordBoostDeliveries").doc(snapshot.id);
+    const deliverySnapshot = await deliveryRef.get();
+    const delivery = deliverySnapshot.data() || {};
+    if (delivery.holdBoostOrderId && ["PENDING", "PROCESSING"].includes(delivery.status) && HOLDBOOST_API_KEY) {
+      try {
+        const provider = await getDiscordBoostOrder({ apiKey: HOLDBOOST_API_KEY, orderId: delivery.holdBoostOrderId });
+        const normalized = extractHoldBoostOrder(provider);
+        await deliveryRef.set({ status: normalized.status, progress: normalized.progress, checkedAt: FieldValue.serverTimestamp() }, { merge: true });
+        await orderRef.set({ boostStatus: normalized.status, boostProgress: normalized.progress, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        return res.status(200).json({
+          orderId: snapshot.id, amount: order.boostAmount, total: order.amount, currency: order.currency,
+          status: order.status, boostStatus: normalized.status, progress: normalized.progress,
+        });
+      } catch (error) {
+        console.warn("HoldBoost status lookup failed:", error?.message || "unknown error");
+      }
+    }
+    return res.status(200).json({
+      orderId: snapshot.id, amount: order.boostAmount, total: order.amount, currency: order.currency,
+      status: order.status, boostStatus: delivery.status || order.boostStatus || null,
+      progress: delivery.progress ?? order.boostProgress ?? null,
+    });
+  } catch (error) {
+    return res.status(error?.message === "unauthorized" ? 401 : 500).json({ error: "boost_order_lookup_failed" });
+  }
+});
+
 app.get("/vip/config", async (_req, res) => res.status(200).json({
   enabled: isVipCheckoutEnabled() && await carbonVipBridge.isOnline(),
   price: Number.isInteger(VIP_PRICE_RUB) && VIP_PRICE_RUB > 0 ? VIP_PRICE_RUB : null,
@@ -1895,6 +2068,75 @@ app.post("/payments/platega/callback", async (req, res) => {
     const verified = validatePlategaTransaction(callback, providerTransaction, order, PLATEGA_MERCHANT_ID);
     const status = verified.status;
     const fullyRefunded = isFullyRefunded(verified.refundedAmount, order.amount);
+    if (order.product === "discord_boosts_month1") {
+      const eventRef = db.collection("paymentEvents").doc(paymentEventKey(callback.id, status, callback.refundId || "", verified.refundedAmount));
+      const deliveryRef = db.collection("discordBoostDeliveries").doc(order.id);
+      const orderLockRef = db.collection("paymentLocks").doc(order.userId);
+      let shouldSubmit = false;
+      await db.runTransaction(async (transaction) => {
+        const [currentOrder, eventSnapshot, deliverySnapshot, lockSnapshot] = await Promise.all([
+          transaction.get(orderRef), transaction.get(eventRef), transaction.get(deliveryRef), transaction.get(orderLockRef),
+        ]);
+        if (!currentOrder.exists) throw new Error("Order disappeared during callback processing");
+        if (eventSnapshot.exists && currentOrder.data()?.lastProviderStatus === status) return;
+        if (!eventSnapshot.exists) transaction.create(eventRef, {
+          orderId: order.id, providerTransactionId: callback.id, providerStatus: status,
+          refundId: callback.refundId || null, receivedAt: FieldValue.serverTimestamp(),
+        });
+        const orderStatus = status === "CONFIRMED" ? "paid"
+          : status === "CANCELED" ? "canceled"
+          : status === "DISPUTED" ? "disputed"
+          : status === "CHARGEBACKED" ? "chargebacked"
+          : fullyRefunded ? "refunded" : "partially_refunded";
+        const update = { status: orderStatus, lastProviderStatus: status, refundedAmount: verified.refundedAmount, updatedAt: FieldValue.serverTimestamp() };
+        if (status === "CONFIRMED") {
+          update.paidAt = FieldValue.serverTimestamp();
+          if (!deliverySnapshot.exists) {
+            transaction.create(deliveryRef, {
+              userId: order.userId, orderId: order.id, status: "SUBMITTING",
+              createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+            });
+            update.boostStatus = "SUBMITTING";
+            shouldSubmit = true;
+          } else {
+            update.boostStatus = deliverySnapshot.data()?.status || "SUBMITTING";
+          }
+        } else if (["DISPUTED", "CHARGEBACKED"].includes(status) || fullyRefunded) {
+          update.boostReviewRequired = true;
+        }
+        if (lockSnapshot.exists && lockSnapshot.data()?.orderId === order.id) transaction.update(orderLockRef, {
+          status: orderStatus, expiresAt: Timestamp.fromMillis(Date.now()), updatedAt: FieldValue.serverTimestamp(),
+        });
+        transaction.update(orderRef, update);
+      });
+      if (shouldSubmit) {
+        try {
+          const provider = await createDiscordBoostOrder({
+            apiKey: HOLDBOOST_API_KEY, guildInvite: order.guildInvite, amount: order.boostAmount,
+          });
+          const normalized = extractHoldBoostOrder(provider);
+          if (!normalized.orderId) throw new Error("HoldBoost response did not contain an order ID");
+          await deliveryRef.set({
+            holdBoostOrderId: normalized.orderId, status: normalized.status, progress: normalized.progress,
+            providerCreatedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+          }, { merge: true });
+          await orderRef.set({
+            holdBoostOrderId: normalized.orderId, boostStatus: normalized.status, boostProgress: normalized.progress,
+            updatedAt: FieldValue.serverTimestamp(),
+          }, { merge: true });
+        } catch (error) {
+          await deliveryRef.set({
+            status: "FAILED", failureCode: error?.message || "holdboost_order_failed",
+            updatedAt: FieldValue.serverTimestamp(),
+          }, { merge: true });
+          await orderRef.set({
+            boostStatus: "FAILED", boostFailure: "delivery_failed", updatedAt: FieldValue.serverTimestamp(),
+          }, { merge: true });
+          console.error("Paid Discord boost delivery failed:", error?.message || "unknown error");
+        }
+      }
+      return res.sendStatus(200);
+    }
     const eventRef = db.collection("paymentEvents").doc(paymentEventKey(callback.id, status, callback.refundId || "", verified.refundedAmount));
     const userEntitlements = await db.collection("entitlements").where("userId", "==", order.userId).limit(20).get();
     const existingEntitlementDoc = [...userEntitlements.docs].sort((a, b) =>
