@@ -27,3 +27,24 @@ test("only resolves exact allowlisted browser origins", () => {
   assert.equal(resolveFrontendOrigin("https://evil.example", allowed), null);
   assert.equal(resolveFrontendOrigin(undefined, allowed), null);
 });
+
+
+test("resolves Discord form navigation with Origin, trusted Referer, or canonical fallback", () => {
+  const allowed = parseFrontendOrigins(
+    "https://rusty-lub.online",
+    "https://rusty-lub.ru;https://www.rusty-lub.online",
+  );
+  assert.equal(resolveDiscordFrontendOrigin(
+    { headers: { origin: "https://rusty-lub.ru" } }, allowed, "https://rusty-lub.online",
+  ), "https://rusty-lub.ru");
+  assert.equal(resolveDiscordFrontendOrigin(
+    { headers: { referer: "https://www.rusty-lub.online/link/" } }, allowed, "https://rusty-lub.online",
+  ), "https://www.rusty-lub.online");
+  assert.equal(resolveDiscordFrontendOrigin(
+    { headers: {} }, allowed, "https://rusty-lub.online",
+  ), "https://rusty-lub.online");
+  assert.equal(resolveDiscordFrontendOrigin(
+    { headers: { origin: "https://evil.example", referer: "https://rusty-lub.online/link/" } },
+    allowed, "https://rusty-lub.online",
+  ), null);
+});
