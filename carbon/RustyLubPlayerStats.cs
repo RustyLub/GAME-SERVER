@@ -22,6 +22,7 @@ namespace Oxide.Plugins
         private readonly Dictionary<ulong, DateTime> _sessions = new Dictionary<ulong, DateTime>();
         private readonly HashSet<ulong> _lootedContainers = new HashSet<ulong>();
         private readonly Dictionary<ulong, HashSet<ulong>> _vendingCustomers = new Dictionary<ulong, HashSet<ulong>>();
+        private readonly Dictionary<ulong, ulong> _recyclerUsers = new Dictionary<ulong, ulong>();
         private List<Dictionary<string, object>> _queue = new List<Dictionary<string, object>>();
         private Timer _retryTimer;
         private Timer _flushTimer;
@@ -696,15 +697,36 @@ namespace Oxide.Plugins
             if (prefab != "grenade.beancan.deployed") Add(player, "explosivesThrown");
         }
 
-        private void OnLootEntity(BasePlayer player, LootContainer container)
+        private void OnLootEntity(BasePlayer player, BaseEntity targetEntity)
         {
-            if (!IsValidPlayer(player) || container == null || container.net == null) return;
+            if (!IsValidPlayer(player) || targetEntity == null) return;
+
+            Recycler recycler = targetEntity as Recycler;
+            if (recycler != null && recycler.net != null)
+                _recyclerUsers[recycler.net.ID.Value] = player.userID;
+
+            LootContainer container = targetEntity as LootContainer;
+            if (container == null || container.net == null) return;
             string prefab = container.ShortPrefabName ?? "";
             bool airdrop = prefab == "supply_drop";
-            if (!airdrop && !prefab.Contains("crate")) return;
+            if (!airdrop && prefab.IndexOf("crate", StringComparison.OrdinalIgnoreCase) < 0) return;
             ulong id = container.net.ID.Value;
             if (!_lootedContainers.Add(id)) return;
             Add(player, airdrop ? "airdropsLooted" : "cratesLooted");
+        }
+
+        private object OnItemRecycleAmount(Item slot, int amount, Recycler recycler)
+        {
+            if (slot == null || slot.info == null || slot.info.Blueprint == null || recycler == null || amount <= 0) return null;
+            int scrapPerItem = slot.info.Blueprint.scrapFromRecycle;
+            if (scrapPerItem <= 0) return null;
+            ulong recyclerId = recycler.net == null ? 0UL : recycler.net.ID.Value;
+            ulong playerId;
+            if (_recyclerUsers.TryGetValue(recyclerId, out playerId))
+                AddById(playerId, "", "recyclerScrap", scrapPerItem * amount);
+            else if (recycler.OwnerID >= 76561197960265728UL && recycler.OwnerID <= 76561202255233023UL)
+                AddById(recycler.OwnerID, "", "recyclerScrap", scrapPerItem * amount);
+            return null;
         }
 
         private void OnCrateHackEnd(HackableLockedCrate crate)
