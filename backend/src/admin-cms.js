@@ -57,7 +57,8 @@ export function validateServerInput(input) {
   const battleMetricsId = String(input.battleMetricsId || "").trim();
   const rustMapsUrl = String(input.rustMapsUrl || "").trim();
   const rustMapsImageUrl = String(input.rustMapsImageUrl || "").trim();
-  const validAddress = address.split(".").length === 4 && address.split(".").every(part => /^\\d{1,3}$/.test(part) && Number(part) <= 255);\n  const validHttps = (value) => {
+  const validAddress = address.split(".").length === 4 && address.split(".").every(part => /^\d{1,3}$/.test(part) && Number(part) <= 255);
+  const validHttps = (value) => {
     if (!value) return true;
     try {
       const url = new URL(value);
