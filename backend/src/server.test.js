@@ -316,3 +316,24 @@ test("own statistics require a Steam sign-in", async () => {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+test("public leaderboard consent cannot be read or changed without Steam sign-in", async () => {
+  const server = createServer(app);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const address = server.address();
+    const base = `http://127.0.0.1:${address.port}`;
+    const headers = { Origin: "https://rusty-lub.online" };
+    const read = await fetch(base + "/me/player-stats/public-consent", { headers });
+    assert.equal(read.status, 401);
+    const update = await fetch(base + "/me/player-stats/public-consent", {
+      method: "POST",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: true }),
+    });
+    assert.equal(update.status, 401);
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
