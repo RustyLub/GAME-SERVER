@@ -48,14 +48,15 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
   }, []);
 
   useEffect(() => {
-    if (!user || !db) { setOrders([]); return; }
+    const firestore = db;
+    if (!user || !firestore) { setOrders([]); return; }
     let active = true;
     let loading = false;
     const refresh = async () => {
       if (loading) return;
       loading = true;
       try {
-        const snapshot = await getDocs(query(collection(db, "orders"), where("userId", "==", user.uid), orderBy("createdAt", "desc"), limit(30)));
+        const snapshot = await getDocs(query(collection(firestore, "orders"), where("userId", "==", user.uid), orderBy("createdAt", "desc"), limit(30)));
         const rows = snapshot.docs
           .filter((item) => item.data()?.product === "discord_boosts_month1")
           .map((item) => ({ id: item.id, ...item.data() } as BoostOrder));
@@ -66,7 +67,7 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
             headers: { Authorization: "Bearer " + token }, cache: "no-store",
           }).catch(() => null)));
         if (active && rows.length) {
-          const latest = await getDocs(query(collection(db, "orders"), where("userId", "==", user.uid), orderBy("createdAt", "desc"), limit(30)));
+          const latest = await getDocs(query(collection(firestore, "orders"), where("userId", "==", user.uid), orderBy("createdAt", "desc"), limit(30)));
           setOrders(latest.docs.filter((item) => item.data()?.product === "discord_boosts_month1")
             .map((item) => ({ id: item.id, ...item.data() } as BoostOrder)));
         }
