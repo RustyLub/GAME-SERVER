@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseFrontendOrigins, resolveFrontendOrigin } from "./frontend-origin.js";
+import { parseFrontendOrigins, resolveFrontendOrigin, resolveDiscordFrontendOrigin } from "./frontend-origin.js";
 
 test("parses and deduplicates the primary and secondary HTTPS frontend origins", () => {
   const allowed = parseFrontendOrigins(
