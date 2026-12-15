@@ -234,7 +234,8 @@ async function createOrUpdateSteamUser(steamId64) {
   const profileRef = db.collection("users").doc(uid);
   const existingProfile = await profileRef.get();
   const existingData = existingProfile.data() || {};
-  const displayName = profile?.displayName || existingData.displayName || null;
+  const storedDisplayName = existingData.displayName === "Steam Player" ? null : existingData.displayName;
+  const displayName = profile?.displayName || storedDisplayName || null;
   const avatarUrl = profile?.avatarUrl || existingData.avatarUrl || null;
 
   try {
