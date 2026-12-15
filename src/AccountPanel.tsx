@@ -6,8 +6,8 @@ import { auth, db } from "./lib/firebase";
 import RustoriaProfile from "./components/RustoriaProfile";
 
 type SteamProfile = { displayName?: string; steamId?: string; avatarUrl?: string; discordId?: string; discordUsername?: string; discordAvatarUrl?: string; discordGuildJoinStatus?: string };
-type OrderRow = { id: string; status?: string; amount?: number; currency?: string; createdAt?: { toDate?: () => Date } };
-type VipConfig = { enabled: boolean; price: number | null; currency: string; durationDays: number };
+type OrderRow = { id: string; status?: string; amount?: number; currency?: string; createdAt?: string | { toDate?: () => Date } };
+type VipConfig = { enabled: boolean; mode?: string; charged?: boolean; price: number | null; currency: string; durationDays: number };
 type VipEntitlement = { id: string; status: string; expiresAt: string | null };
 function statusLabel(status: string | undefined, english: boolean) {
   const labels: Record<string, [string, string]> = {
@@ -174,13 +174,17 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     }).catch(() => {
       if (active) setError(t("Не удалось загрузить Steam-профиль с сервера.", "Could not load the Steam profile from the server."));
     });
-    getDocs(query(collection(db, "orders"), where("userId", "==", user.uid), orderBy("createdAt", "desc"), limit(10)))
-      .then((snapshot) => { if (active) setOrders(snapshot.docs.map((item) => ({ id: item.id, ...item.data() } as OrderRow))); })
-      .catch(() => { if (active) setOrders([]); });
-    user.getIdToken().then((token) => fetch(apiBase + "/vip/me", { headers: { Authorization: "Bearer " + token } }))
-      .then((response) => response.ok ? response.json() : null)
-      .then((data) => { if (active) setVipEntitlement(data?.entitlement || null); })
-      .catch(() => { if (active) setVipEntitlement(null); });
+    user.getIdToken().then((token) => fetch(apiBase + "/vip/me", {
+      headers: { Authorization: "Bearer " + token }, cache: "no-store",
+    })).then((response) => response.ok ? response.json() : null)
+      .then((data) => {
+        if (!active) return;
+        setVipEntitlement(data?.entitlement || null);
+        setOrders(Array.isArray(data?.orders) ? data.orders : []);
+      })
+      .catch(() => {
+        if (active) { setVipEntitlement(null); setOrders([]); }
+      });
     user.getIdToken().then((token) => fetch(apiBase + "/me/player-stats/public-consent", {
       headers: { Authorization: "Bearer " + token },
       cache: "no-store",
@@ -298,37 +302,50 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   async function purchaseVip() {
     setMessage(""); setError("");
     if (!vipConfig?.enabled) {
-      setMessage(t("Оплата пока недоступна: мы подключаем платёжную систему. Покупка откроется в ближайшее время, деньги сейчас не списываются.", "Payment is not available yet: we are connecting the payment system. Purchases will open soon, and nothing is charged now."));
+      setMessage(t(
+        "Бета-покупка временно недоступна: Carbon-плагин сервера не подключён. Деньги не списываются.",
+        "Beta checkout is temporarily unavailable because the server's Carbon plugin is offline. No money is charged."
+      ));
       return;
     }
     if (!auth?.currentUser || !apiBase) {
-      setMessage(t("Чтобы купить пропуск, сначала войди через Steam: он привяжется к твоему аккаунту.", "Sign in with Steam first, so the pass is tied to your account."));
+      setMessage(t("Чтобы оформить тестовый пропуск, сначала войди через Steam.", "Sign in through Steam to create a Beta test pass."));
       return;
     }
-    setBusy(true); setError("");
+    setBusy(true);
     try {
       const token = await auth.currentUser.getIdToken();
-      const response = await fetch(apiBase + "/payments/orders", {
-        method: "POST", credentials: "include",
+      const response = await fetch(apiBase + "/vip/order", {
+        method: "POST",
         headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
         body: JSON.stringify({ requestId: window.crypto.randomUUID() }),
       });
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok || typeof payload.redirectUrl !== "string") {
+      if (!response.ok || payload.mode !== "beta" || payload.charged !== false) {
         const errors: Record<string, string> = {
-          vip_checkout_not_configured: t("Магазин ещё не настроен.", "Store is not configured yet."),
-          vip_already_active: t("У тебя уже действует VIP Queue Pass.", "You already have an active VIP Queue Pass."),
-          payment_already_pending: t("У тебя уже есть незавершённый платёж.", "You already have a pending payment."),
+          carbon_bridge_not_configured: t("Связь с Carbon-плагином ещё не настроена.", "Carbon plugin connection is not configured yet."),
+          carbon_bridge_offline: t("Carbon-плагин сервера сейчас не отвечает.", "The server Carbon plugin is currently offline."),
         };
-        throw new Error(errors[payload.error] || t("Не удалось создать платёж.", "Could not create payment."));
+        throw new Error(errors[payload.error] || t("Не удалось создать тестовый заказ.", "Could not create the Beta test order."));
       }
-      window.location.assign(payload.redirectUrl);
+      setVipEntitlement(payload.entitlement || null);
+      setOrders((current) => [{
+        id: payload.orderId,
+        status: "test_created",
+        amount: payload.amount,
+        currency: payload.currency || "RUB",
+        createdAt: new Date().toISOString(),
+      }, ...current].slice(0, 10));
+      setMessage(t(
+        "Тестовый VIP Queue Pass оформлен. 180 ₽ указаны для теста, деньги не списаны. Срок — 10 дней.",
+        "VIP Queue Pass Beta test created. 180 RUB is a test amount; no money was charged. Duration: 10 days."
+      ));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("Ошибка создания платежа.", "Payment creation failed."));
+      setError(cause instanceof Error ? cause.message : t("Ошибка тестового заказа.", "Beta test order failed."));
+    } finally {
       setBusy(false);
     }
   }
-
 
   async function logout() {
     if (!auth) return;
@@ -357,11 +374,11 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     {user ? <>
       {vipEntitlement?.status === "active" && vipEntitlement.expiresAt
         ? <p className="store-checkout-status">{t("VIP Queue Pass активен до", "VIP Queue Pass active until")} {new Date(vipEntitlement.expiresAt).toLocaleString(en ? "en-GB" : "ru-RU")}</p>
-        : <p className="store-checkout-copy">{t("Для оформления покупки войди через Steam.", "Sign in through Steam to complete your purchase.")}</p>}
-      <button className="btn btn-red store-buy-button" type="button" onClick={purchaseVip} disabled={vipEntitlement?.status === "active"}>{t("КУПИТЬ ЗА ", "BUY FOR ")}{vipConfig?.price ?? VIP_PRICE_RUB} ₽</button>
+        : <p className="store-checkout-copy">{t("Тестовая покупка доступна после входа через Steam.", "Sign in through Steam to create a Beta test order.")}</p>}
+      <button className="btn btn-red store-buy-button" type="button" onClick={purchaseVip} >{t("ТЕСТ · ", "BETA · ")}{vipConfig?.price ?? VIP_PRICE_RUB} ₽</button>
       {orders.length > 0 && <div className="store-order-history"><small>{t("ПОСЛЕДНИЕ ЗАКАЗЫ", "RECENT ORDERS")}</small>{orders.slice(0,3).map((order) => <div className="account-order" key={order.id}><span>#{order.id.slice(0,10)}</span><b>{order.amount != null ? order.amount + " " + (order.currency || "RUB") : "—"}</b><em>{statusLabel(order.status,en)}</em></div>)}</div>}
     </> : <>
-      <p className="store-checkout-copy">{t("Войди через Steam, чтобы оформить VIP Queue Pass.", "Sign in through Steam to purchase the VIP Queue Pass.")}</p>
+      <p className="store-checkout-copy">{t("Войди через Steam, чтобы оформить тестовый VIP Queue Pass.", "Sign in through Steam to create a VIP Queue Pass Beta test.")}</p>
       <button className="btn btn-red store-buy-button" type="button" onClick={purchaseVip}>{t("КУПИТЬ ЗА ", "BUY FOR ")}{vipConfig?.price ?? VIP_PRICE_RUB} ₽</button>
       <button className="btn btn-steam store-buy-button" type="button" onClick={loginWithSteam}>{t("ВОЙТИ ЧЕРЕЗ STEAM", "SIGN IN WITH STEAM")}</button>
     </>}
@@ -379,8 +396,8 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     onUnlinkDiscord={unlinkDiscord}
     discordLinked={!!profile.discordId}
     ordersPanel={      <section className="account-orders-panel">
-        <section className="account-vip"><small>{t("RUSTY.LUB STORE", "RUSTY.LUB STORE")}</small><h2>VIP QUEUE PASS · 7 {t("ДНЕЙ", "DAYS")}</h2><p>{t("Штатное право пропуска очереди Rust. Без предметов, повышенных рейтов и игровых плагинов. Свободный слот не гарантируется.", "Native Rust queue-skip permission. No items, boosted rates or game plugins. A free slot is not guaranteed.")}</p>{vipEntitlement?.status === "active" && vipEntitlement.expiresAt ? <p className="vip-entitlement-status">{t("АКТИВЕН ДО", "ACTIVE UNTIL")} {new Date(vipEntitlement.expiresAt).toLocaleString(en ? "en-GB" : "ru-RU")}</p> : vipEntitlement && !["expired", "revoked"].includes(vipEntitlement.status) ? <p className="vip-entitlement-status">{t("СТАТУС ПРОПУСКА", "PASS STATUS")}: {statusLabel(vipEntitlement.status, en)}</p> : null}{vipConfig?.enabled ? <button className="btn btn-red" type="button" onClick={purchaseVip} disabled={busy || vipEntitlement?.status === "active"}>{t("КУПИТЬ ЗА", "BUY FOR")} {vipConfig.price} {vipConfig.currency}</button> : <p className="account-disclaimer">{t("Покупка пока недоступна.", "Checkout is not available yet.")}</p>}</section>
-        <section className="account-orders"><small>{t("ИСТОРИЯ ЗАКАЗОВ", "ORDER HISTORY")}</small>{orders.length ? orders.map((order) => <div className="account-order" key={order.id}><span>#{order.id.slice(0, 10)}</span><b>{order.amount != null ? order.amount + " " + (order.currency || "RUB") : "—"}</b><em>{statusLabel(order.status, en)}</em>{order.createdAt?.toDate && <time>{order.createdAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")}</time>}</div>) : <p>{t("Заказов пока нет.", "No orders yet.")}</p>}</section>
+        <section className="account-vip"><small>{t("RUSTY.LUB STORE", "RUSTY.LUB STORE")}</small><h2>VIP QUEUE PASS · 10 {t("ДНЕЙ", "DAYS")}</h2><p>{t("Штатное право пропуска очереди Rust. Без предметов, повышенных рейтов и игровых плагинов. Свободный слот не гарантируется.", "Native Rust queue-skip permission. No items, boosted rates or game plugins. A free slot is not guaranteed.")}</p>{vipEntitlement?.status === "active" && vipEntitlement.expiresAt ? <p className="vip-entitlement-status">{t("АКТИВЕН ДО", "ACTIVE UNTIL")} {new Date(vipEntitlement.expiresAt).toLocaleString(en ? "en-GB" : "ru-RU")}</p> : vipEntitlement && !["expired", "revoked"].includes(vipEntitlement.status) ? <p className="vip-entitlement-status">{t("СТАТУС ПРОПУСКА", "PASS STATUS")}: {statusLabel(vipEntitlement.status, en)}</p> : null}{vipConfig?.enabled ? <button className="btn btn-red" type="button" onClick={purchaseVip} disabled={busy || vipEntitlement?.status === "active"}>{t("КУПИТЬ ЗА", "BUY FOR")} {vipConfig.price} {vipConfig.currency}</button> : <p className="account-disclaimer">{t("Покупка пока недоступна.", "Checkout is not available yet.")}</p>}</section>
+        <section className="account-orders"><small>{t("ИСТОРИЯ ЗАКАЗОВ", "ORDER HISTORY")}</small>{orders.length ? orders.map((order) => <div className="account-order" key={order.id}><span>#{order.id.slice(0, 10)}</span><b>{order.amount != null ? order.amount + " " + (order.currency || "RUB") : "—"}</b><em>{statusLabel(order.status, en)}</em>{order.createdAt && <time>{new Date(typeof order.createdAt === "string" ? order.createdAt : order.createdAt.toDate?.() || "").toLocaleDateString(en ? "en-GB" : "ru-RU")}</time>}</div>) : <p>{t("Заказов пока нет.", "No orders yet.")}</p>}</section>
         <section className="account-public-stats">
           <small>{t("ПУБЛИЧНЫЙ РЕЙТИНГ", "PUBLIC LEADERBOARD")}</small>
           {publicStatsConsent === null && <p className="account-disclaimer">{t("Загружаем настройку публикации…", "Loading publication setting…")}</p>}
