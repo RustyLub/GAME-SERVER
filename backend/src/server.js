@@ -1642,14 +1642,16 @@ app.post("/internal/carbon/ack", requireCarbon, async (req, res) => {
 
       if (type === "grant") {
         const orderRef = db.collection("vipOrders").doc(job.transactionId || id);
+        const orderSnapshot = await transaction.get(orderRef);
         if (success && entitlementSnapshot.exists && expiry > now) {
           transaction.set(entitlementRef, { status: "active", updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-          transaction.set(orderRef, { status: "delivered", deliveredAt: FieldValue.serverTimestamp() }, { merge: true });
+          if (orderSnapshot.exists) transaction.set(orderRef, { status: "delivered", deliveredAt: FieldValue.serverTimestamp() }, { merge: true });
           transaction.set(jobRef, {
             status: "completed", completedAt: FieldValue.serverTimestamp(),
             leaseToken: FieldValue.delete(), leaseUntil: FieldValue.delete(),
           }, { merge: true });
         } else if (success) {
+          if (entitlementSnapshot.exists) transaction.set(entitlementRef, { status: "expired", updatedAt: FieldValue.serverTimestamp() }, { merge: true });
           transaction.set(jobRef, {
             status: "expired", completedAt: FieldValue.serverTimestamp(),
             leaseToken: FieldValue.delete(), leaseUntil: FieldValue.delete(),
