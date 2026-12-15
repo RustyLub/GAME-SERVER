@@ -1174,3 +1174,25 @@ body { background:#f4f6f8; color:#252c35; }
 .my-stats .stats-table th { color:#748090; }
 .my-stats .stats-table tbody tr:hover { background:#f6f8fa; }
 .my-stats .stats-message { color:#536171; }
+
+/* Compact server overview used on the home page and server directory. */
+.server-overview { margin-top:24px; padding:clamp(20px,3vw,30px); }
+.server-overview-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:24px; }
+.server-overview-heading > div { min-width:0; }
+.server-overview-heading .eyebrow { margin-bottom:8px; color:#8993a1; font-size:12px; font-weight:800; letter-spacing:.12em; }
+.server-overview-heading h2 { margin-bottom:10px; }
+.server-overview-heading p { color:#657181; }
+.server-overview-details { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr); gap:clamp(22px,4vw,48px); margin-top:20px; padding-top:20px; border-top:1px solid #e5e9ee; }
+.server-overview-details h3 { margin:0 0 14px; font-size:25px; }
+.server-overview .facts { margin:0; }
+.server-overview-rules,.server-overview-time { margin:14px 0 0; color:#657181; }
+.server-overview-battlemetrics { display:flex; align-items:center; justify-content:space-between; gap:20px; margin-top:20px; padding-top:18px; border-top:1px solid #e5e9ee; }
+.server-overview-battlemetrics .battlemetrics-links { margin:0 !important; }
+.server-overview-battlemetrics .battlemetrics-links > a { max-width:560px; }
+.server-overview-battlemetrics .battlemetrics-links img { max-width:100%; }
+@media(max-width:720px) {
+  .server-overview-heading { flex-direction:column; }
+  .server-overview-heading > .btn { width:100%; text-align:center; }
+  .server-overview-details { grid-template-columns:1fr; }
+  .server-overview-battlemetrics { align-items:flex-start; flex-direction:column; }
+}
