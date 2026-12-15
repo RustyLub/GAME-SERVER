@@ -735,7 +735,7 @@ namespace Oxide.Plugins
         private object OnItemRecycleAmount(Item slot, int amount, Recycler recycler)
         {
             if (slot == null || slot.info == null || slot.info.Blueprint == null || recycler == null || amount <= 0) return null;
-            int scrapPerItem = slot.info.Blueprint.scrapFromRecycle;
+            int scrapPerItem = Convert.ToInt32(slot.info.Blueprint.scrapFromRecycle);
             if (scrapPerItem <= 0) return null;
             ulong recyclerId = recycler.net == null ? 0UL : recycler.net.ID.Value;
             ulong playerId;
