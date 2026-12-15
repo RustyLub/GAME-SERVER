@@ -4,11 +4,11 @@ import { auth } from "./lib/firebase";
 import { SITE_CONFIG, isNoindexRoute } from "./config/site";
 import { WipeBanner } from "./components/Server";
 import {
-  HomePage, ServersPage, ServerDetailsPage, WipesPage, RulesPage, SupportPage, PrivacyPage, CookiesPage, TermsPage,
+  HomePage, ServersPage, CommunityPage, ServerDetailsPage, WipesPage, RulesPage, SupportPage, PrivacyPage, CookiesPage, TermsPage,
   AccountPage, LinkPage, LeaderboardsPage, StorePage, NotFoundPage, pageMeta,
 } from "./pages/Pages";
 import {
-  HomePageEn, ServersPageEn, ServerDetailsPageEn, WipesPageEn, RulesPageEn, SupportPageEn, PrivacyPageEn, CookiesPageEn,
+  HomePageEn, ServersPageEn, CommunityPageEn, ServerDetailsPageEn, WipesPageEn, RulesPageEn, SupportPageEn, PrivacyPageEn, CookiesPageEn,
   TermsPageEn, AccountPageEn, LinkPageEn, LeaderboardsPageEn, StorePageEn, NotFoundPageEn,
 } from "./pages/EnglishPages";
 
@@ -18,14 +18,14 @@ const ruNav: readonly NavEntry[] = [
   ["/", "Главная"],
   { label: "Серверы", items: [["/servers", "Servers"], ["/leaderboards", "Leaderboards"], ["/wipes", "Map Votes"], ["/leaderboards", "Clans"]] },
   ["/store", "Магазин"],
-  { label: "Сообщество", items: [["/rules", "Правила"], ["/link", "Привязка аккаунтов"]] },
+  { label: "Сообщество", items: [["/community", "Новости"], ["/rules", "Правила"], ["/link", "Привязка аккаунтов"]] },
   { label: "Поддержка", items: [["/support", "Поддержка"], ["/support", "Discord"]] },
 ];
 const enNav: readonly NavEntry[] = [
   ["/", "Home"],
   { label: "Servers", items: [["/servers", "Servers"], ["/leaderboards", "Leaderboards"], ["/wipes", "Map Votes"], ["/clans", "Clans"]] },
   ["/store", "Store"],
-  { label: "Community", items: [["/rules", "Rules"], ["/link", "Link Accounts"]] },
+  { label: "Community", items: [["/community", "News"], ["/rules", "Rules"], ["/link", "Link Accounts"]] },
   { label: "Support", items: [["/support", "Support"], ["/support", "Discord"]] },
 ];
 function App({ initialPath }: { initialPath?: string } = {}) {
@@ -97,13 +97,13 @@ function App({ initialPath }: { initialPath?: string } = {}) {
   }, [path, isEnglish]);
 
   const ruPages: Record<string, ReactNode> = {
-    "/": <HomePage />, "/servers": <ServersPage />, "/wipes": <WipesPage />,
+    "/": <HomePage />, "/servers": <ServersPage />, "/community": <CommunityPage />, "/wipes": <WipesPage />,
     "/rules": <RulesPage />, "/support": <SupportPage />, "/privacy": <PrivacyPage />, "/cookies": <CookiesPage />,
     "/terms": <TermsPage />, "/account": <AccountPage />, "/link": <LinkPage />,
     "/leaderboards": <LeaderboardsPage />, "/store": <StorePage />,
   };
   const enPages: Record<string, ReactNode> = {
-    "/": <HomePageEn />, "/servers": <ServersPageEn />, "/wipes": <WipesPageEn />,
+    "/": <HomePageEn />, "/servers": <ServersPageEn />, "/community": <CommunityPageEn />, "/wipes": <WipesPageEn />,
     "/rules": <RulesPageEn />, "/support": <SupportPageEn />, "/privacy": <PrivacyPageEn />, "/cookies": <CookiesPageEn />,
     "/terms": <TermsPageEn />, "/account": <AccountPageEn />, "/link": <LinkPageEn />,
     "/leaderboards": <LeaderboardsPageEn />, "/store": <StorePageEn />,
