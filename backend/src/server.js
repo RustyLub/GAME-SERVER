@@ -823,18 +823,21 @@ app.get("/public/player-stats", async (req, res) => {
       if (!doc.exists) return [];
       const data = doc.data();
       const consent = consentSnapshot.docs[index].data();
-      if (data.publicStatsEnabled !== true || !consent.dataCategories?.includes("displayName") || !consent.dataCategories?.includes("gameStatistics")) return [];
+      if (data.publicStatsEnabled !== true || !Array.isArray(consent.dataCategories) || consent.dataCategories.length === 0) return [];
+      const showName = consent.dataCategories.includes("displayName");
+      const showStats = consent.dataCategories.includes("gameStatistics");
       const kills = Number(data.kills || 0);
       const deaths = Number(data.deaths || 0);
       return [{
         publicId: consent.publicId || doc.id,
         ...(consent.dataCategories.includes("steamProfileLink") ? { steamId64: doc.id } : {}),
-        displayName: safePlayerName(data.displayName) || "Unknown player",
-        kills, deaths,
-        kd: deaths > 0 ? Number((kills / deaths).toFixed(2)) : kills,
-        playtimeSeconds: Number(data.playtimeSeconds || 0),
-        resourcesGathered: Number(data.resourcesGathered || 0),
-        pvpKills: Number(data.pvpKills || 0),
+        displayName: showName ? (safePlayerName(data.displayName) || "Unknown player") : "__anonymous__",
+        kills: showStats ? kills : null,
+        deaths: showStats ? deaths : null,
+        kd: showStats ? (deaths > 0 ? Number((kills / deaths).toFixed(2)) : kills) : null,
+        playtimeSeconds: showStats ? Number(data.playtimeSeconds || 0) : null,
+        resourcesGathered: showStats ? Number(data.resourcesGathered || 0) : null,
+        pvpKills: showStats ? Number(data.pvpKills || 0) : null,
       }];
     });
     rows.sort((a, b) => Number(b[sort] || 0) - Number(a[sort] || 0) || a.displayName.localeCompare(b.displayName));
