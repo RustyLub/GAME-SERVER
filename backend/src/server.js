@@ -891,28 +891,39 @@ app.post("/admin/users/:steamId64/vip-revoke", async (req, res) => {
     const data = profile.data() || {};
     const displayName = String(data.customDisplayName || data.displayName || "Rusty.Lub Player").slice(0, 64);
     const entitlements = await db.collection("entitlements").where("userId", "==", uid).limit(20).get();
-    const active = entitlements.docs.filter((doc) => ["active", "grant_pending", "revoke_pending"].includes(doc.data()?.status))
-      .sort((a, b) => (b.data()?.expiresAt?.toMillis?.() || Number.MAX_SAFE_INTEGER) - (a.data()?.expiresAt?.toMillis?.() || Number.MAX_SAFE_INTEGER))[0];
-    if (!active) return res.status(409).json({ error: "vip_not_active" });
+    const candidates = entitlements.docs.filter((doc) =>
+      ["active", "grant_pending", "revoke_pending"].includes(doc.data()?.status));
+    if (!candidates.length) return res.status(409).json({ error: "vip_not_active" });
     const actionId = crypto.randomUUID();
-    await db.runTransaction(async (transaction) => {
-      const current = await transaction.get(active.ref);
-      if (!current.exists || !["active", "grant_pending", "revoke_pending"].includes(current.data()?.status)) throw new Error("vip_not_active");
-      transaction.update(active.ref, {
-        status: "revoke_pending", revokeToStatus: "revoked",
-        actionDurationLabel: current.data()?.permanent === true ? "Навсегда" :
-          (Number(current.data()?.actionDurationDays) > 0 ? Number(current.data().actionDurationDays) + " дней" : "10 дней"),
-        permanent: false, actionType: "revoke", actionReason: reason,
-        actionActor: adminUid, actionId, displayName, steamId64,
-        processingToken: FieldValue.delete(), processingUntil: FieldValue.delete(),
-        updatedAt: FieldValue.serverTimestamp(),
-      });
+    const revokedCount = await db.runTransaction(async (transaction) => {
+      const snapshots = await Promise.all(candidates.map((doc) => transaction.get(doc.ref)));
+      const currentRecords = snapshots
+        .map((snapshot, index) => ({ snapshot, ref: candidates[index].ref }))
+        .filter(({ snapshot }) => snapshot.exists &&
+          ["active", "grant_pending", "revoke_pending"].includes(snapshot.data()?.status));
+      if (!currentRecords.length) throw new Error("vip_not_active");
+
+      for (const { snapshot, ref } of currentRecords) {
+        const current = snapshot.data() || {};
+        transaction.update(ref, {
+          status: "revoke_pending", revokeToStatus: "revoked",
+          actionDurationLabel: current.permanent === true ? "Навсегда" :
+            (Number(current.actionDurationDays) > 0 ? Number(current.actionDurationDays) + " дней" : "10 дней"),
+          permanent: false, actionType: "revoke", actionReason: reason,
+          actionActor: adminUid, actionId, displayName, steamId64,
+          processingToken: FieldValue.delete(), processingUntil: FieldValue.delete(),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
       transaction.create(db.collection("adminVipRevocations").doc(actionId), {
         actionId, adminUid, targetUserId: uid, steamId64, displayName,
+        affectedEntitlements: currentRecords.map(({ ref }) => ref.id),
+        affectedCount: currentRecords.length,
         reason, source: "admin_manual", createdAt: FieldValue.serverTimestamp(),
       });
+      return currentRecords.length;
     });
-    return res.status(202).json({ ok: true, steamId64, status: "revoke_pending", actionId });
+    return res.status(202).json({ ok: true, steamId64, status: "revoke_pending", actionId, affected: revokedCount });
   } catch (error) {
     if (error?.message === "vip_not_active") return res.status(409).json({ error: "vip_not_active" });
     console.error("Admin VIP revoke failed:", error?.message || "unknown error");
