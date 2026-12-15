@@ -1639,28 +1639,48 @@ app.get("/internal/carbon/jobs", async (req, res) => {
   }
 });
 
-const VIP_DISCORD_LOG_CHANNEL_ID = "1582384474753208392";
+const VIP_DISCORD_WEBHOOK_URL = process.env.VIP_DISCORD_WEBHOOK_URL?.trim() || "";
 async function sendVipDiscordLog({ action, steamId64, displayName, duration, reason, occurredAt }) {
-  if (!DISCORD_BOT_TOKEN) {
-    console.error("[VIP-DISCORD] DISCORD_BOT_TOKEN is not configured; VIP event was not posted.");
+  if (!VIP_DISCORD_WEBHOOK_URL) {
+    console.error("[VIP-DISCORD] VIP_DISCORD_WEBHOOK_URL is not configured; VIP event was not posted.");
     return false;
   }
-  const lines = [
-    "**Rusty.Lub · VIP**",
-    "Действие: " + action,
-    "Игрок: " + String(displayName || "Steam Player").slice(0, 64),
-    "SteamID64: " + steamId64,
-    "Срок: " + duration,
-    "Причина: " + String(reason || "Не указана").slice(0, 300),
-    "Дата: " + occurredAt,
+  let webhookUrl;
+  try {
+    webhookUrl = new URL(VIP_DISCORD_WEBHOOK_URL);
+  } catch {
+    throw new Error("VIP Discord webhook URL is invalid");
+  }
+  if (webhookUrl.protocol !== "https:" ||
+      !/^\\/api\\/webhooks\\/\\d+\\/[^/]+$/.test(webhookUrl.pathname) ||
+      !["discord.com", "discordapp.com"].includes(webhookUrl.hostname.toLowerCase())) {
+    throw new Error("VIP Discord webhook URL has an unexpected format");
+  }
+  const fields = [
+    { name: "Действие", value: String(action).slice(0, 100), inline: true },
+    { name: "Игрок", value: String(displayName || "Steam Player").slice(0, 64), inline: true },
+    { name: "SteamID64", value: String(steamId64 || "Не указан"), inline: false },
+    { name: "Срок", value: String(duration || "Не указан").slice(0, 100), inline: true },
+    { name: "Причина", value: String(reason || "Не указана").slice(0, 300), inline: false },
   ];
-  const response = await fetch("https://discord.com/api/v10/channels/" + VIP_DISCORD_LOG_CHANNEL_ID + "/messages", {
+  const separator = webhookUrl.search ? "&" : "?";
+  const response = await fetch(webhookUrl.toString() + separator + "wait=true", {
     method: "POST",
-    headers: { Authorization: "Bot " + DISCORD_BOT_TOKEN, "Content-Type": "application/json" },
-    body: JSON.stringify({ content: lines.join("\n").slice(0, 1900), allowed_mentions: { parse: [] } }),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      username: "Rusty.Lub · VIP",
+      embeds: [{
+        title: "Изменение VIP",
+        color: action === "VIP выдан" ? 0xD4AF37 : action === "VIP снят" ? 0xC0392B : 0x7F8C8D,
+        fields,
+        footer: { text: "Rusty.Lub · VIP log" },
+        timestamp: new Date().toISOString(),
+      }],
+      allowed_mentions: { parse: [] },
+    }),
     signal: AbortSignal.timeout(8000),
   });
-  if (!response.ok) throw new Error("Discord VIP log returned HTTP " + response.status);
+  if (!response.ok) throw new Error("Discord VIP webhook returned HTTP " + response.status);
   return true;
 }
 
