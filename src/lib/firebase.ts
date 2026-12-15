@@ -27,4 +27,7 @@ const app = isFirebaseConfigured
 
 export const firebaseApp = app;
 export const auth = app ? getAuth(app) : null;
-export const db = app ? getFirestore(app) : null;
+// The existing project uses a named Firestore database, not (default).
+export const db = app
+  ? getFirestore(app, "ai-studio-rustylub-2e66bd8d-85dd-4eba-bb83-f354ddc97d59")
+  : null;
