@@ -873,8 +873,13 @@ app.post("/me/player-stats/public-consent", async (req, res) => {
   if (!requestFrontendOrigin(req)) return res.sendStatus(403);
   if (!req.is("application/json")) return res.sendStatus(415);
   if (typeof req.body?.enabled !== "boolean") return res.status(400).json({ error: "invalid_consent_choice" });
+  let uid;
   try {
-    const uid = await authenticatedSteamUid(req);
+    uid = await authenticatedSteamUid(req);
+  } catch {
+    return res.status(401).json({ error: "unauthorized" });
+  }
+  try {
     const steamId64 = uid.slice("steam_".length);
     const consentRef = db.collection("publicStatsConsents").doc(steamId64);
     const previous = await consentRef.get();
