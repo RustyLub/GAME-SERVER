@@ -67,7 +67,7 @@ async function loadConfig(): Promise<PublicConfig | null> {
         ? payload.wipes.filter((wipe: any) =>
             typeof wipe?.id === "string" &&
             ["global", "map"].includes(wipe.type) &&
-            wipe.status === "scheduled" &&
+            ["scheduled", "postponed"].includes(wipe.status) &&
             Number.isFinite(wipe.scheduledAt))
           .map((wipe: any) => ({
             id: wipe.id, type: wipe.type, status: wipe.status,
