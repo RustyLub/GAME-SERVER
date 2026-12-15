@@ -1795,6 +1795,7 @@ app.post("/payments/platega/callback", async (req, res) => {
           const currentExpiry = currentEntitlement.expiresAt?.toMillis?.();
           const baseExpiry = Number.isFinite(currentExpiry) && currentExpiry > Date.now() ? currentExpiry : Date.now();
           const nextExpiry = Timestamp.fromMillis(baseExpiry + VIP_DURATION_MS);
+          orderUpdate.vipExpiresAt = nextExpiry;
           const entitlementData = {
             userId: order.userId, orderId: currentEntitlement.orderId || order.id,
             lastOrderId: order.id, steamId64: order.steamId64, displayName: order.displayName,
