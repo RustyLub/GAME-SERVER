@@ -901,6 +901,7 @@ app.post("/me/player-stats/public-consent", async (req, res) => {
       dataCategories,
       documentVersion,
       documentHash,
+      conditions: "Use only for display in the Rusty.Lub public leaderboard; no transfer by the project to third parties for other purposes.",
       publicId: previousData.publicId || crypto.randomUUID(),
       ...(enabled ? { grantedAt: FieldValue.serverTimestamp(), revokedAt: FieldValue.delete() } : { revokedAt: FieldValue.serverTimestamp() }),
       updatedAt: FieldValue.serverTimestamp(),
