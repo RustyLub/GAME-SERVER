@@ -4,7 +4,7 @@ const servers = [
 
 export const NOINDEX_ROUTES = [
   "/account", "/link", "/leaderboards", "/store",
-  "/en/account", "/en/link", "/en/leaderboards", "/en/store",
+  "/en/account", "/en/link", "/en/leaderboards", "/en/store", "/admin",
 ] as const;
 
 export function isNoindexRoute(path: string): boolean {
