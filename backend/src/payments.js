@@ -40,6 +40,7 @@ export function buildPlategaCreateRequest({
   displayName,
   paymentMethod = 2,
   frontendOrigin,
+  description = "Rusty.Lub VIP Queue Pass — 10 days",
 }) {
   if (!/^\d{17}$/.test(String(steamId64))) throw new Error("Invalid SteamID64");
   if (!/^[0-9a-f-]{36}$/i.test(String(orderId))) throw new Error("Invalid order ID");
@@ -54,7 +55,7 @@ export function buildPlategaCreateRequest({
   return {
     paymentMethod,
     paymentDetails: { amount: Number(amount), currency: "RUB" },
-    description: "Rusty.Lub VIP Queue Pass — 10 days",
+    description,
     return: frontendOrigin + "/account?payment=success",
     failedUrl: frontendOrigin + "/store?payment=failed",
     payload: orderId,
