@@ -968,3 +968,174 @@ body { background:#f4f6f8; color:#252c35; }
 .app-shell:has(.rustoria-page) .rustoria-privacy .rustoria-discord-button { border-color: #cfd5dd; background: #f0f2f5; color: #2f3742; }
 .app-shell:has(.rustoria-page) .rustoria-privacy .rustoria-discord-button:hover { border-color: #c6402e; background: #fff; color: #9e3327; }
 .app-shell:has(.rustoria-page) .rustoria-avatar-fallback { background: #7c8695; color: #fff; }
+
+
+/* Player statistics: colorful category identities and soft tinted metric panels. */
+.rustoria-profile-title { min-width:0; flex:1 1 auto; }
+.rustoria-full-player-name {
+  display:block;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  margin:4px 0 8px;
+  color:#202a36;
+  font-size:clamp(25px,3.2vw,40px);
+  line-height:1.12;
+  white-space:normal;
+  overflow:visible;
+  overflow-wrap:anywhere;
+  word-break:break-word;
+  text-overflow:clip;
+}
+.my-stats-overview { min-width:0; color:#263241; }
+.my-stats-overview .stats-dashboard-heading h2 { color:#202a36; }
+.my-stats-overview .stats-dashboard-heading small { color:#788493; }
+.my-stats-overview .stats-category-tabs {
+  gap:9px;
+  padding:0 0 18px;
+  border-bottom:1px solid #e6eaf0;
+}
+.my-stats-overview .stats-category-tabs button {
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  min-height:44px;
+  padding:8px 13px;
+  border:1px solid #e1e6ed;
+  border-radius:9px;
+  background:#fff;
+  color:#536171;
+  font:700 11px/1.2 var(--body);
+  letter-spacing:.035em;
+  box-shadow:0 2px 7px rgb(32 42 54 / 4%);
+  transition:transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+}
+.my-stats-overview .stats-category-tabs button:hover { transform:translateY(-1px); box-shadow:0 5px 13px rgb(32 42 54 / 8%); }
+.stats-category-icon {
+  display:inline-flex;
+  width:27px;
+  height:27px;
+  flex:0 0 27px;
+  align-items:center;
+  justify-content:center;
+  border-radius:8px;
+  background:#eef1f5;
+  font-size:16px;
+  line-height:1;
+  filter:none;
+}
+.my-stats-overview .stats-category-tabs button[data-tone="red"] .stats-category-icon { background:#ffe8e8; }
+.my-stats-overview .stats-category-tabs button[data-tone="orange"] .stats-category-icon { background:#fff0df; }
+.my-stats-overview .stats-category-tabs button[data-tone="amber"] .stats-category-icon { background:#fff5d9; }
+.my-stats-overview .stats-category-tabs button[data-tone="blue"] .stats-category-icon { background:#e5f1ff; }
+.my-stats-overview .stats-category-tabs button[data-tone="rose"] .stats-category-icon { background:#ffe8ef; }
+.my-stats-overview .stats-category-tabs button[data-tone="violet"] .stats-category-icon { background:#f0eaff; }
+.my-stats-overview .stats-category-tabs button[data-tone="green"] .stats-category-icon { background:#e5f7e9; }
+.my-stats-overview .stats-category-tabs button[data-tone="cyan"] .stats-category-icon { background:#e1f7fa; }
+.my-stats-overview .stats-category-tabs button[data-tone="lime"] .stats-category-icon { background:#eff8dc; }
+.my-stats-overview .stats-category-tabs button[data-tone="slate"] .stats-category-icon { background:#e9eef4; }
+.my-stats-overview .stats-category-tabs button.is-active {
+  color:#253143;
+  border-color:#c9d2df;
+  background:#f7f9fc;
+  box-shadow:0 3px 10px rgb(32 42 54 / 8%);
+}
+.my-stats-overview .stats-selected-server {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:12px;
+  margin:4px 0 20px;
+  padding:15px 18px;
+  border:1px solid #e3e8ef;
+  border-radius:11px;
+  background:linear-gradient(110deg,#f7f9fc,#fff);
+}
+.my-stats-overview .stats-selected-server strong { color:#263241; }
+.my-stats-overview .stats-selected-server span { color:#788493; }
+.my-stats-overview .stats-live-mark { display:inline-flex; align-items:center; gap:7px; font-size:10px; font-weight:800; letter-spacing:.08em; }
+.my-stats-overview .stats-live-mark i { width:7px; height:7px; border-radius:50%; background:#20a66a; box-shadow:0 0 0 4px #e0f5e9; }
+.my-stats-overview .stats-section-title {
+  display:flex;
+  align-items:center;
+  gap:11px;
+  margin:0 0 14px;
+  color:#263241;
+  font-size:19px;
+  font-weight:800;
+}
+.stats-section-icon {
+  display:inline-flex;
+  width:38px;
+  height:38px;
+  align-items:center;
+  justify-content:center;
+  border-radius:11px;
+  background:#edf1f6;
+  font-size:21px;
+}
+.my-stats-overview .stats-metric-grid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+.my-stats-overview .stats-metric-grid article {
+  position:relative;
+  min-width:0;
+  min-height:112px;
+  gap:14px;
+  padding:17px 18px;
+  overflow:hidden;
+  border:1px solid #e4e9f0;
+  border-radius:11px;
+  background:linear-gradient(145deg,#fff,#f8fafc);
+  box-shadow:0 3px 10px rgb(31 45 61 / 4%);
+}
+.my-stats-overview .stats-metric-grid article::after {
+  content:"";
+  position:absolute;
+  right:-22px;
+  bottom:-32px;
+  width:88px;
+  height:88px;
+  border-radius:50%;
+  background:var(--metric-glow,#edf1f6);
+  opacity:.75;
+}
+.my-stats-overview .stats-metric-grid article small {
+  position:relative;
+  z-index:1;
+  color:#687687;
+  font-size:10px;
+  line-height:1.45;
+  letter-spacing:.055em;
+}
+.my-stats-overview .stats-metric-grid article strong {
+  position:relative;
+  z-index:1;
+  color:#202a36;
+  font-size:clamp(22px,2.4vw,30px);
+  font-weight:800;
+}
+.my-stats-overview .stats-metric-grid.tone-red article { --metric-glow:#ffe1e1; }
+.my-stats-overview .stats-metric-grid.tone-orange article { --metric-glow:#ffead2; }
+.my-stats-overview .stats-metric-grid.tone-amber article { --metric-glow:#fff0c4; }
+.my-stats-overview .stats-metric-grid.tone-blue article { --metric-glow:#dcecff; }
+.my-stats-overview .stats-metric-grid.tone-rose article { --metric-glow:#ffe0e9; }
+.my-stats-overview .stats-metric-grid.tone-violet article { --metric-glow:#e9e0ff; }
+.my-stats-overview .stats-metric-grid.tone-green article { --metric-glow:#dcf4df; }
+.my-stats-overview .stats-metric-grid.tone-cyan article { --metric-glow:#d9f3f6; }
+.my-stats-overview .stats-metric-grid.tone-lime article { --metric-glow:#eaf4d1; }
+.my-stats-overview .stats-metric-grid.tone-slate article { --metric-glow:#e3eaf2; }
+.my-stats-overview .stats-empty,
+.my-stats-overview .stats-message { color:#536171; }
+@media(max-width:900px) {
+  .my-stats-overview .stats-metric-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media(max-width:620px) {
+  .my-stats-overview .stats-dashboard-heading { align-items:flex-start; flex-direction:column; }
+  .my-stats-overview .stats-category-tabs button { flex:1 1 calc(50% - 8px); justify-content:flex-start; }
+  .my-stats-overview .stats-metric-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+  .my-stats-overview .stats-metric-grid article { min-height:98px; padding:13px; }
+  .my-stats-overview .stats-metric-grid article strong { font-size:22px; }
+}
+@media(max-width:360px) {
+  .my-stats-overview .stats-metric-grid { grid-template-columns:1fr; }
+}
