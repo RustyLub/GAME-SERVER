@@ -1856,7 +1856,7 @@ app.post("/payments/platega/callback", async (req, res) => {
       const orderUpdate = {
         status: orderStatus, lastProviderStatus: status,
         refundedAmount: verified.refundedAmount, updatedAt: FieldValue.serverTimestamp(),
-        ...(status === "CONFIRMED" ? { paidAt: FieldValue.serverTimestamp(), vipStatus: "grant_pending" } : {}),
+        ...(status === "CONFIRMED" ? { paidAt: FieldValue.serverTimestamp(), vipStatus: "grant_pending", vipReason: "Оплата VIP-заказа", vipPermanent: false } : {}),
       };
       if (lockSnapshot.exists && lockSnapshot.data()?.orderId === order.id) {
         transaction.update(orderLockRef, {
