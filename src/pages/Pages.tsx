@@ -4,6 +4,8 @@ import { SITE_CONFIG, VIP_PRICE_RUB } from "../config/site";
 import { Home, NextWipe, ServerList, ServerShowcase, WipeCountdown, UpcomingWipes, WipeDays } from "../components/Server";
 
 import PlayerLeaderboard from "../components/PlayerLeaderboard";
+import { auth } from "../lib/firebase";
+import { useEffect, useState } from "react";
 const AccountPanel = lazy(() => import("../AccountPanel"));
 
 export const pageMeta: Record<string, { title: string; description: string }> = {
@@ -43,14 +45,32 @@ for (const server of SITE_CONFIG.servers) {
 function PageTitle({ title, subtitle }: { title: ReactNode; subtitle?: string }) {
   return <div className="section-heading page-heading"><div><h1>{title}</h1>{subtitle && <p className="page-lead">{subtitle}</p>}</div></div>;
 }
-function BattleMetricsAnnouncement() {
+function ServerAnnouncement() {
  return <article className="server-card" style={{ marginTop: 24 }}>
   <p className="eyebrow">RUSTY.LUB · ОБЪЯВЛЕНИЕ</p>
   <h2>Важное объявление для игроков</h2>
-  <p>25 декабря 2026 года в 22:00 МСК.</p>
-  <p>Подробности опубликованы на BattleMetrics.</p>
-  <a className="text-link" href="https://battlemetrics.ru/news/8" target="_blank" rel="noreferrer">Открыть публикацию BattleMetrics</a>
+  <p>Подробности и актуальная информация опубликованы в официальном Telegram.</p>
+  <a className="text-link" href="https://t.me/rustylub/58" target="_blank" rel="noreferrer">Читать объявление в Telegram</a>
  </article>;
+}
+function OwnerLeaderboard() {
+ const [allowed, setAllowed] = useState<boolean | null>(null);
+ useEffect(() => {
+  let active = true;
+  const check = async () => {
+   try {
+    const user = auth?.currentUser;
+    if (!user) { if (active) setAllowed(false); return; }
+    const token = await user.getIdTokenResult();
+    if (active) setAllowed(token.claims.role === "owner");
+   } catch { if (active) setAllowed(false); }
+  };
+  void check();
+  return () => { active = false; };
+ }, []);
+ if (allowed === null) return <div className="page-panel" role="status">Проверяем права доступа…</div>;
+ if (!allowed) return <div className="server-card"><h2>Раздел временно закрыт</h2><p>Доступ к статистике игроков пока открыт только владельцу сайта.</p></div>;
+ return <OwnerLeaderboard />;
 }
 function DiscordLink() { return <a className="text-link" href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">Открыть Discord</a>; }
 export function HomePage() {
@@ -60,13 +80,14 @@ export function ServersPage() {
  return <section className="content-section page-section">
   <PageTitle title={"Серверы"} subtitle="Один европейский сервер. Нажми «Играть», чтобы подключиться через Steam." />
   <ServerList lang="ru" />
-  <BattleMetricsAnnouncement />
+  <article className="server-card" style={{ marginTop: 24 }}><p className="eyebrow">RUSTY.LUB · EU MEDIUM</p><h2>О сервере</h2><p>Классический Rust Vanilla x1 без игровых модификаций и повышенных рейтов. Команды до 12 игроков, альянсы разрешены.</p><p>Европейский сервер · два вайпа в месяц · без продажи игровых предметов.</p></article>
+  <ServerAnnouncement />
  </section>;
 }
 export function CommunityPage() {
  return <section className="content-section page-section">
-  <PageTitle title={"Сообщество"} subtitle="Новости и объявления Rusty.Lub." />
-  <BattleMetricsAnnouncement />
+  <PageTitle title={"Сообщество"} subtitle="Официальные площадки Rusty.Lub и связь с сообществом." />
+  <article className="server-card"><h2>Официальный Telegram</h2><p>Объявления и важные сообщения публикуются в Telegram-канале Rusty.Lub.</p><a className="text-link" href="https://t.me/rustylub" target="_blank" rel="noreferrer">Открыть Telegram</a></article>
  </section>;
 }
 export function ServerDetailsPage({ slug = SITE_CONFIG.server.slug }: { slug?: string }) {
