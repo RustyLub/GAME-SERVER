@@ -20,9 +20,10 @@ Node.js 22+ / Express service. The production frontend defaults to the Render se
 - GET /vip/me — current user entitlement, requires Firebase bearer token.
 - POST /payments/orders — create an idempotent Platega checkout order, requires Firebase bearer token.
 - POST /payments/platega/callback — verifies Platega headers and authoritative transaction state, then updates order and VIP entitlement.
-- POST /internal/vip/reconcile — verifies a Google-signed Cloud Scheduler OIDC token and retries grants/revocations and seven-day expiry.
+- GET /internal/carbon/jobs and POST /internal/carbon/ack — authenticated Carbon plugin synchronization and job acknowledgement.
+- POST /internal/vip/demo-grant — optional private admin-only test grant, disabled unless `VIP_DEMO_SECRET` is configured.
 
-Payment routes create a Platega transaction, verify callbacks using the documented X-MerchantId/X-Secret headers and a server-side GET transaction check, then issue a 7-day native Rust queue-skip permission through RCON. Callback events and RCON retries are idempotent. Expiry and dispute/chargeback revocation run through a Cloud Scheduler OIDC worker. No Carbon or Oxide plugin is involved.
+Paid checkout uses Platega's verified callback and server-side transaction lookup. A confirmed payment creates or renews a 10-day entitlement in Firestore; renewals add ten days to the later of the current expiry or the payment confirmation time. The Carbon plugin polls every 15 seconds, reads active SteamID64 entitlements from Firestore through the backend, applies native Rust queue-skip commands, persists its local managed-ID list, and removes expired, refunded, disputed or charged-back access. No public Beta checkout or free purchase button exists.
 
 ## Security
 
@@ -58,10 +59,12 @@ Keep `LEGAL_DETAILS_COMPLETE` unset or false until the seller's identity and sta
 - DISCORD_REDIRECT_URI=<BACKEND_PUBLIC_URL>/auth/discord/callback
 - RCON_PROTOCOL=wss (production requires TLS-protected WebSocket)
 - RCON_HOST / RCON_PORT (optional; point to a TLS WebSocket proxy)
-- RCON_PASSWORD (Secret Manager mapping; required for live status and VIP)
+- RCON_PASSWORD (Secret Manager mapping; optional for public server status; not used for VIP delivery)
+- CARBON_SYNC_SECRET (random secret of at least 32 characters, shared only between Render and the Carbon plugin)
+- VIP_DEMO_SECRET (optional random secret of at least 32 characters; enables the private demo-grant endpoint, never expose it to the frontend)
 - PLATEGA_API_BASE, PLATEGA_MERCHANT_ID, PLATEGA_PAYMENT_METHOD, VIP_PRICE_RUB
 - PLATEGA_SECRET (Secret Manager mapping)
-- VIP_SCHEDULER_SERVICE_ACCOUNT (Google service account email used for OIDC scheduler requests)
+- VIP_SCHEDULER_SERVICE_ACCOUNT (optional Google service account email for legacy abandoned-order cleanup)
 - LEGAL_DETAILS_COMPLETE=true only after seller identity, tax and refund terms are completed and reviewed
 - STEAM_API_KEY (optional Secret Manager mapping)
 
@@ -111,7 +114,9 @@ The backend test suite includes Firestore Emulator rules tests. A real Steam cal
 - orders/{orderId} — owner-readable Platega order and payment lifecycle.
 - paymentRequests/{hash} — checkout idempotency records.
 - paymentEvents/{eventKey} — deduplicated provider callback/refund events.
-- entitlements/{orderId} — server-managed VIP Queue Pass state and expiry.
+- entitlements/{steam_<SteamID64>} — server-managed VIP Queue Pass state and expiry; older order-keyed records are also supported during migration.
+- system/carbonVipBridge — last authenticated Carbon heartbeat.
+- vipDemoGrants/{grantId} — audit records for private admin test grants.
 - paymentLocks/{uid} — per-user checkout lock with expiry.
 - publicStatsConsents/{steamId64} — current publication choice and allowed data categories.
 - publicStatsConsentEvents/{eventId} — append-only record of each consent grant or withdrawal.
