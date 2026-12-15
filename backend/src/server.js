@@ -12,7 +12,7 @@ import { readPlayerStats, readPlayerRank } from "./my-stats.js";
 import { cleanPlayerStats } from "./stat-keys.js";
 import { createVipEntitlementProcessor } from "./vip-entitlement.js";
 import { persistCreatedVipOrder } from "./payment-order.js";
-import { parseFrontendOrigins, resolveFrontendOrigin } from "./frontend-origin.js";
+import { parseFrontendOrigins, resolveFrontendOrigin, resolveDiscordFrontendOrigin } from "./frontend-origin.js";
 
 function requiredEnv(name) {
   const value = process.env[name]?.trim();
@@ -51,6 +51,8 @@ const isOwnerUid = (uid) => uid === "steam_" + OWNER_STEAM_ID64;
 
 const DISCORD_CLIENT_ID = process.env.DISCORD_CLIENT_ID?.trim() || "";
 const DISCORD_CLIENT_SECRET = process.env.DISCORD_CLIENT_SECRET?.trim() || "";
+const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN?.trim() || "";
+const DISCORD_GUILD_ID = process.env.DISCORD_GUILD_ID?.trim() || "";
 const DISCORD_REDIRECT_URI = process.env.DISCORD_REDIRECT_URI?.trim() || (BACKEND_PUBLIC_URL + "/auth/discord/callback");
 const DISCORD_STATE_COOKIE = "rustylub_discord_state";
 const RCON_HOST = process.env.RCON_HOST?.trim() || "";
@@ -398,10 +400,41 @@ function buildDiscordAuthorizeUrl(state) {
   url.searchParams.set("client_id", DISCORD_CLIENT_ID);
   url.searchParams.set("response_type", "code");
   url.searchParams.set("redirect_uri", DISCORD_REDIRECT_URI);
-  url.searchParams.set("scope", "identify");
+  url.searchParams.set("scope", DISCORD_BOT_TOKEN && /^\\d{17,20}$/.test(DISCORD_GUILD_ID) ? "identify guilds.join" : "identify");
   url.searchParams.set("state", state);
   url.searchParams.set("prompt", "consent");
   return url.toString();
+}
+
+async function addDiscordUserToGuild(discordUserId, accessToken) {
+  if (!DISCORD_BOT_TOKEN || !/^\\d{17,20}$/.test(DISCORD_GUILD_ID)) {
+    return { status: "not_configured" };
+  }
+  try {
+    const response = await fetch(`https://discord.com/api/v10/guilds/${DISCORD_GUILD_ID}/members/${discordUserId}`, {
+      method: "PUT",
+      headers: {
+        Authorization: "Bot " + DISCORD_BOT_TOKEN,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({ access_token: accessToken }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (response.status === 201 || response.status === 204 || response.status === 200) {
+      return { status: "joined" };
+    }
+    const details = await response.json().catch(() => ({}));
+    console.warn("[DISCORD-LINK] Guild join rejected", {
+      status: response.status,
+      code: details.code || null,
+      message: details.message || null,
+    });
+    return { status: "failed" };
+  } catch (error) {
+    console.warn("[DISCORD-LINK] Guild join request failed:", error?.message || "unknown error");
+    return { status: "failed" };
+  }
 }
 
 async function sendRconCommand(command, timeoutMs = 5000) {
@@ -672,16 +705,14 @@ app.post("/auth/steam/exchange", async (req, res) => {
 
 
 app.post("/auth/discord/start", async (req, res) => {
-  const frontendOrigin = requestFrontendOrigin(req);
+  const frontendOrigin = resolveDiscordFrontendOrigin(req, FRONTEND_ORIGINS, FRONTEND_ORIGIN);
   if (!frontendOrigin) {
-    console.warn("[DISCORD-LINK] Origin rejected", {
-      method: req.method,
+    console.warn("[DISCORD-LINK] Untrusted browser origin rejected", {
       origin: req.headers.origin || null,
       referer: req.headers.referer || null,
-      host: req.headers.host || null,
       allowedOrigins: FRONTEND_ORIGINS,
     });
-    return res.sendStatus(403);
+    return res.status(403).type("text/plain").send("Discord linking request came from an untrusted website.");
   }
   if (!DISCORD_CLIENT_ID || !DISCORD_CLIENT_SECRET) {
     return res.redirect(303, frontendOrigin + "/account?discordError=not_configured");
@@ -757,6 +788,7 @@ app.get("/auth/discord/callback", async (req, res) => {
     }
 
     const discordId = String(discordUser.id);
+    const guildJoin = await addDiscordUserToGuild(discordId, tokenData.access_token);
     const profileRef = db.collection("users").doc(uid);
     const linkRef = db.collection("discordLinks").doc(discordId);
     const username = String(discordUser.global_name || discordUser.username).slice(0, 80);
@@ -782,11 +814,16 @@ app.get("/auth/discord/callback", async (req, res) => {
         discordUsername: username,
         discordAvatarUrl: avatarUrl,
         discordLinkedAt: FieldValue.serverTimestamp(),
+        discordGuildJoinStatus: guildJoin.status,
+        ...(DISCORD_GUILD_ID ? { discordGuildId: DISCORD_GUILD_ID } : {}),
+        ...(guildJoin.status === "joined"
+          ? { discordGuildJoinedAt: FieldValue.serverTimestamp() }
+          : { discordGuildJoinedAt: FieldValue.delete() }),
         updatedAt: FieldValue.serverTimestamp(),
       }, { merge: true });
     });
     clearDiscordStateCookie(res);
-    return res.redirect(303, frontendOrigin + "/account?discordLinked=1");
+    return res.redirect(303, frontendOrigin + "/account?discordLinked=1&discordGuildJoin=" + guildJoin.status);
   } catch (error) {
     console.error("Discord account linking failed:", error?.message || "unknown error");
     return fail(error?.message === "discord_already_linked" ? "already_linked" : "link_failed");
@@ -810,6 +847,9 @@ app.post("/auth/discord/unlink", async (req, res) => {
           discordUsername: FieldValue.delete(),
           discordAvatarUrl: FieldValue.delete(),
           discordLinkedAt: FieldValue.delete(),
+          discordGuildId: FieldValue.delete(),
+          discordGuildJoinStatus: FieldValue.delete(),
+          discordGuildJoinedAt: FieldValue.delete(),
           updatedAt: FieldValue.serverTimestamp(),
         });
       }
