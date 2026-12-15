@@ -62,6 +62,7 @@ export function createCarbonVipBridge({
         transaction.update(doc.ref, {
           status: "revoke_pending",
           revokeToStatus: "expired",
+          actionType: "expire", actionReason: "Истёк срок действия", actionId: createToken(),
           processingToken: FieldValue.delete(),
           processingUntil: FieldValue.delete(),
           updatedAt: FieldValue.serverTimestamp(),
