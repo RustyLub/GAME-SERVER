@@ -211,6 +211,37 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     return () => { active = false; };
   }, [user]);
 
+  useEffect(() => {
+    if (!user || !db || !apiBase) return;
+    let active = true;
+    let running = false;
+    const refreshBoostOrders = async () => {
+      if (running) return;
+      running = true;
+      try {
+        const current = await getDocs(query(collection(db, "orders"), where("userId", "==", user.uid), orderBy("createdAt", "desc"), limit(30)));
+        const pending = current.docs.filter((item) => {
+          const data = item.data();
+          return data.product === "discord_boosts_month1" && data.status === "paid" &&
+            !["COMPLETED", "FAILED"].includes(String(data.boostStatus || ""));
+        }).slice(0, 5);
+        if (!pending.length) return;
+        const token = await user.getIdToken();
+        await Promise.all(pending.map((item) => fetch(apiBase + "/discord-boosts/orders/" + encodeURIComponent(item.id), {
+          headers: { Authorization: "Bearer " + token }, cache: "no-store",
+        }).catch(() => null)));
+        if (!active) return;
+        const refreshed = await getDocs(query(collection(db, "orders"), where("userId", "==", user.uid), orderBy("createdAt", "desc"), limit(10)));
+        setOrders(refreshed.docs.map((item) => ({ id: item.id, ...item.data() } as OrderRow)));
+      } catch {
+        // Keep the last known order state visible if a status refresh is temporarily unavailable.
+      } finally { running = false; }
+    };
+    void refreshBoostOrders();
+    const interval = window.setInterval(() => { void refreshBoostOrders(); }, 20000);
+    return () => { active = false; window.clearInterval(interval); };
+  }, [user]);
+
   function updatePublicStatsCategory(category: string, checked: boolean) {
     setPublicStatsCategories((current) => checked
       ? Array.from(new Set([...current, category]))
