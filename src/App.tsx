@@ -3,6 +3,7 @@ import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "./lib/firebase";
 import { SITE_CONFIG, isNoindexRoute } from "./config/site";
 import { WipeBanner } from "./components/Server";
+import AdminApp from "./admin/AdminApp";
 import {
   HomePage, ServersPage, CommunityPage, ServerDetailsPage, WipesPage, RulesPage, SupportPage, PrivacyPage, CookiesPage, TermsPage,
   AccountPage, LinkPage, LeaderboardsPage, StorePage, NotFoundPage, pageMeta,
@@ -117,6 +118,8 @@ function App({ initialPath }: { initialPath?: string } = {}) {
     ? isEnglish ? <ServerDetailsPageEn slug={configuredServer.slug} /> : <ServerDetailsPage slug={configuredServer.slug} />
     : null;
   const activePage = currentPages[routePath] ?? dynamicServerPage;
+
+  if (routePath === "/admin" || routePath.startsWith("/admin/")) return <AdminApp />;
 
   const navLink = ([url, label]: NavItem) => <a key={url} href={localize(url)} aria-current={routePath === url ? "page" : undefined} onClick={() => setMenuOpen(false)}>{label}</a>;
 
