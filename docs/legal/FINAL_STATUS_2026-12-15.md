@@ -15,7 +15,7 @@
 
 ## Что подтверждено исходным кодом
 
-- Frontend публикуется через GitHub Pages; backend/auth работает на Render; приложение использует Firebase Authentication и именованную базу Firestore.
+- Frontend публикуется через GitHub Pages; production frontend по умолчанию обращается к `https://rustylub-auth.onrender.com`. `render.yaml` описывает Render-сервис в регионе Frankfurt, Germany с autoDeploy. В репозитории также есть альтернативный Cloud Run deployment script и старая инструкция; активность Cloud Run в production не подтверждена. Приложение использует Firebase Authentication и именованную базу Firestore.
 - OAuth cookies: `rustylub_steam_state` и `rustylub_discord_state`, 300 секунд, удаляются после callback; в production используются HttpOnly, Secure и SameSite=Lax.
 - В просмотренном коде нет аналитических или рекламных cookies/SDK. Это не заменяет production network audit.
 - Публичный endpoint статистики теперь возвращает только игроков с отдельным активным согласием из настроек аккаунта. Текущее состояние согласия хранится в `publicStatsConsents`; каждое действие отдельно записывается в `publicStatsConsentEvents` с версией документа, хешем текста, категориями данных, временем и источником действия. Без согласия публичная выдача не включает игрока; отзыв сначала выключает публичную выдачу и очищает серверный кэш.
