@@ -13,6 +13,7 @@ namespace Oxide.Plugins
     {
         private PluginConfig _config;
         private Timer _pollTimer;
+        private Timer _localExpiryTimer;
         private bool _polling;
         private readonly HashSet<string> _processing = new HashSet<string>();
         private Dictionary<string, VipRecord> _records = new Dictionary<string, VipRecord>();
@@ -179,6 +180,7 @@ namespace Oxide.Plugins
             }
 
             _pollTimer = timer.Every(_config.PollIntervalSeconds, PollQueue);
+            _localExpiryTimer = timer.Every(30f, ExpireLocalRecords);
             timer.Once(3f, PollQueue);
             Puts("VIP Queue Pass Carbon bridge started. Poll interval: " + _config.PollIntervalSeconds + " seconds.");
         }
@@ -186,6 +188,7 @@ namespace Oxide.Plugins
         private void Unload()
         {
             _pollTimer?.Destroy();
+            _localExpiryTimer?.Destroy();
             _processing.Clear();
         }
 
@@ -240,6 +243,29 @@ namespace Oxide.Plugins
                 }
                 catch (Exception ex) { PrintError("Could not parse VIP queue response: " + ex.Message); }
             }, this, RequestMethod.GET, AuthHeaders(), 15f);
+        }
+
+        private void ExpireLocalRecords()
+        {
+            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var changed = false;
+            foreach (var steamId64 in new List<string>(_records.Keys))
+            {
+                VipRecord record;
+                if (_records.TryGetValue(steamId64, out record) && record != null &&
+                    record.expiresAtUnixMs > 0 && record.expiresAtUnixMs <= now)
+                {
+                    server.Command("global.removeskipqueue", steamId64);
+                    _records.Remove(steamId64);
+                    changed = true;
+                }
+            }
+            if (changed)
+            {
+                server.Command("server.writecfg");
+                SaveRecords();
+                Puts("Expired local VIP Queue Pass records were removed.");
+            }
         }
 
         private void SyncActiveRecords(List<VipRecordDto> active, List<VipJob> jobs)
