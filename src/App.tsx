@@ -16,14 +16,14 @@ type NavItem = readonly [string, string];
 type NavEntry = NavItem | { label: string; items: readonly NavItem[] };
 const ruNav: readonly NavEntry[] = [
   ["/", "Главная"],
-  { label: "Серверы", items: [["/servers", "Servers"], ["/leaderboards", "Leaderboards"], ["/wipes", "Map Votes"], ["/leaderboards", "Clans"]] },
+  { label: "Серверы", items: [["/servers", "Серверы"], ["/leaderboards", "Статистика"], ["/wipes", "Расписание вайпов"], ["/leaderboards", "Кланы"]] },
   ["/store", "Магазин"],
   { label: "Сообщество", items: [["/community", "Новости"], ["/rules", "Правила"], ["/link", "Привязка аккаунтов"]] },
   { label: "Поддержка", items: [["/support", "Поддержка"], ["/support", "Discord"]] },
 ];
 const enNav: readonly NavEntry[] = [
   ["/", "Home"],
-  { label: "Servers", items: [["/servers", "Servers"], ["/leaderboards", "Leaderboards"], ["/wipes", "Map Votes"], ["/clans", "Clans"]] },
+  { label: "Servers", items: [["/servers", "Серверы"], ["/leaderboards", "Статистика"], ["/wipes", "Расписание вайпов"], ["/leaderboards", "Кланы"]] },
   ["/store", "Store"],
   { label: "Community", items: [["/community", "News"], ["/rules", "Rules"], ["/link", "Link Accounts"]] },
   { label: "Support", items: [["/support", "Support"], ["/support", "Discord"]] },
