@@ -35,8 +35,8 @@ test("Platega credentials are compared without timing-safe length errors", () =>
   assert.equal(constantTimeEqual("", "secret"), false);
 });
 
-test("VIP Queue Pass duration is exactly seven days", () => {
-  assert.equal(VIP_DURATION_MS, 7 * 24 * 60 * 60 * 1000);
+test("VIP Queue Pass duration is exactly ten days", () => {
+  assert.equal(VIP_DURATION_MS, 10 * 24 * 60 * 60 * 1000);
 });
 
 test("converts RUB amounts to integer minor units", () => {
