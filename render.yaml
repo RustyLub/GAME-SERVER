@@ -20,3 +20,5 @@ services:
         value: "https://rusty-lub.online;https://rusty-lub.ru"
       - key: GOOGLE_APPLICATION_CREDENTIALS
         value: /etc/secrets/firebase-service-account.json
+      - key: CARBON_SYNC_SECRET
+        sync: false
