@@ -656,6 +656,96 @@ app.get("/admin/users", async (req, res) => {
   }
 });
 
+app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
+  let adminUid;
+  try {
+    adminUid = await authenticatedSteamUid(req);
+  } catch {
+    return res.status(401).json({ error: "unauthorized" });
+  }
+  if (!isOwnerUid(adminUid)) return res.sendStatus(403);
+
+  const steamId64 = String(req.params.steamId64 || "");
+  if (!/^\\d{17}$/.test(steamId64) ||
+      BigInt(steamId64) < 76561197960265728n ||
+      BigInt(steamId64) > 76561202255233023n) {
+    return res.status(400).json({ error: "invalid_steam_id" });
+  }
+  if (CARBON_SYNC_SECRET.length < 32 || !await carbonVipBridge.isOnline()) {
+    return res.status(503).json({ error: "carbon_bridge_offline" });
+  }
+
+  try {
+    const uid = "steam_" + steamId64;
+    const profileSnapshot = await db.collection("users").doc(uid).get();
+    if (!profileSnapshot.exists) return res.status(404).json({ error: "user_not_found" });
+    const profile = profileSnapshot.data() || {};
+    const displayName = String(profile.customDisplayName || profile.displayName || "Rusty.Lub Player").slice(0, 64);
+
+    const entitlements = await db.collection("entitlements")
+      .where("userId", "==", uid).limit(20).get();
+    const existing = [...entitlements.docs].sort((a, b) =>
+      (b.data()?.expiresAt?.toMillis?.() || 0) - (a.data()?.expiresAt?.toMillis?.() || 0))[0];
+    const entitlementRef = existing?.ref || db.collection("entitlements").doc(uid);
+    const grantId = crypto.randomUUID();
+    const auditRef = db.collection("adminVipGrants").doc(grantId);
+
+    const expiresAt = await db.runTransaction(async (transaction) => {
+      const snapshot = await transaction.get(entitlementRef);
+      const current = snapshot.exists ? snapshot.data() : {};
+      if (current.status === "suspended" ||
+          (current.status === "revoke_pending" && ["suspended", "revoked"].includes(current.revokeToStatus))) {
+        throw new Error("vip_suspended");
+      }
+
+      const currentExpiry = current.expiresAt?.toMillis?.();
+      const base = Number.isFinite(currentExpiry) && currentExpiry > Date.now() ? currentExpiry : Date.now();
+      const nextExpiry = Timestamp.fromMillis(base + VIP_DURATION_MS);
+      transaction.set(entitlementRef, {
+        userId: uid,
+        steamId64,
+        displayName,
+        orderId: current.orderId || grantId,
+        lastOrderId: grantId,
+        status: "grant_pending",
+        expiresAt: nextExpiry,
+        revokeToStatus: FieldValue.delete(),
+        processingToken: FieldValue.delete(),
+        processingUntil: FieldValue.delete(),
+        lastDeliveryError: FieldValue.delete(),
+        source: "admin_manual",
+        adminGrantedBy: adminUid,
+        updatedAt: FieldValue.serverTimestamp(),
+        ...(snapshot.exists ? {} : { createdAt: FieldValue.serverTimestamp() }),
+      }, { merge: true });
+      transaction.set(auditRef, {
+        grantId,
+        adminUid,
+        targetUserId: uid,
+        steamId64,
+        displayName,
+        durationDays: VIP_DURATION_MS / (24 * 60 * 60 * 1000),
+        expiresAt: nextExpiry,
+        source: "admin_manual",
+        createdAt: FieldValue.serverTimestamp(),
+      });
+      return nextExpiry.toDate().toISOString();
+    });
+
+    return res.status(202).json({
+      ok: true,
+      steamId64,
+      status: "grant_pending",
+      durationDays: VIP_DURATION_MS / (24 * 60 * 60 * 1000),
+      expiresAt,
+    });
+  } catch (error) {
+    if (error?.message === "vip_suspended") return res.status(409).json({ error: "vip_suspended" });
+    console.error("Admin VIP grant failed:", error?.message || "unknown error");
+    return res.status(503).json({ error: "admin_vip_grant_failed" });
+  }
+});
+
 app.post("/auth/steam/profile", async (req, res) => {
   try {
     const uid = await authenticatedSteamUid(req);
