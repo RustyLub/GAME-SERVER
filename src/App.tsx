@@ -76,7 +76,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
       ? window.location.origin
       : "https://rusty-lub.online";
     const canonicalUrl = siteOrigin + (path === "/" ? "/" : path);
-    const imageUrl = siteOrigin + (isEnglish ? "/og-en.png" : "/og-ru.png");
+    const imageUrl = siteOrigin + "/brand/rustylub-logo.jpeg";
     const setMetaContent = (selector: string, content: string) => {
       const element = document.querySelector(selector);
       if (element) element.setAttribute("content", content);
