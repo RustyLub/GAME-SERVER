@@ -203,64 +203,71 @@ async function verifySteamAssertion(params, expectedState) {
 }
 
 async function getSteamProfile(steamId64) {
-  if (!STEAM_API_KEY) return { displayName: "Steam Player", avatarUrl: "" };
+  if (!STEAM_API_KEY) {
+    console.warn("Steam profile lookup skipped: STEAM_API_KEY is not configured.");
+    return null;
+  }
   try {
     const url = new URL("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/");
     url.searchParams.set("key", STEAM_API_KEY);
     url.searchParams.set("steamids", steamId64);
-    const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
-    if (!response.ok) throw new Error("Steam profile request failed");
+    const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!response.ok) throw new Error("Steam profile request returned HTTP " + response.status);
     const json = await response.json();
     const player = json?.response?.players?.[0];
+    if (!player) throw new Error("Steam profile was not returned for the requested SteamID.");
     return {
-      displayName: typeof player?.personaname === "string" ? player.personaname.slice(0, 64) : "Steam Player",
-      avatarUrl: typeof player?.avatarfull === "string" && player.avatarfull.startsWith("https://") ? player.avatarfull : "",
+      displayName: typeof player.personaname === "string" && player.personaname.trim()
+        ? player.personaname.trim().slice(0, 64) : null,
+      avatarUrl: typeof player.avatarfull === "string" && player.avatarfull.startsWith("https://")
+        ? player.avatarfull : null,
     };
-  } catch {
-    return { displayName: "Steam Player", avatarUrl: "" };
+  } catch (error) {
+    console.error("Steam profile lookup failed:", error?.message || "unknown error");
+    return null;
   }
 }
 
 async function createOrUpdateSteamUser(steamId64) {
   const uid = "steam_" + steamId64;
   const profile = await getSteamProfile(steamId64);
+  const profileRef = db.collection("users").doc(uid);
+  const existingProfile = await profileRef.get();
+  const existingData = existingProfile.data() || {};
+  const displayName = profile?.displayName || existingData.displayName || null;
+  const avatarUrl = profile?.avatarUrl || existingData.avatarUrl || null;
 
   try {
-    await auth.getUser(uid);
-    await auth.updateUser(uid, {
-      displayName: profile.displayName,
-      ...(profile.avatarUrl ? { photoURL: profile.avatarUrl } : {}),
-    });
+    const existingAuthUser = await auth.getUser(uid);
+    const authUpdates = {};
+    if (profile?.displayName) authUpdates.displayName = profile.displayName;
+    if (profile?.avatarUrl) authUpdates.photoURL = profile.avatarUrl;
+    if (Object.keys(authUpdates).length) await auth.updateUser(uid, authUpdates);
+    if (!existingAuthUser) throw new Error("Firebase user lookup returned no user.");
   } catch (error) {
     if (error?.code !== "auth/user-not-found") throw error;
-    try {
-      await auth.createUser({
-        uid,
-        displayName: profile.displayName,
-        ...(profile.avatarUrl ? { photoURL: profile.avatarUrl } : {}),
-      });
-    } catch (createError) {
-      if (createError?.code !== "auth/uid-already-exists") throw createError;
-    }
+    await auth.createUser({
+      uid,
+      ...(displayName ? { displayName } : {}),
+      ...(avatarUrl ? { photoURL: avatarUrl } : {}),
+    });
   }
 
-  const profileRef = db.collection("users").doc(uid);
   await db.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(profileRef);
     const data = {
       steamId: steamId64,
       steamId64,
-      displayName: profile.displayName,
-      avatarUrl: profile.avatarUrl || null,
       authProvider: "steam",
       updatedAt: FieldValue.serverTimestamp(),
+      ...(displayName ? { displayName } : {}),
+      ...(avatarUrl ? { avatarUrl } : {}),
     };
     if (!snapshot.exists) data.createdAt = FieldValue.serverTimestamp();
     transaction.set(profileRef, data, { merge: true });
   });
   return uid;
 }
-
 
 function setDiscordStateCookie(res, state) {
   const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
