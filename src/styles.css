@@ -1335,7 +1335,7 @@ body { background:#f4f6f8; color:#252c35; }
 .admin-users-heading p { max-width:650px; margin:0; color:#687687; line-height:1.55; }
 .admin-users-count { display:grid; place-items:center; min-width:48px; height:42px; padding:0 12px; border:1px solid #e2e7ed; border-radius:8px; background:#f7f9fc; color:#263241; font-size:17px; font-weight:800; font-variant-numeric:tabular-nums; }
 .admin-users-table-wrap { width:100%; overflow-x:auto; border:1px solid #e4e9ef; border-radius:8px; }
-.admin-users-table { width:100%; min-width:780px; border-collapse:collapse; text-align:left; }
+.admin-users-table { width:100%; min-width:960px; border-collapse:collapse; text-align:left; }
 .admin-users-table th,.admin-users-table td { padding:13px 14px; border-bottom:1px solid #e9edf2; vertical-align:top; font-size:12px; }
 .admin-users-table th { background:#f7f9fc; color:#687687; font-size:10px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; }
 .admin-users-table td { color:#303b49; font-variant-numeric:tabular-nums; }
@@ -1345,12 +1345,19 @@ body { background:#f4f6f8; color:#252c35; }
 .admin-users-table a:hover { text-decoration:underline; }
 .admin-users-empty { padding:24px 0; color:#687687; }
 .admin-users-error { margin:12px 0; padding:12px 14px; border:1px solid #f0caca; border-radius:7px; background:#fff7f7; color:#9e3327; }
+.admin-users-notice { margin:12px 0; padding:12px 14px; border:1px solid #d5e5d8; border-radius:7px; background:#f5faf6; color:#315f3c; line-height:1.5; }
+.admin-users-vip-status { display:block; margin-bottom:8px; color:#8a5a18; font-size:11px; font-weight:800; }
+.admin-users-vip-status small { display:block; margin-top:3px; color:#687687; font-weight:500; }
+.admin-users-vip-status.is-active { color:#28633b; }
+.admin-users-grant { min-height:36px; padding:7px 10px; white-space:nowrap; font-size:11px; cursor:pointer; }
+.admin-users-grant:disabled { opacity:.55; cursor:wait; }
+
 .admin-users-more,.admin-users-refresh { margin:16px 10px 0 0; }
 .admin-users-refresh { min-height:40px; padding:8px 13px; border:1px solid #d9e0e8; border-radius:6px; background:#fff; color:#303b49; font-family:inherit; font-size:12px; font-weight:700; line-height:1.2; cursor:pointer; }
 .admin-users-refresh:hover { border-color:#c6402e; color:#a2352a; }
 @media(max-width:720px) {
   .admin-users-heading { gap:12px; }
-  .admin-users-table { min-width:720px; }
+  .admin-users-table { min-width:960px; }
 }
 
 
