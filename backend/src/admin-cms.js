@@ -98,6 +98,28 @@ function validateWipeInput(input) {
   return { serverId, type, status, scheduledAt, timezone: MOSCOW_TZ };
 }
 
+async function syncNextWipeFlags(db, batch, serverId, changedId, changedWipe, deleting = false) {
+  const snapshot = await db.collection("wipes").where("serverId", "==", serverId)
+    .where("status", "==", "scheduled").get();
+  const candidates = snapshot.docs
+    .filter(doc => doc.id !== changedId)
+    .map(doc => ({
+      id: doc.id,
+      scheduledAt: doc.data()?.scheduledAt?.toMillis?.() ?? doc.data()?.scheduledAt ?? 0,
+    }));
+  if (!deleting && changedWipe?.status === "scheduled") {
+    candidates.push({ id: changedId, scheduledAt: changedWipe.scheduledAt });
+  }
+  candidates.sort((a, b) => a.scheduledAt - b.scheduledAt);
+  const nextId = candidates[0]?.id || null;
+  for (const doc of snapshot.docs) {
+    const shouldBeNext = doc.id === nextId;
+    if (doc.data()?.isNext !== shouldBeNext) batch.update(doc.ref, { isNext: shouldBeNext });
+  }
+  if (!deleting && changedWipe) changedWipe.isNext = changedWipe.status === "scheduled" && changedId === nextId;
+  return nextId;
+}
+
 function serializeDoc(doc) {
   const data = doc.data() || {};
   return {
@@ -226,20 +248,16 @@ export function createAdminCmsRouter({
     try {
       const wipe = validateWipeInput(req.body);
       const ref = db.collection("wipes").doc();
-      const scheduledSnapshot = await db.collection("wipes").where("serverId", "==", SERVER_ID)
-        .where("status", "==", "scheduled").get();
       const batch = db.batch();
-      for (const doc of scheduledSnapshot.docs) {
-        if (doc.data()?.isNext === true) batch.update(doc.ref, { isNext: false });
-      }
+      await syncNextWipeFlags(db, batch, SERVER_ID, ref.id, wipe);
       batch.create(ref, {
-        ...wipe, isNext: wipe.status === "scheduled",
+        ...wipe,
         createdAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
         createdBy: req.admin.steamId64,
       });
       await batch.commit();
-      return res.status(201).json({ id: ref.id, ...wipe, isNext: wipe.status === "scheduled" });
+      return res.status(201).json({ id: ref.id, ...wipe });
     } catch (error) {
       if (["invalid_wipe", "invalid_datetime"].includes(error?.message)) return res.status(400).json({ error: error.message });
       console.error("Admin wipe create failed:", error?.message || "unknown error");
@@ -254,18 +272,11 @@ export function createAdminCmsRouter({
       const snapshot = await ref.get();
       if (!snapshot.exists) return res.status(404).json({ error: "wipe_not_found" });
       const wipe = validateWipeInput({ ...snapshot.data(), ...req.body });
-      const nextFlag = wipe.status === "scheduled" && (req.body.isNext === true || snapshot.data()?.isNext === true);
       const batch = db.batch();
-      if (nextFlag) {
-        const current = await db.collection("wipes").where("serverId", "==", SERVER_ID)
-          .where("status", "==", "scheduled").get();
-        for (const doc of current.docs) if (doc.id !== ref.id && doc.data()?.isNext === true) {
-          batch.update(doc.ref, { isNext: false });
-        }
-      }
-      batch.update(ref, { ...wipe, isNext: nextFlag, updatedAt: FieldValue.serverTimestamp() });
+      await syncNextWipeFlags(db, batch, SERVER_ID, ref.id, wipe);
+      batch.update(ref, { ...wipe, isNext: wipe.isNext === true, updatedAt: FieldValue.serverTimestamp() });
       await batch.commit();
-      return res.json({ id: ref.id, ...wipe, isNext: nextFlag });
+      return res.json({ id: ref.id, ...wipe });
     } catch (error) {
       if (["invalid_wipe", "invalid_datetime"].includes(error?.message)) return res.status(400).json({ error: error.message });
       console.error("Admin wipe update failed:", error?.message || "unknown error");
@@ -279,7 +290,10 @@ export function createAdminCmsRouter({
       const ref = db.collection("wipes").doc(req.params.id);
       const snapshot = await ref.get();
       if (!snapshot.exists) return res.status(404).json({ error: "wipe_not_found" });
-      await ref.delete();
+      const batch = db.batch();
+      await syncNextWipeFlags(db, batch, SERVER_ID, ref.id, null, true);
+      batch.delete(ref);
+      await batch.commit();
       return res.json({ success: true });
     } catch (error) {
       console.error("Admin wipe delete failed:", error?.message || "unknown error");
