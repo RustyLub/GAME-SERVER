@@ -1330,7 +1330,7 @@ body { background:#f4f6f8; color:#252c35; }
 .admin-users-empty { padding:24px 0; color:#687687; }
 .admin-users-error { margin:12px 0; padding:12px 14px; border:1px solid #f0caca; border-radius:7px; background:#fff7f7; color:#9e3327; }
 .admin-users-more,.admin-users-refresh { margin:16px 10px 0 0; }
-.admin-users-refresh { min-height:40px; padding:8px 13px; border:1px solid #d9e0e8; border-radius:6px; background:#fff; color:#303b49; font:700 12px/1.2 inherit; cursor:pointer; }
+.admin-users-refresh { min-height:40px; padding:8px 13px; border:1px solid #d9e0e8; border-radius:6px; background:#fff; color:#303b49; font-family:inherit; font-size:12px; font-weight:700; line-height:1.2; cursor:pointer; }
 .admin-users-refresh:hover { border-color:#c6402e; color:#a2352a; }
 @media(max-width:720px) {
   .admin-users-heading { gap:12px; }
