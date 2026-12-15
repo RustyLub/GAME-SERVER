@@ -37,7 +37,7 @@ function OwnerLeaderboardEn() {
  }, []);
  if (allowed === null) return <div className="page-panel" role="status">Checking access…</div>;
  if (!allowed) return <div className="server-card"><h2>Section temporarily unavailable</h2><p>Player statistics are currently available to the site owner only.</p></div>;
- return <OwnerLeaderboardEn />;
+ return <PlayerLeaderboard lang="en" />;
 }
 export function HomePageEn() {
  return <Home lang="en" />;
@@ -179,7 +179,7 @@ export function LinkPageEn() {
  </section>;
 }
 export function LeaderboardsPageEn() {
- return <section className="content-section page-section">{title("Player leaderboard","Live game-server statistics: current wipe, previous wipe archive and all-time player records.")}<PlayerLeaderboard lang="en" /></section>;
+ return <section className="content-section page-section">{title("Player leaderboard","Live game-server statistics: current wipe, previous wipe archive and all-time player records.")}<OwnerLeaderboardEn /></section>;
 }
 export function StorePageEn() {
  return <section className="content-section page-section">
