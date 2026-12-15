@@ -858,3 +858,58 @@ body { background:#f4f6f8; color:#252c35; }
   .store-product-heading { flex-direction:column; }
   .store-buy-button { width:100%; }
 }
+
+
+/* Light-theme contrast pass: keep text readable on every hero/banner surface. */
+.hero {
+  color:#fff;
+  background:
+    linear-gradient(90deg,rgba(18,23,30,.76),rgba(18,23,30,.42) 58%,rgba(18,23,30,.18)),
+    url("/brand/hero.jpg") center bottom / cover no-repeat,
+    #27313d;
+  text-shadow:0 2px 8px rgba(0,0,0,.62);
+}
+.hero h1,.hero p,.hero .next-wipe,.hero .next-wipe strong { color:#fff; }
+.hero .connect > p { color:#f0f3f6; }
+.hero .connect-line { border-color:rgba(255,255,255,.35); background:rgba(255,255,255,.96); color:#252c35; text-shadow:none; }
+.hero .connect-line code { color:#252c35; }
+.hero .connect-line button { border-left-color:#dfe3e8; background:#edf0f4; color:#303946; }
+.hero .connect-line button:hover { background:#e1e6ec; }
+.hero .btn-ghost { border-color:rgba(255,255,255,.8); background:rgba(20,25,32,.72); color:#fff; }
+.hero .btn-ghost:hover { background:rgba(20,25,32,.9); color:#fff; }
+.hero .btn-red { color:#fff; }
+.wipe-banner { color:#fff; }
+.showcase { background:#f4f6f8; color:#252c35; }
+.showcase h1,.showcase .next-wipe strong,.showcase .countdown b { color:#252c35; }
+.showcase-lead,.showcase .next-wipe,.showcase .countdown { color:#657181; }
+.showcase .connect > p { color:#657181; }
+.page-section > .page-heading {
+  background:
+    linear-gradient(90deg,rgba(22,28,36,.82),rgba(22,28,36,.54)),
+    url("/brand/hero.jpg") center 68% / cover no-repeat,
+    #27313d;
+  color:#fff;
+  text-shadow:0 2px 8px rgba(0,0,0,.58);
+}
+.page-section > .page-heading h1,
+.page-section > .page-heading .page-lead,
+.page-section > .page-heading .page-lead strong { color:#fff; }
+.discord-band { color:#252c35; }
+.discord-band h2,.discord-band h3,.discord-band strong { color:#252c35; }
+.discord-band p { color:#657181; }
+.content-section { color:#252c35; }
+.content-section h1,.content-section h2,.content-section h3,
+.page-section h1,.page-section h2,.page-section h3 { color:#252c35; }
+.content-section a:not(.btn),.page-section a:not(.btn) { color:#a83227; }
+.content-section a:not(.btn):hover,.page-section a:not(.btn):hover { color:#7f241d; }
+.page-heading a:not(.btn) { color:#fff; }
+.page-heading a:not(.btn):hover { color:#ffe2dc; }
+.server-card,.wipe-panel,.account-panel,.page-panel,
+.faq-section details,.rules-grid,.facts,.rule-row { color:#303946; }
+.server-card h2,.server-card h3,.wipe-panel h2,.wipe-panel h3 { color:#252c35; }
+.server-card p,.server-card li,.wipe-panel p,.faq-section p { color:#596575; }
+.discord-band .btn,.hero .btn { text-decoration:none; }
+@media (max-width:760px) {
+  .hero { background-position:center; }
+  .page-section > .page-heading { background-position:center; }
+}
