@@ -200,7 +200,7 @@ export function Home({ lang }: { lang: Lang }) {
   return <>
     <section className="hero">
       <h1>{en ? "Welcome to Rusty.Lub" : "Добро пожаловать на Rusty.Lub"}</h1>
-      <p>{en ? "Everything here is earned by playing: normal rates, no items for money, teams of up to 12." : "Здесь всё добывают сами: обычные рейты, никаких предметов за деньги, команды до 12 человек."}</p>
+      <p>{en ? "Classic Vanilla with no gameplay-altering plugins. X1 rates, teams of up to 12, alliances allowed." : "Классический Vanilla без плагинов и упрощений. Рейты X1, команды до 12 игроков, союзы разрешены."}</p>
       <div className="hero-actions">
         <a className="btn btn-red" href={"steam://connect/" + server.address}>{en ? "Play" : "Играть"}</a>
         <a className="btn btn-ghost" href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">{en ? "Join Discord" : "Зайти в Discord"}</a>
