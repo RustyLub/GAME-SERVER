@@ -722,10 +722,11 @@ app.post("/internal/rust-stats/event", async (req, res) => {
   }
   const eventRef = db.collection("rustStatsEvents").doc(sha256(eventId));
   const affectedPlayerIds = type === "wipe_start" ? [] : [body.playerId, ...(type === "player_kill" ? [body.victimId] : [])];
-  if (affectedPlayerIds.some((id) => !validSteamId64(id))) return res.status(400).json({ error: "invalid_player_id" });
-  const consentSnapshots = await Promise.all(affectedPlayerIds.map((id) => db.collection("publicStatsConsents").doc(id).get()));
-  const publicStatsByPlayer = new Map(affectedPlayerIds.map((id, index) => [id, consentSnapshots[index].exists && consentSnapshots[index].data()?.enabled === true]));
+  if (!validSteamId64(body.playerId) && type !== "wipe_start") return res.status(400).json({ error: "invalid_player_id" });
+  if (type === "player_kill" && !validSteamId64(body.victimId)) return res.status(400).json({ error: "invalid_victim_id" });
   try {
+    const consentSnapshots = await Promise.all(affectedPlayerIds.map((id) => db.collection("publicStatsConsents").doc(id).get()));
+    const publicStatsByPlayer = new Map(affectedPlayerIds.map((id, index) => [id, consentSnapshots[index].exists && consentSnapshots[index].data()?.enabled === true]));
     await db.runTransaction(async (transaction) => {
       const existing = await transaction.get(eventRef);
       if (existing.exists) return;
@@ -878,6 +879,7 @@ app.post("/me/player-stats/public-consent", async (req, res) => {
       enabled,
       dataCategories,
       documentVersion: "public-stats-2026-12-15-v1",
+      documentHash: sha256("Rusty.Lub public leaderboard consent v1: in-game name; Steam profile link and SteamID64; kills, deaths, K/D, playtime, gathered resources and PvP kills; current wipe, archived wipes and all-time; public website visitors; voluntary, withdrawable at any time."),
       publicId: previousData.publicId || crypto.randomUUID(),
       ...(enabled ? { grantedAt: FieldValue.serverTimestamp(), revokedAt: FieldValue.delete() } : { revokedAt: FieldValue.serverTimestamp() }),
       updatedAt: FieldValue.serverTimestamp(),
