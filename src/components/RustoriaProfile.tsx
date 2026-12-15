@@ -26,7 +26,6 @@ export default function RustoriaProfile({ user, profile, language, onLogout, onL
  const profileId = "63a83a4b4a80d771f8e00a84";
  const copyId=async()=>{try{await navigator.clipboard.writeText(profileId);setCopied(true);window.setTimeout(()=>setCopied(false),1800);}catch{setCopied(false);}};
  return <div className="rustoria-page">
-  <div className="rustoria-announcement"><span>{t("Итоги 2026 уже здесь","Your 2026 Wrapped is Here")}</span><p>{t("Посмотри статистику, рейтинги и самые яркие моменты года.","Discover your stats, rankings, and memorable moments from the year.")}</p><a href="#profile-stats">{t("СМОТРЕТЬ","VIEW")}</a></div>
   <div className="rustoria-profile-shell">
    <section className="rustoria-profile-card">
     <div className="rustoria-profile-main">
