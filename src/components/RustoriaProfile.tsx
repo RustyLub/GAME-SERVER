@@ -16,13 +16,14 @@ type Props = {
   language: "ru" | "en";
   onLogout: () => void;
   onLinkDiscord: () => void;
+  onUnlinkDiscord: () => void;
   discordLinked: boolean;
   ordersPanel?: ReactNode;
 };
 type Tab = "stats" | "wipes" | "clan" | "orders" | "admin";
 
 export default function RustoriaProfile({
-  user, apiBase, profile, language, onLogout, onLinkDiscord, discordLinked, ordersPanel,
+  user, apiBase, profile, language, onLogout, onLinkDiscord, onUnlinkDiscord, discordLinked, ordersPanel,
 }: Props) {
   const en = language === "en";
   const t = (ru: string, english: string) => en ? english : ru;
@@ -69,8 +70,9 @@ export default function RustoriaProfile({
               <i /> {t("АККАУНТ STEAM", "STEAM ACCOUNT")}
             </span>
             <button type="button" className="rustoria-discord-button" onClick={onLinkDiscord}>
-              {discordLinked ? t("DISCORD ПРИВЯЗАН", "DISCORD LINKED") : t("ПРИВЯЗАТЬ DISCORD", "LINK DISCORD")}
+              {discordLinked ? t("ПЕРЕПРИВЯЗАТЬ DISCORD", "RECONNECT DISCORD") : t("ПРИВЯЗАТЬ DISCORD", "LINK DISCORD")}
             </button>
+            {discordLinked && <button type="button" onClick={onUnlinkDiscord}>{t("ОТВЯЗАТЬ", "UNLINK")}</button>}
             <button type="button" onClick={onLogout}>{t("ВЫЙТИ", "SIGN OUT")}</button>
           </div>
         </div>
