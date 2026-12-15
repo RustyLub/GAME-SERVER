@@ -390,3 +390,18 @@ test("disables real Platega checkout and callbacks in VIP Queue Pass Beta", asyn
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test("disables the legacy RCON VIP scheduler in Carbon Beta mode", async () => {
+  const server = createServer(app);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const address = server.address();
+    const response = await fetch(`http://127.0.0.1:${address.port}/internal/vip/reconcile`, { method: "POST" });
+    assert.equal(response.status, 410);
+    assert.deepEqual(await response.json(), { error: "beta_mode_only" });
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
