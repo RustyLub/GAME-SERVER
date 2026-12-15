@@ -878,10 +878,17 @@ app.post("/me/player-stats/public-consent", async (req, res) => {
     const previous = await consentRef.get();
     const previousData = previous.data() || {};
     const enabled = req.body.enabled;
-    const dataCategories = enabled ? ["displayName", "steamProfileLink", "gameStatistics"] : [];
-    const eventDataCategories = enabled ? dataCategories : (Array.isArray(previousData.dataCategories) ? previousData.dataCategories : []);
-    const documentVersion = "public-stats-2026-12-15-v1";
-    const documentHash = sha256("Я отдельно разрешаю показывать всем посетителям сайта мой игровой ник, ссылку на профиль Steam и статистику: убийства, смерти, K/D, время в игре, собранные ресурсы и PvP-убийства за текущие и прошлые вайпы, а также за всё время. Согласие добровольное; его можно отозвать здесь в любой момент. Без этого согласия данные не выводятся в публичный рейтинг. Разрешаю публикацию перечисленных данных в публичном рейтинге Rusty.Lub. I separately allow the website to show my in-game name, Steam profile link and statistics — kills, deaths, K/D, playtime, gathered resources and PvP kills — for current and previous wipes and all time. This is voluntary and can be withdrawn here at any time. Without this consent, my data is not shown in the public leaderboard. I agree to publish the listed data in the Rusty.Lub public leaderboard.");
+    const allowedCategories = ["displayName", "steamProfileLink", "gameStatistics"];
+    const requestedCategories = req.body.dataCategories;
+    if (enabled && (!Array.isArray(requestedCategories) || requestedCategories.length < 1 || requestedCategories.length > allowedCategories.length || requestedCategories.some((item) => !allowedCategories.includes(item)))) {
+      return res.status(400).json({ error: "invalid_consent_categories" });
+    }
+    const dataCategories = enabled
+      ? [...new Set(requestedCategories)]
+      : (Array.isArray(previousData.dataCategories) ? previousData.dataCategories : []);
+    const eventDataCategories = enabled ? dataCategories : dataCategories;
+    const documentVersion = "public-stats-2026-12-15-v2";
+    const documentHash = sha256("Я отдельно разрешаю Rusty.Lub показывать всем посетителям сайта только выбранные мной категории данных: игровой ник; ссылку на профиль Steam с использованием SteamID64; игровые показатели (убийства, смерти, K/D, время в игре, собранные ресурсы и PvP-убийства) за текущие и прошлые вайпы и за всё время. Я могу выбрать категории отдельно, отозвать согласие в личном кабинете в любое время. Данные используются только для отображения в публичном рейтинге Rusty.Lub; проект не передаёт их другим лицам для иных целей. Сам факт игры на сервере не означает согласия. I separately allow Rusty.Lub to show all website visitors only the data categories I select: in-game name; Steam profile link using SteamID64; game statistics (kills, deaths, K/D, playtime, gathered resources and PvP kills) for current and previous wipes and all time. I can select categories separately and withdraw consent in my account at any time. The data is used only for display in the Rusty.Lub public leaderboard; the project does not transfer it to others for other purposes. Playing on the server is not consent.");
     const consentEventRef = db.collection("publicStatsConsentEvents").doc(crypto.randomUUID());
     const consentBatch = db.batch();
     consentBatch.set(consentRef, {
@@ -903,6 +910,7 @@ app.post("/me/player-stats/public-consent", async (req, res) => {
       dataCategories: eventDataCategories,
       documentVersion,
       documentHash,
+      conditions: "Use only for display in the Rusty.Lub public leaderboard; no transfer by the project to third parties for other purposes.",
       source: "account-public-stats-control",
       occurredAt: FieldValue.serverTimestamp(),
     });
