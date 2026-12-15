@@ -166,9 +166,11 @@ export function createCarbonVipBridge({
       }
 
       if (!payload.success) {
+        // Do not immediately reclaim a failed job on the next 15-second poll.
+        // Keep it pending but apply a retry delay to prevent a tight failure loop.
         transaction.update(entitlementRef, {
           processingToken: FieldValue.delete(),
-          processingUntil: FieldValue.delete(),
+          processingUntil: Timestamp.fromMillis(now() + 5 * 60 * 1000),
           lastDeliveryError: String(payload.message || "Carbon plugin reported a delivery failure").slice(0, 500),
           updatedAt: FieldValue.serverTimestamp(),
         });
