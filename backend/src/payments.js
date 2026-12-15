@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 
-export const VIP_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
+export const VIP_DURATION_MS = 10 * 24 * 60 * 60 * 1000;
 
 export const PLATEGA_STATUSES = new Set([
   "CONFIRMED",
@@ -44,7 +44,7 @@ export function buildPlategaCreateRequest({
   return {
     paymentMethod,
     paymentDetails: { amount: Number(amount), currency: "RUB" },
-    description: "Rusty.Lub VIP Queue Pass — 7 days",
+    description: "Rusty.Lub VIP Queue Pass — 10 days",
     return: frontendOrigin + "/account?payment=success",
     failedUrl: frontendOrigin + "/store?payment=failed",
     payload: orderId,
