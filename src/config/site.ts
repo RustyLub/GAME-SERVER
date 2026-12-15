@@ -22,6 +22,14 @@ export const SITE_CONFIG = {
 
 export type WipeKind = "global" | "map";
 
+// Published wipe time follows the seasonal schedule: 22:00 MSK in winter, 21:00 MSK in summer.
+// The summer period follows the European daylight-saving calendar.
+function getSeasonalWipeHour(date: Date) {
+  const zoneName = new Intl.DateTimeFormat("en", { timeZone: "Europe/Berlin", timeZoneName: "short" }).formatToParts(date)
+    .find((part) => part.type === "timeZoneName")?.value;
+  return zoneName === "CEST" || zoneName === "GMT+2" ? 21 : 22;
+}
+
 // Global wipe: first Thursday of the month, together with the game update. Map wipe: two weeks later (third Thursday).
 function firstThursday(year: number, monthIndex: number) {
   const weekday = new Date(Date.UTC(year, monthIndex, 1)).getUTCDay();
@@ -34,12 +42,13 @@ export function getUpcomingWipes(count: number, now = new Date()) {
   const { hour, mapWipeAfterDays, timezone } = SITE_CONFIG.wipe;
   return Array.from({ length: Math.ceil(count / 2) + 2 }, (_, offset) => {
     const month = part("month") - 1 + offset;
+    const globalDate = firstThursday(part("year"), month);
+    const mapDate = new Date(globalDate.getTime() + mapWipeAfterDays * 86_400_000);
     return [
-      { date: firstThursday(part("year"), month), hour, kind: "global" as WipeKind, timezone },
-      { date: new Date(firstThursday(part("year"), month).getTime() + mapWipeAfterDays * 86_400_000), hour, kind: "map" as WipeKind, timezone },
+      { date: globalDate, hour: getSeasonalWipeHour(globalDate), kind: "global" as WipeKind, timezone },
+      { date: mapDate, hour: getSeasonalWipeHour(mapDate), kind: "map" as WipeKind, timezone },
     ];
   }).flat()
-    // Moscow is UTC+3 all year.
     .filter((wipe) => wipe.date.getTime() + (wipe.hour - 3) * 3_600_000 > now.getTime())
     .slice(0, count);
 }
