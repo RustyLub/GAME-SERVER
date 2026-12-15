@@ -43,7 +43,7 @@ const SECTIONS: { id: Category; title: string; titleEn: string; tone: string; me
 export default function MyStats({ user, apiBase, language, view = "wipes" }: Props) {
  const en = language === "en", t = (ru: string, english: string) => en ? english : ru;
  const [data,setData] = useState<MyStatsData|null>(null), [failed,setFailed] = useState(false);
- const [category,setCategory] = useState<Category>("pvp"), [server,setServer] = useState("rustylub-eu-medium");
+ const [category,setCategory] = useState<Category>("pvp"), [server,setServer] = useState("rustylub-eu-medium"), [scope,setScope] = useState<"current"|"alltime">("current");
  useEffect(() => { if (!apiBase) return; let active=true; setData(null); setFailed(false);
   user.getIdToken().then(token => fetch(apiBase+"/me/player-stats",{headers:{Authorization:"Bearer "+token},cache:"no-store"}))
    .then(async response => { if(!response.ok) throw new Error("unavailable"); const body=await response.json() as MyStatsData; if(active) setData({alltime:body.alltime||null,wipes:Array.isArray(body.wipes)?body.wipes:[]}); })
@@ -52,8 +52,9 @@ export default function MyStats({ user, apiBase, language, view = "wipes" }: Pro
  const locale=en?"en-GB":"ru-RU", playtime=(s:number)=>Math.floor(Math.max(0,s)/3600)+t("ч, ","h, ")+Math.floor(Math.max(0,s)/60)%60+t("м","m");
  const wipeName=(w:StatRow)=>{const date=w.startedAt?new Intl.DateTimeFormat(locale,{day:"numeric",month:"long"}).format(new Date(w.startedAt)):"";const kind=w.kind==="global"?t("Глобальный вайп","Global wipe"):w.kind==="map"?t("Карта","Map"):t("С начала учёта","Since tracking began");return date?kind+", "+date:kind;};
  const current=useMemo(()=>data?.wipes?.[0]??null,[data]);
+ const selectedStats=scope==="alltime"?data?.alltime:current;
  const activeSection=SECTIONS.find(section=>section.id===category) || SECTIONS[0];
- const format=(metric:Metric)=>{const value=Number(current?.[metric.key]||0);return metric.time?playtime(value):value.toLocaleString(locale);};
+ const format=(metric:Metric)=>{const value=Number(selectedStats?.[metric.key]||0);return metric.time?playtime(value):value.toLocaleString(locale);};
  return <section data-stat-schema="rustylub-player-stats-v3" className={"my-stats "+(view==="overview"?"my-stats-overview":"my-stats-wipes")}>
  {view==="overview"?<>
   <div className="stats-dashboard-heading"><div><small>{t("СТАТИСТИКА ИГРОКА","PLAYER STATISTICS")}</small><h2>{t("Статистика","Statistics")}</h2></div>
@@ -62,10 +63,14 @@ export default function MyStats({ user, apiBase, language, view = "wipes" }: Pro
   <nav className="stats-category-tabs" aria-label={t("Категории статистики","Statistics categories")}>
    {SECTIONS.map(item=><button key={item.id} type="button" data-tone={item.tone} className={category===item.id?"is-active":""} aria-pressed={category===item.id} onClick={()=>setCategory(item.id)}><span>{en?item.titleEn:item.title}</span></button>)}
   </nav>
-  <div className="stats-selected-server"><div><strong>Rusty.Lub EU Medium</strong><span>{t("Европа","Europe")} · {t("Текущий вайп","Current wipe")}</span></div><span className="stats-live-mark"><i/> {t("СТАТИСТИКА ИГРОКА","PLAYER STATS")}</span></div>
+  <nav className="stats-mode-tabs" aria-label={t("Период статистики","Statistics period")}>
+   <button type="button" className={scope==="current"?"is-active":""} aria-pressed={scope==="current"} onClick={()=>setScope("current")}>{t("ТЕКУЩИЙ ВАЙП","CURRENT WIPE")}</button>
+   <button type="button" className={scope==="alltime"?"is-active":""} aria-pressed={scope==="alltime"} onClick={()=>setScope("alltime")}>{t("ЗА ВСЁ ВРЕМЯ","ALL TIME")}</button>
+  </nav>
+  <div className="stats-selected-server"><div><strong>Rusty.Lub EU Medium</strong><span>{t("Европа","Europe")} · {scope==="alltime"?t("За всё время","All time"):t("Текущий вайп","Current wipe")}</span></div><span className="stats-live-mark"><i/> {t("СТАТИСТИКА ИГРОКА","PLAYER STATS")}</span></div>
   {failed?<p className="stats-message" role="status">{t("Не удалось получить статистику. Попробуй позже.","Could not load your statistics. Try again later.")}</p>
    :!data?<p className="stats-message" role="status">{t("Загружаем статистику…","Loading statistics…")}</p>
-   :!current?<div className="stats-empty"><strong>{t("Нет данных за текущий вайп","No current wipe data")}</strong><p>{t("Статистика появится после игры на сервере.","Statistics will appear after you play on the server.")}</p></div>
+   :!selectedStats?<div className="stats-empty"><strong>{scope==="alltime"?t("Общая статистика пока пуста","No all-time statistics yet"):t("Нет данных за текущий вайп","No current wipe data")}</strong><p>{t("Статистика появится после игры на сервере.","Statistics will appear after you play on the server.")}</p></div>
    :<><h3 className={"stats-section-title tone-"+activeSection.tone}>{en?activeSection.titleEn:activeSection.title}</h3><div className={"stats-metric-grid stats-rustoria-grid tone-"+activeSection.tone}>
     {activeSection.metrics.map(metric=><article key={metric.key}><small>{en?metric.labelEn:metric.label}</small><strong>{format(metric)}</strong></article>)}
    </div></>}
