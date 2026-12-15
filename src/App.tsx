@@ -1,4 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { onAuthStateChanged } from "firebase/auth";
+import { auth } from "./lib/firebase";
 import { SITE_CONFIG, isNoindexRoute } from "./config/site";
 import { WipeBanner } from "./components/Server";
 import {
@@ -30,6 +32,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
   const getPath = () => initialPath ?? (typeof window !== "undefined" ? window.location.pathname.replace(/\/$/, "") || "/" : "/");
   const [path, setPath] = useState(getPath);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [signedIn, setSignedIn] = useState(false);
   const isEnglish = path === "/en" || path.startsWith("/en/");
   const routePath = isEnglish ? path.slice(3) || "/" : path;
   const nav = isEnglish ? enNav : ruNav;
@@ -39,6 +42,11 @@ function App({ initialPath }: { initialPath?: string } = {}) {
   const languageHref = isEnglish
     ? (routePath === "/" ? "/" : routePath)
     : (routePath === "/" ? "/en" : "/en" + routePath);
+
+  useEffect(() => {
+    if (!auth) return;
+    return onAuthStateChanged(auth, (user) => setSignedIn(!!user));
+  }, []);
 
   // Close an open header dropdown on an outside click or Escape.
   useEffect(() => {
@@ -128,7 +136,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
       </nav>
       <div className="header-actions">
         <a className="language-switch" href={languageHref} lang={isEnglish ? "ru" : "en"} aria-label={isEnglish ? "Switch to Russian" : "Switch to English"}>{isEnglish ? "RU" : "EN"}</a>
-        <a className="steam-button" href={localize("/account")}>{isEnglish ? "Sign in" : "Войти"}<span>{isEnglish ? " with Steam" : " через Steam"}</span></a>
+        <a className="steam-button" href={localize("/account")}>{signedIn ? (isEnglish ? "My account" : "Личный кабинет") : (isEnglish ? "Sign in with Steam" : "Войти через Steam")}</a>
       </div>
       <button className="mobile-menu" type="button" onClick={() => setMenuOpen(!menuOpen)} aria-label={menuOpen ? (isEnglish ? "Close menu" : "Закрыть меню") : (isEnglish ? "Open menu" : "Открыть меню")} aria-expanded={menuOpen} aria-controls="primary-navigation">{menuOpen ? "✕" : "☰"}</button>
     </header>
@@ -145,4 +153,3 @@ function App({ initialPath }: { initialPath?: string } = {}) {
     </footer>
   </div>;
 }
-export default App;
