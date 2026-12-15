@@ -8,7 +8,7 @@ class FakeTimestamp {
   toDate() { return new Date(this.value); }
 }
 
-function createMemoryFirestore(seed = {}) {
+function createMemoryFirestore(seed = {}, { failExpiryQuery = false } = {}) {
   const store = new Map();
   for (const [collection, docs] of Object.entries(seed)) {
     for (const [id, data] of Object.entries(docs)) store.set(collection + "/" + id, { ...data });
@@ -50,6 +50,9 @@ function createMemoryFirestore(seed = {}) {
     where(field, op, value) { return new Query(this.collection, [...this.filters, [field, op, value]], this.max); }
     limit(value) { return new Query(this.collection, this.filters, value); }
     async get() {
+      if (failExpiryQuery && this.filters.some(([field]) => field === "expiresAt")) {
+        throw new Error("FAILED_PRECONDITION: missing composite index");
+      }
       const docs = [];
       for (const [key, data] of store.entries()) {
         if (!key.startsWith(this.collection + "/")) continue;
@@ -138,6 +141,41 @@ test("Carbon bridge leases a paid grant, acknowledges it, syncs active records a
   assert.deepEqual(expired, { ok: true, status: "expired" });
   assert.equal(store.get("entitlements/steam_" + steamId64).status, "expired");
   assert.equal((await bridge.listActive()).length, 0);
+});
+
+test("A Firestore expiry-index failure does not block a manual VIP revocation", async () => {
+  const steamId64 = "76561198000000000";
+  const { db, FieldValue, Timestamp, store } = createMemoryFirestore({
+    entitlements: {
+      ["steam_" + steamId64]: {
+        steamId64,
+        userId: "steam_" + steamId64,
+        orderId: "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        lastOrderId: "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        status: "revoke_pending",
+        revokeToStatus: "revoked",
+        actionType: "revoke",
+        actionReason: "Нарушение правил",
+      },
+    },
+  }, { failExpiryQuery: true });
+  const errors = [];
+  const bridge = createCarbonVipBridge({
+    db, FieldValue, Timestamp,
+    createToken: () => "4fa85f64-5717-4562-b3fc-2c963f66afa6",
+    onError: (message) => errors.push(message),
+  });
+
+  const [job] = await bridge.claimJobs();
+  assert.equal(job.type, "expire");
+  assert.equal(job.steamId64, steamId64);
+  assert.match(errors[0], /expiration scan failed/);
+
+  const result = await bridge.acknowledgeJob({
+    type: "expire", id: job.id, leaseToken: job.leaseToken, success: true,
+  });
+  assert.deepEqual(result, { ok: true, status: "revoked" });
+  assert.equal(store.get("entitlements/steam_" + steamId64).status, "revoked");
 });
 
 test("Carbon heartbeat goes offline after the configured TTL", async () => {
