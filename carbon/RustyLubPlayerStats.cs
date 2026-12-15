@@ -232,7 +232,7 @@ namespace Oxide.Plugins
         // only after the persistent queue has been saved successfully.
         private void FlushStats()
         {
-            if (_flushInProgress || _buffer.Count == 0) return;
+            if (_flushInProgress) return;
             if (!IsConfigured())
             {
                 PrintWarning("Statistics flush skipped: configure a valid HTTPS endpoint and ingestion secret first. Collected counters remain in memory.");
@@ -247,6 +247,8 @@ namespace Oxide.Plugins
                 {
                     if (IsValidPlayer(player)) AddPlaytime(player, now);
                 }
+
+                if (_buffer.Count == 0) return;
 
                 List<ulong> playerIds = new List<ulong>(_buffer.Keys);
                 List<Dictionary<string, object>> newEvents = new List<Dictionary<string, object>>();
@@ -297,7 +299,7 @@ namespace Oxide.Plugins
                 }
 
                 foreach (ulong playerId in playerIds) _buffer.Remove(playerId);
-                PrintWarning("Statistics snapshot queued: " + newEvents.Count + " batch(es), " + batch.Count + " remaining rows. Pending events: " + _queue.Count + ".");
+                PrintWarning("Statistics snapshot queued: " + newEvents.Count + " batch(es). Pending events: " + _queue.Count + ".");
                 ProcessQueue();
             }
             catch (Exception ex)
