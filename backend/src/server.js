@@ -1934,19 +1934,19 @@ app.post("/payments/platega/callback", async (req, res) => {
             orderUpdate.vipPeriodStartsAt = periodStartsAt;
             orderUpdate.vipPeriodEndsAt = periodEndsAt;
             orderUpdate.vipExpiresAt = periodEndsAt;
+            const entitlementData = {
+              userId: order.userId, orderId: currentEntitlement.orderId || order.id,
+              lastOrderId: order.id, steamId64: order.steamId64, displayName: order.displayName,
+              status: "grant_pending", expiresAt: periodEndsAt, permanent: false,
+              source: "payment", actionType: "grant", actionReason: "Оплата VIP-заказа",
+              actionActor: "payment", actionId: order.id, actionDurationDays: 10,
+              revokeToStatus: FieldValue.delete(), processingToken: FieldValue.delete(),
+              processingUntil: FieldValue.delete(), lastDeliveryError: FieldValue.delete(),
+              updatedAt: FieldValue.serverTimestamp(),
+            };
+            if (entitlementSnapshot.exists) transaction.update(entitlementRef, entitlementData);
+            else transaction.create(entitlementRef, { ...entitlementData, createdAt: FieldValue.serverTimestamp() });
           }
-          const entitlementData = {
-            userId: order.userId, orderId: currentEntitlement.orderId || order.id,
-            lastOrderId: order.id, steamId64: order.steamId64, displayName: order.displayName,
-            status: "grant_pending", expiresAt: periodEndsAt, permanent: false,
-            source: "payment", actionType: "grant", actionReason: "Оплата VIP-заказа",
-            actionActor: "payment", actionId: order.id, actionDurationDays: 10,
-            revokeToStatus: FieldValue.delete(), processingToken: FieldValue.delete(),
-            processingUntil: FieldValue.delete(), lastDeliveryError: FieldValue.delete(),
-            updatedAt: FieldValue.serverTimestamp(),
-          };
-          if (entitlementSnapshot.exists) transaction.update(entitlementRef, entitlementData);
-          else transaction.create(entitlementRef, { ...entitlementData, createdAt: FieldValue.serverTimestamp() });
         } else {
           orderUpdate.deliveryReviewRequired = true;
           orderUpdate.vipStatus = "delivery_review_required";
