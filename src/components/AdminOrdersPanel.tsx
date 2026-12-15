@@ -6,6 +6,7 @@ type Order = {
   amount: number | null; currency: string; status: string; paymentMode: string;
   isTest: boolean; paymentMethod: string | null; createdAt: string | null;
   paidAt: string | null; vipStatus: string | null; vipExpiresAt: string | null;
+  vipPeriodStartsAt?: string | null; vipPeriodEndsAt?: string | null;
   vipPermanent?: boolean; vipReason?: string | null; vipRevocationReason?: string | null;
 };
 
@@ -86,7 +87,9 @@ export default function AdminOrdersPanel({ user, apiBase, language }: {
             <td data-label={en ? "VIP delivery" : "Выдача VIP"}>
               {status(order.vipStatus || "—")}
               {order.vipPermanent && <small>{en ? "Permanent" : "Навсегда"}</small>}
-              {!order.vipPermanent && order.vipExpiresAt && <small>{(en ? "Until " : "До ") + date(order.vipExpiresAt)}</small>}
+              {!order.vipPermanent && (order.vipPeriodStartsAt || order.vipPeriodEndsAt)
+                ? <small>{(en ? "Period: " : "Период: ") + date(order.vipPeriodStartsAt || null) + " — " + date(order.vipPeriodEndsAt || order.vipExpiresAt)}</small>
+                : !order.vipPermanent && order.vipExpiresAt && <small>{(en ? "Until " : "До ") + date(order.vipExpiresAt)}</small>}
               {(order.vipRevocationReason || order.vipReason) && <small>{(en ? "Reason: " : "Причина: ") + (order.vipRevocationReason || order.vipReason)}</small>}
             </td>
           </tr>)}</tbody>
