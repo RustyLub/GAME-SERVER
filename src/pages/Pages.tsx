@@ -1,7 +1,7 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { Cookies, Privacy, Terms } from "../components/Legal";
 import { SITE_CONFIG, VIP_PRICE_RUB } from "../config/site";
-import { Home, NextWipe, ServerList, ServerShowcase, WipeCountdown, UpcomingWipes, WipeDays } from "../components/Server";
+import { Home, NextWipe, ServerList, ServerShowcase, ServerOverview, WipeCountdown, UpcomingWipes, WipeDays } from "../components/Server";
 
 import PlayerLeaderboard from "../components/PlayerLeaderboard";
 import { auth } from "../lib/firebase";
@@ -80,7 +80,7 @@ export function ServersPage() {
  return <section className="content-section page-section">
   <PageTitle title={"Серверы"} subtitle="Один европейский сервер. Нажми «Играть», чтобы подключиться через Steam." />
   <ServerList lang="ru" />
-  <article className="server-card" style={{ marginTop: 24 }}><p className="eyebrow">RUSTY.LUB · EU MEDIUM</p><h2>О сервере</h2><p>Классический Rust Vanilla x1 без игровых модификаций и повышенных рейтов. Команды до 12 игроков, альянсы разрешены.</p><p>Европейский сервер · два вайпа в месяц · без продажи игровых предметов.</p></article>
+  <ServerOverview server={SITE_CONFIG.server} lang="ru" />
   <ServerAnnouncement />
  </section>;
 }
