@@ -913,3 +913,38 @@ body { background:#f4f6f8; color:#252c35; }
   .hero { background-position:center; }
   .page-section > .page-heading { background-position:center; }
 }
+
+
+.account-public-stats {
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.account-public-stats > small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: .12em;
+}
+.account-public-stats > p {
+  color: var(--muted);
+  line-height: 1.6;
+}
+.account-public-stats-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 14px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.account-public-stats-choice input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: var(--red);
+}
+.account-public-stats-choice input:disabled {
+  cursor: not-allowed;
+}
