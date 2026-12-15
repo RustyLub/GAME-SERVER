@@ -1011,7 +1011,13 @@ body { background:#f4f6f8; color:#252c35; }
   transition:transform .16s ease, box-shadow .16s ease, border-color .16s ease;
 }
 .my-stats-overview .stats-category-tabs button:hover { transform:translateY(-1px); box-shadow:0 5px 13px rgb(32 42 54 / 8%); }
-.my-stats-overview .stats-category-tabs button[data-tone="red"] .my-stats-overview .stats-selected-server {
+.my-stats-overview .stats-category-tabs button.is-active {
+  color:#253143;
+  border-color:#c9d2df;
+  background:#f7f9fc;
+  box-shadow:0 3px 10px rgb(32 42 54 / 8%);
+}
+.my-stats-overview .stats-selected-server {
   display:flex;
   align-items:center;
   justify-content:space-between;
