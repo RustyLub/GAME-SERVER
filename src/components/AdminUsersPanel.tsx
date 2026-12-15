@@ -6,7 +6,8 @@ type AdminUserRow = {
   nickname: string;
   registeredAt: string | null;
   lastAuthorizedAt: string | null;
-  vipGrant?: { status: string; expiresAt: string; durationDays: number };
+  vipStatus: string | null;
+  vipExpiresAt: string | null;
 };
 
 export default function AdminUsersPanel({ user, apiBase, language }: {
@@ -83,14 +84,38 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
           ? (en ? "Access denied." : "Доступ запрещён.")
           : (en ? "Could not grant VIP." : "Не удалось выдать VIP.")));
       }
-      const expiresAt = typeof payload.expiresAt === "string" ? payload.expiresAt : "";
-      const durationDays = Number(payload.durationDays) || 10;
+
       setRows((current) => current.map((item) => item.steamId64 === row.steamId64
-        ? { ...item, vipGrant: { status: "grant_pending", expiresAt, durationDays } }
+        ? { ...item, vipStatus: "grant_pending", vipExpiresAt: payload.expiresAt || null }
         : item));
-      setNotice(en
-        ? `VIP grant queued for ${row.nickname}. The hosting plugin will apply it; the site will show it as active only after confirmation.`
-        : `Заявка на VIP для ${row.nickname} отправлена. Плагин на хостинге применит пропуск; активным он станет после подтверждения сервера.`);
+
+      let latestStatus = "grant_pending";
+      let latestExpiry = typeof payload.expiresAt === "string" ? payload.expiresAt : "";
+      for (let attempt = 0; attempt < 8; attempt++) {
+        await new Promise((resolve) => window.setTimeout(resolve, 2000));
+        const statusResponse = await fetch(apiBase + "/admin/users/" + encodeURIComponent(row.steamId64) + "/vip-status", {
+          headers: { Authorization: "Bearer " + token },
+          cache: "no-store",
+        });
+        if (!statusResponse.ok) break;
+        const statusPayload = await statusResponse.json().catch(() => ({}));
+        latestStatus = typeof statusPayload.status === "string" ? statusPayload.status : latestStatus;
+        latestExpiry = typeof statusPayload.expiresAt === "string" ? statusPayload.expiresAt : latestExpiry;
+        setRows((current) => current.map((item) => item.steamId64 === row.steamId64
+          ? { ...item, vipStatus: latestStatus, vipExpiresAt: latestExpiry || null }
+          : item));
+        if (latestStatus !== "grant_pending") break;
+      }
+
+      if (latestStatus === "active") {
+        setNotice(en
+          ? `VIP Queue Pass is active for ${row.nickname} until ${latestExpiry ? date(latestExpiry) : "—"}.`
+          : `VIP Queue Pass активирован для ${row.nickname} до ${latestExpiry ? date(latestExpiry) : "—"}.`);
+      } else {
+        setNotice(en
+          ? "The grant request was sent. The hosting plugin has not confirmed delivery yet; refresh the list to check its status."
+          : "Заявка отправлена. Плагин на хостинге ещё не подтвердил выдачу; обнови список, чтобы проверить статус.");
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : (en ? "Request failed." : "Ошибка запроса."));
     } finally {
@@ -104,6 +129,20 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
         hour: "2-digit", minute: "2-digit", second: "2-digit",
       })
     : "—";
+
+  const vipStatusLabel = (status: string | null) => {
+    if (!status) return en ? "No active pass" : "Нет активного пропуска";
+    const labels: Record<string, [string, string]> = {
+      active: ["Активен", "Active"],
+      grant_pending: ["Ожидает выдачи", "Delivery pending"],
+      revoke_pending: ["Ожидает снятия", "Revocation pending"],
+      suspended: ["Приостановлен", "Suspended"],
+      expired: ["Истёк", "Expired"],
+      revoked: ["Отозван", "Revoked"],
+    };
+    const pair = labels[status];
+    return pair ? pair[en ? 1 : 0] : status;
+  };
 
   return <section className="admin-users-panel">
     <div className="admin-users-heading">
@@ -134,10 +173,10 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
             <td data-label={en ? "Registered" : "Дата регистрации"}>{date(row.registeredAt)}</td>
             <td data-label={en ? "Last authorization" : "Последняя авторизация"}>{date(row.lastAuthorizedAt)}</td>
             <td data-label="VIP Queue Pass">
-              {row.vipGrant && <span className="admin-users-vip-status">
-                {en ? "Delivery pending" : "Ожидает выдачи"}
-                {row.vipGrant.expiresAt && <small>{en ? "Until " : "До "}{date(row.vipGrant.expiresAt)}</small>}
-              </span>}
+              <span className={"admin-users-vip-status" + (row.vipStatus === "active" ? " is-active" : "")}>
+                {vipStatusLabel(row.vipStatus)}
+                {row.vipExpiresAt && <small>{en ? "Until " : "До "}{date(row.vipExpiresAt)}</small>}
+              </span>
               <button className="btn btn-red admin-users-grant" type="button"
                 disabled={grantingSteamId !== null}
                 onClick={() => void grantVip(row)}>
