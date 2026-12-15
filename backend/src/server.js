@@ -726,7 +726,7 @@ app.get("/admin/users", async (req, res) => {
     for (const entitlementDoc of entitlementSnapshot.docs) {
       const entitlement = entitlementDoc.data() || {};
       const current = entitlementByUser.get(entitlement.userId);
-      const expiry = entitlement.expiresAt?.toMillis?.() || 0;
+      const expiry = entitlement.permanent === true ? Number.MAX_SAFE_INTEGER : (entitlement.expiresAt?.toMillis?.() || 0);
       if (!current || expiry > current.expiry) {
         entitlementByUser.set(entitlement.userId, {
           status: entitlement.status || "unknown",
@@ -786,7 +786,8 @@ app.get("/admin/users/:steamId64/vip-status", async (req, res) => {
     const snapshot = await db.collection("entitlements")
       .where("userId", "==", "steam_" + steamId64).limit(20).get();
     const latest = [...snapshot.docs].sort((a, b) =>
-      (b.data()?.expiresAt?.toMillis?.() || 0) - (a.data()?.expiresAt?.toMillis?.() || 0))[0];
+      (b.data()?.permanent === true ? Number.MAX_SAFE_INTEGER : (b.data()?.expiresAt?.toMillis?.() || 0)) -
+      (a.data()?.permanent === true ? Number.MAX_SAFE_INTEGER : (a.data()?.expiresAt?.toMillis?.() || 0)))[0];
     if (!latest) return res.status(200).json({ status: null, expiresAt: null });
     const data = latest.data() || {};
     return res.status(200).json({
@@ -824,7 +825,8 @@ app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
     const displayName = String(profile.customDisplayName || profile.displayName || "Rusty.Lub Player").slice(0, 64);
     const entitlements = await db.collection("entitlements").where("userId", "==", uid).limit(20).get();
     const existing = [...entitlements.docs].sort((a, b) =>
-      (b.data()?.expiresAt?.toMillis?.() || 0) - (a.data()?.expiresAt?.toMillis?.() || 0))[0];
+      (b.data()?.permanent === true ? Number.MAX_SAFE_INTEGER : (b.data()?.expiresAt?.toMillis?.() || 0)) -
+      (a.data()?.permanent === true ? Number.MAX_SAFE_INTEGER : (a.data()?.expiresAt?.toMillis?.() || 0)))[0];
     const entitlementRef = existing?.ref || db.collection("entitlements").doc(uid);
     const grantId = crypto.randomUUID();
     const auditRef = db.collection("adminVipGrants").doc(grantId);
