@@ -879,8 +879,9 @@ app.post("/me/player-stats/public-consent", async (req, res) => {
     const previousData = previous.data() || {};
     const enabled = req.body.enabled;
     const dataCategories = enabled ? ["displayName", "steamProfileLink", "gameStatistics"] : [];
+    const eventDataCategories = enabled ? dataCategories : (Array.isArray(previousData.dataCategories) ? previousData.dataCategories : []);
     const documentVersion = "public-stats-2026-12-15-v1";
-    const documentHash = sha256("Я отдельно разрешаю показывать всем посетителям сайта мой игровой ник, ссылку на профиль Steam и статистику: убийства, смерти, K/D, время в игре, собранные ресурсы и PvP-убийства за текущие и прошлые вайпы, а также за всё время. Согласие добровольное; его можно отозвать здесь в любой момент. Без этого согласия данные не выводятся в публичный рейтинг. I separately allow the website to show my in-game name, Steam profile link and statistics — kills, deaths, K/D, playtime, gathered resources and PvP kills — for current and previous wipes and all time. This is voluntary and can be withdrawn here at any time. Without this consent, my data is not shown in the public leaderboard.");
+    const documentHash = sha256("Я отдельно разрешаю показывать всем посетителям сайта мой игровой ник, ссылку на профиль Steam и статистику: убийства, смерти, K/D, время в игре, собранные ресурсы и PvP-убийства за текущие и прошлые вайпы, а также за всё время. Согласие добровольное; его можно отозвать здесь в любой момент. Без этого согласия данные не выводятся в публичный рейтинг. Разрешаю публикацию перечисленных данных в публичном рейтинге Rusty.Lub. I separately allow the website to show my in-game name, Steam profile link and statistics — kills, deaths, K/D, playtime, gathered resources and PvP kills — for current and previous wipes and all time. This is voluntary and can be withdrawn here at any time. Without this consent, my data is not shown in the public leaderboard. I agree to publish the listed data in the Rusty.Lub public leaderboard.");
     const consentEventRef = db.collection("publicStatsConsentEvents").doc(crypto.randomUUID());
     const consentBatch = db.batch();
     consentBatch.set(consentRef, {
@@ -899,7 +900,7 @@ app.post("/me/player-stats/public-consent", async (req, res) => {
       userId: uid,
       steamId64,
       action: enabled ? "granted" : "withdrawn",
-      dataCategories,
+      dataCategories: eventDataCategories,
       documentVersion,
       documentHash,
       source: "account-public-stats-control",
