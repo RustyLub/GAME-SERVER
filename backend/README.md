@@ -19,11 +19,14 @@ Node.js 22+ / Express service. The production frontend defaults to the Render se
 - GET /vip/config — public availability and price configuration (no secrets).
 - GET /vip/me — current user entitlement, requires Firebase bearer token.
 - POST /payments/orders — create an idempotent Platega checkout order, requires Firebase bearer token.
-- POST /payments/platega/callback — verifies Platega headers and authoritative transaction state, then updates order and VIP entitlement.
+- POST /payments/platega/callback — verifies Platega headers and authoritative transaction state, then updates the paid product order.
+- GET /discord-boosts/config — public Discord Boosts availability and fixed retail price.
+- POST /discord-boosts/orders — creates a Platega checkout for an even quantity of 2–40 one-month Discord boosts; requires Firebase bearer token.
+- GET /discord-boosts/orders/:orderId — reads the authenticated user’s order and refreshes HoldBoost delivery status.
 - GET /internal/carbon/jobs and POST /internal/carbon/ack — authenticated Carbon plugin synchronization and job acknowledgement.
 - POST /internal/vip/demo-grant — optional private admin-only test grant, disabled unless `VIP_DEMO_SECRET` is configured.
 
-Paid checkout uses Platega's verified callback and server-side transaction lookup. A confirmed payment creates or renews a 10-day entitlement in Firestore; renewals add ten days to the later of the current expiry or the payment confirmation time. The Carbon plugin polls every 15 seconds, reads active SteamID64 entitlements from Firestore through the backend, applies native Rust queue-skip commands, persists its local managed-ID list, and removes expired, refunded, disputed or charged-back access. No public Beta checkout or free purchase button exists.
+Paid checkout uses Platega's verified callback and server-side transaction lookup. Discord Boosts use a fixed retail price of 36 RUB per boost, one-month duration and even quantities from 2 to 40. The backend creates the HoldBoost order only after Platega confirms payment, stores the supplier order ID and polls supplier status when the user opens the store or account. HOLDBOOST_API_KEY is server-only and must never be exposed through VITE_ variables. A confirmed VIP payment creates or renews a 10-day entitlement in Firestore; renewals add ten days to the later of the current expiry or the payment confirmation time. The Carbon plugin polls every 15 seconds, reads active SteamID64 entitlements from Firestore through the backend, applies native Rust queue-skip commands, persists its local managed-ID list, and removes expired, refunded, disputed or charged-back access. No public Beta checkout or free purchase button exists.
 
 ## Security
 
@@ -64,6 +67,7 @@ Keep `LEGAL_DETAILS_COMPLETE` unset or false until the seller's identity and sta
 - VIP_DEMO_SECRET (optional random secret of at least 32 characters; enables the private demo-grant endpoint, never expose it to the frontend)
 - PLATEGA_API_BASE, PLATEGA_MERCHANT_ID, PLATEGA_PAYMENT_METHOD, VIP_PRICE_RUB
 - PLATEGA_SECRET (Secret Manager mapping)
+- HOLDBOOST_API_KEY (server-only HoldBoost API key for Discord Boosts)
 - VIP_SCHEDULER_SERVICE_ACCOUNT (optional Google service account email for legacy abandoned-order cleanup)
 - LEGAL_DETAILS_COMPLETE=true only after seller identity, tax and refund terms are completed and reviewed
 - STEAM_API_KEY (optional Secret Manager mapping)
