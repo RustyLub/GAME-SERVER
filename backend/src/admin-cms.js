@@ -320,7 +320,7 @@ export function createPublicSiteConfigHandler(db) {
       const [serverSnapshot, wipesSnapshot, anyWipeSnapshot] = await Promise.all([
         db.collection("servers").doc(SERVER_ID).get(),
         db.collection("wipes").where("serverId", "==", SERVER_ID)
-          .where("status", "==", "scheduled").orderBy("scheduledAt", "asc").limit(12).get(),
+          .where("status", "in", ["scheduled", "postponed"]).orderBy("scheduledAt", "asc").limit(12).get(),
         db.collection("wipes").where("serverId", "==", SERVER_ID).limit(1).get(),
       ]);
       const server = { ...fallback, ...(serverSnapshot.data() || {}), id: SERVER_ID };
