@@ -604,6 +604,17 @@ namespace Oxide.Plugins
 
         private void OnCollectiblePickup(CollectibleEntity collectible, BasePlayer player)
         {
+            RecordCollectible(collectible, player);
+        }
+
+        private object OnCollectiblePickup(CollectibleEntity collectible, BasePlayer player, bool eat)
+        {
+            if (!eat) RecordCollectible(collectible, player);
+            return null;
+        }
+
+        private void RecordCollectible(CollectibleEntity collectible, BasePlayer player)
+        {
             if (collectible == null || collectible.itemList == null || !IsValidPlayer(player)) return;
             foreach (ItemAmount amount in collectible.itemList)
             {
