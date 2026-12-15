@@ -1878,15 +1878,17 @@ app.post("/payments/platega/callback", async (req, res) => {
           (currentEntitlement.status === "revoke_pending" && ["suspended", "revoked"].includes(currentEntitlement.revokeToStatus)));
         if (!blocked) {
           const currentExpiry = currentEntitlement.expiresAt?.toMillis?.();
+          const permanent = currentEntitlement.permanent === true;
           const baseExpiry = Number.isFinite(currentExpiry) && currentExpiry > Date.now() ? currentExpiry : Date.now();
-          const nextExpiry = Timestamp.fromMillis(baseExpiry + VIP_DURATION_MS);
+          const nextExpiry = permanent ? null : Timestamp.fromMillis(baseExpiry + VIP_DURATION_MS);
           orderUpdate.vipExpiresAt = nextExpiry;
+          orderUpdate.vipPermanent = permanent;
           const entitlementData = {
             userId: order.userId, orderId: currentEntitlement.orderId || order.id,
             lastOrderId: order.id, steamId64: order.steamId64, displayName: order.displayName,
-            status: "grant_pending", expiresAt: nextExpiry, permanent: false,
+            status: "grant_pending", ...(permanent ? { expiresAt: FieldValue.delete() } : { expiresAt: nextExpiry }), permanent,
             source: "payment", actionType: "grant", actionReason: "Оплата VIP-заказа",
-            actionActor: "payment", actionId: order.id, actionDurationDays: 10,
+            actionActor: "payment", actionId: order.id, actionDurationDays: permanent ? null : 10,
             revokeToStatus: FieldValue.delete(), processingToken: FieldValue.delete(),
             processingUntil: FieldValue.delete(), lastDeliveryError: FieldValue.delete(),
             updatedAt: FieldValue.serverTimestamp(),
