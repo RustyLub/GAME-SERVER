@@ -8,7 +8,7 @@ import RustoriaProfile from "./components/RustoriaProfile";
 type SteamProfile = { displayName?: string; steamId?: string; avatarUrl?: string; discordId?: string; discordUsername?: string; discordAvatarUrl?: string; discordGuildJoinStatus?: string };
 type OrderRow = { id: string; status?: string; amount?: number; currency?: string; createdAt?: { toDate?: () => Date } };
 type VipConfig = { enabled: boolean; price: number | null; currency: string; durationDays: number };
-type VipEntitlement = { id: string; status: string; expiresAt: string | null };
+type VipEntitlement = { id: string; status: string; expiresAt: string | null; permanent?: boolean };
 function statusLabel(status: string | undefined, english: boolean) {
   const labels: Record<string, [string, string]> = {
     creating: ["Создаётся", "Creating"], pending: ["Ожидает оплаты", "Awaiting payment"],
@@ -320,6 +320,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
           vip_suspended: t("Покупка временно недоступна для этого аккаунта. Обратись в поддержку.", "Purchases are temporarily unavailable for this account. Contact support."),
           carbon_bridge_offline: t("Серверная синхронизация VIP временно недоступна. Попробуй позже.", "VIP server sync is temporarily unavailable. Please try again later."),
           payment_already_pending: t("У тебя уже есть незавершённый платёж.", "You already have a pending payment."),
+          vip_permanent: t("У тебя уже оформлен постоянный VIP. Продление не требуется.", "You already have permanent VIP. No renewal is needed."),
         };
         throw new Error(errors[payload.error] || t("Не удалось создать платёж.", "Could not create payment."));
       }
@@ -356,10 +357,12 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
 
   if (storeMode) return <div className="store-checkout">
     {user ? <>
-      {vipEntitlement?.status === "active" && vipEntitlement.expiresAt
-        ? <p className="store-checkout-status">{t("VIP Queue Pass активен до", "VIP Queue Pass active until")} {new Date(vipEntitlement.expiresAt).toLocaleString(en ? "en-GB" : "ru-RU")}</p>
-        : <p className="store-checkout-copy">{t("Для оформления покупки войди через Steam.", "Sign in through Steam to complete your purchase.")}</p>}
-      <button className="btn btn-red store-buy-button" type="button" onClick={purchaseVip} disabled={vipEntitlement?.status === "active"}>{t("КУПИТЬ ЗА ", "BUY FOR ")}{vipConfig?.price ?? VIP_PRICE_RUB} ₽</button>
+      {vipEntitlement?.permanent
+        ? <p className="store-checkout-status">{t("У тебя постоянный VIP Queue Pass.", "You have a permanent VIP Queue Pass.")}</p>
+        : vipEntitlement?.status === "active" && vipEntitlement.expiresAt
+          ? <p className="store-checkout-status">{t("VIP Queue Pass активен до", "VIP Queue Pass active until")} {new Date(vipEntitlement.expiresAt).toLocaleString(en ? "en-GB" : "ru-RU")}. {t("Новая покупка добавит 10 дней после этой даты.", "A new purchase adds 10 days after this date.")}</p>
+          : <p className="store-checkout-copy">{t("Для оформления покупки войди через Steam.", "Sign in through Steam to complete your purchase.")}</p>}
+      {!vipEntitlement?.permanent && <button className="btn btn-red store-buy-button" type="button" onClick={purchaseVip} disabled={busy}>{vipEntitlement?.status === "active" ? t("ПРОДЛИТЬ НА 10 ДНЕЙ · ", "RENEW FOR 10 DAYS · ") : t("КУПИТЬ ЗА ", "BUY FOR ")}{vipConfig?.price ?? VIP_PRICE_RUB} ₽</button>}
       {orders.length > 0 && <div className="store-order-history"><small>{t("ПОСЛЕДНИЕ ЗАКАЗЫ", "RECENT ORDERS")}</small>{orders.slice(0,3).map((order) => <div className="account-order" key={order.id}><span>#{order.id.slice(0,10)}</span><b>{order.amount != null ? order.amount + " " + (order.currency || "RUB") : "—"}</b><em>{statusLabel(order.status,en)}</em></div>)}</div>}
     </> : <>
       <p className="store-checkout-copy">{t("Войди через Steam, чтобы оформить VIP Queue Pass.", "Sign in through Steam to purchase the VIP Queue Pass.")}</p>
@@ -380,7 +383,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     onUnlinkDiscord={unlinkDiscord}
     discordLinked={!!profile.discordId}
     ordersPanel={      <section className="account-orders-panel">
-        <section className="account-vip"><small>{t("RUSTY.LUB STORE", "RUSTY.LUB STORE")}</small><h2>VIP QUEUE PASS · 10 {t("ДНЕЙ", "DAYS")}</h2><p>{t("Штатное право пропуска очереди Rust. Без предметов, повышенных рейтов и игровых плагинов. Свободный слот не гарантируется.", "Native Rust queue-skip permission. No items, boosted rates or game plugins. A free slot is not guaranteed.")}</p>{vipEntitlement?.status === "active" && vipEntitlement.expiresAt ? <p className="vip-entitlement-status">{t("АКТИВЕН ДО", "ACTIVE UNTIL")} {new Date(vipEntitlement.expiresAt).toLocaleString(en ? "en-GB" : "ru-RU")}</p> : vipEntitlement && !["expired", "revoked"].includes(vipEntitlement.status) ? <p className="vip-entitlement-status">{t("СТАТУС ПРОПУСКА", "PASS STATUS")}: {statusLabel(vipEntitlement.status, en)}</p> : null}{vipConfig?.enabled ? <button className="btn btn-red" type="button" onClick={purchaseVip} disabled={busy}>{t("КУПИТЬ ЗА", "BUY FOR")} {vipConfig.price} {vipConfig.currency}</button> : <p className="account-disclaimer">{t("Покупка пока недоступна.", "Checkout is not available yet.")}</p>}</section>
+        <section className="account-vip"><small>{t("RUSTY.LUB STORE", "RUSTY.LUB STORE")}</small><h2>VIP QUEUE PASS · 10 {t("ДНЕЙ", "DAYS")}</h2><p>{t("Штатное право пропуска очереди Rust. Без предметов, повышенных рейтов и игровых плагинов. Свободный слот не гарантируется.", "Native Rust queue-skip permission. No items, boosted rates or game plugins. A free slot is not guaranteed.")}</p>{vipEntitlement?.permanent ? <p className="vip-entitlement-status">{t("ПОСТОЯННЫЙ VIP", "PERMANENT VIP")}</p> : vipEntitlement?.status === "active" && vipEntitlement.expiresAt ? <p className="vip-entitlement-status">{t("АКТИВЕН ДО", "ACTIVE UNTIL")} {new Date(vipEntitlement.expiresAt).toLocaleString(en ? "en-GB" : "ru-RU")}. {t("Продление добавит следующие 10 дней после окончания текущего срока.", "Renewal adds the next 10 days after the current period ends.")}</p> : vipEntitlement && !["expired", "revoked"].includes(vipEntitlement.status) ? <p className="vip-entitlement-status">{t("СТАТУС ПРОПУСКА", "PASS STATUS")}: {statusLabel(vipEntitlement.status, en)}</p> : null}{vipConfig?.enabled ? (!vipEntitlement?.permanent && <button className="btn btn-red" type="button" onClick={purchaseVip} disabled={busy}>{vipEntitlement?.status === "active" ? t("ПРОДЛИТЬ НА СЛЕДУЮЩИЙ ПЕРИОД", "RENEW FOR NEXT PERIOD") : t("КУПИТЬ ЗА", "BUY FOR")} {vipConfig.price} {vipConfig.currency}</button>) : <p className="account-disclaimer">{t("Покупка пока недоступна.", "Checkout is not available yet.")}</p>}</section>
         <section className="account-orders"><small>{t("ИСТОРИЯ ЗАКАЗОВ", "ORDER HISTORY")}</small>{orders.length ? orders.map((order) => <div className="account-order" key={order.id}><span>#{order.id.slice(0, 10)}</span><b>{order.amount != null ? order.amount + " " + (order.currency || "RUB") : "—"}</b><em>{statusLabel(order.status, en)}</em>{order.createdAt?.toDate && <time>{order.createdAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")}</time>}</div>) : <p>{t("Заказов пока нет.", "No orders yet.")}</p>}</section>
         <section className="account-public-stats">
           <small>{t("ПУБЛИЧНЫЙ РЕЙТИНГ", "PUBLIC LEADERBOARD")}</small>
