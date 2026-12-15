@@ -809,7 +809,7 @@ app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
   if (!isOwnerUid(adminUid)) return res.sendStatus(403);
 
   const steamId64 = String(req.params.steamId64 || "");
-  if (!/^\\d{17}$/.test(steamId64) ||
+  if (!/^\d{17}$/.test(steamId64) ||
       BigInt(steamId64) < 76561197960265728n ||
       BigInt(steamId64) > 76561202255233023n) return res.status(400).json({ error: "invalid_steam_id" });
 
@@ -879,7 +879,7 @@ app.post("/admin/users/:steamId64/vip-revoke", async (req, res) => {
   try { adminUid = await authenticatedSteamUid(req); } catch { return res.status(401).json({ error: "unauthorized" }); }
   if (!isOwnerUid(adminUid)) return res.sendStatus(403);
   const steamId64 = String(req.params.steamId64 || "");
-  if (!/^\\d{17}$/.test(steamId64) ||
+  if (!/^\d{17}$/.test(steamId64) ||
       BigInt(steamId64) < 76561197960265728n || BigInt(steamId64) > 76561202255233023n) return res.status(400).json({ error: "invalid_steam_id" });
   const reason = typeof req.body?.reason === "string" ? req.body.reason.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 300) : "";
   if (reason.length < 3) return res.status(400).json({ error: "reason_required" });
