@@ -10,7 +10,7 @@ export function nextVipExpiry(nowMs, currentExpiryMs) {
 }
 
 export function isValidSteamId64(value) {
-  if (typeof value !== "string" || !/^\\d{17}$/.test(value)) return false;
+  if (typeof value !== "string" || !/^\d{17}$/.test(value)) return false;
   const id = BigInt(value);
   return id >= 76561197960265728n && id <= 76561202255233023n;
 }
