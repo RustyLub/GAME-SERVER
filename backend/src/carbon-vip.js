@@ -1,0 +1,177 @@
+import crypto from "node:crypto";
+
+const ACTIVE_JOB_STATUSES = new Set(["grant_pending", "revoke_pending"]);
+
+function millis(value) {
+  if (typeof value?.toMillis === "function") return value.toMillis();
+  if (value instanceof Date) return value.getTime();
+  return Number.NaN;
+}
+
+export function isValidCarbonAck(value) {
+  return Boolean(value && typeof value === "object" &&
+    (value.type === "grant" || value.type === "expire") &&
+    typeof value.id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value.id) &&
+    typeof value.leaseToken === "string" && /^[0-9a-f-]{36}$/i.test(value.leaseToken) &&
+    typeof value.success === "boolean" &&
+    (value.message === undefined || typeof value.message === "string"));
+}
+
+export function createCarbonVipBridge({
+  db,
+  FieldValue,
+  Timestamp,
+  now = Date.now,
+  createToken = () => crypto.randomUUID(),
+  leaseMs = 60_000,
+  heartbeatTtlMs = 90_000,
+}) {
+  if (!db || typeof db.runTransaction !== "function") throw new TypeError("db.runTransaction is required");
+  if (!FieldValue || !Timestamp) throw new TypeError("Firestore FieldValue and Timestamp are required");
+
+  const heartbeatRef = db.collection("system").doc("carbonVipBridge");
+
+  async function recordHeartbeat() {
+    await heartbeatRef.set({
+      lastSeenAt: Timestamp.fromMillis(now()),
+      updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+  }
+
+  async function isOnline() {
+    const snapshot = await heartbeatRef.get();
+    const seenAt = millis(snapshot.data()?.lastSeenAt);
+    return Number.isFinite(seenAt) && seenAt >= now() - heartbeatTtlMs;
+  }
+
+  async function claimJobs(limit = 20) {
+    const nowMs = now();
+    const due = await db.collection("entitlements")
+      .where("status", "==", "active")
+      .where("expiresAt", "<=", Timestamp.fromMillis(nowMs))
+      .limit(50).get();
+
+    for (const doc of due.docs) {
+      await db.runTransaction(async (transaction) => {
+        const current = await transaction.get(doc.ref);
+        if (!current.exists) return;
+        const data = current.data();
+        if (data.status !== "active" || millis(data.expiresAt) > now()) return;
+        transaction.update(doc.ref, {
+          status: "revoke_pending",
+          revokeToStatus: "expired",
+          processingToken: FieldValue.delete(),
+          processingUntil: FieldValue.delete(),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      });
+    }
+
+    const pending = await db.collection("entitlements")
+      .where("status", "in", ["grant_pending", "revoke_pending"])
+      .limit(Math.max(1, Math.min(50, limit))).get();
+    const jobs = [];
+
+    for (const doc of pending.docs) {
+      const job = await db.runTransaction(async (transaction) => {
+        const snapshot = await transaction.get(doc.ref);
+        if (!snapshot.exists) return null;
+        const data = snapshot.data();
+        if (!ACTIVE_JOB_STATUSES.has(data.status)) return null;
+        const processingUntil = millis(data.processingUntil);
+        if (Number.isFinite(processingUntil) && processingUntil > now()) return null;
+
+        if (data.status === "grant_pending" && millis(data.expiresAt) <= now()) {
+          transaction.update(doc.ref, {
+            status: "revoke_pending",
+            revokeToStatus: "expired",
+            processingToken: FieldValue.delete(),
+            processingUntil: FieldValue.delete(),
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+          return null;
+        }
+
+        const leaseToken = createToken();
+        transaction.update(doc.ref, {
+          processingToken: leaseToken,
+          processingUntil: Timestamp.fromMillis(now() + leaseMs),
+          deliveryAttempts: FieldValue.increment ? FieldValue.increment(1) : (Number(data.deliveryAttempts) || 0) + 1,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        return {
+          id: doc.id,
+          type: data.status === "grant_pending" ? "grant" : "expire",
+          steamId64: data.steamId64,
+          displayName: data.displayName || "Rusty.Lub Player",
+          orderId: data.lastOrderId || data.orderId || doc.id,
+          expiresAt: data.expiresAt?.toDate?.().toISOString?.() || null,
+          leaseToken,
+        };
+      });
+      if (job) jobs.push(job);
+    }
+
+    return jobs;
+  }
+
+  async function acknowledgeJob(payload) {
+    if (!isValidCarbonAck(payload)) return { ok: false, error: "invalid_ack" };
+    const entitlementRef = db.collection("entitlements").doc(payload.id);
+    return db.runTransaction(async (transaction) => {
+      const snapshot = await transaction.get(entitlementRef);
+      if (!snapshot.exists) return { ok: false, error: "job_not_found" };
+      const data = snapshot.data();
+      const expectedStatus = payload.type === "grant" ? "grant_pending" : "revoke_pending";
+      if (data.processingToken !== payload.leaseToken || data.status !== expectedStatus) {
+        return { ok: false, error: "stale_lease" };
+      }
+
+      if (!payload.success) {
+        transaction.update(entitlementRef, {
+          processingToken: FieldValue.delete(),
+          processingUntil: FieldValue.delete(),
+          lastDeliveryError: String(payload.message || "Carbon plugin reported a delivery failure").slice(0, 500),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        return { ok: true, status: "retry_pending" };
+      }
+
+      if (payload.type === "grant") {
+        if (millis(data.expiresAt) <= now()) {
+          transaction.update(entitlementRef, {
+            status: "revoke_pending",
+            revokeToStatus: "expired",
+            processingToken: FieldValue.delete(),
+            processingUntil: FieldValue.delete(),
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+          return { ok: true, status: "revoke_pending" };
+        }
+        transaction.update(entitlementRef, {
+          status: "active",
+          grantedAt: data.grantedAt || FieldValue.serverTimestamp(),
+          processingToken: FieldValue.delete(),
+          processingUntil: FieldValue.delete(),
+          lastDeliveryError: FieldValue.delete(),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        return { ok: true, status: "active" };
+      }
+
+      const targetStatus = ["expired", "suspended", "revoked"].includes(data.revokeToStatus)
+        ? data.revokeToStatus : "expired";
+      transaction.update(entitlementRef, {
+        status: targetStatus,
+        revokedAt: FieldValue.serverTimestamp(),
+        processingToken: FieldValue.delete(),
+        processingUntil: FieldValue.delete(),
+        lastDeliveryError: FieldValue.delete(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      return { ok: true, status: targetStatus };
+    });
+  }
+
+  return { recordHeartbeat, isOnline, claimJobs, acknowledgeJob };
+}
