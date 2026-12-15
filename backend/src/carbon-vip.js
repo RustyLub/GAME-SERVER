@@ -25,6 +25,7 @@ export function createCarbonVipBridge({
   createToken = () => crypto.randomUUID(),
   leaseMs = 60_000,
   heartbeatTtlMs = 90_000,
+  durationMs = 10 * 24 * 60 * 60 * 1000,
 }) {
   if (!db || typeof db.runTransaction !== "function") throw new TypeError("db.runTransaction is required");
   if (!FieldValue || !Timestamp) throw new TypeError("Firestore FieldValue and Timestamp are required");
@@ -81,7 +82,15 @@ export function createCarbonVipBridge({
         const processingUntil = millis(data.processingUntil);
         if (Number.isFinite(processingUntil) && processingUntil > now()) return null;
 
-        if (data.status === "grant_pending" && millis(data.expiresAt) <= now()) {
+        let expiryMs = millis(data.expiresAt);
+        if (data.status === "grant_pending" && !Number.isFinite(expiryMs)) {
+          expiryMs = now() + durationMs;
+          transaction.update(doc.ref, {
+            expiresAt: Timestamp.fromMillis(expiryMs),
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+        }
+        if (data.status === "grant_pending" && expiryMs <= now()) {
           transaction.update(doc.ref, {
             status: "revoke_pending",
             revokeToStatus: "expired",
@@ -105,7 +114,7 @@ export function createCarbonVipBridge({
           steamId64: data.steamId64,
           displayName: data.displayName || "Rusty.Lub Player",
           orderId: data.lastOrderId || data.orderId || doc.id,
-          expiresAt: data.expiresAt?.toDate?.().toISOString?.() || null,
+          expiresAt: Number.isFinite(expiryMs) ? new Date(expiryMs).toISOString() : null,
           leaseToken,
         };
       });
