@@ -11,7 +11,7 @@ type Server = {
   rates: string; teamLimit: number; wipe: string; statusAvailable: boolean;
   battlemetricsId: string; rustMapsUrl?: string; rustMapsImageUrl?: string;
 };
-const hasStatus = Boolean(import.meta.env.VITE_API_BASE_URL?.trim());
+const hasStatus = true;
 const RUSTMAPS_URL = "https://rustmaps.com/map/3750_1016260499";
 const RUSTMAPS_EMBED_IMAGE = "https://content.rustmaps.com/maps/291/ad65666e9dc347d1a93d9c5c99f72839/map_icons.png";
 
