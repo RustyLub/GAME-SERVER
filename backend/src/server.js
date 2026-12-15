@@ -422,7 +422,7 @@ app.get("/auth/steam/callback", async (req, res) => {
     });
 
     clearStateCookie(res);
-    return res.redirect(303, frontendOrigin + "/?steamCode=" + encodeURIComponent(code));
+    return res.redirect(303, frontendOrigin + "/account?steamCode=" + encodeURIComponent(code));
   } catch (error) {
     console.error("Steam sign-in failed:", error?.message || "unknown error");
     return frontendError(res, frontendOrigin);
