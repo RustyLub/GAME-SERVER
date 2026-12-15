@@ -13,7 +13,7 @@ import { cleanPlayerStats } from "./stat-keys.js";
 import { createVipEntitlementProcessor } from "./vip-entitlement.js";
 import { persistCreatedVipOrder } from "./payment-order.js";
 import { parseFrontendOrigins, resolveFrontendOrigin, resolveDiscordFrontendOrigin } from "./frontend-origin.js";
-import { VIP_BETA_PRICE_RUB, VIP_DURATION_DAYS, VIP_DURATION_MS, nextVipExpiry, isValidSteamId64, constantTimeSecretMatch } from "./vip-beta.js";
+import { VIP_BETA_PRICE_RUB, VIP_DURATION_DAYS, nextVipExpiry, isValidSteamId64, constantTimeSecretMatch } from "./vip-beta.js";
 
 function requiredEnv(name) {
   const value = process.env[name]?.trim();
@@ -68,6 +68,9 @@ const PLATEGA_PAYMENT_METHOD = Number(process.env.PLATEGA_PAYMENT_METHOD || 2);
 const VIP_SCHEDULER_SERVICE_ACCOUNT = process.env.VIP_SCHEDULER_SERVICE_ACCOUNT?.trim() || "";
 const LEGAL_DETAILS_COMPLETE = process.env.LEGAL_DETAILS_COMPLETE === "true";
 const CARBON_SYNC_SECRET = process.env.CARBON_SYNC_SECRET?.trim() || "";
+if (CARBON_SYNC_SECRET && Buffer.byteLength(CARBON_SYNC_SECRET, "utf8") < 32) {
+  throw new Error("CARBON_SYNC_SECRET must contain at least 32 bytes.");
+}
 const googleAuthClient = new OAuth2Client();
 
 
