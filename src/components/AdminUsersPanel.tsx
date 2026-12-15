@@ -9,6 +9,8 @@ type AdminUserRow = {
   vipStatus: string | null;
   vipExpiresAt: string | null;
   vipPermanent?: boolean;
+  vipProcessingUntil?: string | null;
+  vipDeliveryError?: string | null;
 };
 
 export default function AdminUsersPanel({ user, apiBase, language }: {
@@ -83,6 +85,8 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
           user_not_found: ["Пользователь не найден.", "User was not found."],
           carbon_bridge_offline: ["Плагин на сервере не подключён. VIP не выдан.", "The server plugin is offline. VIP was not granted."],
           vip_suspended: ["Для этого аккаунта выдача VIP приостановлена.", "VIP grants are suspended for this account."],
+          vip_grant_pending: ["Выдача уже обрабатывается. Не отправляй повторный запрос.", "A VIP grant is already processing. Do not submit it again."],
+          vip_already_permanent: ["У пользователя уже постоянный VIP.", "This user already has permanent VIP."],
           invalid_duration: ["Выбран неверный срок VIP.", "Invalid VIP duration."],
           reason_required: ["Укажи причину выдачи VIP.", "A grant reason is required."],
         };
@@ -220,15 +224,25 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
             <td data-label={en ? "Registered" : "Дата регистрации"}>{date(row.registeredAt)}</td>
             <td data-label={en ? "Last authorization" : "Последняя авторизация"}>{date(row.lastAuthorizedAt)}</td>
             <td data-label={en ? "VIP management" : "Управление VIP"} className="admin-users-actions">
-              <button className="btn btn-red admin-users-grant" type="button"
-                disabled={grantingSteamId !== null}
-                onClick={() => void grantVip(row, "10d")}>
-                {grantingSteamId === row.steamId64 ? (en ? "Sending…" : "Отправка…") : (en ? "Grant VIP · 10 days" : "Выдать VIP · 10 дней")}
-              </button>
-              <button className="btn admin-users-grant" type="button" disabled={grantingSteamId !== null}
-                onClick={() => void grantVip(row, "permanent")}>
-                {en ? "Grant VIP · permanent" : "Выдать VIP · навсегда"}
-              </button>
+              {(() => {
+                const leaseActive = Boolean(row.vipProcessingUntil && Date.parse(row.vipProcessingUntil) > Date.now());
+                const pending = row.vipStatus === "grant_pending";
+                const grantDisabled = grantingSteamId !== null || (pending && leaseActive);
+                const grantText = pending
+                  ? (leaseActive ? (en ? "VIP delivery in progress…" : "VIP выдаётся…") : (en ? "Retry VIP delivery" : "Повторить выдачу VIP"))
+                  : null;
+                return <>
+                  <button className="btn btn-red admin-users-grant" type="button"
+                    disabled={grantDisabled}
+                    onClick={() => void grantVip(row, "10d")}>
+                    {grantingSteamId === row.steamId64 ? (en ? "Sending…" : "Отправка…") : (grantText || (en ? "Grant VIP · 10 days" : "Выдать VIP · 10 дней"))}
+                  </button>
+                  <button className="btn admin-users-grant" type="button" disabled={grantDisabled}
+                    onClick={() => void grantVip(row, "permanent")}>
+                    {pending ? grantText : (en ? "Grant VIP · permanent" : "Выдать VIP · навсегда")}
+                  </button>
+                </>;
+              })()}
               <button className="btn admin-users-grant admin-users-revoke" type="button"
                 disabled={grantingSteamId !== null}
                 onClick={() => void revokeVip(row)}>
@@ -246,6 +260,8 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
               <span className={"admin-users-vip-status" + (row.vipStatus === "active" ? " is-active" : "")}>
                 {vipStatusLabel(row.vipStatus)}
                 {row.vipPermanent ? <small>{en ? "Permanent" : "Навсегда"}</small> : row.vipExpiresAt && <small>{en ? "Until " : "До "}{date(row.vipExpiresAt)}</small>}
+                {row.vipDeliveryError && <small className="admin-users-vip-error">{(en ? "Delivery error: " : "Ошибка выдачи: ") + row.vipDeliveryError}</small>}
+                {row.vipStatus === "grant_pending" && row.vipProcessingUntil && <small>{(en ? "Retry after: " : "Повтор после: ") + date(row.vipProcessingUntil)}</small>}
               </span>
             </td>
 
