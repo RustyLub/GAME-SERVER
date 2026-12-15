@@ -54,7 +54,7 @@ export default function MyStats({ user, apiBase, language, view = "wipes" }: Pro
  const current=useMemo(()=>data?.wipes?.[0]??null,[data]);
  const activeSection=SECTIONS.find(section=>section.id===category) || SECTIONS[0];
  const format=(metric:Metric)=>{const value=Number(current?.[metric.key]||0);return metric.time?playtime(value):value.toLocaleString(locale);};
- return <section className={"my-stats "+(view==="overview"?"my-stats-overview":"my-stats-wipes")}>
+ return <section data-stat-schema="rustylub-player-stats-v1" className={"my-stats "+(view==="overview"?"my-stats-overview":"my-stats-wipes")}>
  {view==="overview"?<>
   <div className="stats-dashboard-heading"><div><small>{t("СТАТИСТИКА ИГРОКА","PLAYER STATISTICS")}</small><h2>{t("Статистика","Statistics")}</h2></div>
    <div className="stats-dashboard-filters"><label><span>{t("СЕРВЕР","SERVER")}</span><select value={server} onChange={e=>setServer(e.target.value)}><option value="rustylub-eu-medium">Rusty.Lub EU Medium</option></select></label></div>
