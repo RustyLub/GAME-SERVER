@@ -13,7 +13,7 @@ namespace Oxide.Plugins
     {
         private const int BatchSize = 40;
         private const int MaxQueueSize = 10000;
-        private const int FlushSeconds = 60;
+        private const int FlushSeconds = 600;
         private const string DefaultEndpoint = "https://rustylub-auth.onrender.com/internal/rust-stats/event";
         private const string DefaultSecret = "CHANGE_ME_TO_A_LONG_RANDOM_SECRET";
 
@@ -78,7 +78,7 @@ namespace Oxide.Plugins
             if (_config == null) _config = new PluginConfig();
             if (string.IsNullOrWhiteSpace(_config.Endpoint)) _config.Endpoint = DefaultEndpoint;
             if (_config.RetryInterval < 5f || _config.RetryInterval > 120f) _config.RetryInterval = 15f;
-            // Temporary test interval: collect and submit every 60 seconds.
+            // Collect and submit accumulated statistics every 10 minutes.
             _config.FlushInterval = FlushSeconds;
             SaveConfig();
         }
