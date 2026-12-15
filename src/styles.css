@@ -423,3 +423,44 @@ main { flex: 1; }
  .account-dashboard .account-order { grid-template-columns: 1fr auto; }
  .account-dashboard .account-order time { grid-column: 1 / -1; }
 }
+
+
+/* Rustoria-style account statistics navigation */
+.account-identity { grid-template-columns:minmax(280px,.95fr) minmax(430px,1.25fr); gap:34px; padding:34px 38px; background:#1b1c20; }
+.account-identity-main .account-avatar,.account-identity-main .account-avatar-image { width:100px;height:100px;flex-basis:100px;border-radius:50%; }
+.account-identity-name { gap:8px; }
+.account-identity-name strong { font-family:var(--display);font-size:clamp(25px,3vw,35px);letter-spacing:.015em; }
+.account-identity-details { gap:12px; }
+.identity-detail { min-height:92px;padding:15px 16px;border-radius:4px;background:#202126; }
+.identity-detail strong { font-size:24px; }
+.account-tabs { padding:0 38px;background:#17181c; }
+.account-tabs button { min-height:66px;font-size:12px;letter-spacing:.14em; }
+.account-tab-panel { padding:34px 38px 42px; }
+.stats-dashboard-heading { align-items:center;margin-bottom:26px; }
+.stats-dashboard-heading h2 { font-size:30px;letter-spacing:.01em; }
+.stats-dashboard-filters label { min-width:220px; }
+.stats-dashboard-filters select { min-height:46px;border-radius:3px; }
+.stats-mode-tabs { display:flex;gap:0;margin:0 0 20px;border-bottom:1px solid #363840; }
+.stats-mode-tabs button { position:relative;min-width:112px;min-height:48px;padding:12px 22px;border:0;border-bottom:2px solid transparent;background:transparent;color:#9296a0;font:800 12px var(--display);letter-spacing:.13em;cursor:pointer; }
+.stats-mode-tabs button:hover { color:#fff; }
+.stats-mode-tabs button.is-active { color:#fff;border-bottom-color:#c30e0d; }
+.stats-category-tabs { gap:0;margin-bottom:20px;padding:0;border-bottom:1px solid #363840; }
+.stats-category-tabs button { min-height:50px;padding:12px 15px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;font-size:10px;letter-spacing:.12em; }
+.stats-category-tabs button.is-active { border-color:#c30e0d;background:#202126; }
+.stats-selected-server { display:flex;align-items:center;justify-content:space-between;gap:16px;margin:22px 0 18px;padding:17px 19px;border:1px solid #363840;background:#1d1f24; }
+.stats-selected-server>div { display:flex;flex-direction:column;gap:5px; }
+.stats-selected-server strong { color:#f0f1f3;font:700 15px var(--display); }
+.stats-selected-server span { color:#9699a2;font-size:11px; }
+.stats-live-mark { display:inline-flex;align-items:center;gap:8px;font-size:9px!important;font-weight:800;letter-spacing:.12em; }
+.stats-live-mark i { width:6px;height:6px;border-radius:50%;background:#8da77c; }
+.stats-rustoria-grid { grid-template-columns:repeat(4,minmax(0,1fr));gap:10px; }
+.stats-rustoria-grid article { min-height:136px;padding:20px 19px;border-radius:3px;background:#202126;box-shadow:none; }
+.stats-rustoria-grid article strong { font-size:clamp(25px,2.7vw,34px); }
+@media(max-width:900px){.account-identity{grid-template-columns:1fr}.stats-rustoria-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){
+ .account-identity{padding:22px 18px}.account-identity-main .account-avatar,.account-identity-main .account-avatar-image{width:76px;height:76px;flex-basis:76px}
+ .account-tabs{padding:0 8px}.account-tab-panel{padding:22px 16px 26px}
+ .stats-mode-tabs button{min-width:0;flex:1}.stats-category-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .stats-category-tabs button{min-height:42px;padding:8px 4px}.stats-selected-server{align-items:flex-start;flex-direction:column}
+ .stats-rustoria-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.stats-rustoria-grid article{min-height:100px;padding:13px}
+}
