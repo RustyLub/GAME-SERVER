@@ -5,7 +5,7 @@ import { collection, getDocs, limit, orderBy, query, where } from "firebase/fire
 import { auth, db } from "./lib/firebase";
 import RustoriaProfile from "./components/RustoriaProfile";
 
-type SteamProfile = { displayName?: string; steamId?: string; avatarUrl?: string; discordId?: string; discordUsername?: string; discordAvatarUrl?: string };
+type SteamProfile = { displayName?: string; steamId?: string; avatarUrl?: string; discordId?: string; discordUsername?: string; discordAvatarUrl?: string; discordGuildJoinStatus?: string };
 type OrderRow = { id: string; status?: string; amount?: number; currency?: string; createdAt?: { toDate?: () => Date } };
 type VipConfig = { enabled: boolean; price: number | null; currency: string; durationDays: number };
 type VipEntitlement = { id: string; status: string; expiresAt: string | null };
@@ -71,13 +71,34 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("discordLinked") === "1") setMessage(t("Discord успешно привязан.", "Discord account linked successfully."));
+    if (params.get("discordLinked") === "1") {
+      const guildJoin = params.get("discordGuildJoin");
+      setMessage(guildJoin === "joined"
+        ? t("Discord привязан, аккаунт добавлен на сервер Rusty.Lub.", "Discord linked and added to the Rusty.Lub server.")
+        : guildJoin === "failed"
+          ? t("Discord привязан, но автоматически добавить аккаунт на сервер не удалось.", "Discord linked, but automatic server joining failed.")
+          : guildJoin === "not_configured"
+            ? t("Discord привязан. Автоматическое вступление на сервер пока не настроено.", "Discord linked. Automatic server joining is not configured yet.")
+            : t("Discord успешно привязан.", "Discord account linked successfully."));
+    }
     if (params.get("payment") === "success") setMessage(t("Вернулся со страницы оплаты. Ожидаем подтверждение Platega — возврат на сайт сам по себе не означает оплату.", "Returned from checkout. Waiting for Platega confirmation — the redirect itself does not mean the payment succeeded."));
     if (params.get("payment") === "failed") setError(t("Оплата не завершена. Новый платёж можно создать из личного кабинета.", "Payment was not completed. You can start a new checkout from your account."));
     const discordError = params.get("discordError");
-    if (discordError) setError(t("Не удалось привязать Discord. Попробуй ещё раз или используй другой Discord-аккаунт.", "Could not link Discord. Try again or use another Discord account."));
-    if (params.has("discordLinked") || params.has("discordError") || params.has("payment")) {
-      params.delete("discordLinked"); params.delete("discordError"); params.delete("payment");
+    if (discordError) {
+      const errors: Record<string, [string, string]> = {
+        unauthorized: ["Сессия Steam истекла. Войди через Steam и повтори привязку.", "Your Steam session expired. Sign in again and retry."],
+        already_linked: ["Этот Discord уже привязан к другому аккаунту Rusty.Lub.", "This Discord account is already linked to another Rusty.Lub account."],
+        state_invalid: ["Проверка безопасности Discord не пройдена. Начни привязку заново.", "Discord security validation failed. Start linking again."],
+        state_expired: ["Время привязки истекло. Начни процесс заново.", "The linking session expired. Start again."],
+        not_configured: ["Discord OAuth не настроен на сервере.", "Discord OAuth is not configured on the server."],
+        token_exchange_failed: ["Discord не подтвердил авторизацию. Попробуй ещё раз.", "Discord did not confirm authorization. Please retry."],
+        profile_fetch_failed: ["Не удалось получить профиль Discord.", "Could not retrieve the Discord profile."],
+      };
+      const pair = errors[discordError];
+      setError(pair ? t(pair[0], pair[1]) : t("Не удалось привязать Discord. Попробуй ещё раз.", "Could not link Discord. Please try again."));
+    }
+    if (params.has("discordLinked") || params.has("discordError") || params.has("discordGuildJoin") || params.has("payment")) {
+      params.delete("discordLinked"); params.delete("discordError"); params.delete("discordGuildJoin"); params.delete("payment");
       window.history.replaceState({}, document.title, window.location.pathname + (params.toString() ? "?" + params.toString() : "") + window.location.hash);
     }
   }, []);
@@ -148,6 +169,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
         discordId: typeof data.discordId === "string" ? data.discordId : undefined,
         discordUsername: typeof data.discordUsername === "string" ? data.discordUsername : undefined,
         discordAvatarUrl: typeof data.discordAvatarUrl === "string" ? data.discordAvatarUrl : undefined,
+        discordGuildJoinStatus: typeof data.discordGuildJoinStatus === "string" ? data.discordGuildJoinStatus : undefined,
       });
     }).catch(() => {
       if (active) setError(t("Не удалось загрузить Steam-профиль с сервера.", "Could not load the Steam profile from the server."));
@@ -254,6 +276,25 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     }
   }
 
+  async function unlinkDiscord() {
+    if (!user || !apiBase) return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const token = await user.getIdToken();
+      const response = await fetch(apiBase + "/auth/discord/unlink", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token },
+      });
+      if (!response.ok) throw new Error("discord_unlink_failed");
+      setProfile((current) => ({ ...current, discordId: undefined, discordUsername: undefined, discordAvatarUrl: undefined, discordGuildJoinStatus: undefined }));
+      setMessage(t("Discord отвязан от аккаунта Rusty.Lub.", "Discord has been unlinked from your Rusty.Lub account."));
+    } catch {
+      setError(t("Не удалось отвязать Discord. Попробуй ещё раз.", "Could not unlink Discord. Please try again."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function purchaseVip() {
     setMessage(""); setError("");
     if (!vipConfig?.enabled) {
@@ -335,6 +376,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     language={language}
     onLogout={logout}
     onLinkDiscord={linkDiscord}
+    onUnlinkDiscord={unlinkDiscord}
     discordLinked={!!profile.discordId}
     ordersPanel={      <section className="account-orders-panel">
         <section className="account-vip"><small>{t("RUSTY.LUB STORE", "RUSTY.LUB STORE")}</small><h2>VIP QUEUE PASS · 7 {t("ДНЕЙ", "DAYS")}</h2><p>{t("Штатное право пропуска очереди Rust. Без предметов, повышенных рейтов и игровых плагинов. Свободный слот не гарантируется.", "Native Rust queue-skip permission. No items, boosted rates or game plugins. A free slot is not guaranteed.")}</p>{vipEntitlement?.status === "active" && vipEntitlement.expiresAt ? <p className="vip-entitlement-status">{t("АКТИВЕН ДО", "ACTIVE UNTIL")} {new Date(vipEntitlement.expiresAt).toLocaleString(en ? "en-GB" : "ru-RU")}</p> : vipEntitlement && !["expired", "revoked"].includes(vipEntitlement.status) ? <p className="vip-entitlement-status">{t("СТАТУС ПРОПУСКА", "PASS STATUS")}: {statusLabel(vipEntitlement.status, en)}</p> : null}{vipConfig?.enabled ? <button className="btn btn-red" type="button" onClick={purchaseVip} disabled={busy || vipEntitlement?.status === "active"}>{t("КУПИТЬ ЗА", "BUY FOR")} {vipConfig.price} {vipConfig.currency}</button> : <p className="account-disclaimer">{t("Покупка пока недоступна.", "Checkout is not available yet.")}</p>}</section>
