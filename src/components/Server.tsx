@@ -197,7 +197,7 @@ export function UpcomingWipes({ lang }: { lang: Lang }) {
     }) : fallback.map(wipe => <li key={wipe.date.toISOString()}>
       <span>{format.format(wipe.date)}</span>
       <strong>{wipe.kind === "global" ? "Global wipe" : (en ? "Map wipe" : "Вайп карты")}</strong>
-    </li>)}</ul>
+    </li>)}</ul>}
   </div>;
 }
 
