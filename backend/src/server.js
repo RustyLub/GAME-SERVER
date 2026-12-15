@@ -1,8 +1,9 @@
 import crypto from "node:crypto";
+import { readFileSync } from "node:fs";
 import express from "express";
 import { OAuth2Client } from "google-auth-library";
 import { isExpectedSchedulerIdentity, normalizeCloudRunAudience } from "./scheduler-auth.js";
-import { applicationDefault, getApps, initializeApp } from "firebase-admin/app";
+import { applicationDefault, cert, getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { buildPlategaCreateRequest, buildVipGrantCommand, buildVipRemoveCommand, constantTimeEqual, isFullyRefunded, paymentEventKey, validatePlategaTransaction, VIP_DURATION_MS, isSafePlategaRedirect, isCheckoutLockActive, isValidVipRuntimeConfig } from "./payments.js";
@@ -43,7 +44,6 @@ const CLOUD_RUN_SERVICE_URL = process.env.CLOUD_RUN_SERVICE_URL?.trim()
   ? normalizeCloudRunAudience(process.env.CLOUD_RUN_SERVICE_URL)
   : BACKEND_PUBLIC_URL;
 const FIREBASE_PROJECT_ID = requiredEnv("FIREBASE_PROJECT_ID");
-const FIREBASE_SERVICE_ACCOUNT_EMAIL = process.env.FIREBASE_SERVICE_ACCOUNT_EMAIL?.trim() || "";
 const STEAM_API_KEY = process.env.STEAM_API_KEY?.trim() || "";
 
 const DISCORD_CLIENT_ID = process.env.DISCORD_CLIENT_ID?.trim() || "";
@@ -64,16 +64,20 @@ const LEGAL_DETAILS_COMPLETE = process.env.LEGAL_DETAILS_COMPLETE === "true";
 const googleAuthClient = new OAuth2Client();
 
 
-// Outside Google Cloud the server signs tokens with a service account key file instead of IAM.
-if (process.env.NODE_ENV === "production" && !FIREBASE_SERVICE_ACCOUNT_EMAIL && !process.env.GOOGLE_APPLICATION_CREDENTIALS) {
-  throw new Error("Production requires FIREBASE_SERVICE_ACCOUNT_EMAIL for IAM custom-token signing.");
+// Use the mounted service-account JSON key for local token signing.
+// This avoids remote IAM Credentials API signing on Render.
+const firebaseCredentialPath = process.env.GOOGLE_APPLICATION_CREDENTIALS?.trim();
+if (process.env.NODE_ENV === "production" && !firebaseCredentialPath) {
+  throw new Error("Production requires GOOGLE_APPLICATION_CREDENTIALS pointing to the Firebase service-account JSON file.");
 }
 
 if (!getApps().length) {
+  const firebaseCredential = firebaseCredentialPath
+    ? cert(JSON.parse(readFileSync(firebaseCredentialPath, "utf8")))
+    : applicationDefault();
   initializeApp({
-    credential: applicationDefault(),
+    credential: firebaseCredential,
     projectId: FIREBASE_PROJECT_ID,
-    ...(FIREBASE_SERVICE_ACCOUNT_EMAIL ? { serviceAccountId: FIREBASE_SERVICE_ACCOUNT_EMAIL } : {}),
   });
 }
 
