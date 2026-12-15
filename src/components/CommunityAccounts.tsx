@@ -55,7 +55,9 @@ export default function CommunityAccounts({ language = "ru" }: { language?: "ru"
       const value = typeof links.twitchUrl === "string" ? links.twitchUrl : "";
       setTwitchUrl(value);
       setSavedUrl(value);
+      setDiscordLinked(typeof profile.discordId === "string" && profile.discordId.length > 0);
       setDiscordUsername(typeof profile.discordUsername === "string" ? profile.discordUsername : "");
+      setDiscordJoinStatus(typeof profile.discordGuildJoinStatus === "string" ? profile.discordGuildJoinStatus : "");
     }).catch(() => {
       if (active) setError(t("Не удалось загрузить связанные аккаунты.", "Could not load linked accounts."));
     }).finally(() => {
@@ -151,17 +153,17 @@ export default function CommunityAccounts({ language = "ru" }: { language?: "ru"
     </div>
     <div className="community-account-list">
       <article className="community-account-card">
-        <div className="community-account-mark steam-mark">S</div>
+        <div className="community-account-mark steam-mark"><img src="https://cdn.simpleicons.org/steam/FFFFFF" alt="" aria-hidden="true" /></div>
         <div className="community-account-info"><h3>Steam</h3><p>{user ? t("Основной аккаунт Rusty.Lub", "Your primary Rusty.Lub account") : t("Используется для входа на сайт", "Used to sign in to the website")}</p>{user && <small>SteamID64: {steamId}</small>}</div>
         <span className={user ? "community-account-status is-linked" : "community-account-status"}>{checking ? t("Проверка…", "Checking…") : user ? t("Привязан", "Connected") : t("Не выполнен вход", "Not signed in")}</span>
       </article>
       <article className="community-account-card">
-        <div className="community-account-mark discord-mark">D</div>
+        <div className="community-account-mark discord-mark"><img src="https://cdn.simpleicons.org/discord/FFFFFF" alt="" aria-hidden="true" /></div>
         <div className="community-account-info"><h3>Discord</h3><p>{discordLinked ? t("Подключён аккаунт: ", "Connected account: ") + (discordUsername || "Discord") : t("Привяжи Discord к своему аккаунту Rusty.Lub.", "Connect your Discord account to Rusty.Lub.")}{discordLinked && discordJoinStatus === "joined" ? t(" · Участник сервера Rusty.Lub", " · Member of the Rusty.Lub server") : discordLinked && discordJoinStatus === "failed" ? t(" · Не удалось добавить на сервер", " · Could not join the server") : discordLinked && discordJoinStatus === "not_configured" ? t(" · Вступление на сервер не настроено", " · Server joining is not configured") : ""}</p></div>
         <div className="community-account-actions"><button type="button" className="community-account-action" onClick={linkDiscord} disabled={checking || busy}>{user ? (discordLinked ? t("Перепривязать", "Reconnect") : t("Привязать Discord", "Link Discord")) : t("Войти через Steam", "Sign in with Steam")}</button>{user && discordLinked && <button type="button" className="community-account-action" onClick={unlinkDiscord} disabled={busy}>{t("Отвязать", "Unlink")}</button>}</div>
       </article>
       <article className="community-account-card community-account-card-twitch">
-        <div className="community-account-mark twitch-mark">T</div>
+        <div className="community-account-mark twitch-mark"><img src="https://cdn.simpleicons.org/twitch/FFFFFF" alt="" aria-hidden="true" /></div>
         <div className="community-account-info"><h3>Twitch</h3><p>{t("Добавь ссылку на свой канал, чтобы другие игроки могли найти твои трансляции.", "Add your channel link so other players can find your streams.")}</p>
           <div className="community-twitch-edit"><input type="url" value={twitchUrl} onChange={(event) => setTwitchUrl(event.target.value)} placeholder="https://www.twitch.tv/your_channel" disabled={!user || loadingLinks || busy} aria-label="Twitch URL" />{savedUrl && <a href={savedUrl} target="_blank" rel="noreferrer">{t("Открыть канал", "Open channel")}</a>}</div>
         </div>
