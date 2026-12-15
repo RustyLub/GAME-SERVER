@@ -35,7 +35,6 @@ function App({ initialPath }: { initialPath?: string } = {}) {
   const [path, setPath] = useState(getPath);
   const [menuOpen, setMenuOpen] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
-  const [cookieAccepted, setCookieAccepted] = useState(false);
   const isEnglish = path === "/en" || path.startsWith("/en/");
   const routePath = isEnglish ? path.slice(3) || "/" : path;
   const nav = isEnglish ? enNav : ruNav;
@@ -49,10 +48,6 @@ function App({ initialPath }: { initialPath?: string } = {}) {
   useEffect(() => {
     if (!auth) return;
     return onAuthStateChanged(auth, (user) => setSignedIn(!!user));
-  }, []);
-  useEffect(() => {
-    try { setCookieAccepted(window.localStorage.getItem("rustylub-cookie-accepted") === "1"); }
-    catch { setCookieAccepted(false); }
   }, []);
 
   // Close an open header dropdown on an outside click or Escape.
@@ -149,7 +144,6 @@ function App({ initialPath }: { initialPath?: string } = {}) {
       <button className="mobile-menu" type="button" onClick={() => setMenuOpen(!menuOpen)} aria-label={menuOpen ? (isEnglish ? "Close menu" : "Закрыть меню") : (isEnglish ? "Open menu" : "Открыть меню")} aria-expanded={menuOpen} aria-controls="primary-navigation">{menuOpen ? "✕" : "☰"}</button>
     </header>
     <main id="main-content">{activePage || (isEnglish ? <NotFoundPageEn /> : <NotFoundPage />)}</main>
-    {routePath === "/account" && !cookieAccepted && <div className="rustoria-cookie"><p>{isEnglish ? "By using our website you agree to the Privacy Policy and Terms and Conditions." : "Используя сайт, вы соглашаетесь с Политикой конфиденциальности и Условиями использования."}</p><button type="button" onClick={() => { try { window.localStorage.setItem("rustylub-cookie-accepted", "1"); } catch {} setCookieAccepted(true); }}>UNDERSTOOD</button></div>}
     <footer className="footer">
       <p>© 2026 Rusty.Lub. {isEnglish ? "An unofficial project, not affiliated with Facepunch Studios." : "Неофициальный проект, не связан с Facepunch Studios."}</p>
       <nav aria-label={isEnglish ? "Footer" : "Нижнее меню"}>
