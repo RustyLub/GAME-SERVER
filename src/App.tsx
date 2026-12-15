@@ -23,7 +23,7 @@ const ruNav: readonly NavEntry[] = [
 ];
 const enNav: readonly NavEntry[] = [
   ["/", "Home"],
-  { label: "Servers", items: [["/servers", "Серверы"], ["/leaderboards", "Статистика"], ["/wipes", "Расписание вайпов"], ["/leaderboards", "Кланы"]] },
+  { label: "Servers", items: [["/servers", "Servers"], ["/leaderboards", "Leaderboards"], ["/wipes", "Wipe schedule"], ["/leaderboards", "Clans"]] },
   ["/store", "Store"],
   { label: "Community", items: [["/community", "News"], ["/rules", "Rules"], ["/link", "Link Accounts"]] },
   { label: "Support", items: [["/support", "Support"], ["/support", "Discord"]] },
