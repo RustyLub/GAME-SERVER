@@ -12,6 +12,8 @@ export default function CommunityAccounts({ language = "ru" }: { language?: "ru"
   const [twitchUrl, setTwitchUrl] = useState("");
   const [savedUrl, setSavedUrl] = useState("");
   const [discordUsername, setDiscordUsername] = useState("");
+  const [discordLinked, setDiscordLinked] = useState(false);
+  const [discordJoinStatus, setDiscordJoinStatus] = useState("");
   const [loadingLinks, setLoadingLinks] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -33,6 +35,8 @@ export default function CommunityAccounts({ language = "ru" }: { language?: "ru"
       setTwitchUrl("");
       setSavedUrl("");
       setDiscordUsername("");
+      setDiscordLinked(false);
+      setDiscordJoinStatus("");
       setLoadingLinks(false);
       return;
     }
@@ -85,6 +89,27 @@ export default function CommunityAccounts({ language = "ru" }: { language?: "ru"
     }
   }
 
+  async function unlinkDiscord() {
+    if (!user) return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const token = await user.getIdToken();
+      const response = await fetch(API + "/auth/discord/unlink", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token },
+      });
+      if (!response.ok) throw new Error("discord_unlink_failed");
+      setDiscordLinked(false);
+      setDiscordUsername("");
+      setDiscordJoinStatus("");
+      setMessage(t("Discord отвязан.", "Discord account unlinked."));
+    } catch {
+      setError(t("Не удалось отвязать Discord. Попробуй ещё раз.", "Could not unlink Discord. Please try again."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function saveTwitch() {
     if (!user) {
       window.location.assign("/account");
@@ -132,8 +157,8 @@ export default function CommunityAccounts({ language = "ru" }: { language?: "ru"
       </article>
       <article className="community-account-card">
         <div className="community-account-mark discord-mark">D</div>
-        <div className="community-account-info"><h3>Discord</h3><p>{discordUsername ? t("Подключён аккаунт: ", "Connected account: ") + discordUsername : t("Привяжи Discord к своему аккаунту Rusty.Lub.", "Connect your Discord account to Rusty.Lub.")}</p></div>
-        <button type="button" className="community-account-action" onClick={linkDiscord} disabled={checking || busy}>{user ? (discordUsername ? t("Перепривязать", "Reconnect") : t("Привязать Discord", "Link Discord")) : t("Войти через Steam", "Sign in with Steam")}</button>
+        <div className="community-account-info"><h3>Discord</h3><p>{discordLinked ? t("Подключён аккаунт: ", "Connected account: ") + (discordUsername || "Discord") : t("Привяжи Discord к своему аккаунту Rusty.Lub.", "Connect your Discord account to Rusty.Lub.")}{discordLinked && discordJoinStatus === "joined" ? t(" · Участник сервера Rusty.Lub", " · Member of the Rusty.Lub server") : discordLinked && discordJoinStatus === "failed" ? t(" · Не удалось добавить на сервер", " · Could not join the server") : discordLinked && discordJoinStatus === "not_configured" ? t(" · Вступление на сервер не настроено", " · Server joining is not configured") : ""}</p></div>
+        <div className="community-account-actions"><button type="button" className="community-account-action" onClick={linkDiscord} disabled={checking || busy}>{user ? (discordLinked ? t("Перепривязать", "Reconnect") : t("Привязать Discord", "Link Discord")) : t("Войти через Steam", "Sign in with Steam")}</button>{user && discordLinked && <button type="button" className="community-account-action" onClick={unlinkDiscord} disabled={busy}>{t("Отвязать", "Unlink")}</button>}</div>
       </article>
       <article className="community-account-card community-account-card-twitch">
         <div className="community-account-mark twitch-mark">T</div>
