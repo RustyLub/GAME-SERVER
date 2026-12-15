@@ -277,10 +277,14 @@ namespace Oxide.Plugins
                 if (item == null || !IsValidSteamId64(item.steamId64) || !IsValidOrderId(item.orderId)) continue;
                 if (ParseExpiry(item.expiresAt) > now) keep.Add(item.steamId64);
             }
+            var pendingGrantIds = new HashSet<string>();
             foreach (var job in jobs)
             {
                 if (job != null && job.type == "grant" && IsValidSteamId64(job.steamId64))
+                {
                     keep.Add(job.steamId64);
+                    pendingGrantIds.Add(job.steamId64);
+                }
             }
 
             var changed = false;
@@ -297,6 +301,7 @@ namespace Oxide.Plugins
             foreach (var item in active)
             {
                 if (item == null || !IsValidSteamId64(item.steamId64) || !IsValidOrderId(item.orderId)) continue;
+                if (pendingGrantIds.Contains(item.steamId64)) continue;
                 var expiry = ParseExpiry(item.expiresAt);
                 if (expiry <= now) continue;
                 VipRecord current;
