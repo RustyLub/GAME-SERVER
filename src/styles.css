@@ -1510,3 +1510,12 @@ body { background:#f4f6f8; color:#252c35; }
     max-width: 240px;
   }
 }
+
+
+/* VIP actions are separated from entitlement status and remain visible for every account. */
+.admin-users-actions { min-width:190px; }
+.admin-users-actions .admin-users-grant { display:block; width:100%; margin:0 0 7px; text-align:center; }
+.admin-users-actions .admin-users-grant:last-child { margin-bottom:0; }
+.admin-users-actions .admin-users-revoke { border:1px solid #b83232; background:#fff; color:#a52a2a; }
+.admin-users-actions .admin-users-revoke:hover { background:#fff2f2; border-color:#8f2020; }
+.admin-users-table { min-width:1160px; }
