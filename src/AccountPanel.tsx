@@ -136,7 +136,7 @@ export default function AccountPanel({ language = "ru" }: { language?: "ru" | "e
     }).then((data: SteamProfile & { steamId64?: string }) => {
       if (!active) return;
       setProfile({
-        displayName: typeof data.displayName === "string" ? data.displayName : user.displayName || t("Игрок Rusty.Lub", "Rusty.Lub player"),
+        displayName: typeof data.displayName === "string" && data.displayName !== "Steam Player" ? data.displayName : (user.displayName && user.displayName !== "Steam Player" ? user.displayName : t("Игрок Steam", "Steam player")),
         steamId: typeof data.steamId64 === "string" ? data.steamId64 : data.steamId,
         avatarUrl: typeof data.avatarUrl === "string" ? data.avatarUrl : undefined,
         discordId: typeof data.discordId === "string" ? data.discordId : undefined,
