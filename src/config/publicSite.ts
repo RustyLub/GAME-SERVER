@@ -92,8 +92,9 @@ export function usePublicSiteConfig() {
     return () => { active = false; };
   }, []);
   return {
-    server: config?.server || SITE_CONFIG.server,
+    server: config?.server || { ...SITE_CONFIG.server, rustMapsUrl: "", rustMapsImageUrl: "" },
     wipes: config?.wipes || [],
+    hasWipeRecords: config?.hasWipeRecords === true,
     hasRemoteConfig: config !== null,
   };
 }
