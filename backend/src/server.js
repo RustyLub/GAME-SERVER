@@ -675,13 +675,15 @@ app.post("/admin/orders/test-vip", async (req, res) => {
       }
       const currentExpiry = current.expiresAt?.toMillis?.();
       const permanent = current.permanent === true;
-      const base = Number.isFinite(currentExpiry) && currentExpiry > Date.now() ? currentExpiry : Date.now();
-      const expiry = permanent ? null : Timestamp.fromMillis(base + VIP_DURATION_MS);
+      const period = permanent ? null : calculateVipPeriod(currentExpiry, Date.now(), VIP_DURATION_MS);
+      const periodStartsAt = period ? Timestamp.fromMillis(period.startsAtMs) : null;
+      const expiry = period ? Timestamp.fromMillis(period.endsAtMs) : null;
       transaction.create(orderRef, {
         userId: uid, steamId64, displayName, product: "vip_queue_pass_10d",
         amount: 0, currency: "RUB", status: "paid", paymentMode: "owner_test",
         isTest: true, paymentMethod: "owner_test", createdAt: FieldValue.serverTimestamp(),
-        paidAt: FieldValue.serverTimestamp(), vipStatus: "grant_pending", vipExpiresAt: expiry, vipPermanent: permanent, vipReason: reason,
+        paidAt: FieldValue.serverTimestamp(), vipStatus: "grant_pending", vipExpiresAt: expiry,
+        vipPeriodStartsAt: periodStartsAt, vipPeriodEndsAt: expiry, vipPermanent: permanent, vipReason: reason,
       });
       transaction.set(entitlementRef, {
         userId: uid, steamId64, displayName, orderId, lastOrderId: orderId,
@@ -1634,7 +1636,7 @@ app.get("/vip/me", async (req, res) => {
       return {
         id: doc.id, status: data.status || "unknown",
         expiresAt: data.expiresAt?.toDate?.().toISOString() || null,
-        permanent: data.permanent === true,
+        permanent: data.permanent === true && ["active", "grant_pending"].includes(data.status),
       };
     }).sort((a, b) => Number(b.permanent) - Number(a.permanent) ||
       String(b.expiresAt || "").localeCompare(String(a.expiresAt || "")));
