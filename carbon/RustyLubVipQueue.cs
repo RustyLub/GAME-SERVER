@@ -196,6 +196,17 @@ namespace Oxide.Plugins
             return id >= 76561197960265728UL && id <= 76561202255233023UL;
         }
 
+        private bool IsValidOrderId(string value)
+        {
+            if (string.IsNullOrEmpty(value) || value.Length != 64) return false;
+            for (var i = 0; i < value.Length; i++)
+            {
+                var c = value[i];
+                if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+            }
+            return true;
+        }
+
         private void PollQueue()
         {
             if (_polling) return;
@@ -231,6 +242,11 @@ namespace Oxide.Plugins
             if (!IsValidSteamId64(job.steamId64))
             {
                 SendAcknowledgement(job, key, false, "Invalid SteamID64.");
+                return;
+            }
+            if (!IsValidOrderId(job.orderId))
+            {
+                SendAcknowledgement(job, key, false, "Invalid VIP order identity.");
                 return;
             }
             try
