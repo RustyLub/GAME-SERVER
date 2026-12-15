@@ -1,7 +1,7 @@
 import { VIP_PRICE_RUB } from "./config/site";
 import { useEffect, useState } from "react";
 import { onAuthStateChanged, signInWithCustomToken, signOut, type User } from "firebase/auth";
-import { auth, db } from "./lib/firebase";
+import { auth } from "./lib/firebase";
 import RustoriaProfile from "./components/RustoriaProfile";
 
 type SteamProfile = { displayName?: string; steamId?: string; avatarUrl?: string; discordId?: string; discordUsername?: string; discordAvatarUrl?: string; discordGuildJoinStatus?: string };
@@ -157,7 +157,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   }, []);
 
   useEffect(() => {
-    if (!user || !db) {
+    if (!user) {
       setProfile({}); setOrders([]); setVipEntitlement(null); setPublicStatsConsent(null);
       setPublicStatsCategories([]); setPublicStatsCategoriesDirty(false);
       return;
