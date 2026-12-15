@@ -18,7 +18,7 @@ const ruNav: readonly NavEntry[] = [
   ["/", "Главная"],
   { label: "Серверы", items: [["/servers", "Серверы"], ["/leaderboards", "Статистика"], ["/wipes", "Расписание вайпов"], ["/leaderboards", "Кланы"]] },
   ["/store", "Магазин"],
-  { label: "Сообщество", items: [["/community", "Новости"], ["/rules", "Правила"], ["/link", "Привязка аккаунтов"]] },
+  { label: "Сообщество", items: [["/community", "Сообщество"], ["/rules", "Правила"], ["/link", "Привязка аккаунтов"]] },
   { label: "Поддержка", items: [["/support", "Поддержка"], ["/support", "Discord"]] },
 ];
 const enNav: readonly NavEntry[] = [
