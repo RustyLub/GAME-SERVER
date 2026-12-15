@@ -24,8 +24,8 @@ export type PublicServer = {
   wipe: string;
   statusAvailable: boolean;
   battlemetricsId: string;
-  rustMapsUrl: string;
-  rustMapsImageUrl: string;
+  rustMapsUrl?: string;
+  rustMapsImageUrl?: string;
 };
 
 type PublicConfig = { server: PublicServer; wipes: PublicWipe[] };
