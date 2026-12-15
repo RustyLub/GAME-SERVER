@@ -10,6 +10,15 @@ const title = (heading: ReactNode, subtitle?: string) => (
   <div className="section-heading page-heading"><div><h1>{heading}</h1>{subtitle && <p className="page-lead">{subtitle}</p>}</div></div>
 );
 const discord = <a className="text-link" href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">Open Discord</a>;
+function BattleMetricsAnnouncementEn() {
+ return <article className="server-card" style={{ marginTop: 24 }}>
+  <p className="eyebrow">RUSTY.LUB · ANNOUNCEMENT</p>
+  <h2>Important announcement for players</h2>
+  <p>December 25, 2026 at 22:00 MSK.</p>
+  <p>Full details are published on BattleMetrics.</p>
+  <a className="text-link" href="https://battlemetrics.ru/news/8" target="_blank" rel="noreferrer">Open BattleMetrics post</a>
+ </article>;
+}
 export function HomePageEn() {
  return <Home lang="en" />;
 }
@@ -17,9 +26,10 @@ export function ServersPageEn() {
  return <section className="content-section page-section">
   {title("Servers","One European server. Press Play to connect through Steam.")}
   <ServerList lang="en" />
+  <BattleMetricsAnnouncementEn />
  </section>;
 }
-export function ServerDetailsPageEn({ slug = SITE_CONFIG.server.slug }: { slug?: string }) {
+export function CommunityPageEn() {\n return <section className="content-section page-section">\n  {title("Community","Rusty.Lub news and announcements.")}\n  <BattleMetricsAnnouncementEn />\n </section>;\n}\nexport function ServerDetailsPageEn({ slug = SITE_CONFIG.server.slug }: { slug?: string }) {
  const server = SITE_CONFIG.servers.find((item) => item.slug === slug) ?? SITE_CONFIG.server;
  return <ServerShowcase server={server} lang="en" />;
 }
