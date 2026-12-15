@@ -411,7 +411,7 @@ namespace Oxide.Plugins
         [HarmonyPatch(typeof(ConVar.Chat), "GetNameColor", new Type[] { typeof(ulong), typeof(BasePlayer) })]
         public class VipChatNameColorPatch
         {
-            public static void Postfix(ulong userID, BasePlayer player, ref string __result)
+            public static void Postfix(ulong userId, BasePlayer player, ref string __result)
             {
                 var plugin = _instance;
                 if (plugin == null || player == null) return;
