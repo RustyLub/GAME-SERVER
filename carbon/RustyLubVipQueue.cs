@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Newtonsoft.Json;
 using Oxide.Core;
 using Oxide.Core.Libraries;
@@ -14,6 +15,14 @@ namespace Oxide.Plugins
         private Timer _pollTimer;
         private bool _polling;
         private readonly HashSet<string> _processing = new HashSet<string>();
+        private Dictionary<string, VipRecord> _records = new Dictionary<string, VipRecord>();
+
+        private class VipRecord
+        {
+            public string steamId64;
+            public string orderId;
+            public long expiresAtUnixMs;
+        }
 
         private class PluginConfig
         {
@@ -29,6 +38,8 @@ namespace Oxide.Plugins
             public string type;
             public string steamId64;
             public string leaseToken;
+            public string orderId;
+            public string expiresAt;
         }
         private class AckPayload
         {
@@ -66,8 +77,82 @@ namespace Oxide.Plugins
 
         protected override void SaveConfig() { Config.WriteObject(_config, true); }
 
+        private void Init()
+        {
+            LoadRecords();
+        }
+
+        private void LoadRecords()
+        {
+            try
+            {
+                _records = Interface.Oxide.DataFileSystem.ReadObject<Dictionary<string, VipRecord>>(Name)
+                    ?? new Dictionary<string, VipRecord>();
+            }
+            catch (Exception ex)
+            {
+                _records = new Dictionary<string, VipRecord>();
+                PrintError("Could not restore the local VIP records: " + ex.Message);
+            }
+        }
+
+        private bool SaveRecords()
+        {
+            try
+            {
+                Interface.Oxide.DataFileSystem.WriteObject(Name, _records);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                PrintError("Could not save the local VIP records: " + ex.Message);
+                return false;
+            }
+        }
+
+        private long ParseExpiry(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return 0;
+            DateTimeOffset parsed;
+            if (!DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out parsed))
+                return 0;
+            return parsed.ToUnixTimeMilliseconds();
+        }
+
+        private void RestoreRecords()
+        {
+            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var changed = false;
+            var hasCommands = false;
+            foreach (var steamId64 in new List<string>(_records.Keys))
+            {
+                VipRecord record;
+                if (!_records.TryGetValue(steamId64, out record) || !IsValidSteamId64(steamId64) ||
+                    record == null || record.expiresAtUnixMs <= now)
+                {
+                    if (IsValidSteamId64(steamId64))
+                    {
+                        server.Command("global.removeskipqueue", steamId64);
+                        hasCommands = true;
+                    }
+                    _records.Remove(steamId64);
+                    changed = true;
+                    continue;
+                }
+
+                server.Command("global.skipqueueid", steamId64, "Rusty.Lub VIP", "VIP Queue Pass");
+                hasCommands = true;
+            }
+
+            if (hasCommands) server.Command("server.writecfg");
+            if (changed) SaveRecords();
+            Puts("Restored " + _records.Count + " active VIP Queue Pass record(s) from Carbon data storage.");
+        }
+
         private void OnServerInitialized()
         {
+            RestoreRecords();
             if (string.IsNullOrWhiteSpace(_config.ApiBaseUrl) ||
                 !Uri.TryCreate(_config.ApiBaseUrl, UriKind.Absolute, out var apiUri) ||
                 apiUri.Scheme != Uri.UriSchemeHttps ||
@@ -152,13 +237,36 @@ namespace Oxide.Plugins
             {
                 if (job.type == "grant")
                 {
+                    var expiry = ParseExpiry(job.expiresAt);
+                    if (expiry <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+                    {
+                        SendAcknowledgement(job, key, false, "The entitlement expiry is missing or already elapsed.");
+                        return;
+                    }
                     server.Command("global.skipqueueid", job.steamId64, "Rusty.Lub VIP", "VIP Queue Pass Beta");
                     server.Command("server.writecfg");
+                    _records[job.steamId64] = new VipRecord
+                    {
+                        steamId64 = job.steamId64,
+                        orderId = job.orderId,
+                        expiresAtUnixMs = expiry
+                    };
+                    if (!SaveRecords())
+                    {
+                        SendAcknowledgement(job, key, false, "Could not persist the VIP record on the game server.");
+                        return;
+                    }
                 }
                 else if (job.type == "expire")
                 {
                     server.Command("global.removeskipqueue", job.steamId64);
                     server.Command("server.writecfg");
+                    _records.Remove(job.steamId64);
+                    if (!SaveRecords())
+                    {
+                        SendAcknowledgement(job, key, false, "Could not persist VIP expiry on the game server.");
+                        return;
+                    }
                 }
                 else
                 {
