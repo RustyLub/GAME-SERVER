@@ -1139,3 +1139,17 @@ body { background:#f4f6f8; color:#252c35; }
 @media(max-width:360px) {
   .my-stats-overview .stats-metric-grid { grid-template-columns:1fr; }
 }
+
+.app-shell:has(.rustoria-page) .rustoria-profile-title .rustoria-full-player-name {
+  display:block;
+  width:100%;
+  max-width:none;
+  min-width:0;
+  height:auto;
+  max-height:none;
+  white-space:normal;
+  overflow:visible;
+  overflow-wrap:anywhere;
+  word-break:break-word;
+  text-overflow:clip;
+}
