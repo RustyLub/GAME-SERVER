@@ -1775,6 +1775,7 @@ app.post("/payments/platega/callback", async (req, res) => {
       const orderUpdate = {
         status: orderStatus, lastProviderStatus: status,
         refundedAmount: verified.refundedAmount, updatedAt: FieldValue.serverTimestamp(),
+        ...(status === "CONFIRMED" ? { paidAt: FieldValue.serverTimestamp(), vipStatus: "grant_pending" } : {}),
       };
       if (lockSnapshot.exists && lockSnapshot.data()?.orderId === order.id) {
         transaction.update(orderLockRef, {
@@ -1806,8 +1807,10 @@ app.post("/payments/platega/callback", async (req, res) => {
           else transaction.create(entitlementRef, { ...entitlementData, createdAt: FieldValue.serverTimestamp() });
         } else {
           orderUpdate.deliveryReviewRequired = true;
+          orderUpdate.vipStatus = "delivery_review_required";
         }
       } else if (status === "DISPUTED" || status === "CHARGEBACKED" || (status === "PARTIALLY_REFUNDED" && fullyRefunded)) {
+        orderUpdate.vipStatus = "revoke_pending";
         if (entitlementSnapshot.exists && ["active", "grant_pending", "suspended", "revoke_pending"].includes(entitlementSnapshot.data()?.status)) {
           transaction.update(entitlementRef, {
             status: "revoke_pending",
