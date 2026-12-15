@@ -1195,7 +1195,7 @@ app.get("/public/server-status", async (_req, res) => {
 app.use("/api/admin", createAdminCmsRouter({
   db,
   auth,
-  ownerSteamId: OWNER_STEAM_ID,
+  ownerSteamId: OWNER_STEAM_ID64,
   adminWhitelist: process.env.ADMIN_WHITELIST || "",
   getServerStatus: readCachedServerStatus,
 }));
