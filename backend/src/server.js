@@ -852,7 +852,6 @@ app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
       if (current.status === "grant_pending" && Number.isFinite(processingUntil) && processingUntil > Date.now()) {
         throw new Error("vip_grant_pending");
       }
-      const retryingPendingGrant = current.status === "grant_pending";
       const currentExpiry = current.expiresAt?.toMillis?.();
       const permanent = duration === "permanent" || current.permanent === true;
       grantedPermanent = permanent;
@@ -881,7 +880,7 @@ app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
       });
       return nextExpiry?.toDate?.().toISOString?.() || null;
     });
-    return res.status(202).json({ ok: true, steamId64, status: "grant_pending", duration, permanent: grantedPermanent, expiresAt, retry: false });
+    return res.status(202).json({ ok: true, steamId64, status: "grant_pending", duration, permanent: grantedPermanent, expiresAt });
   } catch (error) {
     if (error?.message === "vip_suspended") return res.status(409).json({ error: "vip_suspended" });
     if (error?.message === "vip_grant_pending") return res.status(409).json({ error: "vip_grant_pending" });
