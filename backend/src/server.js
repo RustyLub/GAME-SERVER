@@ -1401,6 +1401,8 @@ app.post("/internal/vip/demo-grant", async (req, res) => {
     const existingEntitlementDoc = [...userEntitlements.docs].sort((a, b) =>
       (b.data()?.expiresAt?.toMillis?.() || 0) - (a.data()?.expiresAt?.toMillis?.() || 0))[0];
     const entitlementRef = existingEntitlementDoc?.ref || db.collection("entitlements").doc("steam_" + steamId64);
+    const demoOrderId = crypto.randomUUID();
+    const demoOrderRef = db.collection("orders").doc(demoOrderId);
     const expiresAt = await db.runTransaction(async (transaction) => {
       const snapshot = await transaction.get(entitlementRef);
       const current = snapshot.exists ? snapshot.data() : {};
@@ -1411,20 +1413,26 @@ app.post("/internal/vip/demo-grant", async (req, res) => {
       const nextExpiry = Timestamp.fromMillis(base + VIP_DURATION_MS);
       transaction.set(entitlementRef, {
         userId: uid, steamId64, displayName,
-        orderId: current.orderId || crypto.randomUUID(),
-        lastOrderId: crypto.randomUUID(),
+        orderId: current.orderId || demoOrderId,
+        lastOrderId: demoOrderId,
         status: "grant_pending", expiresAt: nextExpiry,
         revokeToStatus: FieldValue.delete(), processingToken: FieldValue.delete(),
         processingUntil: FieldValue.delete(), lastDeliveryError: FieldValue.delete(),
         source: "admin_demo", updatedAt: FieldValue.serverTimestamp(),
         ...(snapshot.exists ? {} : { createdAt: FieldValue.serverTimestamp() }),
       }, { merge: true });
+      transaction.create(demoOrderRef, {
+        userId: uid, steamId64, displayName, product: "vip_queue_pass_10d",
+        amount: 0, currency: "RUB", status: "demo_granted", source: "admin_demo",
+        createdAt: FieldValue.serverTimestamp(), expiresAt: nextExpiry,
+      });
       return nextExpiry.toDate().toISOString();
     });
-    await db.collection("vipDemoGrants").doc(crypto.randomUUID()).set({
-      steamId64, userId: uid, expiresAt, createdAt: FieldValue.serverTimestamp(), source: "admin_demo",
+    await db.collection("vipDemoGrants").doc(demoOrderId).set({
+      orderId: demoOrderId, steamId64, userId: uid, expiresAt,
+      createdAt: FieldValue.serverTimestamp(), source: "admin_demo",
     });
-    return res.status(202).json({ ok: true, steamId64, status: "grant_pending", expiresAt });
+    return res.status(202).json({ ok: true, orderId: demoOrderId, steamId64, status: "grant_pending", expiresAt });
   } catch (error) {
     return res.status(error?.message === "vip_suspended" ? 409 : 503)
       .json({ error: error?.message === "vip_suspended" ? "vip_suspended" : "demo_grant_failed" });
