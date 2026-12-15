@@ -70,15 +70,19 @@ namespace Oxide.Plugins
         {
             if (string.IsNullOrWhiteSpace(_config.ApiBaseUrl) ||
                 !Uri.TryCreate(_config.ApiBaseUrl, UriKind.Absolute, out var apiUri) ||
-                apiUri.Scheme != Uri.UriSchemeHttps)
+                apiUri.Scheme != Uri.UriSchemeHttps ||
+                !apiUri.Host.Equals("rustylub-auth.onrender.com", StringComparison.OrdinalIgnoreCase) ||
+                apiUri.AbsolutePath != "/" || !string.IsNullOrEmpty(apiUri.Query) ||
+                !string.IsNullOrEmpty(apiUri.UserInfo))
             {
-                PrintError("Set ApiBaseUrl to the deployed HTTPS backend URL in carbon/config/RustyLubVipQueue.json.");
+                PrintError("ApiBaseUrl must be the trusted HTTPS backend origin https://rustylub-auth.onrender.com.");
                 return;
             }
             if (string.IsNullOrWhiteSpace(_config.SharedSecret) ||
+                _config.SharedSecret.Length < 32 ||
                 _config.SharedSecret.StartsWith("SET_THE_SAME_"))
             {
-                PrintError("Set SharedSecret to the same random secret as CARBON_SYNC_SECRET. VIP delivery is disabled.");
+                PrintError("Set SharedSecret to the same random secret (at least 32 characters) as CARBON_SYNC_SECRET. VIP delivery is disabled.");
                 return;
             }
 
