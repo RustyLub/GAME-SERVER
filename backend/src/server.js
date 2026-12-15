@@ -267,10 +267,18 @@ async function getSteamApiProfile(steamId64) {
 
 async function createOrUpdateSteamUser(steamId64) {
   const uid = "steam_" + steamId64;
-  const profile = await getSteamProfile(steamId64);
   const profileRef = db.collection("users").doc(uid);
   const existingProfile = await profileRef.get();
   const existingData = existingProfile.data() || {};
+  const hasDisplayName = typeof existingData.displayName === "string" &&
+    existingData.displayName.trim().length > 0 && existingData.displayName !== "Steam Player";
+  const hasAvatar = typeof existingData.avatarUrl === "string" && existingData.avatarUrl.startsWith("https://");
+  const syncedAt = existingData.steamSyncedAt?.toMillis?.() || 0;
+  const attemptedAt = existingData.steamProfileAttemptAt?.toMillis?.() || 0;
+  const missingProfileData = !hasDisplayName || !hasAvatar;
+  const shouldLookupProfile = (missingProfileData && Date.now() - attemptedAt >= 5 * 60 * 1000) ||
+    (!missingProfileData && Date.now() - syncedAt >= 24 * 60 * 60 * 1000);
+  const profile = shouldLookupProfile ? await getSteamProfile(steamId64) : null;
   const storedDisplayName = existingData.displayName === "Steam Player" ? null : existingData.displayName;
   const displayName = profile?.displayName || storedDisplayName || null;
   const avatarUrl = profile?.avatarUrl || existingData.avatarUrl || null;
@@ -309,9 +317,8 @@ async function createOrUpdateSteamUser(steamId64) {
       lastLoginAt: FieldValue.serverTimestamp(),
       ...(displayName ? { displayName } : {}),
       ...(avatarUrl ? { avatarUrl } : {}),
-      ...(profile?.displayName || profile?.avatarUrl
-        ? { steamSyncedAt: FieldValue.serverTimestamp(), steamProfileAttemptAt: FieldValue.serverTimestamp() }
-        : { steamProfileAttemptAt: FieldValue.serverTimestamp() }),
+      ...(shouldLookupProfile ? { steamProfileAttemptAt: FieldValue.serverTimestamp() } : {}),
+      ...(profile?.displayName || profile?.avatarUrl ? { steamSyncedAt: FieldValue.serverTimestamp() } : {}),
     };
     if (!snapshot.exists) data.createdAt = FieldValue.serverTimestamp();
     transaction.set(profileRef, data, { merge: true });
