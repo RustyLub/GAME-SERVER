@@ -9,7 +9,7 @@ using Oxide.Core.Plugins;
 
 namespace Oxide.Plugins
 {
-    [Info("RustyLubVipQueue", "Rusty.Lub", "1.4.0")]
+    [Info("RustyLubVipQueue", "Rusty.Lub", "1.4.1")]
     [Description("Carbon bridge for temporary and permanent Rusty.Lub VIP Queue Pass grants, manual revocation and automatic expiry.")]
     public class RustyLubVipQueue : RustPlugin
     {
@@ -358,6 +358,8 @@ namespace Oxide.Plugins
             }
             try
             {
+                Puts("Processing VIP " + (job.permanent ? "permanent " : "") + job.type + " for " +
+                    job.steamId64 + " (job " + job.id + ", order " + job.orderId + ").");
                 if (job.type == "grant")
                 {
                     var expiry = job.permanent ? long.MaxValue : ParseExpiry(job.expiresAt);
@@ -380,6 +382,8 @@ namespace Oxide.Plugins
                         SendAcknowledgement(job, key, false, "Could not persist the VIP record on the game server.");
                         return;
                     }
+                    Puts("VIP record saved for " + job.steamId64 + (job.permanent ? " (permanent)." :
+                        " (expires " + job.expiresAt + ")."));
                 }
                 else if (job.type == "expire")
                 {
@@ -430,10 +434,12 @@ namespace Oxide.Plugins
                 _processing.Remove(key);
                 if (code != 200)
                 {
-                    PrintWarning("VIP acknowledgement failed: HTTP " + code + ". Backend will retry after the lease expires.");
+                    PrintWarning("VIP acknowledgement failed: HTTP " + code + " for " + job.steamId64 +
+                        ". Response: " + (response ?? "empty") + ". Backend will retry after the lease expires.");
                     return;
                 }
-                if (success) Puts("VIP Queue Pass " + job.type + " submitted for " + job.steamId64 + ".");
+                if (success) Puts("VIP Queue Pass " + job.type + " acknowledged for " + job.steamId64 +
+                    (job.permanent ? " (permanent)." : "."));
                 else PrintWarning("VIP Queue Pass job failed for " + job.steamId64 + ": " + message);
             }, this, RequestMethod.POST, new Dictionary<string, string>
             {
