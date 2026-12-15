@@ -672,11 +672,12 @@ app.post("/admin/orders/test-vip", async (req, res) => {
         userId: uid, steamId64, displayName, product: "vip_queue_pass_10d",
         amount: 0, currency: "RUB", status: "paid", paymentMode: "owner_test",
         isTest: true, paymentMethod: "owner_test", createdAt: FieldValue.serverTimestamp(),
-        paidAt: FieldValue.serverTimestamp(), vipStatus: "grant_pending", vipExpiresAt: expiry,
+        paidAt: FieldValue.serverTimestamp(), vipStatus: "grant_pending", vipExpiresAt: expiry, vipReason: reason,
       });
       transaction.set(entitlementRef, {
         userId: uid, steamId64, displayName, orderId, lastOrderId: orderId,
-        status: "grant_pending", expiresAt: expiry, source: "owner_test_order",
+        status: "grant_pending", expiresAt: expiry, permanent: false, source: "owner_test_order",
+        actionType: "grant", actionReason: reason, actionActor: adminUid, actionId: orderId,
         revokeToStatus: FieldValue.delete(), processingToken: FieldValue.delete(),
         processingUntil: FieldValue.delete(), lastDeliveryError: FieldValue.delete(),
         updatedAt: FieldValue.serverTimestamp(),
@@ -793,22 +794,19 @@ app.get("/admin/users/:steamId64/vip-status", async (req, res) => {
 
 app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
   let adminUid;
-  try {
-    adminUid = await authenticatedSteamUid(req);
-  } catch {
-    return res.status(401).json({ error: "unauthorized" });
-  }
+  try { adminUid = await authenticatedSteamUid(req); } catch { return res.status(401).json({ error: "unauthorized" }); }
   if (!isOwnerUid(adminUid)) return res.sendStatus(403);
 
   const steamId64 = String(req.params.steamId64 || "");
-  if (!/^\d{17}$/.test(steamId64) ||
+  if (!/^\\d{17}$/.test(steamId64) ||
       BigInt(steamId64) < 76561197960265728n ||
-      BigInt(steamId64) > 76561202255233023n) {
-    return res.status(400).json({ error: "invalid_steam_id" });
-  }
-  if (CARBON_SYNC_SECRET.length < 32 || !await carbonVipBridge.isOnline()) {
-    return res.status(503).json({ error: "carbon_bridge_offline" });
-  }
+      BigInt(steamId64) > 76561202255233023n) return res.status(400).json({ error: "invalid_steam_id" });
+
+  const duration = req.body?.duration === "permanent" ? "permanent" : req.body?.duration === "10d" ? "10d" : "";
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, 300) : "";
+  if (!duration) return res.status(400).json({ error: "invalid_duration" });
+  if (reason.length < 3) return res.status(400).json({ error: "reason_required" });
+  if (CARBON_SYNC_SECRET.length < 32 || !await carbonVipBridge.isOnline()) return res.status(503).json({ error: "carbon_bridge_offline" });
 
   try {
     const uid = "steam_" + steamId64;
@@ -816,9 +814,7 @@ app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
     if (!profileSnapshot.exists) return res.status(404).json({ error: "user_not_found" });
     const profile = profileSnapshot.data() || {};
     const displayName = String(profile.customDisplayName || profile.displayName || "Rusty.Lub Player").slice(0, 64);
-
-    const entitlements = await db.collection("entitlements")
-      .where("userId", "==", uid).limit(20).get();
+    const entitlements = await db.collection("entitlements").where("userId", "==", uid).limit(20).get();
     const existing = [...entitlements.docs].sort((a, b) =>
       (b.data()?.expiresAt?.toMillis?.() || 0) - (a.data()?.expiresAt?.toMillis?.() || 0))[0];
     const entitlementRef = existing?.ref || db.collection("entitlements").doc(uid);
@@ -829,55 +825,81 @@ app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
       const snapshot = await transaction.get(entitlementRef);
       const current = snapshot.exists ? snapshot.data() : {};
       if (current.status === "suspended" ||
-          (current.status === "revoke_pending" && ["suspended", "revoked"].includes(current.revokeToStatus))) {
-        throw new Error("vip_suspended");
-      }
-
+          (current.status === "revoke_pending" && ["suspended", "revoked"].includes(current.revokeToStatus))) throw new Error("vip_suspended");
       const currentExpiry = current.expiresAt?.toMillis?.();
+      const permanent = duration === "permanent" || current.permanent === true;
       const base = Number.isFinite(currentExpiry) && currentExpiry > Date.now() ? currentExpiry : Date.now();
-      const nextExpiry = Timestamp.fromMillis(base + VIP_DURATION_MS);
-      transaction.set(entitlementRef, {
-        userId: uid,
-        steamId64,
-        displayName,
-        orderId: current.orderId || grantId,
-        lastOrderId: grantId,
-        status: "grant_pending",
-        expiresAt: nextExpiry,
-        revokeToStatus: FieldValue.delete(),
-        processingToken: FieldValue.delete(),
-        processingUntil: FieldValue.delete(),
-        lastDeliveryError: FieldValue.delete(),
-        source: "admin_manual",
-        adminGrantedBy: adminUid,
+      const nextExpiry = permanent ? null : Timestamp.fromMillis(base + VIP_DURATION_MS);
+      const entitlementData = {
+        userId: uid, steamId64, displayName,
+        orderId: current.orderId || grantId, lastOrderId: grantId,
+        status: "grant_pending", permanent,
+        actionType: "grant", actionReason: reason, actionActor: adminUid, actionId: grantId,
+        ...(permanent ? { expiresAt: FieldValue.delete() } : { expiresAt: nextExpiry }),
+        revokeToStatus: FieldValue.delete(), processingToken: FieldValue.delete(),
+        processingUntil: FieldValue.delete(), lastDeliveryError: FieldValue.delete(),
+        source: "admin_manual", adminGrantedBy: adminUid,
         updatedAt: FieldValue.serverTimestamp(),
         ...(snapshot.exists ? {} : { createdAt: FieldValue.serverTimestamp() }),
-      }, { merge: true });
+      };
+      transaction.set(entitlementRef, entitlementData, { merge: true });
       transaction.set(auditRef, {
-        grantId,
-        adminUid,
-        targetUserId: uid,
-        steamId64,
-        displayName,
-        durationDays: VIP_DURATION_MS / (24 * 60 * 60 * 1000),
-        expiresAt: nextExpiry,
-        source: "admin_manual",
+        grantId, adminUid, targetUserId: uid, steamId64, displayName,
+        duration, durationDays: permanent ? null : VIP_DURATION_MS / 86400000,
+        permanent, expiresAt: nextExpiry, reason, source: "admin_manual",
         createdAt: FieldValue.serverTimestamp(),
       });
-      return nextExpiry.toDate().toISOString();
+      return nextExpiry?.toDate?.().toISOString?.() || null;
     });
-
-    return res.status(202).json({
-      ok: true,
-      steamId64,
-      status: "grant_pending",
-      durationDays: VIP_DURATION_MS / (24 * 60 * 60 * 1000),
-      expiresAt,
-    });
+    return res.status(202).json({ ok: true, steamId64, status: "grant_pending", duration, permanent: duration === "permanent" || false, expiresAt });
   } catch (error) {
     if (error?.message === "vip_suspended") return res.status(409).json({ error: "vip_suspended" });
     console.error("Admin VIP grant failed:", error?.message || "unknown error");
     return res.status(503).json({ error: "admin_vip_grant_failed" });
+  }
+});
+
+app.post("/admin/users/:steamId64/vip-revoke", async (req, res) => {
+  let adminUid;
+  try { adminUid = await authenticatedSteamUid(req); } catch { return res.status(401).json({ error: "unauthorized" }); }
+  if (!isOwnerUid(adminUid)) return res.sendStatus(403);
+  const steamId64 = String(req.params.steamId64 || "");
+  if (!/^\\d{17}$/.test(steamId64) ||
+      BigInt(steamId64) < 76561197960265728n || BigInt(steamId64) > 76561202255233023n) return res.status(400).json({ error: "invalid_steam_id" });
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, 300) : "";
+  if (reason.length < 3) return res.status(400).json({ error: "reason_required" });
+  if (CARBON_SYNC_SECRET.length < 32 || !await carbonVipBridge.isOnline()) return res.status(503).json({ error: "carbon_bridge_offline" });
+  try {
+    const uid = "steam_" + steamId64;
+    const profile = await db.collection("users").doc(uid).get();
+    if (!profile.exists) return res.status(404).json({ error: "user_not_found" });
+    const data = profile.data() || {};
+    const displayName = String(data.customDisplayName || data.displayName || "Rusty.Lub Player").slice(0, 64);
+    const entitlements = await db.collection("entitlements").where("userId", "==", uid).limit(20).get();
+    const active = entitlements.docs.filter((doc) => ["active", "grant_pending", "revoke_pending"].includes(doc.data()?.status))
+      .sort((a, b) => (b.data()?.expiresAt?.toMillis?.() || Number.MAX_SAFE_INTEGER) - (a.data()?.expiresAt?.toMillis?.() || Number.MAX_SAFE_INTEGER))[0];
+    if (!active) return res.status(409).json({ error: "vip_not_active" });
+    const actionId = crypto.randomUUID();
+    await db.runTransaction(async (transaction) => {
+      const current = await transaction.get(active.ref);
+      if (!current.exists || !["active", "grant_pending", "revoke_pending"].includes(current.data()?.status)) throw new Error("vip_not_active");
+      transaction.update(active.ref, {
+        status: "revoke_pending", revokeToStatus: "revoked",
+        permanent: false, actionType: "revoke", actionReason: reason,
+        actionActor: adminUid, actionId, displayName, steamId64,
+        processingToken: FieldValue.delete(), processingUntil: FieldValue.delete(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      transaction.create(db.collection("adminVipRevocations").doc(actionId), {
+        actionId, adminUid, targetUserId: uid, steamId64, displayName,
+        reason, source: "admin_manual", createdAt: FieldValue.serverTimestamp(),
+      });
+    });
+    return res.status(202).json({ ok: true, steamId64, status: "revoke_pending", actionId });
+  } catch (error) {
+    if (error?.message === "vip_not_active") return res.status(409).json({ error: "vip_not_active" });
+    console.error("Admin VIP revoke failed:", error?.message || "unknown error");
+    return res.status(503).json({ error: "admin_vip_revoke_failed" });
   }
 });
 
@@ -1600,11 +1622,56 @@ app.get("/internal/carbon/jobs", async (req, res) => {
   }
 });
 
+const VIP_DISCORD_LOG_CHANNEL_ID = "1582384474753208392";
+async function sendVipDiscordLog({ action, steamId64, displayName, duration, reason, occurredAt }) {
+  if (!DISCORD_BOT_TOKEN) {
+    console.error("[VIP-DISCORD] DISCORD_BOT_TOKEN is not configured; VIP event was not posted.");
+    return false;
+  }
+  const lines = [
+    "**Rusty.Lub · VIP**",
+    "Действие: " + action,
+    "Игрок: " + String(displayName || "Steam Player").slice(0, 64),
+    "SteamID64: " + steamId64,
+    "Срок: " + duration,
+    "Причина: " + String(reason || "Не указана").slice(0, 300),
+    "Дата: " + occurredAt,
+  ];
+  const response = await fetch("https://discord.com/api/v10/channels/" + VIP_DISCORD_LOG_CHANNEL_ID + "/messages", {
+    method: "POST",
+    headers: { Authorization: "Bot " + DISCORD_BOT_TOKEN, "Content-Type": "application/json" },
+    body: JSON.stringify({ content: lines.join("\\n").slice(0, 1900), allowed_mentions: { parse: [] } }),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw new Error("Discord VIP log returned HTTP " + response.status);
+  return true;
+}
+
 app.post("/internal/carbon/ack", async (req, res) => {
   if (!isCarbonBridgeRequest(req)) return res.sendStatus(401);
   if (!isValidCarbonAck(req.body)) return res.status(400).json({ error: "invalid_ack" });
   try {
     const result = await carbonVipBridge.acknowledgeJob(req.body);
+    if (result.ok && req.body.success === true && ["active", "revoked", "expired"].includes(result.status)) {
+      try {
+        const entitlementSnapshot = await db.collection("entitlements").doc(req.body.id).get();
+        const entitlement = entitlementSnapshot.data() || {};
+        const actionId = String(entitlement.actionId || entitlement.lastOrderId || req.body.id);
+        if (entitlement.discordNotifiedActionId !== actionId) {
+          const action = result.status === "active" ? "VIP выдан" : result.status === "revoked" ? "VIP снят" : "VIP истёк автоматически";
+          const duration = result.status !== "active" ? "—" : entitlement.permanent === true ? "Навсегда" :
+            (entitlement.expiresAt?.toDate?.()?.toLocaleString("ru-RU", { timeZone: "Europe/Moscow" }) || "10 дней");
+          await sendVipDiscordLog({
+            action, steamId64: entitlement.steamId64, displayName: entitlement.displayName,
+            duration, reason: entitlement.actionReason || (entitlement.source === "payment" || entitlement.source === "owner_test_order" ? "Оплата VIP-заказа" : "Истечение срока"),
+            occurredAt: new Date().toLocaleString("ru-RU", { timeZone: "Europe/Moscow" }),
+          });
+          await entitlementSnapshot.ref.set({ discordNotifiedActionId: actionId, discordNotifiedAt: FieldValue.serverTimestamp() }, { merge: true });
+        }
+      } catch (discordError) {
+        console.error("[VIP-DISCORD] Could not publish VIP event:", discordError?.message || "unknown error");
+      }
+    }
     return res.status(result.ok ? 200 : 409).json(result);
   } catch (error) {
     console.error("Carbon VIP acknowledgement failed:", error?.message || "unknown error");
