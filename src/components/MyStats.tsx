@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { User } from "firebase/auth";
 
-type StatRow = Record<string, number> & { wipeId?: string; kind?: string; startedAt?: string | null };
+type StatRow = { [key: string]: number | string | null | undefined; wipeId?: string; kind?: string; startedAt?: string | null };
 type MyStatsData = { alltime: StatRow | null; wipes: StatRow[] };
 type Props = { user: User; apiBase: string; language: "ru" | "en"; view?: "overview" | "wipes" };
 type Category = "pvp" | "pvp_plus" | "resources" | "building" | "raiding" | "loot" | "farming" | "vending" | "scrap" | "misc";
