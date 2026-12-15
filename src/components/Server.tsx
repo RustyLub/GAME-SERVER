@@ -2,12 +2,28 @@ import { useEffect, useState } from "react";
 import { SITE_CONFIG, formatNextWipe, getNextWipe, getUpcomingWipes } from "../config/site";
 import ServerStatus from "./ServerStatus";
 import OnlineCount from "./OnlineCount";
+import { usePublicSiteConfig, type PublicWipe } from "../config/publicSite";
 
 export type Lang = "ru" | "en";
-type Server = (typeof SITE_CONFIG.servers)[number];
+type Server = {
+  id: string; slug: string; name: string; host: string; port: number;
+  address: string; maxPlayers: number; region: string; map: string;
+  rates: string; teamLimit: number; wipe: string; statusAvailable: boolean;
+  battlemetricsId: string; rustMapsUrl?: string; rustMapsImageUrl?: string;
+};
 const hasStatus = Boolean(import.meta.env.VITE_API_BASE_URL?.trim());
 const RUSTMAPS_URL = "https://rustmaps.com/map/3750_1016260499";
 const RUSTMAPS_EMBED_IMAGE = "https://content.rustmaps.com/maps/291/ad65666e9dc347d1a93d9c5c99f72839/map_icons.png";
+
+function remoteWipeLabel(wipe: PublicWipe, locale: string) {
+  const date = new Intl.DateTimeFormat(locale, {
+    timeZone: "Europe/Moscow", day: "numeric", month: "long", year: "numeric",
+  }).format(wipe.scheduledAt);
+  const time = new Intl.DateTimeFormat(locale, {
+    timeZone: "Europe/Moscow", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).format(wipe.scheduledAt);
+  return { date, time };
+}
 
 export function ConnectBox({ server, lang, play = true }: { server: Server; lang: Lang; play?: boolean }) {
   const en = lang === "en";
@@ -27,12 +43,14 @@ export function ConnectBox({ server, lang, play = true }: { server: Server; lang
 
 export function BattleMetricsLinks({ lang }: { lang: Lang }) {
   const en = lang === "en";
+  const { server } = usePublicSiteConfig();
+  const id = server.battlemetricsId;
   return <div className="battlemetrics-links" style={{ display: "flex", flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 14, marginTop: 22, width: "100%" }}>
-    <a href="https://battlemetrics.ru/game/rust/server/54724752?from=widget" target="_blank" rel="noreferrer" aria-label={en ? "Open Rusty.Lub EU Medium on BattleMetrics" : "Открыть Rusty.Lub EU Medium на BattleMetrics"} style={{ display: "block", flex: "1 1 320px", width: "100%", maxWidth: 560 }}>
-      <img src="https://battlemetrics.ru/w/560/54724752-light-ff5d6e.svg" alt="Rusty.Lub EU Medium" width="560" style={{ display: "block", width: "100%", maxWidth: 560, height: "auto" }} />
+    <a href={"https://battlemetrics.ru/game/rust/server/" + id + "?from=widget"} target="_blank" rel="noreferrer" aria-label={en ? "Open Rusty.Lub EU Medium on BattleMetrics" : "Открыть Rusty.Lub EU Medium на BattleMetrics"} style={{ display: "block", flex: "1 1 320px", width: "100%", maxWidth: 560 }}>
+      <img src={"https://battlemetrics.ru/w/560/" + id + "-light-ff5d6e.svg"} alt="Rusty.Lub EU Medium" width="560" style={{ display: "block", width: "100%", maxWidth: 560, height: "auto" }} />
     </a>
     <a href={"steam://connect/" + SITE_CONFIG.server.address} aria-label={en ? "Connect to Rusty.Lub EU Medium" : "Подключиться к Rusty.Lub EU Medium"} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "0 0 auto" }}>
-      <img src="https://battlemetrics.ru/w/connect/54724752-light.svg" alt={en ? "Connect" : "Подключиться"} width="160" style={{ display: "block", width: 160, maxWidth: "100%", height: "auto" }} />
+      <img src={"https://battlemetrics.ru/w/connect/" + id + "-light.svg"} alt={en ? "Connect" : "Подключиться"} width="160" style={{ display: "block", width: 160, maxWidth: "100%", height: "auto" }} />
     </a>
   </div>;
 }
@@ -46,6 +64,7 @@ export function NextWipe({ lang }: { lang: Lang }) {
 // Rendered only in the browser, so the prerendered page never shows a stale number.
 export function WipeCountdown({ lang }: { lang: Lang }) {
   const en = lang === "en";
+  const { wipes } = usePublicSiteConfig();
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => {
     const update = () => setNow(new Date());
@@ -55,7 +74,7 @@ export function WipeCountdown({ lang }: { lang: Lang }) {
   }, []);
   if (!now) return null;
   const wipe = getNextWipe(now);
-  const target = wipe.date.getTime() + (wipe.hour - 3) * 3_600_000;
+  const target = wipes[0]?.scheduledAt ?? (wipe.date.getTime() + (wipe.hour - 3) * 3_600_000);
   const totalSeconds = Math.max(0, Math.floor((target - now.getTime()) / 1_000));
   const parts = [
     [Math.floor(totalSeconds / 86400), en ? "days" : "дн."],
@@ -88,7 +107,8 @@ export function ServerFacts({ server, lang }: { server: Server; lang: Lang }) {
 export function ServerList({ lang }: { lang: Lang }) {
   const en = lang === "en";
   const prefix = en ? "/en" : "";
-  return <ul className="server-list">{SITE_CONFIG.servers.map((server) => <li key={server.id}>
+  const { server } = usePublicSiteConfig();
+  return <ul className="server-list">{[server].map((server) => <li key={server.id}>
     <div>
       <h2><a href={prefix + "/servers/" + server.slug}>{server.name}</a></h2>
       <p>{en ? `Vanilla x1, Europe, teams up to ${server.teamLimit}, ${server.maxPlayers} slots` : `Vanilla x1, Европа, команды до ${server.teamLimit}, ${server.maxPlayers} слотов`}</p>
@@ -105,27 +125,31 @@ export function ServerList({ lang }: { lang: Lang }) {
 
 export function ServerShowcase({ server, lang }: { server: Server; lang: Lang }) {
   const en = lang === "en";
+  const { server: liveServer } = usePublicSiteConfig();
+  const currentServer = server.id === liveServer.id ? liveServer : server;
+  const mapUrl = currentServer.rustMapsUrl || RUSTMAPS_URL;
+  const mapImage = currentServer.rustMapsImageUrl || RUSTMAPS_EMBED_IMAGE;
   return <>
     <section className="showcase">
       <div className="showcase-info">
-        <h1>{server.name}</h1>
+        <h1>{currentServer.name}</h1>
         <p className="showcase-lead">{en ? "European vanilla x1, no gameplay plugins." : "Европейский Vanilla x1 без игровых плагинов."}</p>
         <OnlineCount id={server.battlemetricsId} lang={lang} />
         {hasStatus && server.statusAvailable && <ServerStatus language={lang} />}
         <NextWipe lang={lang} />
         <WipeCountdown lang={lang} />
-        <ConnectBox server={server} lang={lang} />
+        <ConnectBox server={currentServer} lang={lang} />
         <BattleMetricsLinks lang={lang} />
       </div>
       <figure className="showcase-map">
-        <a href={RUSTMAPS_URL} target="_blank" rel="noreferrer"><img src={RUSTMAPS_EMBED_IMAGE} width="1200" height="1200" alt={en ? "Current server map" : "Текущая карта сервера"} /></a>
-        <figcaption><a href={RUSTMAPS_URL} target="_blank" rel="noreferrer">{en ? "Open the full map on RustMaps" : "Открыть полную карту на RustMaps"}</a></figcaption>
+        <a href={mapUrl} target="_blank" rel="noreferrer"><img src={mapImage} width="1200" height="1200" alt={en ? "Current server map" : "Текущая карта сервера"} /></a>
+        <figcaption><a href={mapUrl} target="_blank" rel="noreferrer">{en ? "Open the full map on RustMaps" : "Открыть полную карту на RustMaps"}</a></figcaption>
       </figure>
     </section>
     <section className="content-section">
       <h2>{en ? "What the server is like" : "Что за сервер"}</h2>
       <p>{en ? "Classic Vanilla gameplay with no gameplay plugins or boosted rates. No donations. Clans and alliances are allowed; one team can have up to 12 players." : "Классический Vanilla без игровых плагинов и повышенных рейтов. Без доната. Кланы и альянсы разрешены, в одной команде — до 12 игроков."}</p>
-      <ServerFacts server={server} lang={lang} />
+      <ServerFacts server={currentServer} lang={lang} />
     </section>
   </>;
 }
@@ -143,25 +167,30 @@ export function WipeDays({ lang }: { lang: Lang }) {
 
 export function UpcomingWipes({ lang }: { lang: Lang }) {
   const en = lang === "en";
+  const { wipes } = usePublicSiteConfig();
   const [wipes, setWipes] = useState<ReturnType<typeof getUpcomingWipes>>([]);
   useEffect(() => setWipes(getUpcomingWipes(6)), []);
   const format = new Intl.DateTimeFormat(en ? "en-GB" : "ru-RU", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
   return <div className="upcoming-wipes">
     <h2>{en ? "Coming dates" : "Ближайшие даты"}</h2>
-    <ul>{wipes.map((wipe) => <li key={wipe.date.toISOString()}>
-      <span>{format.format(wipe.date)}</span>
-      <strong>{wipe.kind === "global" ? "Global wipe" : (en ? "Map wipe" : "Вайп карты")}</strong>
-    </li>)}</ul>
+    <ul>{wipes.length ? wipes.map((wipe) => {
+      const label = remoteWipeLabel(wipe, en ? "en-GB" : "ru-RU");
+      return <li key={wipe.id}><span>{label.date}, {label.time} MSK</span><strong>{wipe.type === "global" ? "Global wipe" : (en ? "Map wipe" : "Вайп карты")}</strong></li>;
+    }) : getUpcomingWipes(6).map((wipe) => <li key={wipe.date.toISOString()}><span>{format.format(wipe.date)}</span><strong>{wipe.kind === "global" ? "Global wipe" : (en ? "Map wipe" : "Вайп карты")}</strong></li>)}</ul>
   </div>;
 }
 
 export function ServerOverview({ server, lang }: { server: Server; lang: Lang }) {
   const en = lang === "en";
+  const { server: liveServer } = usePublicSiteConfig();
+  const currentServer = server.id === liveServer.id ? liveServer : server;
+  const mapUrl = currentServer.rustMapsUrl || RUSTMAPS_URL;
+  const mapImage = currentServer.rustMapsImageUrl || RUSTMAPS_EMBED_IMAGE;
   return <article className="server-card server-overview">
     <div className="server-overview-heading">
       <div>
         <p className="eyebrow">RUSTY.LUB · EU MEDIUM</p>
-        <h2>{server.name}</h2>
+        <h2>{currentServer.name}</h2>
         <p>{en
           ? "Classic Rust Vanilla x1: standard gathering and crafting rates, no paid items or gameplay advantages."
           : "Классический Rust Vanilla x1: стандартные рейты добычи и крафта, никаких платных предметов и игровых преимуществ."}</p>
@@ -172,14 +201,14 @@ export function ServerOverview({ server, lang }: { server: Server; lang: Lang })
         <a href={RUSTMAPS_URL} target="_blank" rel="noreferrer">
           <img src={RUSTMAPS_EMBED_IMAGE} width="1200" height="1200" loading="lazy" alt={en ? "Rusty.Lub current server map on RustMaps" : "Мини-карта Rusty.Lub на RustMaps"} />
         </a>
-        <figcaption><a href={RUSTMAPS_URL} target="_blank" rel="noreferrer">{en ? "RustMaps" : "Rust Maps"}</a></figcaption>
+        <figcaption><a href={mapUrl} target="_blank" rel="noreferrer">{en ? "RustMaps" : "Rust Maps"}</a></figcaption>
       </figure>
       <BattleMetricsLinks lang={lang} />
     </div>
     <div className="server-overview-details">
       <div>
         <h3>{en ? "Server settings" : "Параметры сервера"}</h3>
-        <ServerFacts server={server} lang={lang} />
+        <ServerFacts server={currentServer} lang={lang} />
         <p className="server-overview-rules">{en
           ? "Clans and alliances are allowed. A single team can have up to 12 players."
           : "Кланы и союзы разрешены. В одной команде — до 12 игроков."}</p>
@@ -196,7 +225,7 @@ export function ServerOverview({ server, lang }: { server: Server; lang: Lang })
 export function Home({ lang }: { lang: Lang }) {
   const en = lang === "en";
   const prefix = en ? "/en" : "";
-  const server = SITE_CONFIG.server;
+  const { server } = usePublicSiteConfig();
   return <>
     <section className="hero">
       <h1>{en ? "Welcome to Rusty.Lub" : "Добро пожаловать на Rusty.Lub"}</h1>
