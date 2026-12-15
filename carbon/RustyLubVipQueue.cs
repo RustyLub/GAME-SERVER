@@ -1,0 +1,378 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using Newtonsoft.Json;
+using Oxide.Core;
+using Oxide.Core.Libraries;
+
+namespace Oxide.Plugins
+{
+    [Info("RustyLubVipQueue", "Rusty.Lub", "1.1.0")]
+    [Description("Carbon bridge for paid Rusty.Lub VIP Queue Pass grants, renewals and automatic expiry.")]
+    public class RustyLubVipQueue : RustPlugin
+    {
+        private PluginConfig _config;
+        private Timer _pollTimer;
+        private bool _polling;
+        private readonly HashSet<string> _processing = new HashSet<string>();
+        private Dictionary<string, VipRecord> _records = new Dictionary<string, VipRecord>();
+
+        private class VipRecord
+        {
+            public string steamId64;
+            public string orderId;
+            public long expiresAtUnixMs;
+        }
+
+        private class PluginConfig
+        {
+            public string ApiBaseUrl = "https://rustylub-auth.onrender.com";
+            public string SharedSecret = "SET_A_RANDOM_SECRET_OF_AT_LEAST_32_CHARACTERS";
+            public int PollIntervalSeconds = 15;
+        }
+
+        private class JobResponse { public List<VipJob> jobs = new List<VipJob>(); public List<VipRecordDto> active = new List<VipRecordDto>(); }
+        private class VipRecordDto
+        {
+            public string steamId64;
+            public string orderId;
+            public string expiresAt;
+        }
+
+        private class VipJob
+        {
+            public string id;
+            public string type;
+            public string steamId64;
+            public string leaseToken;
+            public string orderId;
+            public string expiresAt;
+        }
+        private class AckPayload
+        {
+            public string type;
+            public string id;
+            public string leaseToken;
+            public bool success;
+            public string message;
+        }
+
+        protected override void LoadDefaultConfig()
+        {
+            _config = new PluginConfig();
+            SaveConfig();
+        }
+
+        protected override void LoadConfig()
+        {
+            base.LoadConfig();
+            try
+            {
+                _config = Config.ReadObject<PluginConfig>();
+                if (_config == null) throw new Exception("Configuration is empty.");
+            }
+            catch (Exception ex)
+            {
+                PrintError("Could not read configuration: " + ex.Message);
+                _config = new PluginConfig();
+            }
+            if (_config == null) _config = new PluginConfig();
+            if (_config.PollIntervalSeconds < 10 || _config.PollIntervalSeconds > 300)
+                _config.PollIntervalSeconds = 15;
+            SaveConfig();
+        }
+
+        protected override void SaveConfig() { Config.WriteObject(_config, true); }
+
+        private void Init()
+        {
+            LoadRecords();
+        }
+
+        private void LoadRecords()
+        {
+            try
+            {
+                _records = Interface.Oxide.DataFileSystem.ReadObject<Dictionary<string, VipRecord>>(Name)
+                    ?? new Dictionary<string, VipRecord>();
+            }
+            catch (Exception ex)
+            {
+                _records = new Dictionary<string, VipRecord>();
+                PrintError("Could not restore the local VIP records: " + ex.Message);
+            }
+        }
+
+        private bool SaveRecords()
+        {
+            try
+            {
+                Interface.Oxide.DataFileSystem.WriteObject(Name, _records);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                PrintError("Could not save the local VIP records: " + ex.Message);
+                return false;
+            }
+        }
+
+        private long ParseExpiry(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return 0;
+            DateTimeOffset parsed;
+            if (!DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out parsed))
+                return 0;
+            return parsed.ToUnixTimeMilliseconds();
+        }
+
+        private void RestoreRecords()
+        {
+            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var changed = false;
+            var hasCommands = false;
+            foreach (var steamId64 in new List<string>(_records.Keys))
+            {
+                VipRecord record;
+                if (!_records.TryGetValue(steamId64, out record) || !IsValidSteamId64(steamId64) ||
+                    record == null || record.expiresAtUnixMs <= now)
+                {
+                    if (IsValidSteamId64(steamId64))
+                    {
+                        server.Command("global.removeskipqueue", steamId64);
+                        hasCommands = true;
+                    }
+                    _records.Remove(steamId64);
+                    changed = true;
+                    continue;
+                }
+
+                server.Command("global.skipqueueid", steamId64, "Rusty.Lub VIP", "VIP Queue Pass");
+                hasCommands = true;
+            }
+
+            if (hasCommands) server.Command("server.writecfg");
+            if (changed) SaveRecords();
+            Puts("Restored " + _records.Count + " active VIP Queue Pass record(s) from Carbon data storage.");
+        }
+
+        private void OnServerInitialized()
+        {
+            RestoreRecords();
+            if (string.IsNullOrWhiteSpace(_config.ApiBaseUrl) ||
+                !Uri.TryCreate(_config.ApiBaseUrl, UriKind.Absolute, out var apiUri) ||
+                apiUri.Scheme != Uri.UriSchemeHttps ||
+                !apiUri.Host.Equals("rustylub-auth.onrender.com", StringComparison.OrdinalIgnoreCase) ||
+                apiUri.AbsolutePath != "/" || !string.IsNullOrEmpty(apiUri.Query) ||
+                !string.IsNullOrEmpty(apiUri.UserInfo))
+            {
+                PrintError("ApiBaseUrl must be the trusted HTTPS backend origin https://rustylub-auth.onrender.com.");
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(_config.SharedSecret) ||
+                _config.SharedSecret.Length < 32 ||
+                _config.SharedSecret.StartsWith("SET_THE_SAME_"))
+            {
+                PrintError("Set SharedSecret to the same random secret (at least 32 characters) as CARBON_SYNC_SECRET. VIP delivery is disabled.");
+                return;
+            }
+
+            _pollTimer = timer.Every(_config.PollIntervalSeconds, PollQueue);
+            timer.Once(3f, PollQueue);
+            Puts("VIP Queue Pass Carbon bridge started. Poll interval: " + _config.PollIntervalSeconds + " seconds.");
+        }
+
+        private void Unload()
+        {
+            _pollTimer?.Destroy();
+            _processing.Clear();
+        }
+
+        private Dictionary<string, string> AuthHeaders()
+        {
+            return new Dictionary<string, string> { ["Authorization"] = "Bearer " + _config.SharedSecret };
+        }
+
+        private bool IsValidSteamId64(string value)
+        {
+            if (string.IsNullOrEmpty(value) || value.Length != 17) return false;
+            for (var i = 0; i < value.Length; i++)
+                if (value[i] < '0' || value[i] > '9') return false;
+            if (!ulong.TryParse(value, out var id)) return false;
+            return id >= 76561197960265728UL && id <= 76561202255233023UL;
+        }
+
+        private bool IsValidOrderId(string value)
+        {
+            return !string.IsNullOrEmpty(value) && Guid.TryParse(value, out _);
+        }
+
+        private void PollQueue()
+        {
+            if (_polling) return;
+            _polling = true;
+            var url = _config.ApiBaseUrl.TrimEnd('/') + "/internal/carbon/jobs";
+            webrequest.Enqueue(url, null, (code, response) =>
+            {
+                _polling = false;
+                if (code != 200 || string.IsNullOrEmpty(response))
+                {
+                    if (code != 204) PrintWarning("VIP queue poll failed: HTTP " + code);
+                    return;
+                }
+                try
+                {
+                    var result = JsonConvert.DeserializeObject<JobResponse>(response);
+                    if (result == null) return;
+                    if (result.jobs != null)
+                    {
+                        foreach (var job in result.jobs)
+                        {
+                            if (job == null || string.IsNullOrEmpty(job.id) || string.IsNullOrEmpty(job.leaseToken)) continue;
+                            var key = job.type + ":" + job.id;
+                            if (_processing.Contains(key)) continue;
+                            _processing.Add(key);
+                            ProcessJob(job, key);
+                        }
+                    }
+                    SyncActiveRecords(result.active ?? new List<VipRecordDto>(), result.jobs ?? new List<VipJob>());
+                }
+                catch (Exception ex) { PrintError("Could not parse VIP queue response: " + ex.Message); }
+            }, this, RequestMethod.GET, AuthHeaders(), 15f);
+        }
+
+        private void SyncActiveRecords(List<VipRecordDto> active, List<VipJob> jobs)
+        {
+            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var keep = new HashSet<string>();
+            foreach (var item in active)
+            {
+                if (item == null || !IsValidSteamId64(item.steamId64) || !IsValidOrderId(item.orderId)) continue;
+                if (ParseExpiry(item.expiresAt) > now) keep.Add(item.steamId64);
+            }
+            foreach (var job in jobs)
+            {
+                if (job != null && job.type == "grant" && IsValidSteamId64(job.steamId64))
+                    keep.Add(job.steamId64);
+            }
+
+            var changed = false;
+            var hasCommands = false;
+            foreach (var steamId64 in new List<string>(_records.Keys))
+            {
+                if (keep.Contains(steamId64)) continue;
+                server.Command("global.removeskipqueue", steamId64);
+                _records.Remove(steamId64);
+                changed = true;
+                hasCommands = true;
+            }
+
+            foreach (var item in active)
+            {
+                if (item == null || !IsValidSteamId64(item.steamId64) || !IsValidOrderId(item.orderId)) continue;
+                var expiry = ParseExpiry(item.expiresAt);
+                if (expiry <= now) continue;
+                VipRecord current;
+                if (_records.TryGetValue(item.steamId64, out current) && current != null &&
+                    current.orderId == item.orderId && current.expiresAtUnixMs == expiry) continue;
+
+                server.Command("global.skipqueueid", item.steamId64, "Rusty.Lub VIP", "VIP Queue Pass");
+                _records[item.steamId64] = new VipRecord
+                {
+                    steamId64 = item.steamId64,
+                    orderId = item.orderId,
+                    expiresAtUnixMs = expiry
+                };
+                changed = true;
+                hasCommands = true;
+            }
+
+            if (hasCommands) server.Command("server.writecfg");
+            if (changed && !SaveRecords()) PrintError("Active VIP reconciliation could not be saved to Carbon data storage.");
+        }
+
+        private void ProcessJob(VipJob job, string key)
+        {
+            if (!IsValidSteamId64(job.steamId64))
+            {
+                SendAcknowledgement(job, key, false, "Invalid SteamID64.");
+                return;
+            }
+            if (!IsValidOrderId(job.orderId))
+            {
+                SendAcknowledgement(job, key, false, "Invalid VIP order identity.");
+                return;
+            }
+            try
+            {
+                if (job.type == "grant")
+                {
+                    var expiry = ParseExpiry(job.expiresAt);
+                    if (expiry <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+                    {
+                        SendAcknowledgement(job, key, false, "The entitlement expiry is missing or already elapsed.");
+                        return;
+                    }
+                    server.Command("global.skipqueueid", job.steamId64, "Rusty.Lub VIP", "VIP Queue Pass");
+                    server.Command("server.writecfg");
+                    _records[job.steamId64] = new VipRecord
+                    {
+                        steamId64 = job.steamId64,
+                        orderId = job.orderId,
+                        expiresAtUnixMs = expiry
+                    };
+                    if (!SaveRecords())
+                    {
+                        SendAcknowledgement(job, key, false, "Could not persist the VIP record on the game server.");
+                        return;
+                    }
+                }
+                else if (job.type == "expire")
+                {
+                    server.Command("global.removeskipqueue", job.steamId64);
+                    server.Command("server.writecfg");
+                    _records.Remove(job.steamId64);
+                    if (!SaveRecords())
+                    {
+                        SendAcknowledgement(job, key, false, "Could not persist VIP expiry on the game server.");
+                        return;
+                    }
+                }
+                else
+                {
+                    SendAcknowledgement(job, key, false, "Unsupported Carbon job type.");
+                    return;
+                }
+                SendAcknowledgement(job, key, true, "Rust queue command submitted.");
+            }
+            catch (Exception ex) { SendAcknowledgement(job, key, false, ex.Message); }
+        }
+
+        private void SendAcknowledgement(VipJob job, string key, bool success, string message)
+        {
+            var payload = new AckPayload
+            {
+                type = job.type, id = job.id, leaseToken = job.leaseToken,
+                success = success, message = message
+            };
+            var body = JsonConvert.SerializeObject(payload);
+            var url = _config.ApiBaseUrl.TrimEnd('/') + "/internal/carbon/ack";
+            webrequest.Enqueue(url, body, (code, response) =>
+            {
+                _processing.Remove(key);
+                if (code != 200)
+                {
+                    PrintWarning("VIP acknowledgement failed: HTTP " + code + ". Backend will retry after the lease expires.");
+                    return;
+                }
+                if (success) Puts("VIP Queue Pass " + job.type + " submitted for " + job.steamId64 + ".");
+                else PrintWarning("VIP Queue Pass job failed for " + job.steamId64 + ": " + message);
+            }, this, RequestMethod.POST, new Dictionary<string, string>
+            {
+                ["Authorization"] = "Bearer " + _config.SharedSecret,
+                ["Content-Type"] = "application/json"
+            }, 15f);
+        }
+    }
+}
