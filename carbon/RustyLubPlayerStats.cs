@@ -131,6 +131,7 @@ namespace Oxide.Plugins
             return _config != null &&
                 !string.IsNullOrWhiteSpace(_config.Endpoint) &&
                 _config.Endpoint.StartsWith("https://", StringComparison.OrdinalIgnoreCase) &&
+                !_config.Endpoint.Contains("YOUR-BACKEND-URL") &&
                 !string.IsNullOrWhiteSpace(_config.Secret) &&
                 _config.Secret != DefaultSecret &&
                 _config.Secret.Length >= 32;
