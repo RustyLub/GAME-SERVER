@@ -824,20 +824,19 @@ app.get("/public/player-stats", async (req, res) => {
       const data = doc.data();
       const consent = consentSnapshot.docs[index].data();
       if (data.publicStatsEnabled !== true || !Array.isArray(consent.dataCategories) || consent.dataCategories.length === 0) return [];
-      const showName = consent.dataCategories.includes("displayName");
-      const showStats = consent.dataCategories.includes("gameStatistics");
+      const selected = new Set(consent.dataCategories);
       const kills = Number(data.kills || 0);
       const deaths = Number(data.deaths || 0);
       return [{
         publicId: consent.publicId || doc.id,
-        ...(consent.dataCategories.includes("steamProfileLink") ? { steamId64: doc.id } : {}),
-        displayName: showName ? (safePlayerName(data.displayName) || "Unknown player") : "__anonymous__",
-        kills: showStats ? kills : null,
-        deaths: showStats ? deaths : null,
-        kd: showStats ? (deaths > 0 ? Number((kills / deaths).toFixed(2)) : kills) : null,
-        playtimeSeconds: showStats ? Number(data.playtimeSeconds || 0) : null,
-        resourcesGathered: showStats ? Number(data.resourcesGathered || 0) : null,
-        pvpKills: showStats ? Number(data.pvpKills || 0) : null,
+        ...(selected.has("steamProfileLink") ? { steamId64: doc.id } : {}),
+        displayName: selected.has("displayName") ? (safePlayerName(data.displayName) || "Unknown player") : "__anonymous__",
+        kills: selected.has("kills") ? kills : null,
+        deaths: selected.has("deaths") ? deaths : null,
+        kd: selected.has("kd") ? (deaths > 0 ? Number((kills / deaths).toFixed(2)) : kills) : null,
+        playtimeSeconds: selected.has("playtimeSeconds") ? Number(data.playtimeSeconds || 0) : null,
+        resourcesGathered: selected.has("resourcesGathered") ? Number(data.resourcesGathered || 0) : null,
+        pvpKills: selected.has("pvpKills") ? Number(data.pvpKills || 0) : null,
       }];
     });
     rows.sort((a, b) => Number(b[sort] || 0) - Number(a[sort] || 0) || a.displayName.localeCompare(b.displayName));
@@ -881,7 +880,7 @@ app.post("/me/player-stats/public-consent", async (req, res) => {
     const previous = await consentRef.get();
     const previousData = previous.data() || {};
     const enabled = req.body.enabled;
-    const allowedCategories = ["displayName", "steamProfileLink", "gameStatistics"];
+    const allowedCategories = ["displayName", "steamProfileLink", "kills", "deaths", "kd", "playtimeSeconds", "resourcesGathered", "pvpKills"];
     const requestedCategories = req.body.dataCategories;
     if (enabled && (!Array.isArray(requestedCategories) || requestedCategories.length < 1 || requestedCategories.length > allowedCategories.length || requestedCategories.some((item) => !allowedCategories.includes(item)))) {
       return res.status(400).json({ error: "invalid_consent_categories" });
@@ -890,8 +889,8 @@ app.post("/me/player-stats/public-consent", async (req, res) => {
       ? [...new Set(requestedCategories)]
       : (Array.isArray(previousData.dataCategories) ? previousData.dataCategories : []);
     const eventDataCategories = enabled ? dataCategories : dataCategories;
-    const documentVersion = "public-stats-2026-12-15-v3";
-    const documentHash = sha256("Отдельное согласие на публикацию. Выбери категории данных самостоятельно. Разрешённые данные используются только для показа в рейтинге Rusty.Lub; проект не передаёт их третьим лицам для других целей. Согласие добровольное и может быть отозвано здесь в любой момент. Игровой ник. Ссылка на профиль Steam (SteamID64). Игровые показатели: убийства, смерти, K/D, время в игре, ресурсы и PvP-убийства. Разрешаю публикацию выбранных категорий в публичном рейтинге Rusty.Lub. Получатель — все посетители сайта. Только отмеченные категории; дополнительные ограничения можно направить на почту из Политики конфиденциальности. I separately consent to publication. Select data categories yourself. Permitted data is used only to display the Rusty.Lub leaderboard; the project does not transfer it to third parties for other purposes. Consent is voluntary and can be withdrawn here at any time. In-game name. Steam profile link (SteamID64). Game statistics: kills, deaths, K/D, playtime, resources and PvP kills. I agree to publish the selected categories in the Rusty.Lub public leaderboard. Recipient: all website visitors. Only checked categories are published; additional restrictions can be sent to the contact email in the Privacy Policy.");
+    const documentVersion = "public-stats-2026-12-15-v4";
+    const documentHash = sha256("Отдельное согласие на публикацию. Выбери категории данных самостоятельно: игровой ник; ссылка на профиль Steam (SteamID64); убийства; смерти; K/D; время в игре; собранные ресурсы; PvP-убийства. Разрешённые данные используются только для показа в рейтинге Rusty.Lub; проект не передаёт их третьим лицам для других целей. Согласие добровольное и может быть отозвано здесь в любой момент. Разрешаю публикацию выбранных категорий в публичном рейтинге Rusty.Lub. Получатель — все посетители сайта. Только отмеченные категории; дополнительные ограничения можно направить на почту из Политики конфиденциальности. I separately consent to publication. Select data categories yourself: in-game name; Steam profile link (SteamID64); kills; deaths; K/D; playtime; gathered resources; PvP kills. Permitted data is used only to display the Rusty.Lub leaderboard; the project does not transfer it to third parties for other purposes. Consent is voluntary and can be withdrawn here at any time. I agree to publish the selected categories in the Rusty.Lub public leaderboard. Recipient: all website visitors. Only checked categories are published; additional restrictions can be sent to the contact email in the Privacy Policy.");
     const consentEventRef = db.collection("publicStatsConsentEvents").doc(crypto.randomUUID());
     const consentBatch = db.batch();
     consentBatch.set(consentRef, {
