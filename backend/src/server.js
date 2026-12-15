@@ -728,6 +728,7 @@ app.get("/admin/users", async (req, res) => {
         entitlementByUser.set(entitlement.userId, {
           status: entitlement.status || "unknown",
           expiresAt: entitlement.expiresAt?.toDate?.()?.toISOString?.() || null,
+          permanent: entitlement.permanent === true,
           expiry,
         });
       }
@@ -890,6 +891,8 @@ app.post("/admin/users/:steamId64/vip-revoke", async (req, res) => {
       if (!current.exists || !["active", "grant_pending", "revoke_pending"].includes(current.data()?.status)) throw new Error("vip_not_active");
       transaction.update(active.ref, {
         status: "revoke_pending", revokeToStatus: "revoked",
+        actionDurationLabel: current.data()?.permanent === true ? "Навсегда" :
+          (Number(current.data()?.actionDurationDays) > 0 ? Number(current.data().actionDurationDays) + " дней" : "10 дней"),
         permanent: false, actionType: "revoke", actionReason: reason,
         actionActor: adminUid, actionId, displayName, steamId64,
         processingToken: FieldValue.delete(), processingUntil: FieldValue.delete(),
@@ -1664,8 +1667,9 @@ app.post("/internal/carbon/ack", async (req, res) => {
         const actionId = String(entitlement.actionId || entitlement.lastOrderId || req.body.id);
         if (entitlement.discordNotifiedActionId !== actionId) {
           const action = result.status === "active" ? "VIP выдан" : result.status === "revoked" ? "VIP снят" : "VIP истёк автоматически";
-          const duration = result.status !== "active" ? "—" : entitlement.permanent === true ? "Навсегда" :
-            (Number(entitlement.actionDurationDays) > 0 ? Number(entitlement.actionDurationDays) + " дней" : "10 дней");
+          const duration = entitlement.actionDurationLabel ||
+            (entitlement.permanent === true ? "Навсегда" :
+            (Number(entitlement.actionDurationDays) > 0 ? Number(entitlement.actionDurationDays) + " дней" : "10 дней"));
           const sent = await sendVipDiscordLog({
             action, steamId64: entitlement.steamId64, displayName: entitlement.displayName,
             duration, reason: entitlement.actionReason || (entitlement.source === "payment" || entitlement.source === "owner_test_order" ? "Оплата VIP-заказа" : "Истечение срока"),
