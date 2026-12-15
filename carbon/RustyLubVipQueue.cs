@@ -26,6 +26,7 @@ namespace Oxide.Plugins
             public string steamId64;
             public string orderId;
             public long expiresAtUnixMs;
+            public bool permanent;
         }
 
         private class PluginConfig
@@ -52,6 +53,9 @@ namespace Oxide.Plugins
             public string leaseToken;
             public string orderId;
             public string expiresAt;
+            public bool permanent;
+            public string reason;
+            public string actionType;
         }
         private class AckPayload
         {
@@ -142,7 +146,7 @@ namespace Oxide.Plugins
             {
                 VipRecord record;
                 if (!_records.TryGetValue(steamId64, out record) || !IsValidSteamId64(steamId64) ||
-                    record == null || record.expiresAtUnixMs <= now)
+                    record == null || (!record.permanent && record.expiresAtUnixMs <= now))
                 {
                     if (IsValidSteamId64(steamId64))
                     {
@@ -259,7 +263,7 @@ namespace Oxide.Plugins
             foreach (var steamId64 in new List<string>(_records.Keys))
             {
                 VipRecord record;
-                if (_records.TryGetValue(steamId64, out record) && record != null &&
+                if (_records.TryGetValue(steamId64, out record) && record != null && !record.permanent &&
                     record.expiresAtUnixMs > 0 && record.expiresAtUnixMs <= now)
                 {
                     server.Command("global.removeskipqueue", steamId64);
@@ -282,7 +286,7 @@ namespace Oxide.Plugins
             foreach (var item in active)
             {
                 if (item == null || !IsValidSteamId64(item.steamId64) || !IsValidOrderId(item.orderId)) continue;
-                if (ParseExpiry(item.expiresAt) > now) keep.Add(item.steamId64);
+                if (item.permanent || ParseExpiry(item.expiresAt) > now) keep.Add(item.steamId64);
             }
             var pendingGrantIds = new HashSet<string>();
             foreach (var job in jobs)
@@ -309,8 +313,8 @@ namespace Oxide.Plugins
             {
                 if (item == null || !IsValidSteamId64(item.steamId64) || !IsValidOrderId(item.orderId)) continue;
                 if (pendingGrantIds.Contains(item.steamId64)) continue;
-                var expiry = ParseExpiry(item.expiresAt);
-                if (expiry <= now) continue;
+                var expiry = item.permanent ? long.MaxValue : ParseExpiry(item.expiresAt);
+                if (!item.permanent && expiry <= now) continue;
                 VipRecord current;
                 if (_records.TryGetValue(item.steamId64, out current) && current != null &&
                     current.orderId == item.orderId && current.expiresAtUnixMs == expiry) continue;
@@ -320,7 +324,8 @@ namespace Oxide.Plugins
                 {
                     steamId64 = item.steamId64,
                     orderId = item.orderId,
-                    expiresAtUnixMs = expiry
+                    expiresAtUnixMs = expiry,
+                    permanent = item.permanent
                 };
                 changed = true;
                 hasCommands = true;
@@ -335,7 +340,7 @@ namespace Oxide.Plugins
             VipRecord record;
             return IsValidSteamId64(steamId64) &&
                 _records.TryGetValue(steamId64, out record) && record != null &&
-                record.expiresAtUnixMs > DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                (record.permanent || record.expiresAtUnixMs > DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         }
 
         private void ProcessJob(VipJob job, string key)
@@ -354,8 +359,8 @@ namespace Oxide.Plugins
             {
                 if (job.type == "grant")
                 {
-                    var expiry = ParseExpiry(job.expiresAt);
-                    if (expiry <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+                    var expiry = job.permanent ? long.MaxValue : ParseExpiry(job.expiresAt);
+                    if (!job.permanent && expiry <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
                     {
                         SendAcknowledgement(job, key, false, "The entitlement expiry is missing or already elapsed.");
                         return;
@@ -366,7 +371,8 @@ namespace Oxide.Plugins
                     {
                         steamId64 = job.steamId64,
                         orderId = job.orderId,
-                        expiresAtUnixMs = expiry
+                        expiresAtUnixMs = expiry,
+                        permanent = job.permanent
                     };
                     if (!SaveRecords())
                     {
