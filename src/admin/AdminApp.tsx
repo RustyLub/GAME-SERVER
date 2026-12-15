@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { auth } from "../lib/firebase";
 import "./admin.css";
@@ -58,6 +58,7 @@ function Stat({ label, value, note }: { label: string; value: string | number; n
 export default function AdminApp() {
   const [user, setUser] = useState<User | null>(auth?.currentUser || null);
   const [authReady, setAuthReady] = useState(!auth);
+  const [clock, setClock] = useState(Date.now());
   const [page, setPage] = useState<AdminPage>("dashboard");
   const [language, setLanguage] = useState<"RU" | "EN">("RU");
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
@@ -80,6 +81,11 @@ export default function AdminApp() {
       setUser(nextUser);
       setAuthReady(true);
     });
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(Date.now()), 30000);
+    return () => window.clearInterval(timer);
   }, []);
 
   useEffect(() => {
@@ -145,17 +151,17 @@ export default function AdminApp() {
   const nextWipe = dashboard?.nextWipe;
   const countdown = useMemo(() => {
     if (!nextWipe) return "Не запланирован";
-    const diff = Math.max(0, nextWipe.scheduledAt - Date.now());
+    const diff = Math.max(0, nextWipe.scheduledAt - clock);
     const days = Math.floor(diff / 86400000);
     const hours = Math.floor(diff % 86400000 / 3600000);
     const minutes = Math.floor(diff % 3600000 / 60000);
     return `${days} дн. ${hours} ч. ${minutes} мин.`;
-  }, [nextWipe]);
+  }, [nextWipe, clock]);
 
   function changeServer<K extends keyof ServerData>(key: K, value: ServerData[K]) {
     setServer(current => current ? { ...current, [key]: value } : current);
   }
-  async function saveServer(event: React.FormEvent) {
+  async function saveServer(event: FormEvent) {
     event.preventDefault();
     if (!server) return;
     if (!server.name.trim() || !/^\d{1,3}(?:\.\d{1,3}){3}$/.test(server.address) ||
@@ -189,7 +195,7 @@ export default function AdminApp() {
     setWipeForm({ type: wipe.type, ...moscowFields(wipe.scheduledAt), status: wipe.status });
     setWipeModal(true);
   }
-  async function saveWipe(event: React.FormEvent) {
+  async function saveWipe(event: FormEvent) {
     event.preventDefault();
     const scheduledAt = new Date(wipeForm.date + "T" + wipeForm.time + ":00+03:00").getTime();
     if (!Number.isFinite(scheduledAt)) { setToast("Некорректная дата или время"); return; }
@@ -318,7 +324,7 @@ export default function AdminApp() {
           </tbody></table></div>
         </section>}
 
-        {["store", "clans", "tickets", "rules"].includes(page) && <section><div className="cms-page-title"><div><h1>{NAV.find(item => item.id === page)?.label}</h1><p>Раздел будет подключен на следующем этапе разработки CMS.</p></div></div><article className="cms-panel cms-placeholder"><span>В РАЗРАБОТКЕ</span><h2>Раздел подготовлен</h2><p>Навигация уже добавлена. Существующие данные и публичные страницы не затрагиваются.</p></article></section>}
+        {(page === "store" || page === "clans" || page === "tickets" || page === "rules") && <section><div className="cms-page-title"><div><h1>{NAV.find(item => item.id === page)?.label}</h1><p>Раздел будет подключен на следующем этапе разработки CMS.</p></div></div><article className="cms-panel cms-placeholder"><span>В РАЗРАБОТКЕ</span><h2>Раздел подготовлен</h2><p>Навигация уже добавлена. Существующие данные и публичные страницы не затрагиваются.</p></article></section>}
       </div>
     </main>
 
