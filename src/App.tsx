@@ -16,9 +16,9 @@ type NavItem = readonly [string, string];
 type NavEntry = NavItem | { label: string; items: readonly NavItem[] };
 const ruNav: readonly NavEntry[] = [
   ["/", "Главная"],
-  { label: "Серверы", items: [["/servers", "Servers"], ["/leaderboards", "Leaderboards"], ["/wipes", "Map Votes"], ["/clans", "Clans"]] },
+  { label: "Серверы", items: [["/servers", "Servers"], ["/leaderboards", "Leaderboards"], ["/wipes", "Map Votes"], ["/leaderboards", "Clans"]] },
   ["/store", "Магазин"],
-  ["/rewards", "Награды"],
+  ["/store", "Награды"],
   { label: "Сообщество", items: [["/rules", "Правила"], ["/link", "Привязка аккаунтов"]] },
   { label: "Поддержка", items: [["/support", "Поддержка"], ["/support", "Discord"]] },
 ];
@@ -26,7 +26,7 @@ const enNav: readonly NavEntry[] = [
   ["/", "Home"],
   { label: "Servers", items: [["/servers", "Servers"], ["/leaderboards", "Leaderboards"], ["/wipes", "Map Votes"], ["/clans", "Clans"]] },
   ["/store", "Store"],
-  ["/rewards", "Rewards · New"],
+  ["/store", "Rewards · New"],
   { label: "Community", items: [["/rules", "Rules"], ["/link", "Link Accounts"]] },
   { label: "Support", items: [["/support", "Support"], ["/support", "Discord"]] },
 ];
