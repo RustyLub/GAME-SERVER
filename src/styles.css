@@ -285,6 +285,13 @@ main { container-type: inline-size; }
 .legal-date { color: var(--muted); font-size: 16px; }
 @media (max-width: 800px) { .legal { grid-template-columns: minmax(0, 1fr); gap: 16px; } .legal-toc { position: static; } }
 
+.upcoming-wipes { margin-top: 40px; max-width: 720px; }
+.upcoming-wipes ul { margin: 0; padding: 0; list-style: none; }
+.upcoming-wipes li { display: flex; justify-content: space-between; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.upcoming-wipes span::first-letter { text-transform: uppercase; }
+.upcoming-wipes span { display: inline-block; }
+.wipe-days dt { white-space: nowrap; }
+
 /* Keep the footer at the bottom of short pages. */
 .app-shell { display: flex; flex-direction: column; min-height: 100vh; }
 main { flex: 1; }

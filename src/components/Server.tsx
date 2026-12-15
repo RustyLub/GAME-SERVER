@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { SITE_CONFIG, formatNextWipe, getNextWipe } from "../config/site";
+import { SITE_CONFIG, formatNextWipe, getNextWipe, getUpcomingWipes } from "../config/site";
 import ServerStatus from "./ServerStatus";
 import OnlineCount from "./OnlineCount";
 
@@ -68,7 +68,7 @@ export function ServerFacts({ server, lang }: { server: Server; lang: Lang }) {
     [en ? "Team limit" : "Команда", en ? `up to ${server.teamLimit} players` : `до ${server.teamLimit} человек`],
     [en ? "Slots" : "Слоты", String(server.maxPlayers)],
     [en ? "Region" : "Регион", en ? "Europe" : "Европа"],
-    [en ? "Wipe" : "Вайп", en ? "Global on the 7th · map on the 24th" : "Global — 7-го · карта — 24-го"],
+    [en ? "Wipe" : "Вайп", en ? "Global on the 1st Thursday · map on the 24th" : "Global — 1-й четверг · карта — 24-го"],
   ];
   return <dl className="facts">{rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>;
 }
@@ -121,11 +121,25 @@ export function WipeDays({ lang }: { lang: Lang }) {
   const en = lang === "en";
   return <>
     <dl className="wipe-days">
-      <div><dt>{en ? "7th" : "7-го"}</dt><dd><strong>Global wipe</strong>{en ? "New map, blueprints are reset." : "Новая карта, чертежи сбрасываются."}</dd></div>
+      <div><dt>{en ? "1st Thu" : "1-й чт"}</dt><dd><strong>Global wipe</strong>{en ? "First Thursday of the month, with the game update. Blueprints are reset." : "Первый четверг месяца, вместе с обновлением игры. Чертежи сбрасываются."}</dd></div>
       <div><dt>{en ? "24th" : "24-го"}</dt><dd><strong>{en ? "Map wipe" : "Вайп карты"}</strong>{en ? "New map, blueprints stay." : "Новая карта, чертежи остаются."}</dd></div>
     </dl>
     <p>{en ? "Both at 22:00 Moscow time. Changes are announced on Discord." : "Оба в 22:00 по Москве. О переносах пишем в Discord."}</p>
   </>;
+}
+
+export function UpcomingWipes({ lang }: { lang: Lang }) {
+  const en = lang === "en";
+  const [wipes, setWipes] = useState<ReturnType<typeof getUpcomingWipes>>([]);
+  useEffect(() => setWipes(getUpcomingWipes(6)), []);
+  const format = new Intl.DateTimeFormat(en ? "en-GB" : "ru-RU", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+  return <div className="upcoming-wipes">
+    <h2>{en ? "Coming dates" : "Ближайшие даты"}</h2>
+    <ul>{wipes.map((wipe) => <li key={wipe.date.toISOString()}>
+      <span>{format.format(wipe.date)}</span>
+      <strong>{wipe.kind === "global" ? "Global wipe" : (en ? "Map wipe" : "Вайп карты")}</strong>
+    </li>)}</ul>
+  </div>;
 }
 
 export function Home({ lang }: { lang: Lang }) {

@@ -76,7 +76,10 @@ namespace Oxide.Plugins
             var now = DateTime.UtcNow;
             if ((now - _lastWipeStartUtc).TotalMinutes < 10) return;
             var moscow = now.AddHours(3);
-            StartWipePeriod(moscow.Day == 7 ? "global" : "map");
+            // Global wipe follows the monthly game update: first Thursday, possibly finishing after midnight.
+            var isGlobal = (moscow.DayOfWeek == DayOfWeek.Thursday && moscow.Day <= 7)
+                || (moscow.DayOfWeek == DayOfWeek.Friday && moscow.Day >= 2 && moscow.Day <= 8 && moscow.Hour < 6);
+            StartWipePeriod(isGlobal ? "global" : "map");
         }
 
         private void OnServerInitialized()
