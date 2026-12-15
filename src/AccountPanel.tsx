@@ -191,19 +191,6 @@ export default function AccountPanel({ language = "ru" }: { language?: "ru" | "e
     }
   }
 
-  async function unlinkDiscord() {
-    if (!auth?.currentUser || !apiBase) return;
-    setBusy(true); setError("");
-    try {
-      const token = await auth.currentUser.getIdToken();
-      const response = await fetch(apiBase + "/auth/discord/unlink", { method: "POST", headers: { Authorization: "Bearer " + token } });
-      if (!response.ok) throw new Error("Could not unlink Discord.");
-      setProfile((current) => ({ ...current, discordId: undefined, discordUsername: undefined, discordAvatarUrl: undefined }));
-      setMessage(t("Discord отвязан.", "Discord account unlinked."));
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Discord unlink failed."); }
-    finally { setBusy(false); }
-  }
-
   async function purchaseVip() {
     if (!auth?.currentUser || !apiBase) return;
     setBusy(true); setError("");
