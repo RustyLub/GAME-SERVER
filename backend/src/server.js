@@ -78,7 +78,7 @@ if (!getApps().length) {
 }
 
 const auth = getAuth();
-const db = getFirestore();
+const db = getFirestore("ai-studio-rustylub-2e66bd8d-85dd-4eba-bb83-f354ddc97d59");
 const app = express();
 const STEAM_OPENID_ENDPOINT = "https://steamcommunity.com/openid/login";
 const OPENID_NS = "http://specs.openid.net/auth/2.0";
