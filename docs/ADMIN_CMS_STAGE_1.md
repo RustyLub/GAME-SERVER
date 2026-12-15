@@ -61,7 +61,7 @@ The public API maps this backend document to the existing public-site server sha
 - `type=global`: wipe with blueprint reset.
 - `type=map`: map wipe; blueprints remain.
 - `scheduledAt` is a Unix timestamp in milliseconds. Date/time inputs are interpreted as Moscow wall-clock time (UTC+3) on the server, not in the browser's timezone.
-- Exactly one earliest scheduled wipe is marked `isNext=true`. Completing, postponing or deleting the next wipe recalculates the flag.
+- Exactly one earliest upcoming wipe with status `scheduled` or `postponed` is marked `isNext=true`. Completing or deleting the next wipe recalculates the flag. A postponed wipe remains visible at its new date.
 - Status values: `scheduled`, `completed`, `postponed`.
 
 ## API
