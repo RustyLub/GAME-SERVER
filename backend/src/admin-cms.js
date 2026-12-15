@@ -113,6 +113,7 @@ async function syncNextWipeFlags(db, batch, serverId, changedId, changedWipe, de
   candidates.sort((a, b) => a.scheduledAt - b.scheduledAt);
   const nextId = candidates[0]?.id || null;
   for (const doc of snapshot.docs) {
+    if (doc.id === changedId) continue;
     const shouldBeNext = doc.id === nextId;
     if (doc.data()?.isNext !== shouldBeNext) batch.update(doc.ref, { isNext: shouldBeNext });
   }
