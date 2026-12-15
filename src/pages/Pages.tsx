@@ -88,7 +88,6 @@ export function ServersPage() {
 export function CommunityPage() {
  return <section className="content-section page-section">
   <PageTitle title={"Сообщество"} subtitle="Официальные площадки Rusty.Lub и связь с сообществом." />
-  <Suspense fallback={<div className="page-panel" role="status">Загрузка…</div>}><CommunityAccounts language="ru" /></Suspense>
   <article className="server-card community-telegram-card"><h2>Официальный Telegram</h2><p>Объявления и важные сообщения публикуются в Telegram-канале Rusty.Lub.</p><a className="text-link" href="https://t.me/rustylub" target="_blank" rel="noreferrer">Открыть Telegram</a></article>
  </section>;
 }
@@ -197,15 +196,8 @@ export function AccountPage() {
 }
 export function LinkPage() {
  return <section className="content-section page-section">
-  <PageTitle title={"Привязка аккаунтов"} subtitle="Свяжи Steam и Discord в одном профиле." />
-  <div className="page-columns">
-   <ol className="steps">
-    <li>Войди через Steam. Пароль вводится только на сайте Steam.</li>
-    <li>В кабинете нажми «Привязать Discord».</li>
-    <li>Подтверди доступ в окне Discord. Отвязать можно в любой момент.</li>
-   </ol>
-   <Suspense fallback={<div className="page-panel" role="status">Загрузка…</div>}><AccountPanel /></Suspense>
-  </div>
+  <PageTitle title={"Привязка аккаунтов"} subtitle="Управляй подключением Steam, Discord и Twitch." />
+  <Suspense fallback={<div className="page-panel" role="status">Загрузка…</div>}><CommunityAccounts language="ru" /></Suspense>
  </section>;
 }
 export function LeaderboardsPage() {
