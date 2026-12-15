@@ -143,6 +143,40 @@ test("Carbon bridge leases a paid grant, acknowledges it, syncs active records a
   assert.equal((await bridge.listActive()).length, 0);
 });
 
+test("Carbon bridge delivers and acknowledges a permanent VIP grant", async () => {
+  const steamId64 = "76561198000000000";
+  const { db, FieldValue, Timestamp, store } = createMemoryFirestore({
+    entitlements: {
+      ["steam_" + steamId64]: {
+        steamId64,
+        userId: "steam_" + steamId64,
+        orderId: "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        lastOrderId: "4fa85f64-5717-4562-b3fc-2c963f66afa6",
+        status: "grant_pending",
+        permanent: true,
+        actionReason: "Тест постоянного VIP",
+      },
+    },
+  });
+  const bridge = createCarbonVipBridge({
+    db, FieldValue, Timestamp,
+    createToken: () => "5fa85f64-5717-4562-b3fc-2c963f66afa6",
+  });
+
+  const [job] = await bridge.claimJobs();
+  assert.equal(job.type, "grant");
+  assert.equal(job.permanent, true);
+  assert.equal(job.expiresAt, null);
+  const result = await bridge.acknowledgeJob({
+    type: "grant", id: job.id, leaseToken: job.leaseToken, success: true,
+  });
+  assert.deepEqual(result, { ok: true, status: "active" });
+  const entitlement = store.get("entitlements/steam_" + steamId64);
+  assert.equal(entitlement.status, "active");
+  assert.equal(entitlement.permanent, true);
+  assert.equal((await bridge.listActive())[0].permanent, true);
+});
+
 test("A Firestore expiry-index failure does not block a manual VIP revocation", async () => {
   const steamId64 = "76561198000000000";
   const { db, FieldValue, Timestamp, store } = createMemoryFirestore({
