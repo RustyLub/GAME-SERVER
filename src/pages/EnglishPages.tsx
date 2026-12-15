@@ -147,9 +147,9 @@ export function LeaderboardsPageEn() {
 export function StorePageEn() {
  return <section className="content-section page-section">
   {title("Store","Queue skip only. No items or resources are sold.")}
-  <div className="page-columns">
-   <div className="server-card">
-    <h2>VIP Queue Pass, 7 days</h2>
+  <div className="store-layout">
+   <div className="server-card store-product-card">
+    <div className="store-product-heading"><div><small>RUSTY.LUB · EU MEDIUM</small><h2>VIP Queue Pass, 7 days</h2></div><span className="store-product-badge">7 DAYS</span></div>
     <p className="vip-shop-price">{VIP_PRICE_RUB} ₽</p>
     <p>Skip the queue when you connect to a busy server.</p>
     <ul>
@@ -159,8 +159,8 @@ export function StorePageEn() {
      <li>The seller is a registered self-employed person in Russia.</li>
     </ul>
     <p><a className="text-link" href="/en/terms">Purchase and refund terms</a></p>
+    <Suspense fallback={<div className="page-panel" role="status">Loading…</div>}><AccountPanel language="en" storeMode /></Suspense>
    </div>
-   <Suspense fallback={<div className="page-panel" role="status">Loading…</div>}><AccountPanel language="en" /></Suspense>
   </div>
  </section>;
 }
