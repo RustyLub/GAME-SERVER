@@ -70,7 +70,7 @@ function OwnerLeaderboard() {
  }, []);
  if (allowed === null) return <div className="page-panel" role="status">Проверяем права доступа…</div>;
  if (!allowed) return <div className="server-card"><h2>Раздел временно закрыт</h2><p>Доступ к статистике игроков пока открыт только владельцу сайта.</p></div>;
- return <OwnerLeaderboard />;
+ return <PlayerLeaderboard lang="ru" />;
 }
 function DiscordLink() { return <a className="text-link" href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">Открыть Discord</a>; }
 export function HomePage() {
@@ -207,7 +207,7 @@ export function LinkPage() {
  </section>;
 }
 export function LeaderboardsPage() {
- return <section className="content-section page-section"><PageTitle title={"Рейтинг игроков"} subtitle="Статистика с игрового сервера: текущий вайп, архив предыдущих вайпов и общие показатели за всё время." /><PlayerLeaderboard lang="ru" /></section>;
+ return <section className="content-section page-section"><PageTitle title={"Рейтинг игроков"} subtitle="Статистика с игрового сервера: текущий вайп, архив предыдущих вайпов и общие показатели за всё время." /><OwnerLeaderboard /></section>;
 }
 export function StorePage() {
  return <section className="content-section page-section">
