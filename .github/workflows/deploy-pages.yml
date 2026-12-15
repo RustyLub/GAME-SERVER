@@ -112,6 +112,19 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v5
 
+      - name: Verify Render consent-gated public statistics API
+        continue-on-error: true
+        run: |
+          for attempt in {1..10}; do
+            body="$(curl --silent --show-error --max-time 20 'https://rustylub-auth.onrender.com/public/player-stats?scope=current&limit=1' || true)"
+            if echo "$body" | grep -q '"consentRequired":true'; then
+              echo "Render backend exposes the consent-gated public statistics API."
+              exit 0
+            fi
+            echo "Render backend is not ready with the consent gate yet (attempt $attempt/10)."
+            sleep 10
+          done
+          echo "::warning::Render backend consent gate was not verified. The frontend hides leaderboard data until the marker is present."
       - name: Diagnose interim apex DNS and GitHub Pages certificate
         continue-on-error: true
         run: |
