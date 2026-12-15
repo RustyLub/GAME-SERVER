@@ -22,7 +22,6 @@ const clanMembers = [
 export default function RustoriaProfile({ user, profile, language, onLogout, onLinkDiscord, discordLinked, ordersPanel }: Props) {
  const en = language === "en", t = (ru:string,english:string)=>en?english:ru;
  const [tab,setTab]=useState<Tab>("stats"), [preview,setPreview]=useState(false), [copied,setCopied]=useState(false);
- const [cookie,setCookie]=useState(()=>{try{return localStorage.getItem("rustylub-cookie-accepted")==="1";}catch{return false;}});
  const profileId = "63a83a4b4a80d771f8e00a84";
  const copyId=async()=>{try{await navigator.clipboard.writeText(profileId);setCopied(true);window.setTimeout(()=>setCopied(false),1800);}catch{setCopied(false);}};
  return <div className="rustoria-page">
@@ -63,6 +62,5 @@ export default function RustoriaProfile({ user, profile, language, onLogout, onL
    {tab==="orders"&&<section className="rustoria-content">{ordersPanel}</section>}
   </div>
   <footer className="rustoria-footer"><span>© RJ DOWDING LTD 2026</span><nav><a href="/privacy">Privacy Policy</a><a href="/terms">Terms and Conditions</a></nav></footer>
-  {!cookie&&<div className="rustoria-cookie"><p>{t("Используя сайт, вы соглашаетесь с Политикой конфиденциальности и Условиями использования.","By using our website you agree to the Privacy Policy and Terms and Conditions")}</p><button type="button" onClick={()=>{try{localStorage.setItem("rustylub-cookie-accepted","1");}catch{}setCookie(true);}}>UNDERSTOOD</button></div>}
  </div>;
 }
