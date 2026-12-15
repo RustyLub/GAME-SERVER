@@ -720,6 +720,13 @@ namespace Oxide.Plugins
             if (!IsValidPlayer(buyer) || numberOfTransactions <= 0) return;
             Add(buyer, "purchases", numberOfTransactions);
             Add(buyer, "vendingPurchases", numberOfTransactions);
+            if (machine != null && machine.sellOrders != null && machine.sellOrders.sellOrders != null &&
+                sellOrderId >= 0 && sellOrderId < machine.sellOrders.sellOrders.Count)
+            {
+                VendingMachine.SellOrder order = machine.sellOrders.sellOrders[sellOrderId];
+                if (order != null && order.currencyAmount > 0)
+                    Add(buyer, "itemsSpent", order.currencyAmount * numberOfTransactions);
+            }
             if (machine != null && (machine.ShortPrefabName ?? "").IndexOf("drone", StringComparison.OrdinalIgnoreCase) >= 0)
                 Add(buyer, "dronePurchases", numberOfTransactions);
         }
