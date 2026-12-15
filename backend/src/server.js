@@ -890,9 +890,9 @@ app.get("/public/player-stats", async (req, res) => {
         const meta = await RUST_STATS_META_DOC.get();
         wipeId = meta.data()?.currentWipeId || "";
       }
-      if (!wipeId) return res.status(200).json({ scope, wipeId: null, players: [] });
+      if (!wipeId) return res.status(200).json({ scope, wipeId: null, consentRequired: true, consentVersion: "public-stats-2026-12-15-v4", players: [] });
       const wipeSnapshot = await db.collection(RUST_STATS_WIPES_COLLECTION).doc(wipeId).get();
-      if (!wipeSnapshot.exists) return res.status(200).json({ scope, wipeId, players: [] });
+      if (!wipeSnapshot.exists) return res.status(200).json({ scope, wipeId, consentRequired: true, consentVersion: "public-stats-2026-12-15-v4", players: [] });
       collection = db.collection(RUST_STATS_WIPES_COLLECTION).doc(wipeId).collection("players");
     }
     const cacheKey = [scope, wipeId, sort, limit].join("|");
