@@ -821,13 +821,23 @@ namespace Oxide.Plugins
             string weapon = info.WeaponPrefab == null ? "" : (info.WeaponPrefab.ShortPrefabName ?? "");
             if (weapon.IndexOf("rocket", StringComparison.OrdinalIgnoreCase) < 0) return;
             bool online = false;
-            foreach (BasePlayer player in BasePlayer.activePlayerList)
+            BuildingPrivlidge privilege = entity.GetBuildingPrivilege();
+            if (privilege != null && privilege.authorizedPlayers != null)
             {
-                if (player != null && player.IsConnected && Vector3.Distance(player.transform.position, entity.transform.position) <= 100f)
+                foreach (ulong authorizedId in privilege.authorizedPlayers)
                 {
-                    online = true;
-                    break;
+                    BasePlayer authorizedPlayer = BasePlayer.FindByID(authorizedId);
+                    if (authorizedPlayer != null && authorizedPlayer.IsConnected)
+                    {
+                        online = true;
+                        break;
+                    }
                 }
+            }
+            else if (entity.OwnerID != 0UL)
+            {
+                BasePlayer owner = BasePlayer.FindByID(entity.OwnerID);
+                online = owner != null && owner.IsConnected;
             }
             Add(attacker, online ? "rocketsHitBaseOnline" : "rocketsHitBaseOffline");
         }
