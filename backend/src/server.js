@@ -46,6 +46,8 @@ const CLOUD_RUN_SERVICE_URL = process.env.CLOUD_RUN_SERVICE_URL?.trim()
   : BACKEND_PUBLIC_URL;
 const FIREBASE_PROJECT_ID = requiredEnv("FIREBASE_PROJECT_ID");
 const STEAM_API_KEY = process.env.STEAM_API_KEY?.trim() || "";
+const OWNER_STEAM_ID64 = "76561199180387602";
+const isOwnerUid = (uid) => uid === "steam_" + OWNER_STEAM_ID64;
 
 const DISCORD_CLIENT_ID = process.env.DISCORD_CLIENT_ID?.trim() || "";
 const DISCORD_CLIENT_SECRET = process.env.DISCORD_CLIENT_SECRET?.trim() || "";
@@ -456,7 +458,7 @@ app.get("/auth/steam/callback", async (req, res) => {
     const params = new URL(req.originalUrl, BACKEND_PUBLIC_URL).searchParams;
     const steamId64 = await verifySteamAssertion(params, state);
     const uid = await createOrUpdateSteamUser(steamId64);
-    const customToken = await auth.createCustomToken(uid, { provider: "steam", steamId64 });
+    const customToken = await auth.createCustomToken(uid, { provider: "steam", steamId64, ...(isOwnerUid(uid) ? { role: "owner" } : {}) });
     const code = crypto.randomBytes(32).toString("base64url");
 
     await db.collection(EXCHANGE_COLLECTION).doc(sha256(code)).create({
@@ -492,7 +494,7 @@ app.get("/auth/steam/profile", async (req, res) => {
       }
       snapshot = await profileRef.get();
     }
-    return res.status(200).json(snapshot.data());
+    return res.status(200).json({ ...snapshot.data(), role: isOwnerUid(uid) ? "owner" : "player", isOwner: isOwnerUid(uid) });
   } catch {
     return res.status(401).json({ error: "unauthorized" });
   }
@@ -874,6 +876,10 @@ app.post("/internal/rust-stats/event", async (req, res) => {
 });
 
 app.get("/public/player-stats", async (req, res) => {
+  let requesterUid;
+  try { requesterUid = await authenticatedSteamUid(req); }
+  catch { return res.status(401).json({ error: "owner_access_required" }); }
+  if (!isOwnerUid(requesterUid)) return res.status(403).json({ error: "owner_access_required" });
   const scope = req.query.scope === "alltime" ? "alltime" : "current";
   const allowedSort = ["kills", "deaths", "playtimeSeconds", "resourcesGathered", "pvpKills"];
   const sort = allowedSort.includes(String(req.query.sort)) ? String(req.query.sort) : "kills";
@@ -1067,7 +1073,11 @@ app.get("/me/player-stats/rank", async (req, res) => {
   }
 });
 
-app.get("/public/player-stats/wipes", async (_req, res) => {
+app.get("/public/player-stats/wipes", async (req, res) => {
+  let requesterUid;
+  try { requesterUid = await authenticatedSteamUid(req); }
+  catch { return res.status(401).json({ error: "owner_access_required" }); }
+  if (!isOwnerUid(requesterUid)) return res.status(403).json({ error: "owner_access_required" });
   try {
     const [snapshot, meta] = await Promise.all([
       db.collection(RUST_STATS_WIPES_COLLECTION).orderBy("startedAt", "desc").limit(31).get(),
