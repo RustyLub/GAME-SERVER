@@ -29,7 +29,13 @@ export function ServersPageEn() {
   <BattleMetricsAnnouncementEn />
  </section>;
 }
-export function CommunityPageEn() {\n return <section className="content-section page-section">\n  {title("Community","Rusty.Lub news and announcements.")}\n  <BattleMetricsAnnouncementEn />\n </section>;\n}\nexport function ServerDetailsPageEn({ slug = SITE_CONFIG.server.slug }: { slug?: string }) {
+export function CommunityPageEn() {
+ return <section className="content-section page-section">
+  {title("Community","Rusty.Lub news and announcements.")}
+  <BattleMetricsAnnouncementEn />
+ </section>;
+}
+export function ServerDetailsPageEn({ slug = SITE_CONFIG.server.slug }: { slug?: string }) {
  const server = SITE_CONFIG.servers.find((item) => item.slug === slug) ?? SITE_CONFIG.server;
  return <ServerShowcase server={server} lang="en" />;
 }

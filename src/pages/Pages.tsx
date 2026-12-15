@@ -63,7 +63,13 @@ export function ServersPage() {
   <BattleMetricsAnnouncement />
  </section>;
 }
-export function CommunityPage() {\n return <section className="content-section page-section">\n  <PageTitle title={"Сообщество"} subtitle="Новости и объявления Rusty.Lub." />\n  <BattleMetricsAnnouncement />\n </section>;\n}\nexport function ServerDetailsPage({ slug = SITE_CONFIG.server.slug }: { slug?: string }) {
+export function CommunityPage() {
+ return <section className="content-section page-section">
+  <PageTitle title={"Сообщество"} subtitle="Новости и объявления Rusty.Lub." />
+  <BattleMetricsAnnouncement />
+ </section>;
+}
+export function ServerDetailsPage({ slug = SITE_CONFIG.server.slug }: { slug?: string }) {
  const server = SITE_CONFIG.servers.find((item) => item.slug === slug) ?? SITE_CONFIG.server;
  return <ServerShowcase server={server} lang="ru" />;
 }
