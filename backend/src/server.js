@@ -400,14 +400,14 @@ function buildDiscordAuthorizeUrl(state) {
   url.searchParams.set("client_id", DISCORD_CLIENT_ID);
   url.searchParams.set("response_type", "code");
   url.searchParams.set("redirect_uri", DISCORD_REDIRECT_URI);
-  url.searchParams.set("scope", DISCORD_BOT_TOKEN && /^\\d{17,20}$/.test(DISCORD_GUILD_ID) ? "identify guilds.join" : "identify");
+  url.searchParams.set("scope", DISCORD_BOT_TOKEN && /^\d{17,20}$/.test(DISCORD_GUILD_ID) ? "identify guilds.join" : "identify");
   url.searchParams.set("state", state);
   url.searchParams.set("prompt", "consent");
   return url.toString();
 }
 
 async function addDiscordUserToGuild(discordUserId, accessToken) {
-  if (!DISCORD_BOT_TOKEN || !/^\\d{17,20}$/.test(DISCORD_GUILD_ID)) {
+  if (!DISCORD_BOT_TOKEN || !/^\d{17,20}$/.test(DISCORD_GUILD_ID)) {
     return { status: "not_configured" };
   }
   try {
