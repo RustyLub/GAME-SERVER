@@ -17,12 +17,12 @@ export const VIP_PRICE_RUB = 180;
 export const SITE_CONFIG = {
   servers,
   server: servers[0],
-  wipe: { timezone: "Europe/Moscow", mapWipeDay: 24, hour: 22 },
+  wipe: { timezone: "Europe/Moscow", mapWipeAfterDays: 14, hour: 22 },
 } as const;
 
 export type WipeKind = "global" | "map";
 
-// Global wipe: first Thursday of the month, together with the game update. Map wipe: the 24th.
+// Global wipe: first Thursday of the month, together with the game update. Map wipe: two weeks later (third Thursday).
 function firstThursday(year: number, monthIndex: number) {
   const weekday = new Date(Date.UTC(year, monthIndex, 1)).getUTCDay();
   return new Date(Date.UTC(year, monthIndex, 1 + (4 - weekday + 7) % 7));
@@ -31,12 +31,12 @@ function firstThursday(year: number, monthIndex: number) {
 export function getUpcomingWipes(count: number, now = new Date()) {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: SITE_CONFIG.wipe.timezone, year: "numeric", month: "2-digit" }).formatToParts(now);
   const part = (type: string) => Number(parts.find((item) => item.type === type)?.value);
-  const { hour, mapWipeDay, timezone } = SITE_CONFIG.wipe;
+  const { hour, mapWipeAfterDays, timezone } = SITE_CONFIG.wipe;
   return Array.from({ length: Math.ceil(count / 2) + 2 }, (_, offset) => {
     const month = part("month") - 1 + offset;
     return [
       { date: firstThursday(part("year"), month), hour, kind: "global" as WipeKind, timezone },
-      { date: new Date(Date.UTC(part("year"), month, mapWipeDay)), hour, kind: "map" as WipeKind, timezone },
+      { date: new Date(firstThursday(part("year"), month).getTime() + mapWipeAfterDays * 86_400_000), hour, kind: "map" as WipeKind, timezone },
     ];
   }).flat()
     // Moscow is UTC+3 all year.
