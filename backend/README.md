@@ -1,6 +1,6 @@
 # Rusty.Lub trusted backend
 
-Node.js 22+ / Express service deployed separately to Google Cloud Run. It provides Steam OpenID authentication, Discord account linking and optional read-only Rust WebRCON status.
+Node.js 22+ / Express service. The production frontend defaults to the Render service `rustylub-auth` at `https://rustylub-auth.onrender.com`; the current Render blueprint specifies Frankfurt, Germany and automatic deploys from the repository. The repository also retains an alternative Google Cloud Run deployment script and older setup instructions; do not assume that Cloud Run is active in production without checking the live DNS and service configuration.
 
 ## Runtime routes
 
@@ -12,6 +12,10 @@ Node.js 22+ / Express service deployed separately to Google Cloud Run. It provid
 - GET /auth/discord/callback — validates the state cookie and Firestore state record, exchanges the code, and binds a unique Discord ID to the Steam profile.
 - POST /auth/discord/unlink — removes the current user's Discord mapping.
 - GET /public/server-status — optional read-only WebRCON serverinfo query; returns unavailable if RCON is not configured or unreachable.
+- GET /public/player-stats — public player ranking, filtered to players with active separate publication consent.
+- GET /public/player-stats/wipes — public wipe archive metadata.
+- GET /me/player-stats — current user's own statistics, requires Firebase bearer token.
+- GET /me/player-stats/public-consent and POST /me/player-stats/public-consent — read, grant or withdraw separate public leaderboard consent, requires Firebase bearer token and allowed frontend Origin.
 - GET /vip/config — public availability and price configuration (no secrets).
 - GET /vip/me — current user entitlement, requires Firebase bearer token.
 - POST /payments/orders — create an idempotent Platega checkout order, requires Firebase bearer token.
@@ -29,6 +33,7 @@ Payment routes create a Platega transaction, verify callbacks using the document
 - Firebase UID is steam_<SteamID64>; Admin SDK creates the user and profile.
 - Discord OAuth requests only identify. State is bound to the authenticated Steam UID; one Discord ID cannot be linked to multiple profiles. Access tokens are discarded after profile lookup.
 - CORS allows only the exact frontend origin and credentials for the same-site auth subdomain.
+- Public leaderboard rows require a separate account-level opt-in. The backend stores the current consent state and an append-only grant/withdrawal event with document version, text hash, categories and timestamp; revocation removes the row from public output.
 - The RCON password is server-only. Production refuses plaintext ws:// and requires wss://. The public status route exposes only parsed online/player counts and never arbitrary command execution.
 - No privileged secret is exposed via VITE_ variables.
 
