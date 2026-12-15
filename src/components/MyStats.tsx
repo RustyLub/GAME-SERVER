@@ -5,38 +5,38 @@ type StatRow = { [key: string]: number | string | null | undefined; wipeId?: str
 type MyStatsData = { alltime: StatRow | null; wipes: StatRow[] };
 type Props = { user: User; apiBase: string; language: "ru" | "en"; view?: "overview" | "wipes" };
 type Category = "pvp" | "pvp_plus" | "resources" | "building" | "raiding" | "loot" | "farming" | "vending" | "scrap" | "misc";
-type Metric = { key: string; label: string; time?: boolean; max?: boolean };
+type Metric = { key: string; label: string; labelEn: string; time?: boolean; max?: boolean };
 
-const SECTIONS: { id: Category; title: string; metrics: Metric[] }[] = [
- { id:"pvp", title:"PVP", metrics:[
-  {key:"kills",label:"KILLS"},{key:"deaths",label:"DEATHS"},{key:"suicides",label:"SUICIDES"},{key:"headshots",label:"HEADSHOT"},{key:"wounds",label:"WOUNDS"},{key:"bulletsFired",label:"BULLETS FIRED"},{key:"bulletsHit",label:"BULLETS HIT"}
+const SECTIONS: { id: Category; title: string; titleEn: string; icon: string; tone: string; metrics: Metric[] }[] = [
+ { id:"pvp", title:"БОЕВАЯ СТАТИСТИКА", titleEn:"PVP", icon:"⚔️", tone:"red", metrics:[
+  {key:"kills",label:"Убийства",labelEn:"KILLS"},{key:"deaths",label:"Смерти",labelEn:"DEATHS"},{key:"suicides",label:"Самоубийства",labelEn:"SUICIDES"},{key:"headshots",label:"Выстрелы в голову",labelEn:"HEADSHOTS"},{key:"wounds",label:"Ранения",labelEn:"WOUNDS"},{key:"bulletsFired",label:"Выпущено пуль",labelEn:"BULLETS FIRED"},{key:"bulletsHit",label:"Попадания пуль",labelEn:"BULLETS HIT"}
  ]},
- { id:"pvp_plus", title:"PVP+", metrics:[
-  {key:"competitiveKills",label:"COMPETITIVE KILLS"},{key:"longestKill",label:"LONGEST KILL",max:true},{key:"selfWounds",label:"SELF-WOUNDS"},{key:"oilrigKills",label:"OILRIG KILLS"},{key:"oilrigDeaths",label:"OILRIG DEATHS"},{key:"heliKills",label:"HELI KILLS"},{key:"divingKills",label:"DIVING KILLS"},{key:"subKills",label:"SUB KILLS"}
+ { id:"pvp_plus", title:"PVP+", titleEn:"PVP+", icon:"🎯", tone:"orange", metrics:[
+  {key:"competitiveKills",label:"Соревновательные убийства",labelEn:"COMPETITIVE KILLS"},{key:"longestKill",label:"Самое дальнее убийство",labelEn:"LONGEST KILL",max:true},{key:"selfWounds",label:"Самоповреждения",labelEn:"SELF-WOUNDS"},{key:"oilrigKills",label:"Убийства на нефтяных вышках",labelEn:"OIL RIG KILLS"},{key:"oilrigDeaths",label:"Смерти на нефтяных вышках",labelEn:"OIL RIG DEATHS"},{key:"heliKills",label:"Уничтожено патрульных вертолётов",labelEn:"HELICOPTER KILLS"},{key:"divingKills",label:"Убийства под водой",labelEn:"DIVING KILLS"},{key:"subKills",label:"Убийства на подлодках",labelEn:"SUB KILLS"}
  ]},
- { id:"resources", title:"RESOURCES", metrics:[
-  {key:"sulfurOre",label:"SULFUR ORE HARVESTED"},{key:"metalOre",label:"METAL ORE HARVESTED"},{key:"hqmOre",label:"HQ METAL ORE HARVESTED"},{key:"stones",label:"STONES HARVESTED"},{key:"wood",label:"WOOD HARVESTED"},{key:"leather",label:"LEATHER HARVESTED"},{key:"animalFat",label:"ANIMAL FAT HARVESTED"},{key:"boneFragments",label:"BONE FRAGMENTS HARVESTED"}
+ { id:"resources", title:"РЕСУРСЫ", titleEn:"RESOURCES", icon:"⛏️", tone:"amber", metrics:[
+  {key:"sulfurOre",label:"Добыто серной руды",labelEn:"SULFUR ORE HARVESTED"},{key:"metalOre",label:"Добыто металлической руды",labelEn:"METAL ORE HARVESTED"},{key:"hqmOre",label:"Добыто МВК",labelEn:"HQ METAL ORE HARVESTED"},{key:"stones",label:"Добыто камня",labelEn:"STONES HARVESTED"},{key:"wood",label:"Добыто древесины",labelEn:"WOOD HARVESTED"},{key:"leather",label:"Добыто кожи",labelEn:"LEATHER HARVESTED"},{key:"animalFat",label:"Добыто животного жира",labelEn:"ANIMAL FAT HARVESTED"},{key:"boneFragments",label:"Собрано костных фрагментов",labelEn:"BONE FRAGMENTS HARVESTED"}
  ]},
- { id:"building", title:"BUILDING", metrics:[
-  {key:"blocksPlaced",label:"BLOCKS PLACED"},{key:"upgrades",label:"BLOCKS UPGRADED"},{key:"deployablesPlaced",label:"DEPLOYABLES PLACED"},{key:"doorsPlaced",label:"DOORS PLACED"},{key:"wiringMeters",label:"WIRING METERS"},{key:"pipingMeters",label:"PIPING METERS"},{key:"hoseMeters",label:"HOSE METERS"}
+ { id:"building", title:"СТРОИТЕЛЬСТВО", titleEn:"BUILDING", icon:"🏗️", tone:"blue", metrics:[
+  {key:"blocksPlaced",label:"Установлено строительных блоков",labelEn:"BLOCKS PLACED"},{key:"upgrades",label:"Улучшено строительных блоков",labelEn:"BLOCKS UPGRADED"},{key:"deployablesPlaced",label:"Размещено объектов",labelEn:"DEPLOYABLES PLACED"},{key:"doorsPlaced",label:"Установлено дверей",labelEn:"DOORS PLACED"},{key:"wiringMeters",label:"Проложено проводов (м)",labelEn:"WIRING METERS"},{key:"pipingMeters",label:"Проложено труб (м)",labelEn:"PIPING METERS"},{key:"hoseMeters",label:"Проложено шлангов (м)",labelEn:"HOSE METERS"}
  ]},
- { id:"raiding", title:"RAIDING", metrics:[
-  {key:"c4Thrown",label:"C4 THROWN"},{key:"satchelsThrown",label:"SATCHELS THROWN"},{key:"hvRocketsLaunched",label:"HV ROCKETS LAUNCHED"},{key:"rocketsLaunched",label:"ROCKETS LAUNCHED"},{key:"rocketsHitBaseOnline",label:"ROCKETS HIT BASE (ONLINE)"},{key:"rocketsHitBaseOffline",label:"ROCKETS HIT BASE (OFFLINE)"}
+ { id:"raiding", title:"РЕЙДЫ", titleEn:"RAIDING", icon:"💣", tone:"rose", metrics:[
+  {key:"c4Thrown",label:"Использовано C4",labelEn:"C4 THROWN"},{key:"satchelsThrown",label:"Использовано сатchelей",labelEn:"SATCHELS THROWN"},{key:"hvRocketsLaunched",label:"Запущено скоростных ракет",labelEn:"HV ROCKETS LAUNCHED"},{key:"rocketsLaunched",label:"Запущено ракет",labelEn:"ROCKETS LAUNCHED"},{key:"rocketsHitBaseOnline",label:"Попадания по базе (онлайн)",labelEn:"ROCKETS HIT BASE (ONLINE)"},{key:"rocketsHitBaseOffline",label:"Попадания по базе (оффлайн)",labelEn:"ROCKETS HIT BASE (OFFLINE)"}
  ]},
- { id:"loot", title:"LOOT", metrics:[
-  {key:"cratesLooted",label:"LOOT CRATES LOOTED"},{key:"barrelsBroken",label:"LOOT BARRELS BROKEN"},{key:"cratesFreed",label:"LOOT CRATES FREED"},{key:"fishGutted",label:"FISH GUTTED"}
+ { id:"loot", title:"ДОБЫЧА И ЛУТ", titleEn:"LOOT", icon:"📦", tone:"violet", metrics:[
+  {key:"cratesLooted",label:"Обыскано ящиков",labelEn:"LOOT CRATES LOOTED"},{key:"barrelsBroken",label:"Разбито бочек",labelEn:"LOOT BARRELS BROKEN"},{key:"cratesFreed",label:"Освобождено ящиков",labelEn:"LOOT CRATES FREED"},{key:"fishGutted",label:"Потрошено рыбы",labelEn:"FISH GUTTED"}
  ]},
- { id:"farming", title:"FARMING", metrics:[
-  {key:"cloth",label:"CLOTH HARVESTED"},{key:"yellowBerry",label:"YELLOW BERRY HARVESTED"},{key:"redBerry",label:"RED BERRY HARVESTED"},{key:"blueBerry",label:"BLUE BERRY HARVESTED"},{key:"greenBerry",label:"GREEN BERRY HARVESTED"},{key:"whiteBerry",label:"WHITE BERRY HARVESTED"},{key:"mushroom",label:"MUSHROOM HARVESTED"},{key:"pumpkin",label:"PUMPKIN HARVESTED"},{key:"corn",label:"CORN HARVESTED"},{key:"potato",label:"POTATO HARVESTED"},{key:"wheat",label:"WHEAT HARVESTED"},{key:"flowers",label:"FLOWERS GATHERED"},{key:"eggs",label:"EGGS GATHERED"}
+ { id:"farming", title:"ФЕРМЕРСТВО", titleEn:"FARMING", icon:"🌱", tone:"green", metrics:[
+  {key:"cloth",label:"Собрано ткани",labelEn:"CLOTH HARVESTED"},{key:"yellowBerry",label:"Собрано жёлтых ягод",labelEn:"YELLOW BERRY HARVESTED"},{key:"redBerry",label:"Собрано красных ягод",labelEn:"RED BERRY HARVESTED"},{key:"blueBerry",label:"Собрано синих ягод",labelEn:"BLUE BERRY HARVESTED"},{key:"greenBerry",label:"Собрано зелёных ягод",labelEn:"GREEN BERRY HARVESTED"},{key:"whiteBerry",label:"Собрано белых ягод",labelEn:"WHITE BERRY HARVESTED"},{key:"mushroom",label:"Собрано грибов",labelEn:"MUSHROOM HARVESTED"},{key:"pumpkin",label:"Собрано тыкв",labelEn:"PUMPKIN HARVESTED"},{key:"corn",label:"Собрано кукурузы",labelEn:"CORN HARVESTED"},{key:"potato",label:"Собрано картофеля",labelEn:"POTATO HARVESTED"},{key:"wheat",label:"Собрано пшеницы",labelEn:"WHEAT HARVESTED"},{key:"flowers",label:"Собрано цветов",labelEn:"FLOWERS GATHERED"},{key:"eggs",label:"Собрано яиц",labelEn:"EGGS GATHERED"}
  ]},
- { id:"vending", title:"VENDING", metrics:[
-  {key:"purchases",label:"PURCHASES"},{key:"sales",label:"SALES"},{key:"itemsBought",label:"ITEMS BOUGHT"},{key:"itemsSpent",label:"ITEMS SPENT"},{key:"itemsSold",label:"ITEMS SOLD"},{key:"itemsReceived",label:"ITEMS RECEIVED"},{key:"customers",label:"CUSTOMERS"},{key:"uniqueCustomers",label:"UNIQUE CUSTOMERS"},{key:"dronePurchases",label:"DRONE PURCHASES"}
+ { id:"vending", title:"ТОРГОВЛЯ", titleEn:"VENDING", icon:"🛒", tone:"cyan", metrics:[
+  {key:"purchases",label:"Покупки",labelEn:"PURCHASES"},{key:"sales",label:"Продажи",labelEn:"SALES"},{key:"itemsBought",label:"Куплено предметов",labelEn:"ITEMS BOUGHT"},{key:"itemsSpent",label:"Потрачено предметов",labelEn:"ITEMS SPENT"},{key:"itemsSold",label:"Продано предметов",labelEn:"ITEMS SOLD"},{key:"itemsReceived",label:"Получено предметов",labelEn:"ITEMS RECEIVED"},{key:"customers",label:"Покупатели",labelEn:"CUSTOMERS"},{key:"uniqueCustomers",label:"Уникальные покупатели",labelEn:"UNIQUE CUSTOMERS"},{key:"dronePurchases",label:"Покупки через дронов",labelEn:"DRONE PURCHASES"}
  ]},
- { id:"scrap", title:"SCRAP", metrics:[
-  {key:"scrapWageredWheel",label:"SCRAP WAGERED (WHEEL)"},{key:"scrapWonWheel",label:"SCRAP WON (WHEEL)"},{key:"scrapWageredSlots",label:"SCRAP WAGERED (SLOTS)"},{key:"scrapWonSlots",label:"SCRAP WON (SLOTS)"},{key:"barrelScrap",label:"BARREL SCRAP"},{key:"crateScrap",label:"CRATE SCRAP"},{key:"recyclerScrap",label:"RECYCLER SCRAP"}
+ { id:"scrap", title:"СКРАП", titleEn:"SCRAP", icon:"♻️", tone:"lime", metrics:[
+  {key:"scrapWageredWheel",label:"Поставлено скрапа (колесо)",labelEn:"SCRAP WAGERED (WHEEL)"},{key:"scrapWonWheel",label:"Выиграно скрапа (колесо)",labelEn:"SCRAP WON (WHEEL)"},{key:"scrapWageredSlots",label:"Поставлено скрапа (слоты)",labelEn:"SCRAP WAGERED (SLOTS)"},{key:"scrapWonSlots",label:"Выиграно скрапа (слоты)",labelEn:"SCRAP WON (SLOTS)"},{key:"barrelScrap",label:"Скрап из бочек",labelEn:"BARREL SCRAP"},{key:"crateScrap",label:"Скрап из ящиков",labelEn:"CRATE SCRAP"},{key:"recyclerScrap",label:"Скрап из переработчика",labelEn:"RECYCLER SCRAP"}
  ]},
- { id:"misc", title:"MISC", metrics:[
-  {key:"playtimeSeconds",label:"TIME PLAYED",time:true},{key:"itemsDropped",label:"ITEMS DROPPED"},{key:"missionsStarted",label:"MISSIONS STARTED"},{key:"missionsCompleted",label:"MISSIONS COMPLETED"},{key:"subsDestroyed",label:"SUBS DESTROYED"},{key:"boatsDestroyed",label:"BOATS DESTROYED"},{key:"swimmingSeconds",label:"TIME SWIMMING",time:true},{key:"boatingSeconds",label:"TIME BOATING",time:true},{key:"flyingSeconds",label:"TIME FLYING",time:true},{key:"monumentSeconds",label:"TIME IN MONUMENTS",time:true},{key:"drivingSeconds",label:"TIME DRIVING",time:true}
+ { id:"misc", title:"ПРОЧЕЕ", titleEn:"MISC", icon:"⏱️", tone:"slate", metrics:[
+  {key:"playtimeSeconds",label:"Время в игре",labelEn:"TIME PLAYED",time:true},{key:"itemsDropped",label:"Выброшено предметов",labelEn:"ITEMS DROPPED"},{key:"missionsStarted",label:"Начато заданий",labelEn:"MISSIONS STARTED"},{key:"missionsCompleted",label:"Завершено заданий",labelEn:"MISSIONS COMPLETED"},{key:"subsDestroyed",label:"Уничтожено подлодок",labelEn:"SUBS DESTROYED"},{key:"boatsDestroyed",label:"Уничтожено лодок",labelEn:"BOATS DESTROYED"},{key:"swimmingSeconds",label:"Время плавания",labelEn:"TIME SWIMMING",time:true},{key:"boatingSeconds",label:"Время на лодке",labelEn:"TIME BOATING",time:true},{key:"flyingSeconds",label:"Время в полёте",labelEn:"TIME FLYING",time:true},{key:"monumentSeconds",label:"Время на монументах",labelEn:"TIME IN MONUMENTS",time:true},{key:"drivingSeconds",label:"Время за рулём",labelEn:"TIME DRIVING",time:true}
  ]}
 ];
 
@@ -60,21 +60,21 @@ export default function MyStats({ user, apiBase, language, view = "wipes" }: Pro
    <div className="stats-dashboard-filters"><label><span>{t("СЕРВЕР","SERVER")}</span><select value={server} onChange={e=>setServer(e.target.value)}><option value="rustylub-eu-medium">Rusty.Lub EU Medium</option></select></label></div>
   </div>
   <nav className="stats-category-tabs" aria-label={t("Категории статистики","Statistics categories")}>
-   {SECTIONS.map(item=><button key={item.id} type="button" className={category===item.id?"is-active":""} aria-pressed={category===item.id} onClick={()=>setCategory(item.id)}>{item.title}</button>)}
+   {SECTIONS.map(item=><button key={item.id} type="button" data-tone={item.tone} className={category===item.id?"is-active":""} aria-pressed={category===item.id} onClick={()=>setCategory(item.id)}><span className="stats-category-icon" aria-hidden="true">{item.icon}</span><span>{en?item.titleEn:item.title}</span></button>)}
   </nav>
   <div className="stats-selected-server"><div><strong>Rusty.Lub EU Medium</strong><span>{t("Европа","Europe")} · {t("Текущий вайп","Current wipe")}</span></div><span className="stats-live-mark"><i/> {t("СТАТИСТИКА ИГРОКА","PLAYER STATS")}</span></div>
   {failed?<p className="stats-message" role="status">{t("Не удалось получить статистику. Попробуй позже.","Could not load your statistics. Try again later.")}</p>
    :!data?<p className="stats-message" role="status">{t("Загружаем статистику…","Loading statistics…")}</p>
    :!current?<div className="stats-empty"><strong>{t("Нет данных за текущий вайп","No current wipe data")}</strong><p>{t("Статистика появится после игры на сервере.","Statistics will appear after you play on the server.")}</p></div>
-   :<><h3 className="stats-section-title">{activeSection.title}</h3><div className="stats-metric-grid stats-rustoria-grid">
-    {activeSection.metrics.map(metric=><article key={metric.key}><small>{metric.label}</small><strong>{format(metric)}</strong></article>)}
+   :<><h3 className={"stats-section-title tone-"+activeSection.tone}><span className="stats-section-icon" aria-hidden="true">{activeSection.icon}</span>{en?activeSection.titleEn:activeSection.title}</h3><div className={"stats-metric-grid stats-rustoria-grid tone-"+activeSection.tone}>
+    {activeSection.metrics.map(metric=><article key={metric.key}><small>{en?metric.labelEn:metric.label}</small><strong>{format(metric)}</strong></article>)}
    </div></>}
  </>:<>
   <div className="stats-dashboard-heading"><div><small>{t("АРХИВ ИГРОКА","PLAYER ARCHIVE")}</small><h2>{t("История вайпов","Wipe history")}</h2></div><span className="stats-server-label">Rusty.Lub EU Medium</span></div>
   {failed?<p role="status">{t("Не удалось получить статистику. Попробуй позже.","Could not load your statistics. Try again later.")}</p>
    :!data?<p role="status">{t("Загружаем…","Loading…")}</p>
    :data.wipes.length===0?<div className="stats-empty"><strong>{t("История пока пуста","No wipe history yet")}</strong><p>{t("Данные появятся после игры на сервере.","Your data will appear after you play on the server.")}</p></div>
-   :<div className="stats-table-wrap"><table className="stats-table"><thead><tr><th>{t("Вайп","Wipe")}</th><th>KILLS</th><th>DEATHS</th><th>TIME PLAYED</th><th>RESOURCES GATHERED</th></tr></thead>
+   :<div className="stats-table-wrap"><table className="stats-table"><thead><tr><th>{t("Вайп","Wipe")}</th><th>KILLS</th><th>DEATHS</th><th>{t("ВРЕМЯ В ИГРЕ","TIME PLAYED")}</th><th>{t("СОБРАНО РЕСУРСОВ","RESOURCES GATHERED")}</th></tr></thead>
     <tbody>{data.wipes.map(w=><tr key={w.wipeId}><th scope="row">{wipeName(w)}</th><td>{Number(w.kills||0).toLocaleString(locale)}</td><td>{Number(w.deaths||0).toLocaleString(locale)}</td><td>{playtime(Number(w.playtimeSeconds||0))}</td><td>{Number(w.resourcesGathered||0).toLocaleString(locale)}</td></tr>)}</tbody>
    </table></div>}
  </>}
