@@ -82,7 +82,7 @@ The server form currently fixes the network identity to the existing EU Medium s
 ## Deployment
 
 1. Set backend `ADMIN_WHITELIST` in the existing backend hosting environment if additional admins are required. The current owner does not need to be added again.
-2. Set the frontend build variable `VITE_API_BASE_URL` to the existing backend origin (no path suffix).
+2. The frontend reuses the same default backend origin as the existing Steam/account flow (`https://rustylub-auth.onrender.com`). Set `VITE_API_BASE_URL` only when intentionally overriding that origin (no path suffix).
 3. Deploy the backend and static frontend using the existing deployment pipelines.
 4. Deploy the added Firestore indexes from `firestore.indexes.json`.
 5. Sign in through the existing Steam flow, then open `/admin`.
