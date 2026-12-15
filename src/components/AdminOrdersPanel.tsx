@@ -79,7 +79,7 @@ export default function AdminOrdersPanel({ user, apiBase, language }: {
             <td data-label="Steam ID">{order.steamId64
               ? <a href={"https://steamcommunity.com/profiles/" + encodeURIComponent(order.steamId64)} target="_blank" rel="noreferrer">{order.steamId64}</a>
               : "—"}</td>
-            <td data-label={en ? "Product" : "Товар"}>VIP Queue Pass · 10 days</td>
+            <td data-label={en ? "Product" : "Товар"}>{order.vipPermanent ? (en ? "VIP Queue Pass · permanent" : "VIP Queue Pass · навсегда") : "VIP Queue Pass · 10 days"}</td>
             <td data-label={en ? "Order date" : "Дата заказа"}>{date(order.createdAt)}</td>
             <td data-label={en ? "Amount" : "Сумма"}>{order.amount != null ? order.amount + " " + order.currency : "—"}</td>
             <td data-label={en ? "Order status" : "Статус заказа"}>{status(order.status)}</td>
