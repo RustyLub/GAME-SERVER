@@ -26,7 +26,7 @@ function statusLabel(status: string | undefined, english: boolean) {
 // remains an override for staging or a future backend hostname.
 const apiBase = (import.meta.env.VITE_API_BASE_URL?.trim() || "https://rustylub-auth.onrender.com").replace(/\/$/, "");
 
-export default function AccountPanel({ language = "ru" }: { language?: "ru" | "en"; stats?: boolean }) {
+export default function AccountPanel({ language = "ru", storeMode = false }: { language?: "ru" | "en"; stats?: boolean; storeMode?: boolean }) {
   const en = language === "en";
   const t = (ru: string, english: string) => en ? english : ru;
   const [user, setUser] = useState<User | null>(null);
@@ -240,6 +240,21 @@ export default function AccountPanel({ language = "ru" }: { language?: "ru" | "e
       {error && <p className="form-message form-error" role="alert">{error}</p>}
     </div>;
   }
+
+  if (storeMode) return <div className="store-checkout">
+    {user ? <>
+      {vipEntitlement?.status === "active" && vipEntitlement.expiresAt
+        ? <p className="store-checkout-status">{t("VIP Queue Pass активен до", "VIP Queue Pass active until")} {new Date(vipEntitlement.expiresAt).toLocaleString(en ? "en-GB" : "ru-RU")}</p>
+        : <p className="store-checkout-copy">{t("Для оформления покупки войди через Steam.", "Sign in through Steam to complete your purchase.")}</p>}
+      <button className="btn btn-red store-buy-button" type="button" onClick={purchaseVip} disabled={!vipConfig?.enabled || vipEntitlement?.status === "active"}>{vipConfig?.enabled ? t("КУПИТЬ VIP PASS", "BUY VIP PASS") : t("ПОКУПКА ВРЕМЕННО НЕДОСТУПНА", "PURCHASE UNAVAILABLE")}</button>
+      {orders.length > 0 && <div className="store-order-history"><small>{t("ПОСЛЕДНИЕ ЗАКАЗЫ", "RECENT ORDERS")}</small>{orders.slice(0,3).map((order) => <div className="account-order" key={order.id}><span>#{order.id.slice(0,10)}</span><b>{order.amount != null ? order.amount + " " + (order.currency || "RUB") : "—"}</b><em>{statusLabel(order.status,en)}</em></div>)}</div>}
+    </> : <>
+      <p className="store-checkout-copy">{t("Войди через Steam, чтобы оформить VIP Queue Pass.", "Sign in through Steam to purchase the VIP Queue Pass.")}</p>
+      <button className="btn btn-steam store-buy-button" type="button" onClick={loginWithSteam}>{t("ВОЙТИ ЧЕРЕЗ STEAM", "SIGN IN WITH STEAM")}</button>
+    </>}
+    {error && <p className="form-message form-error" role="alert">{error}</p>}
+    {message && <p className="account-message" role="status">{message}</p>}
+  </div>;
 
   if (user) return <RustoriaProfile
     user={user}
