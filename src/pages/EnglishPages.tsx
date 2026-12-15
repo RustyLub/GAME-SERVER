@@ -54,7 +54,6 @@ export function ServersPageEn() {
 export function CommunityPageEn() {
  return <section className="content-section page-section">
   {title("Community","Official Rusty.Lub platforms and community links.")}
-  <Suspense fallback={<div className="page-panel" role="status">Loading…</div>}><CommunityAccounts language="en" /></Suspense>
   <article className="server-card community-telegram-card"><h2>Official Telegram</h2><p>Announcements and important updates are published on the Rusty.Lub Telegram channel.</p><a className="text-link" href="https://t.me/rustylub" target="_blank" rel="noreferrer">Open Telegram</a></article>
  </section>;
 }
@@ -169,15 +168,8 @@ export function AccountPageEn() {
 }
 export function LinkPageEn() {
  return <section className="content-section page-section">
-  {title("Link your accounts","Connect Steam and Discord in one profile.")}
-  <div className="page-columns">
-   <ol className="steps">
-    <li>Sign in through Steam. Your password is entered only on Steam.</li>
-    <li>Press “Link Discord” in your account.</li>
-    <li>Confirm in the Discord window. You can unlink at any time.</li>
-   </ol>
-   <Suspense fallback={<div className="page-panel" role="status">Loading…</div>}><AccountPanel language="en" /></Suspense>
-  </div>
+  {title("Link your accounts","Manage your Steam, Discord and Twitch connections.")}
+  <Suspense fallback={<div className="page-panel" role="status">Loading…</div>}><CommunityAccounts language="en" /></Suspense>
  </section>;
 }
 export function LeaderboardsPageEn() {
