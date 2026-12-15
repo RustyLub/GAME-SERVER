@@ -180,14 +180,14 @@ export function StorePageEn() {
   {title("Store","Queue skip only. No items or resources are sold.")}
   <div className="store-layout">
    <div className="server-card store-product-card">
-    <div className="store-product-heading"><div><small>RUSTY.LUB · EU MEDIUM</small><h2>VIP Queue Pass, 10 days</h2></div><span className="store-product-badge">7 DAYS</span></div>
+    <div className="store-product-heading"><div><small>RUSTY.LUB · EU MEDIUM</small><h2>VIP Queue Pass, 10 days</h2></div><span className="store-product-badge">10 DAYS</span></div>
     <p className="vip-shop-price">{VIP_PRICE_RUB} ₽</p><p className="vip-shop-beta">BETA TEST · 10 DAYS · NO CHARGE</p>
     <p>Skip the queue when you connect to a busy server.</p>
     <ul>
      <li>A native Rust feature with no gameplay advantage.</li>
      <li>A free slot is not guaranteed.</li>
-     <li>One-time payment, no auto-renewal.</li>
-     <li>The seller is a registered self-employed person in Russia.</li>
+     <li>Beta test order only. No money is charged.</li>
+     <li>This is a test order, not a payment; no funds are charged.</li>
     </ul>
     <p><a className="text-link" href="/en/terms">Purchase and refund terms</a></p>
     <Suspense fallback={<div className="page-panel" role="status">Loading…</div>}><AccountPanel language="en" storeMode /></Suspense>
