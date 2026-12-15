@@ -53,8 +53,22 @@ export function ServersPageEn() {
 }
 export function CommunityPageEn() {
  return <section className="content-section page-section">
-  {title("Community","Official Rusty.Lub platforms and community links.")}
-  <article className="server-card community-telegram-card"><h2>Official Telegram</h2><p>Announcements and important updates are published on the Rusty.Lub Telegram channel.</p><a className="text-link" href="https://t.me/rustylub" target="_blank" rel="noreferrer">Open Telegram</a></article>
+  {title("Official platforms","Official Rusty.Lub channels, contacts and tools in one place.")}
+  <div className="page-columns">
+   <article className="server-card"><h2>Communities</h2>
+    <p>Telegram — news, announcements and important updates.</p><a className="text-link" href="https://t.me/rustylub" target="_blank" rel="noreferrer">Open Telegram</a>
+    <p>Discord — player community, news and support.</p><a className="text-link" href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">Open Discord</a>
+   </article>
+   <article className="server-card"><h2>Website and tools</h2>
+    <p>Rusty.Lub information website.</p><a className="text-link" href="https://rusty-lub.ru" target="_blank" rel="noreferrer">rusty-lub.ru</a>
+    <p>Raid calculator and game tools.</p><a className="text-link" href="https://rusty-lub.ru/#raid">Raid calculator</a>
+   </article>
+   <article className="server-card"><h2>Contacts</h2>
+    <p>Direct Discord contact: <strong>@s1mreyip</strong></p>
+    <p>Official Discord bot: <strong>Rusty.Lub#7033</strong></p>
+    <p>Email: <a className="text-link" href="mailto:rusty.lub-slq@inbox.ru">rusty.lub-slq@inbox.ru</a></p>
+   </article>
+  </div>
  </section>;
 }
 export function ServerDetailsPageEn({ slug = SITE_CONFIG.server.slug }: { slug?: string }) {
