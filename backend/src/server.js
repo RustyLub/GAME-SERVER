@@ -673,7 +673,16 @@ app.post("/auth/steam/exchange", async (req, res) => {
 
 app.post("/auth/discord/start", async (req, res) => {
   const frontendOrigin = requestFrontendOrigin(req);
-  if (!frontendOrigin) return res.sendStatus(403);
+  if (!frontendOrigin) {
+    console.warn("[DISCORD-LINK] Origin rejected", {
+      method: req.method,
+      origin: req.headers.origin || null,
+      referer: req.headers.referer || null,
+      host: req.headers.host || null,
+      allowedOrigins: FRONTEND_ORIGINS,
+    });
+    return res.sendStatus(403);
+  }
   if (!DISCORD_CLIENT_ID || !DISCORD_CLIENT_SECRET) {
     return res.redirect(303, frontendOrigin + "/account?discordError=not_configured");
   }
