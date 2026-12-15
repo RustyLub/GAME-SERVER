@@ -1309,3 +1309,30 @@ body { background:#f4f6f8; color:#252c35; }
   .community-account-card-twitch .community-account-action { margin-left:60px; }
   .community-twitch-edit input { width:100%; }
 }
+
+
+/* Private owner admin panel: registered Steam accounts. */
+.admin-users-panel { min-width:0; padding:clamp(18px,2.5vw,28px); border:1px solid #e1e6ed; border-radius:10px; background:#fff; color:#263241; }
+.admin-users-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:20px; margin-bottom:22px; }
+.admin-users-heading small { color:#8993a1; font-size:10px; font-weight:800; letter-spacing:.13em; }
+.admin-users-heading h2 { margin:7px 0 8px; color:#202a36; font-size:clamp(22px,2.5vw,29px); }
+.admin-users-heading p { max-width:650px; margin:0; color:#687687; line-height:1.55; }
+.admin-users-count { display:grid; place-items:center; min-width:48px; height:42px; padding:0 12px; border:1px solid #e2e7ed; border-radius:8px; background:#f7f9fc; color:#263241; font-size:17px; font-weight:800; font-variant-numeric:tabular-nums; }
+.admin-users-table-wrap { width:100%; overflow-x:auto; border:1px solid #e4e9ef; border-radius:8px; }
+.admin-users-table { width:100%; min-width:780px; border-collapse:collapse; text-align:left; }
+.admin-users-table th,.admin-users-table td { padding:13px 14px; border-bottom:1px solid #e9edf2; vertical-align:top; font-size:12px; }
+.admin-users-table th { background:#f7f9fc; color:#687687; font-size:10px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; }
+.admin-users-table td { color:#303b49; font-variant-numeric:tabular-nums; }
+.admin-users-table tr:last-child td { border-bottom:0; }
+.admin-users-table td:first-child { font-weight:700; font-variant-numeric:normal; }
+.admin-users-table a { color:#9e3327; text-decoration:none; }
+.admin-users-table a:hover { text-decoration:underline; }
+.admin-users-empty { padding:24px 0; color:#687687; }
+.admin-users-error { margin:12px 0; padding:12px 14px; border:1px solid #f0caca; border-radius:7px; background:#fff7f7; color:#9e3327; }
+.admin-users-more,.admin-users-refresh { margin:16px 10px 0 0; }
+.admin-users-refresh { min-height:40px; padding:8px 13px; border:1px solid #d9e0e8; border-radius:6px; background:#fff; color:#303b49; font:700 12px/1.2 inherit; cursor:pointer; }
+.admin-users-refresh:hover { border-color:#c6402e; color:#a2352a; }
+@media(max-width:720px) {
+  .admin-users-heading { gap:12px; }
+  .admin-users-table { min-width:720px; }
+}
