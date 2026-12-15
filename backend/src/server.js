@@ -1392,7 +1392,7 @@ app.post("/internal/vip/demo-grant", async (req, res) => {
   if (!constantTimeEqual(VIP_DEMO_SECRET, String(req.headers["x-vip-demo-secret"] || ""))) return res.sendStatus(401);
   if (CARBON_SYNC_SECRET.length < 32 || !await carbonVipBridge.isOnline()) return res.status(503).json({ error: "carbon_bridge_offline" });
   const steamId64 = String(req.body?.steamId64 || "");
-  if (!/^7656119\d{10}$/.test(steamId64)) return res.status(400).json({ error: "invalid_steam_id" });
+  if (!/^\d{17}$/.test(steamId64) || BigInt(steamId64) < 76561197960265728n || BigInt(steamId64) > 76561202255233023n) return res.status(400).json({ error: "invalid_steam_id" });
   try {
     const uid = "steam_" + steamId64;
     const profile = await db.collection("users").doc(uid).get();
