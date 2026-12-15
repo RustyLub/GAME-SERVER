@@ -37,6 +37,14 @@ Payment routes create a Platega transaction, verify callbacks using the document
 - The RCON password is server-only. Production refuses plaintext ws:// and requires wss://. The public status route exposes only parsed online/player counts and never arbitrary command execution.
 - No privileged secret is exposed via VITE_ variables.
 
+## Render production
+
+The production frontend's default API base is `https://rustylub-auth.onrender.com`. The repository's `render.yaml` defines the Render web service `rustylub-auth`, with `rootDir: backend`, region `frankfurt`, plan `free` and `autoDeploy: true`. A push to the configured Git branch should trigger a Render deploy, but the actual deploy state must be checked in the Render dashboard and at `/health`.
+
+The blueprint does not contain all runtime secrets. Configure the remaining values in the Render service environment, including the Firebase service-account secret file at `/etc/secrets/firebase-service-account.json`, Steam/Discord credentials, RCON settings, Platega credentials and `RUST_STATS_INGEST_SECRET`. Do not place secret values in GitHub Actions `VITE_*` variables or the repository.
+
+Keep `LEGAL_DETAILS_COMPLETE` unset or false until the seller's identity and status, separate purchase offer, acceptance evidence and actual receipt-delivery process are completed and verified. The Render configuration alone does not prove that the flag is disabled in the live service.
+
 ## Required server environment
 
 - PORT=8080
@@ -57,7 +65,7 @@ Payment routes create a Platega transaction, verify callbacks using the document
 - LEGAL_DETAILS_COMPLETE=true only after seller identity, tax and refund terms are completed and reviewed
 - STEAM_API_KEY (optional Secret Manager mapping)
 
-## Cloud Run IAM
+## Cloud Run IAM (alternative deployment)
 
 Use a dedicated runtime service account. Grant only:
 - roles/firebaseauth.admin
@@ -66,7 +74,7 @@ Use a dedicated runtime service account. Grant only:
 
 Cloud Run must allow unauthenticated invocation for external OAuth callbacks. Application endpoints still validate exact Origin, OAuth state and Firebase bearer tokens where required.
 
-## Deploy
+## Alternative Cloud Run deployment
 
 1. Follow docs/MANUAL_STEPS.md to choose the correct Firebase project, create the service account, configure IAM and create Secret Manager entries.
 2. First deploy without BACKEND_PUBLIC_URL to create the Cloud Run service and obtain its run.app URL:
