@@ -212,14 +212,15 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   }, [user]);
 
   useEffect(() => {
-    if (!user || !db || !apiBase) return;
+    const firestore = db;
+    if (!user || !firestore || !apiBase) return;
     let active = true;
     let running = false;
     const refreshBoostOrders = async () => {
       if (running) return;
       running = true;
       try {
-        const current = await getDocs(query(collection(db, "orders"), where("userId", "==", user.uid), orderBy("createdAt", "desc"), limit(30)));
+        const current = await getDocs(query(collection(firestore, "orders"), where("userId", "==", user.uid), orderBy("createdAt", "desc"), limit(30)));
         const pending = current.docs.filter((item) => {
           const data = item.data();
           return data.product === "discord_boosts_month1" && data.status === "paid" &&
@@ -231,7 +232,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
           headers: { Authorization: "Bearer " + token }, cache: "no-store",
         }).catch(() => null)));
         if (!active) return;
-        const refreshed = await getDocs(query(collection(db, "orders"), where("userId", "==", user.uid), orderBy("createdAt", "desc"), limit(10)));
+        const refreshed = await getDocs(query(collection(firestore, "orders"), where("userId", "==", user.uid), orderBy("createdAt", "desc"), limit(10)));
         setOrders(refreshed.docs.map((item) => ({ id: item.id, ...item.data() } as OrderRow)));
       } catch {
         // Keep the last known order state visible if a status refresh is temporarily unavailable.
