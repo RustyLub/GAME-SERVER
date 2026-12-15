@@ -1,7 +1,6 @@
 import { VIP_PRICE_RUB } from "./config/site";
 import { useEffect, useState } from "react";
 import { onAuthStateChanged, signInWithCustomToken, signOut, type User } from "firebase/auth";
-import { collection, getDocs, limit, orderBy, query, where } from "firebase/firestore/lite";
 import { auth, db } from "./lib/firebase";
 import RustoriaProfile from "./components/RustoriaProfile";
 
@@ -11,18 +10,28 @@ type VipConfig = { enabled: boolean; mode?: string; charged?: boolean; price: nu
 type VipEntitlement = { id: string; status: string; expiresAt: string | null };
 function statusLabel(status: string | undefined, english: boolean) {
   const labels: Record<string, [string, string]> = {
-    creating: ["Создаётся", "Creating"], pending: ["Ожидает оплаты", "Awaiting payment"],
-    paid: ["Оплачен", "Paid"], canceled: ["Отменён", "Canceled"], expired: ["Истёк", "Expired"],
-    refunded: ["Возвращён", "Refunded"], partially_refunded: ["Частичный возврат", "Partially refunded"],
-    disputed: ["Оспаривается", "Disputed"], chargebacked: ["Оспорен банком", "Charged back"],
-    creation_failed: ["Ошибка создания", "Creation failed"], active: ["Активен", "Active"], test_created: ["Тестовый заказ", "Beta test order"], delivered: ["Выдан", "Delivered"], pending_delivery: ["Ожидает выдачи", "Pending delivery"],
-    grant_pending: ["Выдаётся", "Grant pending"], pending_delivery: ["Ожидает выдачи", "Pending delivery"], test_created: ["Тестовый заказ", "Beta test order"], delivered: ["Выдан", "Delivered"], revoke_pending: ["Снимается", "Revocation pending"],
-    suspended: ["Приостановлен", "Suspended"], revoked: ["Отозван", "Revoked"],
+    creating: ["Создаётся", "Creating"],
+    pending: ["Ожидает оплаты", "Awaiting payment"],
+    paid: ["Оплачен", "Paid"],
+    canceled: ["Отменён", "Canceled"],
+    expired: ["Истёк", "Expired"],
+    refunded: ["Возвращён", "Refunded"],
+    partially_refunded: ["Частичный возврат", "Partially refunded"],
+    disputed: ["Оспаривается", "Disputed"],
+    chargebacked: ["Оспорен банком", "Charged back"],
+    creation_failed: ["Ошибка создания", "Creation failed"],
+    active: ["Активен", "Active"],
+    test_created: ["Тестовый заказ", "Beta test order"],
+    delivered: ["Выдан", "Delivered"],
+    pending_delivery: ["Ожидает выдачи", "Pending delivery"],
+    grant_pending: ["Выдаётся", "Grant pending"],
+    revoke_pending: ["Снимается", "Revocation pending"],
+    suspended: ["Приостановлен", "Suspended"],
+    revoked: ["Отозван", "Revoked"],
   };
   const pair = labels[status || ""];
   return pair ? pair[english ? 1 : 0] : status || "—";
 }
-
 // The public Render auth service is the production default. The Vite variable
 // remains an override for staging or a future backend hostname.
 const apiBase = (import.meta.env.VITE_API_BASE_URL?.trim() || "https://rustylub-auth.onrender.com").replace(/\/$/, "");
