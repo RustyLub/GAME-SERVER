@@ -341,6 +341,47 @@ async function authenticatedSteamUid(req, allowFormToken = false) {
   }
 }
 
+app.get("/me/social-links", async (req, res) => {
+  if (!requestFrontendOrigin(req)) return res.sendStatus(403);
+  try {
+    const uid = await authenticatedSteamUid(req);
+    const snapshot = await db.collection("users").doc(uid).get();
+    const twitchUrl = typeof snapshot.data()?.twitchUrl === "string" ? snapshot.data().twitchUrl : "";
+    return res.status(200).json({ twitchUrl });
+  } catch {
+    return res.status(401).json({ error: "unauthorized" });
+  }
+});
+
+app.post("/me/social-links", async (req, res) => {
+  if (!requestFrontendOrigin(req)) return res.sendStatus(403);
+  try {
+    const uid = await authenticatedSteamUid(req);
+    const raw = typeof req.body?.twitchUrl === "string" ? req.body.twitchUrl.trim() : "";
+    let twitchUrl = "";
+    if (raw) {
+      try {
+        const parsed = new URL(raw);
+        const parts = parsed.pathname.split("/").filter(Boolean);
+        if (parsed.protocol !== "https:" || !["twitch.tv", "www.twitch.tv"].includes(parsed.hostname.toLowerCase()) ||
+            parts.length !== 1 || !/^[A-Za-z0-9_]{3,25}$/.test(parts[0]) || parsed.search || parsed.hash) {
+          return res.status(400).json({ error: "invalid_twitch_url" });
+        }
+        twitchUrl = "https://www.twitch.tv/" + parts[0];
+      } catch {
+        return res.status(400).json({ error: "invalid_twitch_url" });
+      }
+    }
+    await db.collection("users").doc(uid).set({
+      twitchUrl,
+      socialLinksUpdatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+    return res.status(200).json({ twitchUrl });
+  } catch {
+    return res.status(401).json({ error: "unauthorized" });
+  }
+});
+
 function buildDiscordAuthorizeUrl(state) {
   const url = new URL("https://discord.com/oauth2/authorize");
   url.searchParams.set("client_id", DISCORD_CLIENT_ID);
