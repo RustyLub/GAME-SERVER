@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { onAuthStateChanged, signInWithCustomToken, signOut, type User } from "firebase/auth";
 import { collection, getDocs, limit, orderBy, query, where } from "firebase/firestore/lite";
 import { auth, db } from "./lib/firebase";
-import MyStats from "./components/MyStats";
 import RustoriaProfile from "./components/RustoriaProfile";
 
 type SteamProfile = { displayName?: string; steamId?: string; avatarUrl?: string; discordId?: string; discordUsername?: string; discordAvatarUrl?: string };
@@ -27,7 +26,7 @@ function statusLabel(status: string | undefined, english: boolean) {
 // remains an override for staging or a future backend hostname.
 const apiBase = (import.meta.env.VITE_API_BASE_URL?.trim() || "https://rustylub-auth.onrender.com").replace(/\/$/, "");
 
-export default function AccountPanel({ language = "ru", stats = false }: { language?: "ru" | "en"; stats?: boolean }) {
+export default function AccountPanel({ language = "ru" }: { language?: "ru" | "en"; stats?: boolean }) {
   const en = language === "en";
   const t = (ru: string, english: string) => en ? english : ru;
   const [user, setUser] = useState<User | null>(null);
@@ -39,7 +38,6 @@ export default function AccountPanel({ language = "ru", stats = false }: { langu
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [activeTab, setActiveTab] = useState<"stats" | "wipes" | "clan" | "orders">("stats");
 
   useEffect(() => {
     if (!apiBase) return;
