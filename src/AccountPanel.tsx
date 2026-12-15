@@ -39,6 +39,8 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [publicStatsConsent, setPublicStatsConsent] = useState<boolean | null>(null);
+  const [publicStatsCategories, setPublicStatsCategories] = useState<string[]>([]);
+  const [publicStatsCategoriesDirty, setPublicStatsCategoriesDirty] = useState(false);
   const [publicStatsConsentBusy, setPublicStatsConsentBusy] = useState(false);
 
   useEffect(() => {
@@ -126,6 +128,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   useEffect(() => {
     if (!user || !db) {
       setProfile({}); setOrders([]); setVipEntitlement(null); setPublicStatsConsent(null);
+      setPublicStatsCategories([]); setPublicStatsCategoriesDirty(false);
       return;
     }
     let active = true;
@@ -161,16 +164,35 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     })).then(async (response) => {
       if (!response.ok) throw new Error("public_stats_consent_unavailable");
       return response.json();
-    }).then((data: { enabled?: boolean }) => {
-      if (active) setPublicStatsConsent(data.enabled === true);
+    }).then((data: { enabled?: boolean; dataCategories?: string[] }) => {
+      if (active) {
+        setPublicStatsConsent(data.enabled === true);
+        setPublicStatsCategories(Array.isArray(data.dataCategories) ? data.dataCategories : []);
+        setPublicStatsCategoriesDirty(false);
+      }
     }).catch(() => {
-      if (active) setPublicStatsConsent(false);
+      if (active) {
+        setPublicStatsConsent(false);
+        setPublicStatsCategories([]);
+        setPublicStatsCategoriesDirty(false);
+      }
     });
     return () => { active = false; };
   }, [user]);
 
-  async function updatePublicStatsConsent(enabled: boolean) {
+  function updatePublicStatsCategory(category: string, checked: boolean) {
+    setPublicStatsCategories((current) => checked
+      ? Array.from(new Set([...current, category]))
+      : current.filter((item) => item !== category));
+    setPublicStatsCategoriesDirty(true);
+  }
+
+  async function updatePublicStatsConsent(enabled: boolean, categories = publicStatsCategories) {
     if (!auth?.currentUser || !apiBase) return;
+    if (enabled && categories.length === 0) {
+      setError(t("Выбери хотя бы одну категорию данных.", "Select at least one data category."));
+      return;
+    }
     setPublicStatsConsentBusy(true);
     setError("");
     setMessage("");
@@ -179,11 +201,13 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
       const response = await fetch(apiBase + "/me/player-stats/public-consent", {
         method: "POST",
         headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled }),
+        body: JSON.stringify({ enabled, dataCategories: categories }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || payload.enabled !== enabled) throw new Error("public_stats_consent_update_failed");
       setPublicStatsConsent(enabled);
+      setPublicStatsCategories(Array.isArray(payload.dataCategories) ? payload.dataCategories : categories);
+      setPublicStatsCategoriesDirty(false);
       setMessage(enabled
         ? t("Согласие на публикацию статистики сохранено.", "Consent to publish your statistics has been saved.")
         : t("Публичное отображение статистики отключено.", "Public display of your statistics has been disabled."));
@@ -308,19 +332,25 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
           <small>{t("ПУБЛИЧНЫЙ РЕЙТИНГ", "PUBLIC LEADERBOARD")}</small>
           {publicStatsConsent === null && <p className="account-disclaimer">{t("Загружаем настройку публикации…", "Loading publication setting…")}</p>}
           <p>{t(
-            "Отдельно разрешаю показывать всем посетителям сайта мой игровой ник, ссылку на профиль Steam и статистику: убийства, смерти, K/D, время в игре, собранные ресурсы и PvP-убийства за текущие и прошлые вайпы, а также за всё время. Согласие добровольное; его можно отозвать здесь в любой момент. Без этого согласия данные не выводятся в публичный рейтинг.",
-            "I separately allow the website to show my in-game name, Steam profile link and statistics — kills, deaths, K/D, playtime, gathered resources and PvP kills — for current and previous wipes and all time. This is voluntary and can be withdrawn here at any time. Without this consent, my data is not shown in the public leaderboard."
+            "Отдельное согласие на публикацию. Выбери категории данных самостоятельно. Разрешённые данные используются только для показа в рейтинге Rusty.Lub; проект не передаёт их третьим лицам для других целей. Согласие добровольное и может быть отозвано здесь в любой момент.",
+            "Separate consent for publication. Select the data categories yourself. Permitted data is used only to display the Rusty.Lub leaderboard; the project does not transfer it to third parties for other purposes. Consent is voluntary and can be withdrawn here at any time."
           )}</p>
+          <div className="account-public-stats-categories">
+            <label><input type="checkbox" checked={publicStatsCategories.includes("displayName")} disabled={publicStatsConsent === null || publicStatsConsentBusy} onChange={(event) => updatePublicStatsCategory("displayName", event.target.checked)} /><span>{t("Игровой ник", "In-game name")}</span></label>
+            <label><input type="checkbox" checked={publicStatsCategories.includes("steamProfileLink")} disabled={publicStatsConsent === null || publicStatsConsentBusy} onChange={(event) => updatePublicStatsCategory("steamProfileLink", event.target.checked)} /><span>{t("Ссылка на профиль Steam (SteamID64)", "Steam profile link (SteamID64)")}</span></label>
+            <label><input type="checkbox" checked={publicStatsCategories.includes("gameStatistics")} disabled={publicStatsConsent === null || publicStatsConsentBusy} onChange={(event) => updatePublicStatsCategory("gameStatistics", event.target.checked)} /><span>{t("Игровые показатели: убийства, смерти, K/D, время в игре, ресурсы и PvP-убийства", "Game statistics: kills, deaths, K/D, playtime, resources and PvP kills")}</span></label>
+          </div>
+          {publicStatsConsent === true && publicStatsCategoriesDirty && <button className="btn" type="button" disabled={publicStatsConsentBusy} onClick={() => void updatePublicStatsConsent(true, publicStatsCategories)}>{t("СОХРАНИТЬ ВЫБОР", "SAVE SELECTION")}</button>}
           <label className="account-public-stats-choice">
             <input
               type="checkbox"
               checked={publicStatsConsent === true}
               disabled={publicStatsConsent === null || publicStatsConsentBusy}
-              onChange={(event) => void updatePublicStatsConsent(event.target.checked)}
+              onChange={(event) => void updatePublicStatsConsent(event.target.checked, publicStatsCategories)}
             />
-            <span>{t("Разрешаю публикацию перечисленных данных в публичном рейтинге Rusty.Lub.", "I agree to publish the listed data in the Rusty.Lub public leaderboard.")}</span>
+            <span>{t("Разрешаю публикацию выбранных категорий в публичном рейтинге Rusty.Lub.", "I agree to publish the selected categories in the Rusty.Lub public leaderboard.")}</span>
           </label>
-          <p className="account-disclaimer">{t("Получатель — неопределённый круг посетителей сайта. Согласие на публикацию не является условием входа на сервер или использования аккаунта.", "Recipient: an unlimited audience of website visitors. Consent to publication is not required to join the server or use your account.")}</p>
+          <p className="account-disclaimer">{t("Получатель — все посетители сайта. Публикуются только отмеченные категории; дополнительные ограничения можно направить на почту из Политики конфиденциальности. Согласие не требуется для игры или использования аккаунта.", "Recipient: all website visitors. Only checked categories are published; additional restrictions can be sent to the contact email in the Privacy Policy. Consent is not required to play or use your account.")}</p>
           {error && <p className="form-message form-error" role="alert">{error}</p>}
           {message && <p className="account-message" role="status">{message}</p>}
         </section>
