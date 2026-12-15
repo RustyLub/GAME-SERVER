@@ -309,6 +309,9 @@ async function createOrUpdateSteamUser(steamId64) {
       lastLoginAt: FieldValue.serverTimestamp(),
       ...(displayName ? { displayName } : {}),
       ...(avatarUrl ? { avatarUrl } : {}),
+      ...(profile?.displayName || profile?.avatarUrl
+        ? { steamSyncedAt: FieldValue.serverTimestamp(), steamProfileAttemptAt: FieldValue.serverTimestamp() }
+        : { steamProfileAttemptAt: FieldValue.serverTimestamp() }),
     };
     if (!snapshot.exists) data.createdAt = FieldValue.serverTimestamp();
     transaction.set(profileRef, data, { merge: true });
@@ -530,16 +533,32 @@ app.get("/auth/steam/profile", async (req, res) => {
     const profileRef = db.collection("users").doc(uid);
     let snapshot = await profileRef.get();
     if (!snapshot.exists) return res.status(404).json({ error: "profile_not_found" });
-    // Name and avatar change on Steam, so refresh them when missing or older than an hour.
-    const syncedAt = snapshot.data()?.steamSyncedAt?.toMillis?.() || 0;
-    if (!snapshot.data()?.avatarUrl || !snapshot.data()?.displayName || String(snapshot.data()?.displayName || "").trim().length <= 4 || Date.now() - syncedAt > 300_000) {
+    // Retry incomplete profiles after a cooldown; failed Steam requests must not
+    // be recorded as successful syncs or trigger another request on every page load.
+    const profileData = snapshot.data() || {};
+    const hasDisplayName = typeof profileData.displayName === "string" &&
+      profileData.displayName.trim().length > 0 && profileData.displayName !== "Steam Player";
+    const hasAvatar = typeof profileData.avatarUrl === "string" && profileData.avatarUrl.startsWith("https://");
+    const syncedAt = profileData.steamSyncedAt?.toMillis?.() || 0;
+    const attemptedAt = profileData.steamProfileAttemptAt?.toMillis?.() || 0;
+    const retryAfterMs = 5 * 60 * 1000;
+    const refreshAfterMs = 24 * 60 * 60 * 1000;
+    const missingProfileData = !hasDisplayName || !hasAvatar;
+    const shouldRetryMissingData = missingProfileData && Date.now() - attemptedAt >= retryAfterMs;
+    const shouldRefreshExistingData = !missingProfileData && Date.now() - syncedAt >= refreshAfterMs;
+    if (shouldRetryMissingData || shouldRefreshExistingData) {
+      await profileRef.set({ steamProfileAttemptAt: FieldValue.serverTimestamp() }, { merge: true });
       const fresh = await getSteamProfile(uid.slice("steam_".length));
-      const update = { steamSyncedAt: FieldValue.serverTimestamp() };
+      const update = {};
       if (fresh?.displayName) update.displayName = fresh.displayName;
       if (fresh?.avatarUrl) update.avatarUrl = fresh.avatarUrl;
-      await profileRef.set(update, { merge: true });
       if (fresh?.displayName || fresh?.avatarUrl) {
-        await auth.updateUser(uid, { ...(fresh.displayName ? { displayName: fresh.displayName } : {}), ...(fresh.avatarUrl ? { photoURL: fresh.avatarUrl } : {}) }).catch(() => {});
+        update.steamSyncedAt = FieldValue.serverTimestamp();
+        await profileRef.set(update, { merge: true });
+        await auth.updateUser(uid, {
+          ...(fresh.displayName ? { displayName: fresh.displayName } : {}),
+          ...(fresh.avatarUrl ? { photoURL: fresh.avatarUrl } : {}),
+        }).catch(() => {});
       }
       snapshot = await profileRef.get();
     }
