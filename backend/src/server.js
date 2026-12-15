@@ -807,6 +807,8 @@ app.get("/public/player-stats", async (req, res) => {
         wipeId = meta.data()?.currentWipeId || "";
       }
       if (!wipeId) return res.status(200).json({ scope, wipeId: null, players: [] });
+      const wipeSnapshot = await db.collection(RUST_STATS_WIPES_COLLECTION).doc(wipeId).get();
+      if (!wipeSnapshot.exists) return res.status(200).json({ scope, wipeId, players: [] });
       collection = db.collection(RUST_STATS_WIPES_COLLECTION).doc(wipeId).collection("players");
     }
     const cacheKey = [scope, wipeId, sort, limit].join("|");
@@ -837,6 +839,7 @@ app.get("/public/player-stats", async (req, res) => {
     });
     rows.sort((a, b) => Number(b[sort] || 0) - Number(a[sort] || 0) || a.displayName.localeCompare(b.displayName));
     const payload = { scope, wipeId: wipeId || null, players: rows.slice(0, limit) };
+    if (publicStatsCache.size > 200) publicStatsCache.clear();
     publicStatsCache.set(cacheKey, { expiresAt: Date.now() + 15_000, payload });
     res.setHeader("Cache-Control", "public, max-age=15, stale-while-revalidate=15");
     return res.status(200).json(payload);
@@ -876,18 +879,33 @@ app.post("/me/player-stats/public-consent", async (req, res) => {
     const previousData = previous.data() || {};
     const enabled = req.body.enabled;
     const dataCategories = enabled ? ["displayName", "steamProfileLink", "gameStatistics"] : [];
-    await consentRef.set({
+    const documentVersion = "public-stats-2026-12-15-v1";
+    const documentHash = sha256("Я отдельно разрешаю показывать всем посетителям сайта мой игровой ник, ссылку на профиль Steam и статистику: убийства, смерти, K/D, время в игре, собранные ресурсы и PvP-убийства за текущие и прошлые вайпы, а также за всё время. Согласие добровольное; его можно отозвать здесь в любой момент. Без этого согласия данные не выводятся в публичный рейтинг. I separately allow the website to show my in-game name, Steam profile link and statistics — kills, deaths, K/D, playtime, gathered resources and PvP kills — for current and previous wipes and all time. This is voluntary and can be withdrawn here at any time. Without this consent, my data is not shown in the public leaderboard.");
+    const consentEventRef = db.collection("publicStatsConsentEvents").doc(crypto.randomUUID());
+    const consentBatch = db.batch();
+    consentBatch.set(consentRef, {
       userId: uid,
       steamId64,
       enabled,
       dataCategories,
-      documentVersion: "public-stats-2026-12-15-v1",
-      documentHash: sha256("Я отдельно разрешаю показывать всем посетителям сайта мой игровой ник, ссылку на профиль Steam и статистику: убийства, смерти, K/D, время в игре, собранные ресурсы и PvP-убийства за текущие и прошлые вайпы, а также за всё время. Согласие добровольное; его можно отозвать здесь в любой момент. Без этого согласия данные не выводятся в публичный рейтинг. I separately allow the website to show my in-game name, Steam profile link and statistics — kills, deaths, K/D, playtime, gathered resources and PvP kills — for current and previous wipes and all time. This is voluntary and can be withdrawn here at any time. Without this consent, my data is not shown in the public leaderboard."),
+      documentVersion,
+      documentHash,
       publicId: previousData.publicId || crypto.randomUUID(),
       ...(enabled ? { grantedAt: FieldValue.serverTimestamp(), revokedAt: FieldValue.delete() } : { revokedAt: FieldValue.serverTimestamp() }),
       updatedAt: FieldValue.serverTimestamp(),
       source: "account-public-stats-control",
     }, { merge: true });
+    consentBatch.set(consentEventRef, {
+      userId: uid,
+      steamId64,
+      action: enabled ? "granted" : "withdrawn",
+      dataCategories,
+      documentVersion,
+      documentHash,
+      source: "account-public-stats-control",
+      occurredAt: FieldValue.serverTimestamp(),
+    });
+    await consentBatch.commit();
     publicStatsCache.clear();
 
     const [lifetime, wipePeriods] = await Promise.all([
