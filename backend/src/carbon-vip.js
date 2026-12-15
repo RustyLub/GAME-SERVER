@@ -29,6 +29,7 @@ export function createCarbonVipBridge({
 }) {
   if (!db || typeof db.runTransaction !== "function") throw new TypeError("db.runTransaction is required");
   if (!FieldValue || !Timestamp) throw new TypeError("Firestore FieldValue and Timestamp are required");
+  if (!Number.isFinite(durationMs) || durationMs <= 0) throw new RangeError("durationMs must be positive");
 
   const heartbeatRef = db.collection("system").doc("carbonVipBridge");
 
