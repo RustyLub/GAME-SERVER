@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RustyLubPlayerStats", "Rusty.Lub", "2.0.0")]
+    [Info("RustyLubPlayerStats", "Rusty.Lub", "2.1.0")]
     [Description("Collects Rust player statistics and reliably sends them to the Rusty.Lub website.")]
     public class RustyLubPlayerStats : RustPlugin
     {
@@ -21,6 +21,7 @@ namespace Oxide.Plugins
         private readonly Dictionary<ulong, PlayerBuffer> _buffer = new Dictionary<ulong, PlayerBuffer>();
         private readonly Dictionary<ulong, DateTime> _sessions = new Dictionary<ulong, DateTime>();
         private readonly HashSet<ulong> _lootedContainers = new HashSet<ulong>();
+        private readonly Dictionary<ulong, HashSet<ulong>> _vendingCustomers = new Dictionary<ulong, HashSet<ulong>>();
         private List<Dictionary<string, object>> _queue = new List<Dictionary<string, object>>();
         private Timer _retryTimer;
         private Timer _flushTimer;
@@ -197,6 +198,38 @@ namespace Oxide.Plugins
         private void Add(BasePlayer player, string key)
         {
             Add(player, key, 1);
+        }
+
+        private void AddById(ulong playerId, string displayName, string key, int amount)
+        {
+            if (playerId < 76561197960265728UL || playerId > 76561202255233023UL || amount <= 0) return;
+            PlayerBuffer data;
+            if (!_buffer.TryGetValue(playerId, out data))
+            {
+                data = new PlayerBuffer();
+                _buffer[playerId] = data;
+            }
+            if (!string.IsNullOrEmpty(displayName)) data.DisplayName = displayName;
+            int current;
+            data.Add.TryGetValue(key, out current);
+            data.Add[key] = (int)Math.Min(100000000L, (long)current + amount);
+        }
+
+        private bool IsOilRigArea(Vector3 position)
+        {
+            try
+            {
+                if (TerrainMeta.Path == null || TerrainMeta.Path.Monuments == null) return false;
+                foreach (MonumentInfo monument in TerrainMeta.Path.Monuments)
+                {
+                    if (monument == null) continue;
+                    string name = monument.name ?? "";
+                    if (name.IndexOf("oilrig", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    if (monument.IsInBounds(position)) return true;
+                }
+            }
+            catch { }
+            return false;
         }
 
         private void AddPlaytime(BasePlayer player, DateTime now)
@@ -436,9 +469,12 @@ namespace Oxide.Plugins
                     return;
                 }
 
+                if (IsOilRigArea(victim.transform.position)) Add(victim, "oilrigDeaths");
                 if (!IsValidPlayer(attacker) || attacker.userID == victim.userID) return;
                 Add(attacker, "kills");
                 Add(attacker, "pvpKills");
+                if (IsOilRigArea(attacker.transform.position)) Add(attacker, "oilrigKills");
+                if (attacker.modelState != null && attacker.modelState.waterLevel > 0.5f) Add(attacker, "divingKills");
                 if (info != null && info.isHeadshot) Add(attacker, "headshots");
                 if (info != null && info.IsProjectile())
                 {
@@ -457,6 +493,17 @@ namespace Oxide.Plugins
             }
 
             string prefab = entity.ShortPrefabName ?? "";
+            if (prefab.IndexOf("submarine", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                Add(attacker, "subKills");
+                Add(attacker, "subsDestroyed");
+                return;
+            }
+            if (prefab.IndexOf("boat", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                Add(attacker, "boatsDestroyed");
+                return;
+            }
             if (prefab == "bear" || prefab == "polarbear" || prefab == "boar" ||
                 prefab == "stag" || prefab == "wolf" || prefab == "wolf2" ||
                 prefab == "chicken" || prefab == "horse")
@@ -473,7 +520,12 @@ namespace Oxide.Plugins
         {
             if (!IsValidPlayer(player) || info == null) return;
             BasePlayer attacker = info.InitiatorPlayer;
-            if (!IsValidPlayer(attacker) || attacker.userID == player.userID) return;
+            if (IsValidPlayer(attacker) && attacker.userID == player.userID)
+            {
+                Add(player, "selfWounds");
+                return;
+            }
+            if (!IsValidPlayer(attacker)) return;
             Add(attacker, "wounds");
         }
 
@@ -526,6 +578,21 @@ namespace Oxide.Plugins
             else if (shortname == "sulfur.ore") Add(player, "sulfurOre", amount);
             else if (shortname == "hq.metal.ore") Add(player, "hqmOre", amount);
             else if (shortname == "cloth") Add(player, "cloth", amount);
+            else if (shortname == "leather") Add(player, "leather", amount);
+            else if (shortname == "fat.animal") Add(player, "animalFat", amount);
+            else if (shortname == "bone.fragments") Add(player, "boneFragments", amount);
+            else if (shortname == "yellow.berry") Add(player, "yellowBerry", amount);
+            else if (shortname == "red.berry") Add(player, "redBerry", amount);
+            else if (shortname == "blue.berry") Add(player, "blueBerry", amount);
+            else if (shortname == "green.berry") Add(player, "greenBerry", amount);
+            else if (shortname == "white.berry") Add(player, "whiteBerry", amount);
+            else if (shortname == "mushroom") Add(player, "mushroom", amount);
+            else if (shortname == "pumpkin") Add(player, "pumpkin", amount);
+            else if (shortname == "corn") Add(player, "corn", amount);
+            else if (shortname == "potato") Add(player, "potato", amount);
+            else if (shortname == "wheat") Add(player, "wheat", amount);
+            else if (shortname.StartsWith("flower.")) Add(player, "flowers", amount);
+            else if (shortname == "egg") Add(player, "eggs", amount);
         }
 
         private void OnEntityBuilt(Planner plan, GameObject go)
@@ -535,7 +602,13 @@ namespace Oxide.Plugins
             if (!IsValidPlayer(owner)) return;
             BaseEntity entity = go.ToBaseEntity();
             if (entity == null) return;
-            Add(owner, entity is BuildingBlock ? "blocksPlaced" : "deployablesPlaced");
+            if (entity is BuildingBlock) Add(owner, "blocksPlaced");
+            else
+            {
+                Add(owner, "deployablesPlaced");
+                string shortName = entity.ShortPrefabName ?? "";
+                if (shortName.IndexOf("door", StringComparison.OrdinalIgnoreCase) >= 0) Add(owner, "doorsPlaced");
+            }
         }
 
         private void OnStructureUpgrade(BaseCombatEntity entity, BasePlayer player, BuildingGrade.Enum grade)
@@ -545,7 +618,10 @@ namespace Oxide.Plugins
 
         private void OnRocketLaunched(BasePlayer player, BaseEntity entity)
         {
-            if (IsValidPlayer(player)) Add(player, "rocketsLaunched");
+            if (!IsValidPlayer(player)) return;
+            string prefab = entity == null ? "" : (entity.ShortPrefabName ?? "");
+            if (prefab.IndexOf("hv", StringComparison.OrdinalIgnoreCase) >= 0) Add(player, "hvRocketsLaunched");
+            else Add(player, "rocketsLaunched");
         }
 
         private void OnExplosiveThrown(BasePlayer player, BaseEntity entity)
@@ -572,7 +648,9 @@ namespace Oxide.Plugins
 
         private void OnGrowableGathered(GrowableEntity growable, Item item, BasePlayer player)
         {
-            if (IsValidPlayer(player)) Add(player, "plantsHarvested");
+            if (!IsValidPlayer(player)) return;
+            Add(player, "plantsHarvested");
+            if (item != null && item.info != null) RecordResource(player, item.info.shortname, item.amount);
         }
 
         private void OnFishCatch(Item fish, BaseFishingRod rod, BasePlayer player)
@@ -585,9 +663,64 @@ namespace Oxide.Plugins
             if (crafter != null) Add(crafter.owner, "itemsCrafted");
         }
 
-        private void OnVendingTransaction(VendingMachine machine, BasePlayer buyer)
+        private void OnVendingTransaction(VendingMachine machine, BasePlayer buyer, int sellOrderId, int numberOfTransactions, ItemContainer targetContainer)
         {
-            if (IsValidPlayer(buyer)) Add(buyer, "vendingPurchases");
+            if (!IsValidPlayer(buyer) || numberOfTransactions <= 0) return;
+            Add(buyer, "purchases", numberOfTransactions);
+            Add(buyer, "vendingPurchases", numberOfTransactions);
+            if (machine != null && (machine.ShortPrefabName ?? "").IndexOf("drone", StringComparison.OrdinalIgnoreCase) >= 0)
+                Add(buyer, "dronePurchases", numberOfTransactions);
+        }
+
+        private void OnGiveSoldItem(VendingMachine machine, Item soldItem, BasePlayer buyer)
+        {
+            if (machine == null || soldItem == null || !IsValidPlayer(buyer)) return;
+            Add(buyer, "itemsBought", soldItem.amount);
+            Add(buyer, "itemsReceived", soldItem.amount);
+            ulong ownerId = machine.OwnerID;
+            if (ownerId < 76561197960265728UL || ownerId > 76561202255233023UL) return;
+            AddById(ownerId, "", "sales", 1);
+            AddById(ownerId, "", "itemsSold", soldItem.amount);
+            AddById(ownerId, "", "customers", 1);
+            HashSet<ulong> customers;
+            if (!_vendingCustomers.TryGetValue(ownerId, out customers))
+            {
+                customers = new HashSet<ulong>();
+                _vendingCustomers[ownerId] = customers;
+            }
+            if (customers.Add(buyer.userID)) AddById(ownerId, "", "uniqueCustomers", 1);
+        }
+
+        private void OnPlayerDropActiveItem(BasePlayer player, Item item)
+        {
+            if (IsValidPlayer(player) && item != null) Add(player, "itemsDropped", item.amount);
+        }
+
+        private object OnWireConnect(BasePlayer player, IOEntity entity1, int inputs, IOEntity entity2, int outputs)
+        {
+            if (!IsValidPlayer(player) || entity1 == null || entity2 == null) return null;
+            float distance = Vector3.Distance(entity1.transform.position, entity2.transform.position);
+            Add(player, "wiringMeters", Mathf.Max(1, Mathf.CeilToInt(distance)));
+            return null;
+        }
+
+        private void OnEntityTakeDamage(BaseCombatEntity entity, HitInfo info)
+        {
+            if (entity == null || info == null || !(entity is BuildingBlock)) return;
+            BasePlayer attacker = info.InitiatorPlayer;
+            if (!IsValidPlayer(attacker)) return;
+            string weapon = info.WeaponPrefab == null ? "" : (info.WeaponPrefab.ShortPrefabName ?? "");
+            if (weapon.IndexOf("rocket", StringComparison.OrdinalIgnoreCase) < 0) return;
+            bool online = false;
+            foreach (BasePlayer player in BasePlayer.activePlayerList)
+            {
+                if (player != null && player.IsConnected && Vector3.Distance(player.transform.position, entity.transform.position) <= 100f)
+                {
+                    online = true;
+                    break;
+                }
+            }
+            Add(attacker, online ? "rocketsHitBaseOnline" : "rocketsHitBaseOffline");
         }
 
         [ConsoleCommand("rustylubstats.startwipe")]
