@@ -25,6 +25,18 @@ export function ConnectBox({ server, lang, play = true }: { server: Server; lang
   </div>;
 }
 
+export function BattleMetricsLinks({ lang }: { lang: Lang }) {
+  const en = lang === "en";
+  return <div className="battlemetrics-links" style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 14, marginTop: 22, width: "100%" }}>
+    <a href="https://battlemetrics.ru/game/rust/server/54724752?from=widget" target="_blank" rel="noreferrer" aria-label={en ? "Open Rusty.Lub EU Medium on BattleMetrics" : "Открыть Rusty.Lub EU Medium на BattleMetrics"} style={{ display: "block", width: "100%", maxWidth: 560 }}>
+      <img src="https://battlemetrics.ru/w/560/54724752-light-ff5d6e.svg" alt="Rusty.Lub EU Medium" width="560" style={{ display: "block", width: "100%", maxWidth: 560, height: "auto" }} />
+    </a>
+    <a href="steam://connect/202.36.95.233:26536" aria-label={en ? "Connect to Rusty.Lub EU Medium" : "Подключиться к Rusty.Lub EU Medium"} style={{ display: "inline-block", maxWidth: "100%" }}>
+      <img src="https://battlemetrics.ru/w/connect/54724752-light.svg" alt={en ? "Connect to Rusty.Lub EU Medium" : "Подключиться к Rusty.Lub EU Medium"} style={{ display: "block", width: "auto", maxWidth: "100%", height: 42 }} />
+    </a>
+  </div>;
+}
+
 export function NextWipe({ lang }: { lang: Lang }) {
   const en = lang === "en";
   const wipe = formatNextWipe(en ? "en-GB" : "ru-RU");
@@ -103,6 +115,7 @@ export function ServerShowcase({ server, lang }: { server: Server; lang: Lang })
         <NextWipe lang={lang} />
         <WipeCountdown lang={lang} />
         <ConnectBox server={server} lang={lang} />
+        <BattleMetricsLinks lang={lang} />
       </div>
       <figure className="showcase-map">
         <a href={RUSTMAPS_URL} target="_blank" rel="noreferrer"><img src={RUSTMAPS_EMBED_IMAGE} width="1200" height="1200" alt={en ? "Current server map" : "Текущая карта сервера"} /></a>
@@ -163,6 +176,7 @@ export function Home({ lang }: { lang: Lang }) {
         <NextWipe lang={lang} />
         <WipeCountdown lang={lang} />
         <ConnectBox server={server} lang={lang} play={false} />
+        <BattleMetricsLinks lang={lang} />
       </div>
       <figure className="home-map">
         <a href={prefix + "/servers/" + server.slug}><img src={RUSTMAPS_EMBED_IMAGE} width="1200" height="1200" loading="lazy" alt={en ? "Current server map" : "Текущая карта сервера"} /></a>
