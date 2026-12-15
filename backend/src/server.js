@@ -429,6 +429,34 @@ app.get("/auth/steam/callback", async (req, res) => {
   }
 });
 
+app.get("/auth/steam/profile", async (req, res) => {
+  try {
+    const uid = await authenticatedSteamUid(req);
+    const snapshot = await db.collection("users").doc(uid).get();
+    if (!snapshot.exists) return res.status(404).json({ error: "profile_not_found" });
+    return res.status(200).json(snapshot.data());
+  } catch {
+    return res.status(401).json({ error: "unauthorized" });
+  }
+});
+
+app.post("/auth/steam/profile", async (req, res) => {
+  try {
+    const uid = await authenticatedSteamUid(req);
+    const displayName = typeof req.body?.customDisplayName === "string" ? req.body.customDisplayName.trim() : "";
+    if (displayName.length < 2 || displayName.length > 24) {
+      return res.status(400).json({ error: "invalid_display_name" });
+    }
+    await db.collection("users").doc(uid).set({
+      customDisplayName: displayName,
+      updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+    return res.status(200).json({ ok: true, customDisplayName: displayName });
+  } catch {
+    return res.status(401).json({ error: "unauthorized" });
+  }
+});
+
 app.post("/auth/steam/exchange", async (req, res) => {
   if (!requestFrontendOrigin(req)) return res.sendStatus(403);
   if (!req.is("application/json")) return res.sendStatus(415);
