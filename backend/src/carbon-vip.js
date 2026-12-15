@@ -83,18 +83,18 @@ export function createCarbonVipBridge({
         const processingUntil = millis(data.processingUntil);
         if (Number.isFinite(processingUntil) && processingUntil > now()) return null;
 
-        let expiryMs = millis(data.expiresAt);
+        let expiryMs = data.permanent === true ? Number.POSITIVE_INFINITY : millis(data.expiresAt);
         const patch = {
           processingToken: createToken(),
           processingUntil: Timestamp.fromMillis(now() + leaseMs),
           deliveryAttempts: FieldValue.increment ? FieldValue.increment(1) : (Number(data.deliveryAttempts) || 0) + 1,
           updatedAt: FieldValue.serverTimestamp(),
         };
-        if (data.status === "grant_pending" && !Number.isFinite(expiryMs)) {
+        if (data.status === "grant_pending" && !data.permanent && !Number.isFinite(expiryMs)) {
           expiryMs = now() + durationMs;
           patch.expiresAt = Timestamp.fromMillis(expiryMs);
         }
-        if (data.status === "grant_pending" && expiryMs <= now()) {
+        if (data.status === "grant_pending" && !data.permanent && expiryMs <= now()) {
           transaction.update(doc.ref, {
             status: "revoke_pending",
             revokeToStatus: "expired",
@@ -114,6 +114,9 @@ export function createCarbonVipBridge({
           displayName: data.displayName || "Rusty.Lub Player",
           orderId: data.lastOrderId || data.orderId || doc.id,
           expiresAt: Number.isFinite(expiryMs) ? new Date(expiryMs).toISOString() : null,
+          permanent: data.permanent === true,
+          reason: typeof data.actionReason === "string" ? data.actionReason : "",
+          actionType: typeof data.actionType === "string" ? data.actionType : "",
           leaseToken,
         };
       });
@@ -124,18 +127,21 @@ export function createCarbonVipBridge({
   }
 
   async function listActive() {
-    const snapshot = await db.collection("entitlements")
-      .where("status", "==", "active")
-      .where("expiresAt", ">", Timestamp.fromMillis(now()))
-      .limit(500).get();
-    return snapshot.docs.map((doc) => {
+    const [snapshot, permanentSnapshot] = await Promise.all([
+      db.collection("entitlements").where("status", "==", "active")
+        .where("expiresAt", ">", Timestamp.fromMillis(now())).limit(500).get(),
+      db.collection("entitlements").where("status", "==", "active")
+        .where("permanent", "==", true).limit(500).get(),
+    ]);
+    return [...snapshot.docs, ...permanentSnapshot.docs].map((doc) => {
       const data = doc.data();
       return {
         steamId64: data.steamId64,
         orderId: data.lastOrderId || data.orderId || doc.id,
         expiresAt: data.expiresAt?.toDate?.().toISOString?.() || null,
+        permanent: data.permanent === true,
       };
-    }).filter((item) => typeof item.steamId64 === "string" && item.expiresAt);
+    }).filter((item) => typeof item.steamId64 === "string" && (item.permanent || item.expiresAt));
   }
 
   async function acknowledgeJob(payload) {
@@ -168,7 +174,7 @@ export function createCarbonVipBridge({
       }
 
       if (payload.type === "grant") {
-        if (millis(data.expiresAt) <= now()) {
+        if (data.permanent !== true && millis(data.expiresAt) <= now()) {
           transaction.update(entitlementRef, {
             status: "revoke_pending",
             revokeToStatus: "expired",
@@ -187,7 +193,8 @@ export function createCarbonVipBridge({
           updatedAt: FieldValue.serverTimestamp(),
         });
         if (orderSnapshot?.exists) transaction.update(orderRef, {
-          vipStatus: "active", vipExpiresAt: data.expiresAt || null,
+          vipStatus: "active", vipExpiresAt: data.permanent === true ? null : (data.expiresAt || null),
+          vipPermanent: data.permanent === true,
           vipGrantedAt: FieldValue.serverTimestamp(), vipDeliveryError: FieldValue.delete(),
           updatedAt: FieldValue.serverTimestamp(),
         });
@@ -202,6 +209,12 @@ export function createCarbonVipBridge({
         processingToken: FieldValue.delete(),
         processingUntil: FieldValue.delete(),
         lastDeliveryError: FieldValue.delete(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      if (orderSnapshot?.exists) transaction.update(orderRef, {
+        vipStatus: targetStatus,
+        vipRevokedAt: FieldValue.serverTimestamp(),
+        vipRevocationReason: data.actionReason || null,
         updatedAt: FieldValue.serverTimestamp(),
       });
       return { ok: true, status: targetStatus };
