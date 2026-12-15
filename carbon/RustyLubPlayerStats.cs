@@ -691,11 +691,16 @@ namespace Oxide.Plugins
             string prefab = container.ShortPrefabName ?? "";
             bool airdrop = prefab == "supply_drop";
             if (!airdrop && !prefab.Contains("crate")) return;
-            if (prefab.IndexOf("hackable", StringComparison.OrdinalIgnoreCase) >= 0)
-                Add(player, "cratesFreed");
             ulong id = container.net.ID.Value;
             if (!_lootedContainers.Add(id)) return;
             Add(player, airdrop ? "airdropsLooted" : "cratesLooted");
+        }
+
+        private void OnCrateHackEnd(HackableLockedCrate crate)
+        {
+            if (crate == null || crate.IsDestroyed) return;
+            ulong hackerId = crate.OwnerID;
+            AddById(hackerId, "", "cratesFreed", 1);
         }
 
         private void OnGrowableGathered(GrowableEntity growable, Item item, BasePlayer player)
