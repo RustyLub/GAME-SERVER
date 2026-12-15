@@ -104,7 +104,7 @@ test("Carbon bridge leases a paid grant, acknowledges it, syncs active records a
         orderId: "3fa85f64-5717-4562-b3fc-2c963f66afa6",
         lastOrderId: "3fa85f64-5717-4562-b3fc-2c963f66afa6",
         status: "grant_pending",
-        expiresAt: Timestamp.fromMillis(expiry),
+        expiresAt: new FakeTimestamp(expiry),
       },
     },
   });
