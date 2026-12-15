@@ -574,3 +574,211 @@ main { flex: 1; }
 .header .steam-button { border-color:#c84634; background:#c84634; color:#fff; font-weight:800; }
 .header .steam-button:hover { border-color:#e05a45; background:#e05a45; }
 @media(max-width:620px){.rustoria-announcement{padding:9px 10px}.rustoria-announcement p{line-height:1.35}.rustoria-announcement a{padding:5px 9px}}
+
+
+/* Light appearance — scoped exclusively to the account route */
+.app-shell:has(.rustoria-page) {
+  --account-bg: #f5f6f8;
+  --account-surface: #ffffff;
+  --account-surface-soft: #f8f9fb;
+  --account-border: #e2e5e9;
+  --account-text: #242a33;
+  --account-muted: #78818d;
+  --account-accent: #c6402e;
+  color: var(--account-text);
+  background: var(--account-bg);
+  color-scheme: light;
+}
+body:has(.rustoria-page) {
+  background: #f5f6f8;
+  color: #242a33;
+}
+.app-shell:has(.rustoria-page) .header {
+  background: #fff;
+  border-bottom: 1px solid #e3e6ea;
+  box-shadow: 0 2px 8px rgb(22 30 42 / 4%);
+  color: #252b34;
+}
+.app-shell:has(.rustoria-page) .main-nav a,
+.app-shell:has(.rustoria-page) .nav-group summary {
+  color: #515b68;
+}
+.app-shell:has(.rustoria-page) .main-nav a:hover,
+.app-shell:has(.rustoria-page) .main-nav a[aria-current="page"],
+.app-shell:has(.rustoria-page) .nav-group summary:hover,
+.app-shell:has(.rustoria-page) .nav-group[open] summary {
+  color: #222832;
+}
+.app-shell:has(.rustoria-page) .nav-group > div {
+  border-color: #e1e4e9;
+  background: #fff;
+  box-shadow: 0 12px 30px rgb(20 28 40 / 12%);
+}
+.app-shell:has(.rustoria-page) .nav-group > div a { color: #4b5562; }
+.app-shell:has(.rustoria-page) .nav-group > div a:hover { color: #c6402e; }
+.app-shell:has(.rustoria-page) .language-switch {
+  border-color: #dfe3e8;
+  color: #313944;
+}
+.app-shell:has(.rustoria-page) .mobile-menu {
+  border-color: #dfe3e8;
+  color: #313944;
+}
+.app-shell:has(.rustoria-page) .rustoria-page {
+  min-height: calc(100vh - 76px);
+  background: #f5f6f8;
+  color: #242a33;
+  font-family: var(--body);
+}
+.app-shell:has(.rustoria-page) .rustoria-profile-shell {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.app-shell:has(.rustoria-page) .rustoria-profile-card {
+  grid-template-columns: minmax(0, 1fr) minmax(420px, 1fr);
+  gap: 34px;
+  padding: 38px max(24px, calc((100% - 1240px) / 2));
+  border-bottom: 1px solid #e3e6ea;
+  background: #fff;
+}
+.app-shell:has(.rustoria-page) .rustoria-avatar {
+  border-color: #e0e4e9;
+  background: #eef0f3;
+}
+.app-shell:has(.rustoria-page) .rustoria-avatar-fallback {
+  color: #fff;
+  background: #b8bec8;
+}
+.app-shell:has(.rustoria-page) .rustoria-eyebrow,
+.app-shell:has(.rustoria-page) .rustoria-section-head small,
+.app-shell:has(.rustoria-page) .rustoria-stats-toolbar small,
+.app-shell:has(.rustoria-page) .rustoria-chart-title small {
+  color: #7d8794;
+}
+.app-shell:has(.rustoria-page) .rustoria-profile-title h1,
+.app-shell:has(.rustoria-page) .rustoria-section-head h2 {
+  color: #242a33;
+}
+.app-shell:has(.rustoria-page) .rustoria-clan-chip {
+  border-color: #f0d8d4;
+  background: #fff5f3;
+  color: #bd4434;
+}
+.app-shell:has(.rustoria-page) .rustoria-user-id { color: #78818d; }
+.app-shell:has(.rustoria-page) .rustoria-user-id button { color: #586271; }
+.app-shell:has(.rustoria-page) .rustoria-profile-meta > div {
+  border-color: #e3e6ea;
+  border-radius: 5px;
+  background: #fff;
+}
+.app-shell:has(.rustoria-page) .rustoria-profile-meta small { color: #7d8794; }
+.app-shell:has(.rustoria-page) .rustoria-profile-meta strong { color: #242a33; }
+.app-shell:has(.rustoria-page) .rustoria-profile-meta > div > span:last-child { color: #87909c; }
+.app-shell:has(.rustoria-page) .rustoria-private-pill { color: #687382; }
+.app-shell:has(.rustoria-page) .rustoria-privacy button { color: #424c59; }
+.app-shell:has(.rustoria-page) .rustoria-privacy button:hover { color: #c6402e; }
+.app-shell:has(.rustoria-page) .rustoria-tabs {
+  padding: 0 max(24px, calc((100% - 1240px) / 2));
+  border-bottom: 1px solid #e2e5e9;
+  background: #fff;
+}
+.app-shell:has(.rustoria-page) .rustoria-tabs button { color: #7b8491; }
+.app-shell:has(.rustoria-page) .rustoria-tabs button:hover {
+  color: #252b34;
+  background: #f7f8fa;
+}
+.app-shell:has(.rustoria-page) .rustoria-tabs button.active {
+  color: #252b34;
+  background: #f7f8fa;
+}
+.app-shell:has(.rustoria-page) .rustoria-content {
+  min-height: 430px;
+  padding: 34px max(24px, calc((100% - 1240px) / 2)) 52px;
+  background: #f5f6f8;
+}
+.app-shell:has(.rustoria-page) .rustoria-preview-toggle { color: #5e6876; }
+.app-shell:has(.rustoria-page) .rustoria-toggle-track { background: #cbd1d9; }
+.app-shell:has(.rustoria-page) .rustoria-toggle-track:after { background: #fff; }
+.app-shell:has(.rustoria-page) .rustoria-preview-toggle input:checked + .rustoria-toggle-track { background: #c6402e; }
+.app-shell:has(.rustoria-page) .rustoria-hidden {
+  border-color: #e3e6eb;
+  border-radius: 6px;
+  background: #fff;
+}
+.app-shell:has(.rustoria-page) .rustoria-lock {
+  border-color: #e0e4e9;
+  background: #f6f7f9;
+  color: #697483;
+}
+.app-shell:has(.rustoria-page) .rustoria-hidden h3 { color: #303844; }
+.app-shell:has(.rustoria-page) .rustoria-hidden p { color: #7b8592; }
+.app-shell:has(.rustoria-page) .rustoria-stats-toolbar > div,
+.app-shell:has(.rustoria-page) .rustoria-stat-grid article,
+.app-shell:has(.rustoria-page) .rustoria-chart-card,
+.app-shell:has(.rustoria-page) .rustoria-member {
+  border-color: #e2e6eb;
+  border-radius: 5px;
+  background: #fff;
+}
+.app-shell:has(.rustoria-page) .rustoria-stats-toolbar strong,
+.app-shell:has(.rustoria-page) .rustoria-stat-grid strong,
+.app-shell:has(.rustoria-page) .rustoria-chart-title h3,
+.app-shell:has(.rustoria-page) .rustoria-member strong { color: #252c36; }
+.app-shell:has(.rustoria-page) .rustoria-stat-grid small { color: #778290; }
+.app-shell:has(.rustoria-page) .rustoria-chart-title > span { color: #7c8693; }
+.app-shell:has(.rustoria-page) .rustoria-bars {
+  border-bottom-color: #e0e4e9;
+  background: repeating-linear-gradient(to bottom,transparent 0,transparent 35px,#edf0f3 36px);
+}
+.app-shell:has(.rustoria-page) .rustoria-chart-labels { color: #87909c; }
+.app-shell:has(.rustoria-page) .rustoria-table th {
+  border-bottom-color: #e2e6eb;
+  color: #7a8491;
+}
+.app-shell:has(.rustoria-page) .rustoria-table td {
+  border-bottom-color: #edf0f3;
+  color: #414b58;
+}
+.app-shell:has(.rustoria-page) .rustoria-table tbody tr:hover { background: #f7f8fa; }
+.app-shell:has(.rustoria-page) .rustoria-count {
+  border-color: #e0e4e9;
+  color: #6d7785;
+  background: #fff;
+}
+.app-shell:has(.rustoria-page) .rustoria-member-avatar {
+  background: #edf0f4;
+  color: #596473;
+}
+.app-shell:has(.rustoria-page) .rustoria-member small { color: #7e8895; }
+.app-shell:has(.rustoria-page) .rustoria-member > span { color: #87909c; }
+.app-shell:has(.rustoria-page) .rustoria-footer {
+  width: 100%;
+  padding: 22px max(24px, calc((100% - 1240px) / 2)) 34px;
+  border-top: 1px solid #e2e5e9;
+  background: #fff;
+  color: #7b8591;
+}
+.app-shell:has(.rustoria-page) .rustoria-footer a { color: #65707d; }
+.app-shell:has(.rustoria-page) .rustoria-footer a:hover { color: #c6402e; }
+.app-shell:has(.rustoria-page) .rustoria-cookie {
+  border-color: #e0e4e9;
+  background: #fff;
+  box-shadow: 0 8px 28px rgb(24 32 44 / 14%);
+}
+.app-shell:has(.rustoria-page) .rustoria-cookie p { color: #4d5866; }
+.app-shell:has(.rustoria-page) .rustoria-cookie button { background: #c6402e; }
+@media (max-width: 900px) {
+  .app-shell:has(.rustoria-page) .rustoria-profile-card { grid-template-columns: 1fr; }
+}
+@media (max-width: 620px) {
+  .app-shell:has(.rustoria-page) .rustoria-profile-card { padding: 22px 16px; }
+  .app-shell:has(.rustoria-page) .rustoria-tabs { padding: 0 8px; }
+  .app-shell:has(.rustoria-page) .rustoria-content { padding: 22px 14px 34px; }
+  .app-shell:has(.rustoria-page) .rustoria-footer { padding: 20px 14px 30px; }
+}
