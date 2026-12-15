@@ -66,7 +66,6 @@ const VIP_PRICE_RUB = Number(process.env.VIP_PRICE_RUB || 0);
 const PLATEGA_PAYMENT_METHOD = Number(process.env.PLATEGA_PAYMENT_METHOD || 2);
 const VIP_SCHEDULER_SERVICE_ACCOUNT = process.env.VIP_SCHEDULER_SERVICE_ACCOUNT?.trim() || "";
 const CARBON_SYNC_SECRET = process.env.CARBON_SYNC_SECRET || "";
-const VIP_DEMO_SECRET = process.env.VIP_DEMO_SECRET || "";
 const LEGAL_DETAILS_COMPLETE = process.env.LEGAL_DETAILS_COMPLETE === "true";
 const googleAuthClient = new OAuth2Client();
 
@@ -1474,50 +1473,6 @@ app.post("/internal/carbon/ack", async (req, res) => {
   } catch (error) {
     console.error("Carbon VIP acknowledgement failed:", error?.message || "unknown error");
     return res.status(503).json({ error: "carbon_ack_unavailable" });
-  }
-});
-
-app.post("/internal/vip/demo-grant", async (req, res) => {
-  if (!VIP_DEMO_SECRET || VIP_DEMO_SECRET.length < 32) return res.sendStatus(404);
-  if (!constantTimeEqual(VIP_DEMO_SECRET, String(req.headers["x-vip-demo-secret"] || ""))) return res.sendStatus(401);
-  if (CARBON_SYNC_SECRET.length < 32 || !await carbonVipBridge.isOnline()) return res.status(503).json({ error: "carbon_bridge_offline" });
-  const steamId64 = String(req.body?.steamId64 || "");
-  if (!/^\d{17}$/.test(steamId64) || BigInt(steamId64) < 76561197960265728n || BigInt(steamId64) > 76561202255233023n) return res.status(400).json({ error: "invalid_steam_id" });
-  try {
-    const uid = "steam_" + steamId64;
-    const profile = await db.collection("users").doc(uid).get();
-    const displayName = String(req.body?.displayName || profile.data()?.customDisplayName || profile.data()?.displayName || "Rusty.Lub Player").slice(0, 64);
-    const userEntitlements = await db.collection("entitlements").where("userId", "==", uid).limit(20).get();
-    const existingEntitlementDoc = [...userEntitlements.docs].sort((a, b) =>
-      (b.data()?.expiresAt?.toMillis?.() || 0) - (a.data()?.expiresAt?.toMillis?.() || 0))[0];
-    const entitlementRef = existingEntitlementDoc?.ref || db.collection("entitlements").doc("steam_" + steamId64);
-    const expiresAt = await db.runTransaction(async (transaction) => {
-      const snapshot = await transaction.get(entitlementRef);
-      const current = snapshot.exists ? snapshot.data() : {};
-      if (current.status === "suspended" ||
-          (current.status === "revoke_pending" && ["suspended", "revoked"].includes(current.revokeToStatus))) throw new Error("vip_suspended");
-      const currentExpiry = current.expiresAt?.toMillis?.();
-      const base = Number.isFinite(currentExpiry) && currentExpiry > Date.now() ? currentExpiry : Date.now();
-      const nextExpiry = Timestamp.fromMillis(base + VIP_DURATION_MS);
-      transaction.set(entitlementRef, {
-        userId: uid, steamId64, displayName,
-        orderId: current.orderId || crypto.randomUUID(),
-        lastOrderId: crypto.randomUUID(),
-        status: "grant_pending", expiresAt: nextExpiry,
-        revokeToStatus: FieldValue.delete(), processingToken: FieldValue.delete(),
-        processingUntil: FieldValue.delete(), lastDeliveryError: FieldValue.delete(),
-        source: "admin_demo", updatedAt: FieldValue.serverTimestamp(),
-        ...(snapshot.exists ? {} : { createdAt: FieldValue.serverTimestamp() }),
-      }, { merge: true });
-      return nextExpiry.toDate().toISOString();
-    });
-    await db.collection("vipDemoGrants").doc(crypto.randomUUID()).set({
-      steamId64, userId: uid, expiresAt, createdAt: FieldValue.serverTimestamp(), source: "admin_demo",
-    });
-    return res.status(202).json({ ok: true, steamId64, status: "grant_pending", expiresAt });
-  } catch (error) {
-    return res.status(error?.message === "vip_suspended" ? 409 : 503)
-      .json({ error: error?.message === "vip_suspended" ? "vip_suspended" : "demo_grant_failed" });
   }
 });
 
