@@ -64,7 +64,7 @@ export function validateServerInput(input) {
       return url.protocol === "https:" && !url.username && !url.password;
     } catch { return false; }
   };
-  if (!name || !/^(?:\d{1,3}\.){3}\d{1,3}$/.test(address) ||
+  if (!name || !validAddress ||
       !Number.isInteger(port) || port < 1 || port > 65535 ||
       !Number.isInteger(teamLimit) || teamLimit < 1 || teamLimit > 12 ||
       !Number.isInteger(slots) || slots < 1 || slots > 500 ||
