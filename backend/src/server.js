@@ -630,6 +630,22 @@ app.get("/admin/users", async (req, res) => {
       .limit(pageSize);
     if (rawCursor) usersQuery = usersQuery.startAfter(rawCursor);
     const snapshot = await usersQuery.get();
+    const entitlementSnapshot = await db.collection("entitlements")
+      .where("status", "in", ["active", "grant_pending", "revoke_pending"])
+      .limit(1000).get();
+    const entitlementByUser = new Map();
+    for (const entitlementDoc of entitlementSnapshot.docs) {
+      const entitlement = entitlementDoc.data() || {};
+      const current = entitlementByUser.get(entitlement.userId);
+      const expiry = entitlement.expiresAt?.toMillis?.() || 0;
+      if (!current || expiry > current.expiry) {
+        entitlementByUser.set(entitlement.userId, {
+          status: entitlement.status || "unknown",
+          expiresAt: entitlement.expiresAt?.toDate?.()?.toISOString?.() || null,
+          expiry,
+        });
+      }
+    }
     const users = await Promise.all(snapshot.docs.map(async (document) => {
       const data = document.data() || {};
       let authUser = null;
@@ -643,7 +659,12 @@ app.get("/admin/users", async (req, res) => {
       const nickname = typeof data.displayName === "string" && data.displayName.trim()
         ? data.displayName.trim()
         : (typeof authUser?.displayName === "string" ? authUser.displayName : "Steam Player");
-      return { steamId64, nickname, registeredAt, lastAuthorizedAt };
+      const vip = entitlementByUser.get(document.id) || null;
+      return {
+        steamId64, nickname, registeredAt, lastAuthorizedAt,
+        vipStatus: vip?.status || null,
+        vipExpiresAt: vip?.expiresAt || null,
+      };
     }));
     return res.status(200).json({
       users,
@@ -652,6 +673,38 @@ app.get("/admin/users", async (req, res) => {
   } catch (error) {
     console.error("Admin user list failed:", error?.message || "unknown error");
     return res.status(500).json({ error: "user_list_failed" });
+  }
+});
+
+app.get("/admin/users/:steamId64/vip-status", async (req, res) => {
+  let adminUid;
+  try {
+    adminUid = await authenticatedSteamUid(req);
+  } catch {
+    return res.status(401).json({ error: "unauthorized" });
+  }
+  if (!isOwnerUid(adminUid)) return res.sendStatus(403);
+
+  const steamId64 = String(req.params.steamId64 || "");
+  if (!/^\\d{17}$/.test(steamId64) ||
+      BigInt(steamId64) < 76561197960265728n ||
+      BigInt(steamId64) > 76561202255233023n) {
+    return res.status(400).json({ error: "invalid_steam_id" });
+  }
+  try {
+    const snapshot = await db.collection("entitlements")
+      .where("userId", "==", "steam_" + steamId64).limit(20).get();
+    const latest = [...snapshot.docs].sort((a, b) =>
+      (b.data()?.expiresAt?.toMillis?.() || 0) - (a.data()?.expiresAt?.toMillis?.() || 0))[0];
+    if (!latest) return res.status(200).json({ status: null, expiresAt: null });
+    const data = latest.data() || {};
+    return res.status(200).json({
+      status: data.status || "unknown",
+      expiresAt: data.expiresAt?.toDate?.()?.toISOString?.() || null,
+    });
+  } catch (error) {
+    console.error("Admin VIP status lookup failed:", error?.message || "unknown error");
+    return res.status(503).json({ error: "admin_vip_status_failed" });
   }
 });
 
