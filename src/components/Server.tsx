@@ -57,8 +57,9 @@ export function BattleMetricsLinks({ lang }: { lang: Lang }) {
 
 export function NextWipe({ lang }: { lang: Lang }) {
   const en = lang === "en";
-  const { wipes } = usePublicSiteConfig();
+  const { wipes, hasWipeRecords } = usePublicSiteConfig();
   const remote = wipes[0];
+  if (!remote && hasWipeRecords) return <p className="next-wipe">{en ? "No upcoming wipe is scheduled." : "Следующий вайп пока не запланирован."}</p>;
   if (remote) {
     const label = remoteWipeLabel(remote, en ? "en-GB" : "ru-RU");
     return <p className="next-wipe">{en ? (remote.type === "global" ? "Next Global wipe: " : "Next map wipe: ") : (remote.type === "global" ? "Следующий Global wipe: " : "Следующий вайп карты: ")}<strong>{label.date}, {label.time} {en ? "Moscow time" : "МСК"}</strong></p>;
@@ -70,7 +71,7 @@ export function NextWipe({ lang }: { lang: Lang }) {
 // Rendered only in the browser, so the prerendered page never shows a stale number.
 export function WipeCountdown({ lang }: { lang: Lang }) {
   const en = lang === "en";
-  const { wipes } = usePublicSiteConfig();
+  const { wipes, hasWipeRecords } = usePublicSiteConfig();
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => {
     const update = () => setNow(new Date());
@@ -78,7 +79,7 @@ export function WipeCountdown({ lang }: { lang: Lang }) {
     const timer = window.setInterval(update, 1_000);
     return () => window.clearInterval(timer);
   }, []);
-  if (!now) return null;
+  if (!now || (hasWipeRecords && !wipes.length)) return null;
   const wipe = getNextWipe(now);
   const target = wipes[0]?.scheduledAt ?? (wipe.date.getTime() + (wipe.hour - 3) * 3_600_000);
   const totalSeconds = Math.max(0, Math.floor((target - now.getTime()) / 1_000));
@@ -95,6 +96,7 @@ export function WipeBanner({ lang, href }: { lang: Lang; href: string }) {
   const en = lang === "en";
   const { wipes } = usePublicSiteConfig();
   const remote = wipes[0];
+  if (!remote && hasWipeRecords) return null;
   if (remote) {
     const label = remoteWipeLabel(remote, en ? "en-GB" : "ru-RU");
     return <a className="wipe-banner" href={href}>{en ? (remote.type === "global" ? "Next Global wipe: " : "Next map wipe: ") : (remote.type === "global" ? "Следующий Global wipe: " : "Следующий вайп карты: ")}{label.date}, {label.time} {en ? "Moscow time" : "МСК"}</a>;
@@ -180,13 +182,13 @@ export function WipeDays({ lang }: { lang: Lang }) {
 export function UpcomingWipes({ lang }: { lang: Lang }) {
   const en = lang === "en";
   const { wipes } = usePublicSiteConfig();
-  const fallback = getUpcomingWipes(6);
+  const fallback = hasWipeRecords ? [] : getUpcomingWipes(6);
   const format = new Intl.DateTimeFormat(en ? "en-GB" : "ru-RU", {
     weekday: "long", day: "numeric", month: "long", timeZone: "UTC",
   });
   return <div className="upcoming-wipes">
     <h2>{en ? "Coming dates" : "Ближайшие даты"}</h2>
-    <ul>{wipes.length ? wipes.map(wipe => {
+    {hasWipeRecords && !wipes.length ? <p>{en ? "No upcoming wipes are scheduled." : "Предстоящих вайпов пока нет."}</p> : <ul>{wipes.length ? wipes.map(wipe => {
       const label = remoteWipeLabel(wipe, en ? "en-GB" : "ru-RU");
       return <li key={wipe.id}>
         <span>{label.date}, {label.time} {en ? "Moscow time" : "МСК"}</span>
