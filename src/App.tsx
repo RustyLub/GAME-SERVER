@@ -18,15 +18,17 @@ const ruNav: readonly NavEntry[] = [
   ["/", "Главная"],
   { label: "Серверы", items: [["/servers", "Серверы"], ["/leaderboards", "Статистика"], ["/wipes", "Расписание вайпов"], ["/leaderboards", "Кланы"]] },
   ["/store", "Магазин"],
-  { label: "Сообщество", items: [["/community", "Сообщество"], ["/rules", "Правила"], ["/link", "Привязка аккаунтов"]] },
-  { label: "Поддержка", items: [["/support", "Поддержка"], ["/support", "Discord"]] },
+  { label: "Официальные площадки", items: [["/community", "Все площадки"]] },
+  { label: "Игрокам", items: [["/rules", "Правила"], ["/link", "Привязка аккаунтов"]] },
+  { label: "Поддержка", items: [["/support", "Поддержка"]] },
 ];
 const enNav: readonly NavEntry[] = [
   ["/", "Home"],
   { label: "Servers", items: [["/servers", "Servers"], ["/leaderboards", "Leaderboards"], ["/wipes", "Wipe schedule"], ["/leaderboards", "Clans"]] },
   ["/store", "Store"],
-  { label: "Community", items: [["/community", "News"], ["/rules", "Rules"], ["/link", "Link Accounts"]] },
-  { label: "Support", items: [["/support", "Support"], ["/support", "Discord"]] },
+  { label: "Official platforms", items: [["/community", "All platforms"]] },
+  { label: "Players", items: [["/rules", "Rules"], ["/link", "Link Accounts"]] },
+  { label: "Support", items: [["/support", "Support"]] },
 ];
 function App({ initialPath }: { initialPath?: string } = {}) {
   const getPath = () => initialPath ?? (typeof window !== "undefined" ? window.location.pathname.replace(/\/$/, "") || "/" : "/");
