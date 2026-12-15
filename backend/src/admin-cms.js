@@ -100,14 +100,14 @@ function validateWipeInput(input) {
 
 async function syncNextWipeFlags(db, batch, serverId, changedId, changedWipe, deleting = false) {
   const snapshot = await db.collection("wipes").where("serverId", "==", serverId)
-    .where("status", "==", "scheduled").get();
+    .where("status", "in", ["scheduled", "postponed"]).get();
   const candidates = snapshot.docs
     .filter(doc => doc.id !== changedId)
     .map(doc => ({
       id: doc.id,
       scheduledAt: doc.data()?.scheduledAt?.toMillis?.() ?? doc.data()?.scheduledAt ?? 0,
     }));
-  if (!deleting && changedWipe?.status === "scheduled") {
+  if (!deleting && changedWipe?.status !== "completed") {
     candidates.push({ id: changedId, scheduledAt: changedWipe.scheduledAt });
   }
   candidates.sort((a, b) => a.scheduledAt - b.scheduledAt);
@@ -116,7 +116,7 @@ async function syncNextWipeFlags(db, batch, serverId, changedId, changedWipe, de
     const shouldBeNext = doc.id === nextId;
     if (doc.data()?.isNext !== shouldBeNext) batch.update(doc.ref, { isNext: shouldBeNext });
   }
-  if (!deleting && changedWipe) changedWipe.isNext = changedWipe.status === "scheduled" && changedId === nextId;
+  if (!deleting && changedWipe) changedWipe.isNext = changedWipe.status !== "completed" && changedId === nextId;
   return nextId;
 }
 
@@ -186,7 +186,7 @@ export function createAdminCmsRouter({
     try {
       const [serverDoc, wipesSnapshot, serverStatus] = await Promise.all([
         db.collection("servers").doc(SERVER_ID).get(),
-        db.collection("wipes").where("serverId", "==", SERVER_ID).where("status", "==", "scheduled").orderBy("scheduledAt", "asc").limit(1).get(),
+        db.collection("wipes").where("serverId", "==", SERVER_ID).where("status", "in", ["scheduled", "postponed"]).orderBy("scheduledAt", "asc").limit(1).get(),
         getServerStatus().catch(() => ({ online: null, available: false })),
       ]);
       const server = { ...defaultServer, ...(serverDoc.data() || {}), id: SERVER_ID };
