@@ -27,11 +27,13 @@ export function ConnectBox({ server, lang, play = true }: { server: Server; lang
 
 export function BattleMetricsLinks({ lang }: { lang: Lang }) {
   const en = lang === "en";
-  return <div className="battlemetrics-links" style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 14, marginTop: 22, width: "100%" }}>
-    <a href="https://battlemetrics.ru/game/rust/server/54724752?from=widget" target="_blank" rel="noreferrer" aria-label={en ? "Open Rusty.Lub EU Medium on BattleMetrics" : "Открыть Rusty.Lub EU Medium на BattleMetrics"} style={{ display: "block", width: "100%", maxWidth: 560 }}>
+  return <div className="battlemetrics-links" style={{ display: "flex", flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 14, marginTop: 22, width: "100%" }}>
+    <a href="https://battlemetrics.ru/game/rust/server/54724752?from=widget" target="_blank" rel="noreferrer" aria-label={en ? "Open Rusty.Lub EU Medium on BattleMetrics" : "Открыть Rusty.Lub EU Medium на BattleMetrics"} style={{ display: "block", flex: "1 1 320px", width: "100%", maxWidth: 560 }}>
       <img src="https://battlemetrics.ru/w/560/54724752-light-ff5d6e.svg" alt="Rusty.Lub EU Medium" width="560" style={{ display: "block", width: "100%", maxWidth: 560, height: "auto" }} />
     </a>
-
+    <a href={"steam://connect/" + SITE_CONFIG.server.address} aria-label={en ? "Connect to Rusty.Lub EU Medium" : "Подключиться к Rusty.Lub EU Medium"} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "0 0 auto" }}>
+      <img src="https://battlemetrics.ru/w/connect/54724752-light.svg" alt={en ? "Connect" : "Подключиться"} width="160" style={{ display: "block", width: 160, maxWidth: "100%", height: "auto" }} />
+    </a>
   </div>;
 }
 
@@ -183,6 +185,12 @@ export function ServerOverview({ server, lang }: { server: Server; lang: Lang })
     <div className="server-overview-battlemetrics">
       <BattleMetricsLinks lang={lang} />
     </div>
+    <figure className="server-overview-map">
+      <a href={RUSTMAPS_URL} target="_blank" rel="noreferrer">
+        <img src={RUSTMAPS_EMBED_IMAGE} width="1200" height="1200" loading="lazy" alt={en ? "Rusty.Lub current server map on RustMaps" : "Мини-карта Rusty.Lub на RustMaps"} />
+      </a>
+      <figcaption><a href={RUSTMAPS_URL} target="_blank" rel="noreferrer">{en ? "Open full map on RustMaps" : "Открыть полную карту на RustMaps"}</a></figcaption>
+    </figure>
   </article>;
 }
 
