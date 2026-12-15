@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 
 type Scope = "current" | "alltime";
 type Sort = "kills" | "deaths" | "playtimeSeconds" | "resourcesGathered" | "pvpKills";
-type Player = { publicId: string; steamId64?: string; displayName: string; kills: number | null; deaths: number | null; kd: number | null; playtimeSeconds: number | null; resourcesGathered: number | null; pvpKills: number | null };
+type Player = { steamId64?: string; displayName: string; kills: number | null; deaths: number | null; kd: number | null; playtimeSeconds: number | null; resourcesGathered: number | null; pvpKills: number | null };
 type Wipe = { wipeId: string; kind: string; label: string; startedAt: string | null };
 type StatsResponse = { scope: Scope; wipeId: string | null; players: Player[] };
 type Props = { lang: "ru" | "en" };
@@ -94,7 +94,7 @@ export default function PlayerLeaderboard({ lang }: Props) {
       : players.length === 0 ? <div className="server-card stats-message">{t.empty}</div>
       : <div className="stats-table-wrap"><table className="stats-table">
           <thead><tr><th>{t.rank}</th><th>{t.player}</th><th>{t.kills}</th><th>{t.deaths}</th><th>{t.kd}</th><th>{t.playtime}</th><th>{t.resources}</th><th>{t.pvp}</th></tr></thead>
-          <tbody>{players.map((player, index) => <tr key={player.publicId}>
+          <tbody>{players.map((player, index) => <tr key={player.steamId64 || player.displayName + "-" + index}>
             <td className="stats-rank">{index + 1}</td>
             <td>{player.steamId64
               ? <a href={"https://steamcommunity.com/profiles/" + player.steamId64} target="_blank" rel="noreferrer">{player.displayName === "__anonymous__" ? t.anonymous : player.displayName}</a>
