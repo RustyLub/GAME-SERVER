@@ -38,6 +38,8 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [publicStatsConsent, setPublicStatsConsent] = useState<boolean | null>(null);
+  const [publicStatsConsentBusy, setPublicStatsConsentBusy] = useState(false);
 
   useEffect(() => {
     if (!apiBase) return;
@@ -123,7 +125,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
 
   useEffect(() => {
     if (!user || !db) {
-      setProfile({}); setOrders([]); setVipEntitlement(null);
+      setProfile({}); setOrders([]); setVipEntitlement(null); setPublicStatsConsent(null);
       return;
     }
     let active = true;
@@ -153,8 +155,44 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
       .then((response) => response.ok ? response.json() : null)
       .then((data) => { if (active) setVipEntitlement(data?.entitlement || null); })
       .catch(() => { if (active) setVipEntitlement(null); });
+    user.getIdToken().then((token) => fetch(apiBase + "/me/player-stats/public-consent", {
+      headers: { Authorization: "Bearer " + token },
+      cache: "no-store",
+    })).then(async (response) => {
+      if (!response.ok) throw new Error("public_stats_consent_unavailable");
+      return response.json();
+    }).then((data: { enabled?: boolean }) => {
+      if (active) setPublicStatsConsent(data.enabled === true);
+    }).catch(() => {
+      if (active) setPublicStatsConsent(false);
+    });
     return () => { active = false; };
   }, [user]);
+
+  async function updatePublicStatsConsent(enabled: boolean) {
+    if (!auth?.currentUser || !apiBase) return;
+    setPublicStatsConsentBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const token = await auth.currentUser.getIdToken();
+      const response = await fetch(apiBase + "/me/player-stats/public-consent", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload.enabled !== enabled) throw new Error("public_stats_consent_update_failed");
+      setPublicStatsConsent(enabled);
+      setMessage(enabled
+        ? t("Согласие на публикацию статистики сохранено.", "Consent to publish your statistics has been saved.")
+        : t("Публичное отображение статистики отключено.", "Public display of your statistics has been disabled."));
+    } catch {
+      setError(t("Не удалось изменить настройку публичной статистики. Попробуй ещё раз.", "Could not update the public statistics setting. Please try again."));
+    } finally {
+      setPublicStatsConsentBusy(false);
+    }
+  }
 
   function loginWithSteam() {
     if (!apiBase) {
@@ -266,6 +304,23 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     ordersPanel={      <section className="account-orders-panel">
         <section className="account-vip"><small>{t("RUSTY.LUB STORE", "RUSTY.LUB STORE")}</small><h2>VIP QUEUE PASS · 7 {t("ДНЕЙ", "DAYS")}</h2><p>{t("Штатное право пропуска очереди Rust. Без предметов, повышенных рейтов и игровых плагинов. Свободный слот не гарантируется.", "Native Rust queue-skip permission. No items, boosted rates or game plugins. A free slot is not guaranteed.")}</p>{vipEntitlement?.status === "active" && vipEntitlement.expiresAt ? <p className="vip-entitlement-status">{t("АКТИВЕН ДО", "ACTIVE UNTIL")} {new Date(vipEntitlement.expiresAt).toLocaleString(en ? "en-GB" : "ru-RU")}</p> : vipEntitlement && !["expired", "revoked"].includes(vipEntitlement.status) ? <p className="vip-entitlement-status">{t("СТАТУС ПРОПУСКА", "PASS STATUS")}: {statusLabel(vipEntitlement.status, en)}</p> : null}{vipConfig?.enabled ? <button className="btn btn-red" type="button" onClick={purchaseVip} disabled={busy || vipEntitlement?.status === "active"}>{t("КУПИТЬ ЗА", "BUY FOR")} {vipConfig.price} {vipConfig.currency}</button> : <p className="account-disclaimer">{t("Покупка пока недоступна.", "Checkout is not available yet.")}</p>}</section>
         <section className="account-orders"><small>{t("ИСТОРИЯ ЗАКАЗОВ", "ORDER HISTORY")}</small>{orders.length ? orders.map((order) => <div className="account-order" key={order.id}><span>#{order.id.slice(0, 10)}</span><b>{order.amount != null ? order.amount + " " + (order.currency || "RUB") : "—"}</b><em>{statusLabel(order.status, en)}</em>{order.createdAt?.toDate && <time>{order.createdAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")}</time>}</div>) : <p>{t("Заказов пока нет.", "No orders yet.")}</p>}</section>
+        <section className="account-public-stats">
+          <small>{t("ПУБЛИЧНЫЙ РЕЙТИНГ", "PUBLIC LEADERBOARD")}</small>
+          <p>{t(
+            "Отдельно разрешаю показывать всем посетителям сайта мой игровой ник, ссылку на профиль Steam и статистику: убийства, смерти, K/D, время в игре, собранные ресурсы и PvP-убийства за текущие и прошлые вайпы, а также за всё время. Согласие добровольное; его можно отозвать здесь в любой момент. Без этого согласия данные не выводятся в публичный рейтинг.",
+            "I separately allow the website to show my in-game name, Steam profile link and statistics — kills, deaths, K/D, playtime, gathered resources and PvP kills — for current and previous wipes and all time. This is voluntary and can be withdrawn here at any time. Without this consent, my data is not shown in the public leaderboard."
+          )}</p>
+          <label className="account-public-stats-choice">
+            <input
+              type="checkbox"
+              checked={publicStatsConsent === true}
+              disabled={publicStatsConsent === null || publicStatsConsentBusy}
+              onChange={(event) => void updatePublicStatsConsent(event.target.checked)}
+            />
+            <span>{t("Разрешаю публикацию перечисленных данных в публичном рейтинге Rusty.Lub.", "I agree to publish the listed data in the Rusty.Lub public leaderboard.")}</span>
+          </label>
+          <p className="account-disclaimer">{t("Получатель — неопределённый круг посетителей сайта. Согласие на публикацию не является условием входа на сервер или использования аккаунта.", "Recipient: an unlimited audience of website visitors. Consent to publication is not required to join the server or use your account.")}</p>
+        </section>
       </section>}
   />;
 
