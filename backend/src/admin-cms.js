@@ -317,15 +317,16 @@ export function createPublicSiteConfigHandler(db) {
   };
   return async (_req, res) => {
     try {
-      const [serverSnapshot, wipesSnapshot] = await Promise.all([
+      const [serverSnapshot, wipesSnapshot, anyWipeSnapshot] = await Promise.all([
         db.collection("servers").doc(SERVER_ID).get(),
         db.collection("wipes").where("serverId", "==", SERVER_ID)
           .where("status", "==", "scheduled").orderBy("scheduledAt", "asc").limit(12).get(),
+        db.collection("wipes").where("serverId", "==", SERVER_ID).limit(1).get(),
       ]);
       const server = { ...fallback, ...(serverSnapshot.data() || {}), id: SERVER_ID };
       const wipes = wipesSnapshot.docs.map(serializeDoc);
       res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=30");
-      return res.json({ server, wipes, timezone: MOSCOW_TZ });
+      return res.json({ server, wipes, hasWipeRecords: !anyWipeSnapshot.empty, timezone: MOSCOW_TZ });
     } catch (error) {
       console.error("Public site config failed:", error?.message || "unknown error");
       return res.status(503).json({ error: "site_config_unavailable" });
