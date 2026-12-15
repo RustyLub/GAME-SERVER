@@ -6,7 +6,12 @@ import { auth, db } from "./lib/firebase";
 import RustoriaProfile from "./components/RustoriaProfile";
 
 type SteamProfile = { displayName?: string; steamId?: string; avatarUrl?: string; discordId?: string; discordUsername?: string; discordAvatarUrl?: string; discordGuildJoinStatus?: string };
-type OrderRow = { id: string; status?: string; amount?: number; currency?: string; createdAt?: { toDate?: () => Date } };
+type OrderRow = {
+  id: string; status?: string; amount?: number; currency?: string;
+  createdAt?: { toDate?: () => Date };
+  vipPeriodStartsAt?: { toDate?: () => Date };
+  vipPeriodEndsAt?: { toDate?: () => Date };
+};
 type VipConfig = { enabled: boolean; price: number | null; currency: string; durationDays: number };
 type VipEntitlement = { id: string; status: string; expiresAt: string | null; permanent?: boolean };
 function statusLabel(status: string | undefined, english: boolean) {
@@ -384,7 +389,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     discordLinked={!!profile.discordId}
     ordersPanel={      <section className="account-orders-panel">
         <section className="account-vip"><small>{t("RUSTY.LUB STORE", "RUSTY.LUB STORE")}</small><h2>VIP QUEUE PASS · 10 {t("ДНЕЙ", "DAYS")}</h2><p>{t("Штатное право пропуска очереди Rust. Без предметов, повышенных рейтов и игровых плагинов. Свободный слот не гарантируется.", "Native Rust queue-skip permission. No items, boosted rates or game plugins. A free slot is not guaranteed.")}</p>{vipEntitlement?.permanent ? <p className="vip-entitlement-status">{t("ПОСТОЯННЫЙ VIP", "PERMANENT VIP")}</p> : vipEntitlement?.status === "active" && vipEntitlement.expiresAt ? <p className="vip-entitlement-status">{t("АКТИВЕН ДО", "ACTIVE UNTIL")} {new Date(vipEntitlement.expiresAt).toLocaleString(en ? "en-GB" : "ru-RU")}. {t("Продление добавит следующие 10 дней после окончания текущего срока.", "Renewal adds the next 10 days after the current period ends.")}</p> : vipEntitlement && !["expired", "revoked"].includes(vipEntitlement.status) ? <p className="vip-entitlement-status">{t("СТАТУС ПРОПУСКА", "PASS STATUS")}: {statusLabel(vipEntitlement.status, en)}</p> : null}{vipConfig?.enabled ? (!vipEntitlement?.permanent && <button className="btn btn-red" type="button" onClick={purchaseVip} disabled={busy}>{vipEntitlement?.status === "active" ? t("ПРОДЛИТЬ НА СЛЕДУЮЩИЙ ПЕРИОД", "RENEW FOR NEXT PERIOD") : t("КУПИТЬ ЗА", "BUY FOR")} {vipConfig.price} {vipConfig.currency}</button>) : <p className="account-disclaimer">{t("Покупка пока недоступна.", "Checkout is not available yet.")}</p>}</section>
-        <section className="account-orders"><small>{t("ИСТОРИЯ ЗАКАЗОВ", "ORDER HISTORY")}</small>{orders.length ? orders.map((order) => <div className="account-order" key={order.id}><span>#{order.id.slice(0, 10)}</span><b>{order.amount != null ? order.amount + " " + (order.currency || "RUB") : "—"}</b><em>{statusLabel(order.status, en)}</em>{order.createdAt?.toDate && <time>{order.createdAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")}</time>}</div>) : <p>{t("Заказов пока нет.", "No orders yet.")}</p>}</section>
+        <section className="account-orders"><small>{t("ИСТОРИЯ ЗАКАЗОВ", "ORDER HISTORY")}</small>{orders.length ? orders.map((order) => <div className="account-order" key={order.id}><span>#{order.id.slice(0, 10)}</span><b>{order.amount != null ? order.amount + " " + (order.currency || "RUB") : "—"}</b><em>{statusLabel(order.status, en)}</em>{order.vipPeriodStartsAt?.toDate && order.vipPeriodEndsAt?.toDate && <time>{t("Период", "Period")}: {order.vipPeriodStartsAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")} — {order.vipPeriodEndsAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")}</time>}{order.createdAt?.toDate && <time>{order.createdAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")}</time>}</div>) : <p>{t("Заказов пока нет.", "No orders yet.")}</p>}</section>
         <section className="account-public-stats">
           <small>{t("ПУБЛИЧНЫЙ РЕЙТИНГ", "PUBLIC LEADERBOARD")}</small>
           {publicStatsConsent === null && <p className="account-disclaimer">{t("Загружаем настройку публикации…", "Loading publication setting…")}</p>}
