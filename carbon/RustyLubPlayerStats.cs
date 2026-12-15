@@ -778,9 +778,10 @@ namespace Oxide.Plugins
             if (machine != null && machine.sellOrders != null && machine.sellOrders.sellOrders != null &&
                 sellOrderId >= 0 && sellOrderId < machine.sellOrders.sellOrders.Count)
             {
-                VendingMachine.SellOrder order = machine.sellOrders.sellOrders[sellOrderId];
-                if (order != null && order.currencyAmount > 0)
-                    Add(buyer, "itemsSpent", order.currencyAmount * numberOfTransactions);
+                var order = machine.sellOrders.sellOrders[sellOrderId];
+                int currencyPerTransaction = VendingMachine.GetTotalPriceForOrder(order);
+                if (currencyPerTransaction > 0)
+                    Add(buyer, "itemsSpent", currencyPerTransaction * numberOfTransactions);
             }
             if (machine != null && (machine.ShortPrefabName ?? "").IndexOf("drone", StringComparison.OrdinalIgnoreCase) >= 0)
                 Add(buyer, "dronePurchases", numberOfTransactions);
