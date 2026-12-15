@@ -28,7 +28,7 @@ export type PublicServer = {
   rustMapsImageUrl?: string;
 };
 
-type PublicConfig = { server: PublicServer; wipes: PublicWipe[] };
+type PublicConfig = { server: PublicServer; wipes: PublicWipe[]; hasWipeRecords: boolean };
 const apiBase = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/$/, "") || "";
 let cached: { value: PublicConfig; expiresAt: number } | null = null;
 let pending: Promise<PublicConfig | null> | null = null;
@@ -75,7 +75,7 @@ async function loadConfig(): Promise<PublicConfig | null> {
           }))
           .sort((a: PublicWipe, b: PublicWipe) => a.scheduledAt - b.scheduledAt)
         : [];
-      const value = { server, wipes };
+      const value = { server, wipes, hasWipeRecords: payload.hasWipeRecords === true };
       cached = { value, expiresAt: Date.now() + 30000 };
       return value;
     })
