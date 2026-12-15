@@ -998,7 +998,7 @@ body { background:#f4f6f8; color:#252c35; }
 .my-stats-overview .stats-category-tabs button {
   display:inline-flex;
   align-items:center;
-  gap:8px;
+  gap:0;
   min-height:44px;
   padding:8px 13px;
   border:1px solid #e1e6ed;
@@ -1011,36 +1011,7 @@ body { background:#f4f6f8; color:#252c35; }
   transition:transform .16s ease, box-shadow .16s ease, border-color .16s ease;
 }
 .my-stats-overview .stats-category-tabs button:hover { transform:translateY(-1px); box-shadow:0 5px 13px rgb(32 42 54 / 8%); }
-.stats-category-icon {
-  display:inline-flex;
-  width:27px;
-  height:27px;
-  flex:0 0 27px;
-  align-items:center;
-  justify-content:center;
-  border-radius:8px;
-  background:#eef1f5;
-  font-size:16px;
-  line-height:1;
-  filter:none;
-}
-.my-stats-overview .stats-category-tabs button[data-tone="red"] .stats-category-icon { background:#ffe8e8; }
-.my-stats-overview .stats-category-tabs button[data-tone="orange"] .stats-category-icon { background:#fff0df; }
-.my-stats-overview .stats-category-tabs button[data-tone="amber"] .stats-category-icon { background:#fff5d9; }
-.my-stats-overview .stats-category-tabs button[data-tone="blue"] .stats-category-icon { background:#e5f1ff; }
-.my-stats-overview .stats-category-tabs button[data-tone="rose"] .stats-category-icon { background:#ffe8ef; }
-.my-stats-overview .stats-category-tabs button[data-tone="violet"] .stats-category-icon { background:#f0eaff; }
-.my-stats-overview .stats-category-tabs button[data-tone="green"] .stats-category-icon { background:#e5f7e9; }
-.my-stats-overview .stats-category-tabs button[data-tone="cyan"] .stats-category-icon { background:#e1f7fa; }
-.my-stats-overview .stats-category-tabs button[data-tone="lime"] .stats-category-icon { background:#eff8dc; }
-.my-stats-overview .stats-category-tabs button[data-tone="slate"] .stats-category-icon { background:#e9eef4; }
-.my-stats-overview .stats-category-tabs button.is-active {
-  color:#253143;
-  border-color:#c9d2df;
-  background:#f7f9fc;
-  box-shadow:0 3px 10px rgb(32 42 54 / 8%);
-}
-.my-stats-overview .stats-selected-server {
+.my-stats-overview .stats-category-tabs button[data-tone="red"] .my-stats-overview .stats-selected-server {
   display:flex;
   align-items:center;
   justify-content:space-between;
@@ -1059,21 +1030,11 @@ body { background:#f4f6f8; color:#252c35; }
 .my-stats-overview .stats-section-title {
   display:flex;
   align-items:center;
-  gap:11px;
+  gap:0;
   margin:0 0 14px;
   color:#263241;
   font-size:19px;
   font-weight:800;
-}
-.stats-section-icon {
-  display:inline-flex;
-  width:38px;
-  height:38px;
-  align-items:center;
-  justify-content:center;
-  border-radius:11px;
-  background:#edf1f6;
-  font-size:21px;
 }
 .my-stats-overview .stats-metric-grid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
 .my-stats-overview .stats-metric-grid article {
