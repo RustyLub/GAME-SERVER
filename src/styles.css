@@ -948,3 +948,23 @@ body { background:#f4f6f8; color:#252c35; }
 .account-public-stats-choice input:disabled {
   cursor: not-allowed;
 }
+
+.account-public-stats-categories {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0;
+}
+.account-public-stats-categories label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.account-public-stats-categories input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: var(--red);
+}
