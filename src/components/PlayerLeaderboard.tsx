@@ -93,14 +93,14 @@ export default function PlayerLeaderboard({ lang }: Props) {
       : failed ? <div className="server-card stats-message" role="status">{t.error}</div>
       : players.length === 0 ? <div className="server-card stats-message">{t.empty}</div>
       : <div className="stats-table-wrap"><table className="stats-table">
-          <thead><tr><th>{t.rank}</th><th>{t.player}</th><th>{t.kills}</th><th>{t.deaths}</th><th>{t.kd}</th><th>{t.playtime}</th><th>{t.resources}</th></tr></thead>
+          <thead><tr><th>{t.rank}</th><th>{t.player}</th><th>{t.kills}</th><th>{t.deaths}</th><th>{t.kd}</th><th>{t.playtime}</th><th>{t.resources}</th><th>{t.pvp}</th></tr></thead>
           <tbody>{players.map((player, index) => <tr key={player.publicId}>
             <td className="stats-rank">{index + 1}</td>
             <td>{player.steamId64
               ? <a href={"https://steamcommunity.com/profiles/" + player.steamId64} target="_blank" rel="noreferrer">{player.displayName === "__anonymous__" ? t.anonymous : player.displayName}</a>
               : player.displayName === "__anonymous__" ? t.anonymous : player.displayName}</td>
             <td>{player.kills ?? "—"}</td><td>{player.deaths ?? "—"}</td><td>{player.kd == null ? "—" : player.kd.toFixed(2)}</td>
-            <td>{player.playtimeSeconds == null ? "—" : formatPlaytime(player.playtimeSeconds, lang)}</td><td>{player.resourcesGathered == null ? "—" : player.resourcesGathered.toLocaleString(lang === "ru" ? "ru-RU" : "en-GB")}</td>
+            <td>{player.playtimeSeconds == null ? "—" : formatPlaytime(player.playtimeSeconds, lang)}</td><td>{player.resourcesGathered == null ? "—" : player.resourcesGathered.toLocaleString(lang === "ru" ? "ru-RU" : "en-GB")}</td><td>{player.pvpKills ?? "—"}</td>
           </tr>)}</tbody>
         </table></div>}
     <p className="stats-footnote">{t.updated}</p>
