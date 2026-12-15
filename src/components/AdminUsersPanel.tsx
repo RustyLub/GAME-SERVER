@@ -199,23 +199,17 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
         <table className="admin-users-table">
           <thead><tr>
             <th>{en ? "Nickname" : "Никнейм"}</th>
+            <th>{en ? "VIP management" : "Управление VIP"}</th>
+            <th>VIP Queue Pass</th>
             <th>Steam ID</th>
             <th>{en ? "Registered" : "Дата регистрации"}</th>
             <th>{en ? "Last authorization" : "Последняя авторизация"}</th>
-            <th>VIP Queue Pass</th>
-            <th>{en ? "VIP management" : "Управление VIP"}</th>
           </tr></thead>
           <tbody>{rows.map((row) => <tr key={row.steamId64}>
             <td data-label={en ? "Nickname" : "Никнейм"}>{row.nickname || "Steam Player"}</td>
             <td data-label="Steam ID"><a href={"https://steamcommunity.com/profiles/" + encodeURIComponent(row.steamId64)} target="_blank" rel="noreferrer">{row.steamId64}</a></td>
             <td data-label={en ? "Registered" : "Дата регистрации"}>{date(row.registeredAt)}</td>
             <td data-label={en ? "Last authorization" : "Последняя авторизация"}>{date(row.lastAuthorizedAt)}</td>
-            <td data-label="VIP Queue Pass">
-              <span className={"admin-users-vip-status" + (row.vipStatus === "active" ? " is-active" : "")}>
-                {vipStatusLabel(row.vipStatus)}
-                {row.vipPermanent ? <small>{en ? "Permanent" : "Навсегда"}</small> : row.vipExpiresAt && <small>{en ? "Until " : "До "}{date(row.vipExpiresAt)}</small>}
-              </span>
-            </td>
             <td data-label={en ? "VIP management" : "Управление VIP"} className="admin-users-actions">
               <button className="btn btn-red admin-users-grant" type="button"
                 disabled={grantingSteamId !== null}
@@ -239,6 +233,13 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
                   : (en ? "Create test VIP order" : "Тестовый заказ VIP · 10 дней")}
               </button>
             </td>
+            <td data-label="VIP Queue Pass">
+              <span className={"admin-users-vip-status" + (row.vipStatus === "active" ? " is-active" : "")}>
+                {vipStatusLabel(row.vipStatus)}
+                {row.vipPermanent ? <small>{en ? "Permanent" : "Навсегда"}</small> : row.vipExpiresAt && <small>{en ? "Until " : "До "}{date(row.vipExpiresAt)}</small>}
+              </span>
+            </td>
+
           </tr>)}</tbody>
         </table>
       </div>}
