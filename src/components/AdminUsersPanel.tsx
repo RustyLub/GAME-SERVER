@@ -21,6 +21,7 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [grantingSteamId, setGrantingSteamId] = useState<string | null>(null);
+  const [testOrderSteamId, setTestOrderSteamId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -128,6 +129,31 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
     }
   }
 
+  async function createTestOrder(row: AdminUserRow) {
+    const prompt = en
+      ? `Create a simulated paid VIP order for ${row.nickname}? No real payment will be charged.`
+      : `Создать тестовый заказ VIP для ${row.nickname}? Реального списания денег не будет.`;
+    if (!window.confirm(prompt)) return;
+    setTestOrderSteamId(row.steamId64); setError(""); setNotice("");
+    try {
+      const token = await user.getIdToken();
+      const response = await fetch(apiBase + "/admin/orders/test-vip", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        body: JSON.stringify({ steamId64: row.steamId64 }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error === "vip_suspended"
+        ? (en ? "VIP is suspended for this account." : "Для аккаунта приостановлена выдача VIP.")
+        : (en ? "Could not create the test order." : "Не удалось создать тестовый заказ."));
+      setNotice(en
+        ? `Test order #${String(payload.orderId).slice(0, 10)} created as paid. VIP delivery is pending until Carbon confirms it.`
+        : `Тестовый заказ #${String(payload.orderId).slice(0, 10)} создан со статусом «Оплачено». Выдача VIP ожидает подтверждения Carbon.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : (en ? "Request failed." : "Ошибка запроса."));
+    } finally { setTestOrderSteamId(null); }
+  }
+
   const date = (value: string | null) => value
     ? new Date(value).toLocaleString(en ? "en-GB" : "ru-RU", {
         year: "numeric", month: "2-digit", day: "2-digit",
@@ -188,6 +214,13 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
                 {grantingSteamId === row.steamId64
                   ? (en ? "Sending…" : "Отправка…")
                   : (en ? "Grant VIP · 10 days" : "Выдать VIP · 10 дней")}
+              </button>
+              <button className="btn admin-users-grant" type="button"
+                disabled={testOrderSteamId !== null}
+                onClick={() => void createTestOrder(row)}>
+                {testOrderSteamId === row.steamId64
+                  ? (en ? "Creating test order…" : "Создание заказа…")
+                  : (en ? "Create test VIP order" : "Тестовый заказ VIP · 10 дней")}
               </button>
             </td>
           </tr>)}</tbody>
