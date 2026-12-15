@@ -227,7 +227,8 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
               {(() => {
                 const leaseActive = Boolean(row.vipProcessingUntil && Date.parse(row.vipProcessingUntil) > Date.now());
                 const pending = row.vipStatus === "grant_pending";
-                const grantDisabled = grantingSteamId !== null || (pending && leaseActive);
+                const alreadyPermanent = row.vipStatus === "active" && row.vipPermanent === true;
+                const grantDisabled = grantingSteamId !== null || (pending && leaseActive) || alreadyPermanent;
                 const grantText = pending
                   ? (leaseActive ? (en ? "VIP delivery in progress…" : "VIP выдаётся…") : (en ? "Retry VIP delivery" : "Повторить выдачу VIP"))
                   : null;
@@ -235,11 +236,11 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
                   <button className="btn btn-red admin-users-grant" type="button"
                     disabled={grantDisabled}
                     onClick={() => void grantVip(row, "10d")}>
-                    {grantingSteamId === row.steamId64 ? (en ? "Sending…" : "Отправка…") : (grantText || (en ? "Grant VIP · 10 days" : "Выдать VIP · 10 дней"))}
+                    {grantingSteamId === row.steamId64 ? (en ? "Sending…" : "Отправка…") : alreadyPermanent ? (en ? "Permanent VIP already active" : "Постоянный VIP уже выдан") : (grantText || (en ? "Grant VIP · 10 days" : "Выдать VIP · 10 дней"))}
                   </button>
                   <button className="btn admin-users-grant" type="button" disabled={grantDisabled}
                     onClick={() => void grantVip(row, "permanent")}>
-                    {pending ? grantText : (en ? "Grant VIP · permanent" : "Выдать VIP · навсегда")}
+                    {alreadyPermanent ? (en ? "Permanent VIP already active" : "Постоянный VIP уже выдан") : pending ? grantText : (en ? "Grant VIP · permanent" : "Выдать VIP · навсегда")}
                   </button>
                 </>;
               })()}
