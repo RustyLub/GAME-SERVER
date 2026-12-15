@@ -192,17 +192,16 @@ export function LeaderboardsPageEn() {
 }
 export function StorePageEn() {
  return <section className="content-section page-section">
-  {title("Store","VIP Queue Pass and Discord server boosts. No in-game items or resources are sold.")}
+  {title("Store","Services for Rusty.Lub and its community.")}
   <div className="store-layout">
    <div className="server-card store-product-card">
-    <div className="store-product-heading"><div><small>RUSTY.LUB · EU MEDIUM</small><h2>VIP Queue Pass for 10 days</h2></div><span className="store-product-badge">10 DAYS</span></div>
+    <div className="store-product-heading"><h2>VIP Queue Pass</h2><span className="store-product-period">10 days</span></div>
     <p className="vip-shop-price">{VIP_PRICE_RUB} ₽</p>
-    <p>Skip the queue when you connect to a busy server.</p>
+    <p>Priority entry when all server slots are occupied.</p>
     <ul>
-     <li>A native Rust feature with no gameplay advantage.</li>
+     <li>Valid for 10 days.</li>
+     <li>No gameplay advantage or auto-renewal.</li>
      <li>A free slot is not guaranteed.</li>
-     <li>One-time payment, no auto-renewal.</li>
-     <li>The seller is a registered self-employed person in Russia.</li>
     </ul>
     <p><a className="text-link" href="/en/terms">Purchase and refund terms</a></p>
     <Suspense fallback={<div className="page-panel" role="status">Loading…</div>}><AccountPanel language="en" storeMode /></Suspense>

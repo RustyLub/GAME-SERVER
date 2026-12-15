@@ -121,11 +121,11 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
   const total = amount * (config?.price || 36);
   return <section className="server-card store-product-card discord-boost-product">
     <div className="store-product-heading">
-      <div><small>RUSTY.LUB · DISCORD</small><h2>Discord Boosts</h2></div>
-      <span className="store-product-badge">{t("1 МЕСЯЦ", "1 MONTH")}</span>
+      <h2>Discord Boosts</h2>
+      <span className="store-product-period">{t("1 месяц", "1 month")}</span>
     </div>
     <p className="vip-shop-price">{config?.price ?? 36} ₽ <small>{t("за один буст", "per boost")}</small></p>
-    <p>{t("Бусты для твоего Discord-сервера. Заказ выполняется после подтверждения оплаты.", "Boosts for your Discord server. Fulfilment starts after payment is confirmed.")}</p>
+    <p>{t("Бусты для Discord-сервера. Выдача начинается после подтверждения оплаты.", "Boosts for your Discord server. Fulfilment starts after payment is confirmed.")}</p>
     <label className="discord-boost-field">
       <span>{t("Количество бустов", "Number of boosts")}</span>
       <select value={amount} onChange={(event) => setAmount(Number(event.target.value))} disabled={busy}>
@@ -137,7 +137,7 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
       <input value={invite} onChange={(event) => setInvite(event.target.value)} placeholder="https://discord.gg/..." maxLength={256} disabled={busy} />
     </label>
     <div className="discord-boost-total"><span>{t("К оплате", "Total")}</span><strong>{total} ₽</strong></div>
-    <p className="store-checkout-copy">{t("Только чётное количество: от 2 до 40. Срок — 1 месяц. Цена фиксированная: 36 ₽ за буст.", "Even quantities only: 2 to 40. Duration: 1 month. Fixed price: 36 RUB per boost.")}</p>
+    <p className="store-checkout-copy">{t("Можно заказать от 2 до 40 бустов, только чётное количество. Цена за один буст — 36 ₽.", "Even quantities only: 2 to 40. Duration: 1 month. Fixed price: 36 RUB per boost.")}</p>
     {!authReady
       ? <p className="store-checkout-copy">{t("Проверяем аккаунт…", "Checking account…")}</p>
       : user
