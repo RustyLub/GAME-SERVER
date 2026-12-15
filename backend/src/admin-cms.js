@@ -85,8 +85,9 @@ function validateWipeInput(input) {
   const serverId = typeof input.serverId === "string" ? input.serverId : SERVER_ID;
   const type = input.type;
   const status = input.status || "scheduled";
-  const scheduledAt = Number.isFinite(input.scheduledAt)
-    ? Number(input.scheduledAt)
+  const storedTimestamp = input.scheduledAt?.toMillis?.() ?? input.scheduledAt;
+  const scheduledAt = Number.isFinite(storedTimestamp)
+    ? Number(storedTimestamp)
     : moscowDateTimeToMillis(input.date, input.time);
   if (serverId !== SERVER_ID || !WIPE_TYPES.has(type) ||
       !WIPE_STATUSES.has(status) || !Number.isFinite(scheduledAt) ||
@@ -119,8 +120,8 @@ export function createAdminCmsRouter({
     id: SERVER_ID, name: "Rusty.Lub EU Medium", address: "202.36.95.233",
     port: 26536, mode: "Vanilla x1", mapType: "Procedural",
     teamLimit: 12, slots: 200, region: "Europe",
-    battleMetricsId: "54724752", rustMapsUrl: "",
-    rustMapsImageUrl: "", enabled: true,
+    battleMetricsId: "54724752", rustMapsUrl: "https://rustmaps.com/map/3750_1016260499",
+    rustMapsImageUrl: "https://content.rustmaps.com/maps/291/ad65666e9dc347d1a93d9c5c99f72839/map_icons.png", enabled: true,
   };
 
   router.use(async (req, res, next) => {
@@ -202,7 +203,7 @@ export function createAdminCmsRouter({
     try {
       const server = validateServerInput(req.body);
       await db.collection("servers").doc(SERVER_ID).set(server, { merge: true });
-      return res.json({ ...defaultServer, ...server, id: SERVER_ID });
+      return res.json({ ...defaultServer, ...server, updatedAt: Date.now(), id: SERVER_ID });
     } catch (error) {
       if (error?.message === "invalid_server") return res.status(400).json({ error: "invalid_server" });
       console.error("Admin server update failed:", error?.message || "unknown error");
@@ -294,8 +295,8 @@ export function createPublicSiteConfigHandler(db) {
     id: SERVER_ID, name: "Rusty.Lub EU Medium", address: "202.36.95.233",
     port: 26536, mode: "Vanilla x1", mapType: "Procedural",
     teamLimit: 12, slots: 200, region: "Europe",
-    battleMetricsId: "54724752", rustMapsUrl: "",
-    rustMapsImageUrl: "", enabled: true,
+    battleMetricsId: "54724752", rustMapsUrl: "https://rustmaps.com/map/3750_1016260499",
+    rustMapsImageUrl: "https://content.rustmaps.com/maps/291/ad65666e9dc347d1a93d9c5c99f72839/map_icons.png", enabled: true,
   };
   return async (_req, res) => {
     try {
