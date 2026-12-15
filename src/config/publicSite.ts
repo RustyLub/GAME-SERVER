@@ -29,7 +29,7 @@ export type PublicServer = {
 };
 
 type PublicConfig = { server: PublicServer; wipes: PublicWipe[]; hasWipeRecords: boolean };
-const apiBase = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/$/, "") || "";
+const apiBase = (import.meta.env.VITE_API_BASE_URL?.trim() || "https://rustylub-auth.onrender.com").replace(/\/$/, "");
 let cached: { value: PublicConfig; expiresAt: number } | null = null;
 let pending: Promise<PublicConfig | null> | null = null;
 
