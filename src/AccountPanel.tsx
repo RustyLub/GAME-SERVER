@@ -4,7 +4,7 @@ import { collection, getDocs, limit, orderBy, query, where } from "firebase/fire
 import { auth, db } from "./lib/firebase";
 import MyStats from "./components/MyStats";
 
-type SteamProfile = { displayName?: string; steamId?: string; avatarUrl?: string; customDisplayName?: string; discordId?: string; discordUsername?: string; discordAvatarUrl?: string };
+type SteamProfile = { displayName?: string; steamId?: string; avatarUrl?: string; discordId?: string; discordUsername?: string; discordAvatarUrl?: string };
 type OrderRow = { id: string; status?: string; amount?: number; currency?: string; createdAt?: { toDate?: () => Date } };
 type VipConfig = { enabled: boolean; price: number | null; currency: string; durationDays: number };
 type VipEntitlement = { id: string; status: string; expiresAt: string | null };
@@ -32,7 +32,6 @@ export default function AccountPanel({ language = "ru", stats = false }: { langu
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<SteamProfile>({});
   const [orders, setOrders] = useState<OrderRow[]>([]);
-  const [customDisplayName, setCustomDisplayName] = useState("");
   const [vipConfig, setVipConfig] = useState<VipConfig | null>(null);
   const [vipEntitlement, setVipEntitlement] = useState<VipEntitlement | null>(null);
   const [checking, setChecking] = useState(true);
@@ -140,12 +139,10 @@ export default function AccountPanel({ language = "ru", stats = false }: { langu
         displayName: typeof data.displayName === "string" ? data.displayName : user.displayName || t("Игрок Rusty.Lub", "Rusty.Lub player"),
         steamId: typeof data.steamId64 === "string" ? data.steamId64 : data.steamId,
         avatarUrl: typeof data.avatarUrl === "string" ? data.avatarUrl : undefined,
-        customDisplayName: typeof data.customDisplayName === "string" ? data.customDisplayName : "",
         discordId: typeof data.discordId === "string" ? data.discordId : undefined,
         discordUsername: typeof data.discordUsername === "string" ? data.discordUsername : undefined,
         discordAvatarUrl: typeof data.discordAvatarUrl === "string" ? data.discordAvatarUrl : undefined,
       });
-      setCustomDisplayName(typeof data.customDisplayName === "string" ? data.customDisplayName : "");
     }).catch(() => {
       if (active) setError(t("Не удалось загрузить Steam-профиль с сервера.", "Could not load the Steam profile from the server."));
     });
@@ -233,24 +230,6 @@ export default function AccountPanel({ language = "ru", stats = false }: { langu
     }
   }
 
-  async function saveDisplayName() {
-    if (!user || !db) return;
-    const value = customDisplayName.trim();
-    if (value.length < 2 || value.length > 24) { setError(t("Имя должно содержать от 2 до 24 символов.", "Name must contain 2 to 24 characters.")); return; }
-    setBusy(true); setError("");
-    try {
-      const token = await user.getIdToken();
-      const response = await fetch(apiBase + "/auth/steam/profile", {
-        method: "POST",
-        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-        body: JSON.stringify({ customDisplayName: value }),
-      });
-      if (!response.ok) throw new Error("profile_update_failed");
-      setProfile((current) => ({ ...current, customDisplayName: value }));
-      setMessage(t("Имя профиля сохранено.", "Profile name saved."));
-    } catch { setError(t("Не удалось сохранить имя профиля.", "Could not save profile name.")); }
-    finally { setBusy(false); }
-  }
 
   async function logout() {
     if (!auth) return;
@@ -284,11 +263,11 @@ export default function AccountPanel({ language = "ru", stats = false }: { langu
           : <span className="account-avatar">{(profile.displayName || user.displayName || "R").slice(0, 1).toUpperCase()}</span>}
         <div>
           <small>{t("STEAM АККАУНТ ПОДКЛЮЧЁН", "STEAM ACCOUNT CONNECTED")}</small>
-          <strong>{profile.customDisplayName || profile.displayName || user.displayName || t("Игрок Rusty.Lub", "Rusty.Lub player")}</strong>
-          <span>{profile.steamId ? "SteamID64: " + profile.steamId : t("Steam-профиль подтверждён", "Steam profile verified")}</span>
+          <strong>{profile.displayName || user.displayName || t("Игрок Rusty.Lub", "Rusty.Lub player")}</strong>
+          <span className="account-steam-id">{profile.steamId ? "SteamID64: " + profile.steamId : t("Steam-профиль подтверждён", "Steam profile verified")}{profile.steamId && <button className="account-copy-id" type="button" onClick={() => navigator.clipboard.writeText(profile.steamId!).then(() => setMessage(t("Steam ID скопирован.", "Steam ID copied."))).catch(() => setError(t("Не удалось скопировать Steam ID.", "Could not copy Steam ID.")))} aria-label={t("Скопировать Steam ID", "Copy Steam ID")}>⧉</button>}</span>
         </div>
       </div>
-      <div className="account-edit-name"><label htmlFor="profile-name">{t("ИМЯ В ПРОФИЛЕ", "PROFILE DISPLAY NAME")}</label><input id="profile-name" maxLength={24} value={customDisplayName} onChange={(event) => setCustomDisplayName(event.target.value)} /><button className="btn btn-ghost" type="button" onClick={saveDisplayName} disabled={busy}>{t("СОХРАНИТЬ ИМЯ", "SAVE NAME")}</button></div>
+      
       <div className="account-linked-service"><div><small>{t("DISCORD", "DISCORD")}</small><strong>{profile.discordUsername || t("Не привязан", "Not linked")}</strong>{profile.discordId && <span>Discord ID: {profile.discordId}</span>}</div>{profile.discordId ? <button className="btn btn-ghost" type="button" onClick={unlinkDiscord} disabled={busy}>{t("ОТВЯЗАТЬ", "UNLINK")}</button> : <button className="btn btn-ghost" type="button" onClick={linkDiscord} disabled={busy || !apiBase}>{t("ПРИВЯЗАТЬ DISCORD", "LINK DISCORD")}</button>}</div>
       <section className="account-vip"><small>{t("RUSTY.LUB STORE", "RUSTY.LUB STORE")}</small><h3>VIP QUEUE PASS · 7 {t("ДНЕЙ", "DAYS")}</h3><p>{t("Штатное право пропуска очереди Rust. Без предметов, повышенных рейтов и игровых плагинов. Свободный слот не гарантируется.", "Native Rust queue-skip permission. No items, boosted rates or game plugins. A free slot is not guaranteed.")}</p>{vipEntitlement?.status === "active" && vipEntitlement.expiresAt ? <p className="vip-entitlement-status">{t("АКТИВЕН ДО", "ACTIVE UNTIL")} {new Date(vipEntitlement.expiresAt).toLocaleString(en ? "en-GB" : "ru-RU")}</p> : vipEntitlement && !["expired", "revoked"].includes(vipEntitlement.status) ? <p className="vip-entitlement-status">{t("СТАТУС ПРОПУСКА", "PASS STATUS")}: {statusLabel(vipEntitlement.status, en)}</p> : null}{vipConfig?.enabled ? <button className="btn btn-red" type="button" onClick={purchaseVip} disabled={busy || vipEntitlement?.status === "active"}>{t("КУПИТЬ ЗА", "BUY FOR")} {vipConfig.price} {vipConfig.currency}</button> : <p className="account-disclaimer">{t("Покупка пока недоступна.", "Checkout is not available yet.")}</p>}</section>
       <section className="account-orders"><small>{t("ИСТОРИЯ ЗАКАЗОВ", "ORDER HISTORY")}</small>{orders.length ? orders.map((order) => <div className="account-order" key={order.id}><span>#{order.id.slice(0, 10)}</span><b>{order.amount != null ? order.amount + " " + (order.currency || "RUB") : "—"}</b><em>{statusLabel(order.status, en)}</em>{order.createdAt?.toDate && <time>{order.createdAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")}</time>}</div>) : <p>{t("Заказов пока нет.", "No orders yet.")}</p>}</section>
