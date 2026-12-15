@@ -741,6 +741,30 @@ namespace Oxide.Plugins
             if (customers.Add(buyer.userID)) AddById(ownerId, "", "uniqueCustomers", 1);
         }
 
+        private object OnItemAction(Item item, string action, BasePlayer player)
+        {
+            if (!IsValidPlayer(player) || item == null || string.IsNullOrEmpty(action)) return null;
+            if (action.Equals("gut", StringComparison.OrdinalIgnoreCase) &&
+                item.info != null && item.info.shortname.IndexOf("fish", StringComparison.OrdinalIgnoreCase) >= 0)
+                Add(player, "fishGutted", item.amount);
+            return null;
+        }
+
+        private object OnBigWheelWin(BigWheelGame game, Item scrap, BigWheelBettingTerminal terminal, int multiplier)
+        {
+            if (terminal == null || !IsValidPlayer(terminal.lastPlayer) || scrap == null) return null;
+            BasePlayer player = terminal.lastPlayer;
+            Add(player, "scrapWageredWheel", scrap.amount);
+            if (multiplier > 0) Add(player, "scrapWonWheel", scrap.amount * multiplier);
+            return null;
+        }
+
+        private void OnBigWheelLoss(BigWheelGame game, Item scrap, BigWheelBettingTerminal terminal)
+        {
+            if (terminal == null || !IsValidPlayer(terminal.lastPlayer) || scrap == null) return;
+            Add(terminal.lastPlayer, "scrapWageredWheel", scrap.amount);
+        }
+
         private void OnPlayerDropActiveItem(BasePlayer player, Item item)
         {
             if (IsValidPlayer(player) && item != null) Add(player, "itemsDropped", item.amount);
