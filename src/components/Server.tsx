@@ -31,9 +31,7 @@ export function BattleMetricsLinks({ lang }: { lang: Lang }) {
     <a href="https://battlemetrics.ru/game/rust/server/54724752?from=widget" target="_blank" rel="noreferrer" aria-label={en ? "Open Rusty.Lub EU Medium on BattleMetrics" : "Открыть Rusty.Lub EU Medium на BattleMetrics"} style={{ display: "block", width: "100%", maxWidth: 560 }}>
       <img src="https://battlemetrics.ru/w/560/54724752-light-ff5d6e.svg" alt="Rusty.Lub EU Medium" width="560" style={{ display: "block", width: "100%", maxWidth: 560, height: "auto" }} />
     </a>
-    <a href="steam://connect/202.36.95.233:26536" aria-label={en ? "Connect to Rusty.Lub EU Medium" : "Подключиться к Rusty.Lub EU Medium"} style={{ display: "inline-block", maxWidth: "100%" }}>
-      <img src="https://battlemetrics.ru/w/connect/54724752-light.svg" alt={en ? "Connect to Rusty.Lub EU Medium" : "Подключиться к Rusty.Lub EU Medium"} style={{ display: "block", width: "auto", maxWidth: "100%", height: 42 }} />
-    </a>
+
   </div>;
 }
 
@@ -155,6 +153,42 @@ export function UpcomingWipes({ lang }: { lang: Lang }) {
   </div>;
 }
 
+export function ServerOverview({ server, lang }: { server: Server; lang: Lang }) {
+  const en = lang === "en";
+  return <article className="server-card server-overview">
+    <div className="server-overview-heading">
+      <div>
+        <p className="eyebrow">RUSTY.LUB · EU MEDIUM</p>
+        <h2>{server.name}</h2>
+        <p>{en
+          ? "Classic Rust Vanilla x1: standard gathering and crafting rates, no paid items or gameplay advantages."
+          : "Классический Rust Vanilla x1: стандартные рейты добычи и крафта, никаких платных предметов и игровых преимуществ."}</p>
+      </div>
+      <a className="btn btn-red" href={"steam://connect/" + server.address}>{en ? "Connect" : "Подключиться"}</a>
+    </div>
+    <div className="server-overview-details">
+      <div>
+        <h3>{en ? "Server settings" : "Параметры сервера"}</h3>
+        <ServerFacts server={server} lang={lang} />
+        <p className="server-overview-rules">{en
+          ? "Clans and alliances are allowed. A single team can have up to 12 players."
+          : "Кланы и союзы разрешены. В одной команде — до 12 игроков."}</p>
+      </div>
+      <div>
+        <h3>{en ? "Two wipes a month" : "Два вайпа в месяц"}</h3>
+        <WipeDays lang={lang} />
+        <p className="server-overview-time">{en
+          ? "22:00 Moscow time in winter · 21:00 in summer. Changes are announced on Discord."
+          : "22:00 МСК зимой · 21:00 МСК летом. О переносах сообщаем в Discord."}</p>
+        <a className="text-link" href={(en ? "/en" : "") + "/wipes"}>{en ? "Full wipe schedule" : "Полное расписание вайпов"}</a>
+      </div>
+    </div>
+    <div className="server-overview-battlemetrics">
+      <BattleMetricsLinks lang={lang} />
+    </div>
+  </article>;
+}
+
 export function Home({ lang }: { lang: Lang }) {
   const en = lang === "en";
   const prefix = en ? "/en" : "";
@@ -168,32 +202,8 @@ export function Home({ lang }: { lang: Lang }) {
         <a className="btn btn-ghost" href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">{en ? "Join Discord" : "Зайти в Discord"}</a>
       </div>
     </section>
-    <section className="content-section split home-live">
-      <div>
-        <h2>{server.name}</h2>
-        <OnlineCount id={server.battlemetricsId} lang={lang} />
-        {hasStatus && server.statusAvailable && <ServerStatus language={lang} />}
-        <NextWipe lang={lang} />
-        <WipeCountdown lang={lang} />
-        <ConnectBox server={server} lang={lang} play={false} />
-        <BattleMetricsLinks lang={lang} />
-      </div>
-      <figure className="home-map">
-        <a href={prefix + "/servers/" + server.slug}><img src={RUSTMAPS_EMBED_IMAGE} width="1200" height="1200" loading="lazy" alt={en ? "Current server map" : "Текущая карта сервера"} /></a>
-        <figcaption><a href={RUSTMAPS_URL} target="_blank" rel="noreferrer">{en ? "Open the full map on RustMaps" : "Открыть полную карту на RustMaps"}</a></figcaption>
-      </figure>
-    </section>
-    <section className="content-section split">
-      <div>
-        <h2>{en ? "What the server is like" : "Что за сервер"}</h2>
-        <p>{en ? "Gathering, crafting and raiding work as in the original game: no gameplay plugins and no boosted rates. Clans and alliances are allowed, one team holds up to 12 players." : "Добыча, крафт и рейды как в оригинальной игре: без игровых плагинов и повышенных рейтов. Кланы и альянсы разрешены, в одной команде до 12 игроков."}</p>
-        <ServerFacts server={server} lang={lang} />
-      </div>
-      <div>
-        <h2>{en ? "Two wipes a month" : "Два вайпа в месяц"}</h2>
-        <WipeDays lang={lang} />
-        <a className="text-link" href={prefix + "/wipes"}>{en ? "Wipe schedule" : "Расписание вайпов"}</a>
-      </div>
+    <section className="content-section">
+      <ServerOverview server={server} lang={lang} />
     </section>
     <section className="content-section">
       <h2>{en ? "Three rules" : "Три правила"}</h2>
