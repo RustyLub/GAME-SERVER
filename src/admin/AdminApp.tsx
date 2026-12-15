@@ -56,7 +56,7 @@ function Stat({ label, value, note }: { label: string; value: string | number; n
 }
 
 export default function AdminApp() {
-  const [user, setUser] = useState<User | null>(auth?.currentUser || null);
+  const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(!auth);
   const [clock, setClock] = useState(Date.now());
   const [page, setPage] = useState<AdminPage>("dashboard");
