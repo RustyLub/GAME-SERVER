@@ -153,3 +153,5 @@ function App({ initialPath }: { initialPath?: string } = {}) {
     </footer>
   </div>;
 }
+
+export default App;
