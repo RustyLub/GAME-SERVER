@@ -341,3 +341,85 @@ main { container-type: inline-size; }
 .app-shell { display: flex; flex-direction: column; min-height: 100vh; }
 main { flex: 1; }
 .hero p { max-width: 30em; text-wrap: balance; }
+
+
+/* Account dashboard: profile header, information rail and full-width content. */
+.page-account { display: block; width: 100%; max-width: 1240px; margin: 0 auto; }
+.page-account > .account-dashboard, .page-account > .account-panel { display: block; width: 100%; max-width: none; min-width: 0; padding: 0; overflow: hidden; border: 1px solid #34363c; border-radius: 10px; background: #17191d; }
+.account-dashboard { color: #eceef2; }
+.account-identity { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(380px, 1.15fr); gap: 30px; align-items: center; padding: 30px 34px; background: linear-gradient(110deg, #222329 0%, #191b20 58%, #202127 100%); border-bottom: 1px solid #34363c; }
+.account-identity-main { display: flex; align-items: center; gap: 22px; min-width: 0; }
+.account-identity-main .account-avatar, .account-identity-main .account-avatar-image { width: 104px; height: 104px; flex-basis: 104px; border: 1px solid #45474f; border-radius: 9px; }
+.account-identity-main .account-avatar { font: 800 42px var(--display); color: #fff; background: #303238; }
+.account-identity-name { display: flex; flex-direction: column; min-width: 0; gap: 6px; }
+.account-identity-name small, .identity-detail small, .account-clan-heading small, .stats-dashboard-heading small { color: #9296a0; font-size: 10px; font-weight: 800; letter-spacing: .16em; }
+.account-identity-name strong { color: #f5f5f6; font: 800 clamp(24px, 3vw, 36px)/1.05 var(--display); overflow-wrap: anywhere; }
+.account-identity-name .account-steam-id { color: #a7aab2; font-size: 12px; }
+.account-identity-details { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.identity-detail { display: flex; min-height: 82px; flex-direction: column; justify-content: center; gap: 6px; padding: 12px 14px; border: 1px solid #383a42; border-radius: 7px; background: #191b20; min-width: 0; }
+.identity-detail strong { color: #f5f5f6; font: 700 21px var(--display); overflow-wrap: anywhere; }
+.identity-detail span { color: #9699a2; font-size: 12px; }
+.identity-detail-actions { justify-content: center; gap: 9px; }
+.identity-detail-actions a, .identity-detail-actions button { padding: 0; border: 0; background: transparent; color: #c9cbd1; font-size: 11px; font-weight: 800; text-align: left; text-decoration: none; letter-spacing: .04em; }
+.identity-detail-actions a:hover, .identity-detail-actions button:hover { color: #fff; }
+.account-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; padding: 0 34px; background: #111216; border-bottom: 1px solid #34363c; }
+.account-tabs button { position: relative; min-height: 62px; padding: 16px 10px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: #9296a0; font: 800 13px var(--display); letter-spacing: .12em; }
+.account-tabs button:hover { color: #fff; background: #202127; }
+.account-tabs button.is-active { color: #fff; border-bottom-color: #c60d0b; background: #1b1d22; }
+.account-tab-panel { min-height: 360px; padding: 30px 34px 36px; background: #17191d; }
+.stats-dashboard-heading { display: flex; align-items: end; justify-content: space-between; gap: 22px; margin-bottom: 24px; }
+.stats-dashboard-heading h2, .account-clan-heading h2 { margin: 6px 0 0; color: #f2f2f4; font: 800 27px/1.1 var(--display); }
+.stats-dashboard-filters { display: flex; flex-wrap: wrap; gap: 10px; }
+.stats-dashboard-filters label { display: flex; flex-direction: column; gap: 6px; min-width: 170px; }
+.stats-dashboard-filters label span { color: #9699a2; font-size: 10px; font-weight: 800; letter-spacing: .12em; }
+.stats-dashboard-filters select { min-height: 42px; padding: 8px 34px 8px 12px; border: 1px solid #3b3e46; border-radius: 5px; background: #202228; color: #e8e9ed; font: 600 13px var(--body); }
+.stats-category-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 22px; padding-bottom: 16px; border-bottom: 1px solid #34363c; }
+.stats-category-tabs button { min-height: 38px; padding: 8px 16px; border: 1px solid #3a3d45; border-radius: 4px; background: #202228; color: #a5a8b0; font: 800 11px var(--display); letter-spacing: .08em; }
+.stats-category-tabs button:hover { color: #fff; border-color: #656873; }
+.stats-category-tabs button.is-active { color: #fff; border-color: #a20d0b; background: #391817; }
+.stats-metric-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.stats-metric-grid article { display: flex; min-height: 124px; flex-direction: column; justify-content: space-between; gap: 16px; padding: 19px; border: 1px solid #363941; border-radius: 7px; background: linear-gradient(145deg, #22242a, #1b1d22); }
+.stats-metric-grid article small { color: #9da0a9; font-size: 10px; font-weight: 800; letter-spacing: .12em; }
+.stats-metric-grid article strong { color: #f5f5f6; font: 800 clamp(24px, 3vw, 34px)/1.1 var(--display); overflow-wrap: anywhere; }
+.stats-metric-grid-single { grid-template-columns: minmax(220px, 300px); }
+.stats-empty { display: flex; min-height: 180px; flex-direction: column; align-items: center; justify-content: center; padding: 28px; border: 1px dashed #3c3f47; border-radius: 7px; background: #1c1e23; text-align: center; }
+.stats-empty strong { color: #e8e9ed; font: 800 20px var(--display); }
+.stats-empty p { margin: 8px 0 0; color: #999da6; font-size: 14px; }
+.stats-server-label, .account-status-muted { color: #a0a3ab; font-size: 11px; font-weight: 800; letter-spacing: .12em; }
+.account-clan-heading { display: flex; align-items: end; justify-content: space-between; gap: 20px; padding-bottom: 20px; border-bottom: 1px solid #34363c; }
+.account-clan-empty { display: flex; min-height: 190px; flex-direction: column; align-items: center; justify-content: center; margin: 22px 0; padding: 26px; border: 1px dashed #3c3f47; border-radius: 7px; background: #1c1e23; text-align: center; }
+.account-clan-empty strong { font: 800 21px var(--display); color: #eceef2; }
+.account-clan-empty p { margin: 8px 0 0; color: #999da6; font-size: 14px; }
+.account-dashboard .account-linked-service { border-top: 1px solid #34363c; padding-top: 20px; }
+.account-dashboard .account-orders { margin-top: 26px; padding-top: 22px; border-top: 1px solid #34363c; }
+.account-dashboard .account-vip h2 { margin: 8px 0; font: 800 25px var(--display); }
+.account-dashboard .account-vip p { color: #a5a8b0; }
+.account-dashboard .account-order { grid-template-columns: minmax(0,1fr) auto auto; padding: 15px 0; border-color: #34363c; }
+.account-dashboard .account-order time { grid-column: auto; }
+.account-dashboard .account-message, .account-dashboard .form-message { margin: 18px 34px; }
+.account-dashboard > .account-message:last-child, .account-dashboard > .form-message:last-child { margin-bottom: 24px; }
+.page-account > .account-panel { padding: 30px; }
+@media (max-width: 900px) {
+ .account-identity { grid-template-columns: 1fr; gap: 22px; }
+ .account-identity-details { grid-template-columns: repeat(3, minmax(0,1fr)); }
+ .stats-metric-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+@media (max-width: 620px) {
+ .account-identity { padding: 22px 18px; }
+ .account-identity-main { gap: 14px; }
+ .account-identity-main .account-avatar, .account-identity-main .account-avatar-image { width: 76px; height: 76px; flex-basis: 76px; }
+ .account-identity-details { grid-template-columns: repeat(2, minmax(0,1fr)); }
+ .identity-detail-actions { grid-column: 1 / -1; min-height: 54px; flex-direction: row; align-items: center; justify-content: space-around; }
+ .account-tabs { padding: 0 8px; }
+ .account-tabs button { min-height: 52px; padding: 12px 3px; font-size: 10px; letter-spacing: .04em; }
+ .account-tab-panel { padding: 22px 16px 26px; }
+ .stats-dashboard-heading { align-items: stretch; flex-direction: column; }
+ .stats-dashboard-filters label { flex: 1; min-width: 0; }
+ .stats-category-tabs { gap: 6px; }
+ .stats-category-tabs button { flex: 1 1 30%; padding: 7px 8px; }
+ .stats-metric-grid { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+ .stats-metric-grid article { min-height: 100px; padding: 13px; }
+ .stats-metric-grid article strong { font-size: 24px; }
+ .account-dashboard .account-order { grid-template-columns: 1fr auto; }
+ .account-dashboard .account-order time { grid-column: 1 / -1; }
+}
