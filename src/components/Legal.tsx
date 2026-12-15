@@ -30,14 +30,14 @@ export function Privacy({ lang }: { lang: Lang }) {
       <li><strong>Technical and security data:</strong> IP address, request time, browser/device information and security logs processed by hosting and infrastructure providers.</li>
       <li><strong>Support messages:</strong> the contact details and information you choose to include when contacting the project.</li>
     </ul><p>The payment integration currently forms a technical email-like value from the SteamID64 for the payment request. It is not a personal mailbox and must not be used to contact you. The payment provider may also receive the order amount, currency, product description and transaction metadata. Do not enter card data on Rusty.Lub pages.</p></> },
-    { id: "purposes", title: "Why and on what basis data is used", body: <ul>
+    { id: "purposes", title: "Why and on what basis data is used", body: <><ul>
       <li>To authenticate you through Steam, maintain your account and provide account features.</li>
       <li>To link Discord when you request it and to maintain that link until you remove it.</li>
       <li>To record game events, calculate statistics and display leaderboards.</li>
       <li>To create and process an order, confirm payment, grant or revoke the VIP Queue Pass and handle payment disputes or refund requests.</li>
       <li>To keep the website and server secure, prevent abuse, investigate incidents and respond to support requests.</li>
       <li>To meet legal, accounting and tax obligations where they apply.</li>
-    </ul><p>Depending on the specific operation, the legal basis may be steps taken at your request before or under an agreement, compliance with a legal obligation, or your separate consent where consent is required. A request to withdraw consent does not undo processing already lawfully carried out on another legal basis. Where a particular optional purpose requires consent, it will be requested separately from these terms and other documents.</p> },
+    </ul><p>Depending on the specific operation, the legal basis may be steps taken at your request before or under an agreement, compliance with a legal obligation, or your separate consent where consent is required. A request to withdraw consent does not undo processing already lawfully carried out on another legal basis. Where a particular optional purpose requires consent, it will be requested separately from these terms and other documents.</p></> },
     { id: "recipients", title: "Services that may receive data", body: <><ul>
       <li><strong>Valve / Steam</strong> — authentication and public Steam profile information.</li>
       <li><strong>Google Firebase / Firestore</strong> — account-related data and application database.</li>
@@ -62,14 +62,14 @@ export function Privacy({ lang }: { lang: Lang }) {
       <li><strong>Технические данные и безопасность:</strong> IP-адрес, время запроса, сведения о браузере и устройстве, которые обрабатываются хостингом и инфраструктурными сервисами.</li>
       <li><strong>Обращения в поддержку:</strong> контактные данные и сведения, которые вы сами указываете в сообщении.</li>
     </ul><p>В текущей интеграции оплаты для платёжного запроса технически формируется значение в формате адреса электронной почты на основе SteamID64. Это не почтовый ящик и не адрес для связи с вами. Платёжный провайдер также может получать сумму, валюту, описание товара и технические данные заказа. Не вводите данные банковской карты на страницах Rusty.Lub.</p></> },
-    { id: "purposes", title: "Для чего и на каком основании используются данные", body: <ul>
+    { id: "purposes", title: "Для чего и на каком основании используются данные", body: <><ul>
       <li>Для входа через Steam, работы учётной записи и предоставления функций личного кабинета.</li>
       <li>Для привязки Discord по вашему запросу и сохранения связи аккаунтов до её удаления.</li>
       <li>Для учёта игровых событий, расчёта статистики и публикации рейтингов.</li>
       <li>Для создания и обработки заказа, подтверждения оплаты, выдачи или отзыва VIP Queue Pass, а также рассмотрения споров и запросов на возврат.</li>
       <li>Для защиты сайта и сервера, предотвращения злоупотреблений, разбора инцидентов и ответов на обращения.</li>
       <li>Для исполнения налоговых, бухгалтерских и иных обязанностей, если они применимы.</li>
-    </ul><p>Основанием обработки в зависимости от операции служат действия по вашему запросу до заключения договора и исполнение договора, обязанность выполнить требования закона либо отдельное согласие, когда оно действительно необходимо. Отзыв согласия не прекращает обработку, для которой сохраняется другое законное основание. Согласие не используется как универсальное условие для работы сайта: если для отдельной необязательной цели оно потребуется, его запросят отдельно от пользовательского соглашения и других документов.</p> },
+    </ul><p>Основанием обработки в зависимости от операции служат действия по вашему запросу до заключения договора и исполнение договора, обязанность выполнить требования закона либо отдельное согласие, когда оно действительно необходимо. Отзыв согласия не прекращает обработку, для которой сохраняется другое законное основание. Согласие не используется как универсальное условие для работы сайта: если для отдельной необязательной цели оно потребуется, его запросят отдельно от пользовательского соглашения и других документов.</p></> },
     { id: "recipients", title: "Какие сервисы могут получать данные", body: <><ul>
       <li><strong>Valve / Steam</strong> — авторизация и получение сведений из публичного профиля Steam.</li>
       <li><strong>Google Firebase / Firestore</strong> — данные учётных записей и база приложения.</li>
