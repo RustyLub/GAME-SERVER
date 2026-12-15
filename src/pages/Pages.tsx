@@ -12,7 +12,7 @@ const CommunityAccounts = lazy(() => import("../components/CommunityAccounts"));
 export const pageMeta: Record<string, { title: string; description: string }> = {
   "/": { title: "Rusty.Lub — европейский сервер Rust Vanilla x1", description: "Сервер Rusty.Lub EU Medium: классический Rust x1, адрес подключения, расписание вайпов и правила." },
   "/servers": { title: "Серверы Rusty.Lub — каталог игровых серверов", description: "Сервер Rusty.Lub EU Medium: онлайн, дата вайпа и подключение." },
-  "/community": { title: "Сообщество Rusty.Lub — новости и объявления", description: "Новости, объявления и события сообщества Rusty.Lub." },
+  "/community": { title: "Официальные площадки Rusty.Lub", description: "Официальные сообщества, сайт, игровые инструменты и контакты Rusty.Lub." },
   "/wipes": { title: "Вайпы серверов Rusty.Lub", description: "Расписание плановых вайпов игровых серверов сети Rusty.Lub." },
   "/rules": { title: "Правила — Rusty.Lub", description: "Правила честной игры и поведения в сообществе Rusty.Lub." },
   "/support": { title: "Поддержка — Rusty.Lub", description: "Ответы на вопросы и способы связаться с командой Rusty.Lub." },
