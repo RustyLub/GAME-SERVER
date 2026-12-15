@@ -464,3 +464,105 @@ main { flex: 1; }
  .stats-category-tabs button{min-height:42px;padding:8px 4px}.stats-selected-server{align-items:flex-start;flex-direction:column}
  .stats-rustoria-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.stats-rustoria-grid article{min-height:100px;padding:13px}
 }
+
+
+/* Full Rustoria-inspired profile experience */
+.rustoria-page { width:100%; color:#e8eaf0; background:#0e1015; font-family:Inter,"Plus Jakarta Sans",system-ui,sans-serif; }
+.rustoria-announcement { min-height:48px; display:flex; align-items:center; justify-content:center; gap:13px; padding:9px 22px; background:#a93625; color:#fff; font-size:12px; }
+.rustoria-announcement>span { font-weight:800; letter-spacing:.025em; }
+.rustoria-announcement p { margin:0; color:#ffe7e1; }
+.rustoria-announcement a { margin-left:8px; padding:6px 13px; border:1px solid #f1b0a3; color:#fff; text-decoration:none; font-size:10px; font-weight:900; letter-spacing:.12em; }
+.rustoria-profile-shell { width:min(1120px,calc(100% - 48px)); margin:46px auto 70px; border:1px solid #262a35; border-radius:9px; overflow:hidden; background:#12151c; box-shadow:0 22px 80px #0005; }
+.rustoria-profile-card { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(400px,1fr); align-items:center; gap:34px; padding:34px 36px; border-bottom:1px solid #292d38; background:#151821; }
+.rustoria-profile-main { display:flex; align-items:center; gap:22px; min-width:0; }
+.rustoria-avatar { width:108px; height:108px; flex:0 0 108px; border:1px solid #343946; border-radius:50%; object-fit:cover; background:#222733; }
+.rustoria-avatar-fallback { display:grid; place-items:center; color:#fff; font-size:42px; font-weight:800; }
+.rustoria-profile-title { min-width:0; }
+.rustoria-eyebrow,.rustoria-section-head small,.rustoria-stats-toolbar small,.rustoria-chart-title small { color:#9299a8; font-size:9px; font-weight:900; letter-spacing:.17em; }
+.rustoria-profile-title h1 { margin:8px 0 9px; color:#f4f5f8; font-size:clamp(23px,3vw,34px); line-height:1.12; font-weight:850; letter-spacing:-.035em; overflow-wrap:anywhere; }
+.rustoria-clan-chip { display:inline-flex; align-items:center; gap:8px; padding:6px 10px; border:1px solid #55332f; border-radius:3px; background:#261b1c; color:#ed806e; text-decoration:none; font-size:10px; font-weight:900; letter-spacing:.1em; }
+.rustoria-clan-chip span { color:#aeb3be; }
+.rustoria-user-id { display:flex; align-items:center; gap:7px; margin-top:11px; color:#858c9b; font-size:10px; letter-spacing:.035em; }
+.rustoria-user-id button { padding:2px 5px; border:0; background:transparent; color:#c2c7d0; cursor:pointer; font-size:15px; }
+.rustoria-copied { color:#79c99b; font-weight:800; }
+.rustoria-profile-meta { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+.rustoria-profile-meta>div { min-height:95px; display:flex; flex-direction:column; justify-content:center; gap:8px; padding:14px; border:1px solid #2c303b; border-radius:4px; background:#191d26; }
+.rustoria-profile-meta small { color:#8991a1; font-size:9px; font-weight:900; letter-spacing:.16em; }
+.rustoria-profile-meta strong { color:#f1f3f7; font-size:21px; font-weight:850; }
+.rustoria-profile-meta>div>span:last-child { color:#828998; font-size:10px; }
+.rustoria-profile-meta .rustoria-privacy { align-items:flex-start; gap:8px; }
+.rustoria-private-pill { display:flex; align-items:center; gap:7px; color:#c1c7d1; font-size:8px; font-weight:900; letter-spacing:.08em; }
+.rustoria-private-pill i { width:6px; height:6px; border-radius:50%; background:#d49b54; }
+.rustoria-privacy button { padding:0; border:0; background:none; color:#d5d9e1; font-size:9px; font-weight:850; letter-spacing:.1em; cursor:pointer; }
+.rustoria-tabs { display:grid; grid-template-columns:repeat(4,1fr); border-bottom:1px solid #2a2e39; background:#11141a; }
+.rustoria-tabs button { min-height:62px; position:relative; border:0; background:transparent; color:#8d94a3; cursor:pointer; font-size:10px; font-weight:900; letter-spacing:.16em; }
+.rustoria-tabs button:hover { color:#fff; background:#171b24; }
+.rustoria-tabs button.active { color:#fff; background:#191d26; }
+.rustoria-tabs button.active:after { content:""; position:absolute; right:0; bottom:0; left:0; height:3px; background:#cd412b; }
+.rustoria-content { padding:34px 36px 40px; min-height:360px; }
+.rustoria-section-head { display:flex; align-items:center; justify-content:space-between; gap:18px; margin-bottom:27px; }
+.rustoria-section-head h2 { margin:6px 0 0; color:#f2f4f8; font-size:23px; font-weight:850; letter-spacing:-.025em; }
+.rustoria-preview-toggle { display:flex; align-items:center; gap:10px; color:#aeb5c2; cursor:pointer; font-size:10px; font-weight:800; }
+.rustoria-preview-toggle input { position:absolute; opacity:0; pointer-events:none; }
+.rustoria-toggle-track { width:34px; height:19px; position:relative; border-radius:20px; background:#343946; transition:background .18s; }
+.rustoria-toggle-track:after { content:""; width:13px; height:13px; position:absolute; top:3px; left:3px; border-radius:50%; background:#c5cad3; transition:transform .18s; }
+.rustoria-preview-toggle input:checked+.rustoria-toggle-track { background:#b53d2d; }
+.rustoria-preview-toggle input:checked+.rustoria-toggle-track:after { transform:translateX(15px); background:#fff; }
+.rustoria-preview-toggle input:focus-visible+.rustoria-toggle-track { outline:2px solid #f08a78; outline-offset:3px; }
+.rustoria-hidden { min-height:310px; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:35px; border:1px solid #282d38; border-radius:5px; background:radial-gradient(ellipse at 50% 30%,#1d222d 0%,#151922 65%); text-align:center; }
+.rustoria-lock { width:54px; height:54px; display:grid; place-items:center; margin-bottom:16px; border:1px solid #414856; border-radius:50%; color:#d1d6df; font-size:23px; }
+.rustoria-hidden h3 { margin:0; color:#e7eaf0; font-size:17px; font-weight:800; }
+.rustoria-hidden p { margin:9px 0 0; color:#858d9d; font-size:12px; }
+.rustoria-stats-toolbar { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:13px; }
+.rustoria-stats-toolbar>div { display:flex; flex-direction:column; gap:8px; padding:15px 17px; border:1px solid #292e3a; background:#171b24; }
+.rustoria-stats-toolbar strong { color:#e9ecf2; font-size:12px; }
+.rustoria-stat-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+.rustoria-stat-grid article { min-height:112px; display:flex; flex-direction:column; justify-content:space-between; gap:12px; padding:17px; border:1px solid #292e3a; border-radius:4px; background:#171b24; }
+.rustoria-stat-grid small { color:#8f97a7; font-size:9px; font-weight:900; letter-spacing:.13em; }
+.rustoria-stat-grid strong { color:#f3f4f7; font-size:clamp(22px,2.4vw,30px); font-weight:850; letter-spacing:-.03em; }
+.rustoria-chart-card { margin-top:13px; padding:20px; border:1px solid #292e3a; border-radius:4px; background:#151922; }
+.rustoria-chart-title { display:flex; align-items:center; justify-content:space-between; gap:15px; margin-bottom:20px; }
+.rustoria-chart-title h3 { margin:5px 0 0; color:#e9ecf2; font-size:15px; }
+.rustoria-chart-title>span { color:#8e96a5; font-size:9px; font-weight:900; letter-spacing:.12em; }
+.rustoria-bars { height:145px; display:flex; align-items:flex-end; gap:12px; padding:10px 8px 0; border-bottom:1px solid #333947; background:repeating-linear-gradient(to bottom,transparent 0,transparent 35px,#252b36 36px); }
+.rustoria-bars>div { flex:1; min-width:6px; position:relative; border-radius:3px 3px 0 0; background:linear-gradient(180deg,#e15b43,#8f3028); }
+.rustoria-bars>div i { position:absolute; inset:0; background:linear-gradient(90deg,#ffffff15,transparent); }
+.rustoria-chart-labels { display:flex; justify-content:space-between; padding:9px 5px 0; color:#7f8796; font-size:9px; }
+.rustoria-table-wrap { width:100%; overflow-x:auto; }
+.rustoria-table { width:100%; border-collapse:collapse; text-align:left; white-space:nowrap; }
+.rustoria-table th { padding:13px 14px; border-bottom:1px solid #343a47; color:#8992a2; font-size:9px; font-weight:900; letter-spacing:.13em; }
+.rustoria-table td { padding:15px 14px; border-bottom:1px solid #252b35; color:#d2d7e0; font-size:11px; }
+.rustoria-table tbody tr:hover { background:#1b202a; }
+.rustoria-count { padding:7px 10px; border:1px solid #303644; color:#9ea6b5; font-size:9px; font-weight:900; letter-spacing:.12em; }
+.rustoria-members { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.rustoria-member { min-width:0; display:flex; align-items:center; gap:12px; padding:14px; border:1px solid #2b303c; background:#171b24; }
+.rustoria-member-avatar { width:38px; height:38px; display:grid; place-items:center; border-radius:50%; background:#292f3b; color:#e3e7ed; font-size:13px; font-weight:900; }
+.rustoria-member>div:nth-child(2) { min-width:0; display:flex; flex:1; flex-direction:column; gap:4px; }
+.rustoria-member strong { overflow:hidden; color:#e8ebf1; font-size:11px; text-overflow:ellipsis; }
+.rustoria-member small { color:#818a9a; font-size:9px; }
+.rustoria-member>span { display:flex; align-items:center; gap:6px; color:#929aa8; font-size:8px; font-weight:900; letter-spacing:.08em; }
+.rustoria-member>span i { width:6px; height:6px; border-radius:50%; background:#777f8d; }
+.rustoria-member>span.online { color:#82c99b; }
+.rustoria-member>span.online i { background:#62c486; }
+.rustoria-footer { width:min(1120px,calc(100% - 48px)); display:flex; justify-content:space-between; gap:18px; margin:0 auto; padding:0 0 38px; color:#737b89; font-size:10px; }
+.rustoria-footer nav { display:flex; gap:20px; }
+.rustoria-footer a { color:#9ca4b2; text-decoration:none; }
+.rustoria-footer a:hover { color:#fff; }
+.rustoria-cookie { position:fixed; z-index:1000; right:18px; bottom:16px; left:18px; display:flex; align-items:center; justify-content:space-between; gap:20px; max-width:1100px; margin:auto; padding:15px 18px; border:1px solid #373d49; border-radius:5px; background:#1b2029; box-shadow:0 10px 35px #0009; }
+.rustoria-cookie p { margin:0; color:#c4cad4; font-size:11px; }
+.rustoria-cookie button { flex:0 0 auto; padding:10px 16px; border:0; border-radius:3px; background:#c6402e; color:#fff; cursor:pointer; font-size:9px; font-weight:900; letter-spacing:.1em; }
+@media(max-width:900px){.rustoria-profile-card{grid-template-columns:1fr}.rustoria-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){
+ .rustoria-announcement{flex-wrap:wrap;gap:5px 10px;text-align:center}.rustoria-announcement p{flex-basis:100%;font-size:10px}
+ .rustoria-profile-shell{width:calc(100% - 20px);margin:18px auto 40px}.rustoria-profile-card{gap:20px;padding:22px 17px}
+ .rustoria-profile-main{align-items:flex-start;gap:13px}.rustoria-avatar{width:72px;height:72px;flex-basis:72px}
+ .rustoria-profile-title h1{font-size:20px}.rustoria-user-id{font-size:8px;overflow-wrap:anywhere}
+ .rustoria-profile-meta{grid-template-columns:repeat(2,minmax(0,1fr))}.rustoria-profile-meta .rustoria-privacy{grid-column:1/-1;min-height:70px}
+ .rustoria-tabs button{min-height:52px;font-size:9px}.rustoria-content{padding:22px 14px 28px}
+ .rustoria-section-head{align-items:flex-start;flex-direction:column}.rustoria-preview-toggle{font-size:9px}
+ .rustoria-stats-toolbar{grid-template-columns:1fr}.rustoria-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .rustoria-stat-grid article{min-height:95px;padding:12px}.rustoria-stat-grid strong{font-size:21px}
+ .rustoria-members{grid-template-columns:1fr}.rustoria-member{padding:11px}
+ .rustoria-footer{width:calc(100% - 28px);flex-direction:column}.rustoria-footer nav{flex-wrap:wrap;gap:12px}
+ .rustoria-cookie{right:8px;bottom:8px;left:8px;align-items:flex-start;flex-direction:column;gap:10px;padding:13px}
+}
