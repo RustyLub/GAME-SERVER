@@ -2,6 +2,16 @@ import crypto from "node:crypto";
 
 export const VIP_DURATION_MS = 10 * 24 * 60 * 60 * 1000;
 
+export function calculateVipPeriod(currentExpiryMs, nowMs = Date.now(), durationMs = VIP_DURATION_MS) {
+  if (!Number.isFinite(nowMs) || !Number.isFinite(durationMs) || durationMs <= 0) {
+    throw new RangeError("VIP period timing values must be finite and duration must be positive");
+  }
+  const startsAtMs = Number.isFinite(currentExpiryMs) && currentExpiryMs > nowMs
+    ? currentExpiryMs
+    : nowMs;
+  return { startsAtMs, endsAtMs: startsAtMs + durationMs };
+}
+
 export const PLATEGA_STATUSES = new Set([
   "CONFIRMED",
   "CANCELED",
