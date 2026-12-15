@@ -641,6 +641,8 @@ app.post("/admin/orders/test-vip", async (req, res) => {
   try { adminUid = await authenticatedSteamUid(req); } catch { return res.status(401).json({ error: "unauthorized" }); }
   if (!isOwnerUid(adminUid)) return res.sendStatus(403);
   const steamId64 = String(req.body?.steamId64 || "");
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, 300) : "";
+  if (reason.length < 3) return res.status(400).json({ error: "reason_required" });
   if (!/^\d{17}$/.test(steamId64) ||
       BigInt(steamId64) < 76561197960265728n ||
       BigInt(steamId64) > 76561202255233023n) {
@@ -672,12 +674,12 @@ app.post("/admin/orders/test-vip", async (req, res) => {
         userId: uid, steamId64, displayName, product: "vip_queue_pass_10d",
         amount: 0, currency: "RUB", status: "paid", paymentMode: "owner_test",
         isTest: true, paymentMethod: "owner_test", createdAt: FieldValue.serverTimestamp(),
-        paidAt: FieldValue.serverTimestamp(), vipStatus: "grant_pending", vipExpiresAt: expiry, vipReason: reason,
+        paidAt: FieldValue.serverTimestamp(), vipStatus: "grant_pending", vipExpiresAt: expiry, vipPermanent: false, vipReason: reason, vipReason: reason,
       });
       transaction.set(entitlementRef, {
         userId: uid, steamId64, displayName, orderId, lastOrderId: orderId,
         status: "grant_pending", expiresAt: expiry, permanent: false, source: "owner_test_order",
-        actionType: "grant", actionReason: reason, actionActor: adminUid, actionId: orderId,
+        actionType: "grant", actionReason: reason, actionActor: adminUid, actionId: orderId, actionDurationDays: 10,
         revokeToStatus: FieldValue.delete(), processingToken: FieldValue.delete(),
         processingUntil: FieldValue.delete(), lastDeliveryError: FieldValue.delete(),
         updatedAt: FieldValue.serverTimestamp(),
@@ -748,6 +750,7 @@ app.get("/admin/users", async (req, res) => {
         steamId64, nickname, registeredAt, lastAuthorizedAt,
         vipStatus: vip?.status || null,
         vipExpiresAt: vip?.expiresAt || null,
+        vipPermanent: vip?.permanent === true,
       };
     }));
     return res.status(200).json({
@@ -784,6 +787,7 @@ app.get("/admin/users/:steamId64/vip-status", async (req, res) => {
     const data = latest.data() || {};
     return res.status(200).json({
       status: data.status || "unknown",
+      permanent: data.permanent === true,
       expiresAt: data.expiresAt?.toDate?.()?.toISOString?.() || null,
     });
   } catch (error) {
@@ -831,6 +835,7 @@ app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
       const base = Number.isFinite(currentExpiry) && currentExpiry > Date.now() ? currentExpiry : Date.now();
       const nextExpiry = permanent ? null : Timestamp.fromMillis(base + VIP_DURATION_MS);
       const entitlementData = {
+        actionDurationDays: permanent ? null : VIP_DURATION_MS / 86400000,
         userId: uid, steamId64, displayName,
         orderId: current.orderId || grantId, lastOrderId: grantId,
         status: "grant_pending", permanent,
@@ -851,7 +856,7 @@ app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
       });
       return nextExpiry?.toDate?.().toISOString?.() || null;
     });
-    return res.status(202).json({ ok: true, steamId64, status: "grant_pending", duration, permanent: duration === "permanent" || false, expiresAt });
+    return res.status(202).json({ ok: true, steamId64, status: "grant_pending", duration, permanent: duration === "permanent", expiresAt });
   } catch (error) {
     if (error?.message === "vip_suspended") return res.status(409).json({ error: "vip_suspended" });
     console.error("Admin VIP grant failed:", error?.message || "unknown error");
@@ -1660,7 +1665,7 @@ app.post("/internal/carbon/ack", async (req, res) => {
         if (entitlement.discordNotifiedActionId !== actionId) {
           const action = result.status === "active" ? "VIP выдан" : result.status === "revoked" ? "VIP снят" : "VIP истёк автоматически";
           const duration = result.status !== "active" ? "—" : entitlement.permanent === true ? "Навсегда" :
-            (entitlement.expiresAt?.toDate?.()?.toLocaleString("ru-RU", { timeZone: "Europe/Moscow" }) || "10 дней");
+            (Number(entitlement.actionDurationDays) > 0 ? Number(entitlement.actionDurationDays) + " дней" : "10 дней");
           await sendVipDiscordLog({
             action, steamId64: entitlement.steamId64, displayName: entitlement.displayName,
             duration, reason: entitlement.actionReason || (entitlement.source === "payment" || entitlement.source === "owner_test_order" ? "Оплата VIP-заказа" : "Истечение срока"),
@@ -1866,7 +1871,9 @@ app.post("/payments/platega/callback", async (req, res) => {
           const entitlementData = {
             userId: order.userId, orderId: currentEntitlement.orderId || order.id,
             lastOrderId: order.id, steamId64: order.steamId64, displayName: order.displayName,
-            status: "grant_pending", expiresAt: nextExpiry,
+            status: "grant_pending", expiresAt: nextExpiry, permanent: false,
+            source: "payment", actionType: "grant", actionReason: "Оплата VIP-заказа",
+            actionActor: "payment", actionId: order.id, actionDurationDays: 10,
             revokeToStatus: FieldValue.delete(), processingToken: FieldValue.delete(),
             processingUntil: FieldValue.delete(), lastDeliveryError: FieldValue.delete(),
             updatedAt: FieldValue.serverTimestamp(),
