@@ -7,6 +7,7 @@ import PlayerLeaderboard from "../components/PlayerLeaderboard";
 import { auth } from "../lib/firebase";
 import { useEffect, useState } from "react";
 const AccountPanel = lazy(() => import("../AccountPanel"));
+const CommunityAccounts = lazy(() => import("../components/CommunityAccounts"));
 
 export const pageMeta: Record<string, { title: string; description: string }> = {
   "/": { title: "Rusty.Lub — европейский сервер Rust Vanilla x1", description: "Сервер Rusty.Lub EU Medium: классический Rust x1, адрес подключения, расписание вайпов и правила." },
@@ -87,7 +88,8 @@ export function ServersPage() {
 export function CommunityPage() {
  return <section className="content-section page-section">
   <PageTitle title={"Сообщество"} subtitle="Официальные площадки Rusty.Lub и связь с сообществом." />
-  <article className="server-card"><h2>Официальный Telegram</h2><p>Объявления и важные сообщения публикуются в Telegram-канале Rusty.Lub.</p><a className="text-link" href="https://t.me/rustylub" target="_blank" rel="noreferrer">Открыть Telegram</a></article>
+  <Suspense fallback={<div className="page-panel" role="status">Загрузка…</div>}><CommunityAccounts language="ru" /></Suspense>
+  <article className="server-card community-telegram-card"><h2>Официальный Telegram</h2><p>Объявления и важные сообщения публикуются в Telegram-канале Rusty.Lub.</p><a className="text-link" href="https://t.me/rustylub" target="_blank" rel="noreferrer">Открыть Telegram</a></article>
  </section>;
 }
 export function ServerDetailsPage({ slug = SITE_CONFIG.server.slug }: { slug?: string }) {
