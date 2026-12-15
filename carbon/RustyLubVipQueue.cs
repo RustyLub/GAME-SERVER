@@ -2,16 +2,18 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using Newtonsoft.Json;
+using HarmonyLib;
 using Oxide.Core;
 using Oxide.Core.Libraries;
-using Oxide.Core.Libraries.Covalence;
+using Oxide.Core.Plugins;
 
 namespace Oxide.Plugins
 {
-    [Info("RustyLubVipQueue", "Rusty.Lub", "1.2.0")]
+    [Info("RustyLubVipQueue", "Rusty.Lub", "1.3.0")]
     [Description("Carbon bridge for paid Rusty.Lub VIP Queue Pass grants, renewals and automatic expiry.")]
     public class RustyLubVipQueue : RustPlugin
     {
+        private static RustyLubVipQueue _instance;
         private PluginConfig _config;
         private Timer _pollTimer;
         private Timer _localExpiryTimer;
@@ -89,6 +91,7 @@ namespace Oxide.Plugins
 
         private void Init()
         {
+            _instance = this;
             LoadRecords();
         }
 
@@ -163,8 +166,7 @@ namespace Oxide.Plugins
         private void OnServerInitialized()
         {
             RestoreRecords();
-            if (plugins.Find("BetterChat") == null)
-                PrintWarning("VIP chat name coloring requires the BetterChat plugin. Queue bypass remains available without BetterChat.");
+            Puts("VIP chat name color override is enabled through Carbon. Active VIP color takes priority over admin/owner chat color.");
             _localExpiryTimer = timer.Every(30f, ExpireLocalRecords);
             if (string.IsNullOrWhiteSpace(_config.ApiBaseUrl) ||
                 !Uri.TryCreate(_config.ApiBaseUrl, UriKind.Absolute, out var apiUri) ||
@@ -191,6 +193,7 @@ namespace Oxide.Plugins
 
         private void Unload()
         {
+            if (_instance == this) _instance = null;
             _pollTimer?.Destroy();
             _localExpiryTimer?.Destroy();
             _processing.Clear();
@@ -327,24 +330,6 @@ namespace Oxide.Plugins
             if (changed && !SaveRecords()) PrintError("Active VIP reconciliation could not be saved to Carbon data storage.");
         }
 
-        // BetterChat integration: VIP names are yellow in chat, including players who are server admins.
-        private void OnBetterChat(Dictionary<string, object> data)
-        {
-            if (data == null) return;
-
-            object playerValue;
-            if (!data.TryGetValue("Player", out playerValue)) return;
-            var player = playerValue as IPlayer;
-            if (player == null || !IsActiveVip(player.Id)) return;
-
-            object settingsValue;
-            if (!data.TryGetValue("UsernameSettings", out settingsValue)) return;
-            var usernameSettings = settingsValue as Dictionary<string, object>;
-            if (usernameSettings == null) return;
-
-            usernameSettings["Color"] = _config.VipChatNameColor;
-        }
-
         private bool IsActiveVip(string steamId64)
         {
             VipRecord record;
@@ -408,6 +393,20 @@ namespace Oxide.Plugins
                 SendAcknowledgement(job, key, true, "Rust queue command submitted.");
             }
             catch (Exception ex) { SendAcknowledgement(job, key, false, ex.Message); }
+        }
+
+        // Override Rust's native chat name-color resolver. Active VIP color wins over admin/owner color.
+        [AutoPatch]
+        [HarmonyPatch(typeof(ConVar.Chat), "GetNameColor", new Type[] { typeof(ulong), typeof(BasePlayer) })]
+        public class VipChatNameColorPatch
+        {
+            public static void Postfix(ulong userID, BasePlayer player, ref string __result)
+            {
+                var plugin = _instance;
+                if (plugin == null || player == null) return;
+                if (plugin.IsActiveVip(player.UserIDString))
+                    __result = plugin._config.VipChatNameColor;
+            }
         }
 
         private void SendAcknowledgement(VipJob job, string key, bool success, string message)
