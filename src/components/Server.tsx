@@ -177,9 +177,6 @@ export function ServerOverview({ server, lang }: { server: Server; lang: Lang })
       <div>
         <h3>{en ? "Two wipes a month" : "Два вайпа в месяц"}</h3>
         <WipeDays lang={lang} />
-        <p className="server-overview-time">{en
-          ? "22:00 Moscow time in winter · 21:00 in summer. Changes are announced on Discord."
-          : "22:00 МСК зимой · 21:00 МСК летом. О переносах сообщаем в Discord."}</p>
         <a className="text-link" href={(en ? "/en" : "") + "/wipes"}>{en ? "Full wipe schedule" : "Полное расписание вайпов"}</a>
       </div>
     </div>
