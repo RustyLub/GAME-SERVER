@@ -17,3 +17,25 @@ export function parseFrontendOrigins(primaryOrigin, configuredOrigins = "") {
 export function resolveFrontendOrigin(origin, allowedOrigins) {
   return typeof origin === "string" && allowedOrigins.includes(origin) ? origin : null;
 }
+
+
+// Discord linking starts as a top-level form navigation, not an XHR request.
+// Some privacy-focused browsers omit Origin on navigations; use a trusted
+// Referer when available, otherwise the configured canonical frontend.
+export function resolveDiscordFrontendOrigin(req, allowedOrigins, fallbackOrigin) {
+  const origin = req?.headers?.origin;
+  if (typeof origin === "string" && origin && origin !== "null") {
+    return resolveFrontendOrigin(origin, allowedOrigins);
+  }
+
+  const referer = req?.headers?.referer;
+  if (typeof referer === "string" && referer) {
+    try {
+      return resolveFrontendOrigin(new URL(referer).origin, allowedOrigins);
+    } catch {
+      return null;
+    }
+  }
+
+  return resolveFrontendOrigin(fallbackOrigin, allowedOrigins);
+}
