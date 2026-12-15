@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { onAuthStateChanged, signInWithCustomToken, signOut, type User } from "firebase/auth";
-import { collection, doc, getDoc, getDocs, limit, orderBy, query, updateDoc, where } from "firebase/firestore/lite";
+import { collection, getDocs, limit, orderBy, query, where } from "firebase/firestore/lite";
 import { auth, db } from "./lib/firebase";
 import MyStats from "./components/MyStats";
 
@@ -128,12 +128,17 @@ export default function AccountPanel({ language = "ru", stats = false }: { langu
       return;
     }
     let active = true;
-    getDoc(doc(db, "users", user.uid)).then((snapshot) => {
-      if (!active || !snapshot.exists()) return;
-      const data = snapshot.data();
+    user.getIdToken().then((token) => fetch(apiBase + "/auth/steam/profile", {
+      headers: { Authorization: "Bearer " + token },
+      cache: "no-store",
+    })).then(async (response) => {
+      if (!response.ok) throw new Error("profile_request_failed");
+      return response.json();
+    }).then((data: SteamProfile & { steamId64?: string }) => {
+      if (!active) return;
       setProfile({
         displayName: typeof data.displayName === "string" ? data.displayName : user.displayName || t("Игрок Rusty.Lub", "Rusty.Lub player"),
-        steamId: typeof data.steamId64 === "string" ? data.steamId64 : undefined,
+        steamId: typeof data.steamId64 === "string" ? data.steamId64 : data.steamId,
         avatarUrl: typeof data.avatarUrl === "string" ? data.avatarUrl : undefined,
         customDisplayName: typeof data.customDisplayName === "string" ? data.customDisplayName : "",
         discordId: typeof data.discordId === "string" ? data.discordId : undefined,
@@ -142,7 +147,7 @@ export default function AccountPanel({ language = "ru", stats = false }: { langu
       });
       setCustomDisplayName(typeof data.customDisplayName === "string" ? data.customDisplayName : "");
     }).catch(() => {
-      if (active) setError(t("Не удалось загрузить Steam-профиль. Попробуй позже.", "Could not load the Steam profile. Try again later."));
+      if (active) setError(t("Не удалось загрузить Steam-профиль с сервера.", "Could not load the Steam profile from the server."));
     });
     getDocs(query(collection(db, "orders"), where("userId", "==", user.uid), orderBy("createdAt", "desc"), limit(10)))
       .then((snapshot) => { if (active) setOrders(snapshot.docs.map((item) => ({ id: item.id, ...item.data() } as OrderRow))); })
@@ -234,7 +239,13 @@ export default function AccountPanel({ language = "ru", stats = false }: { langu
     if (value.length < 2 || value.length > 24) { setError(t("Имя должно содержать от 2 до 24 символов.", "Name must contain 2 to 24 characters.")); return; }
     setBusy(true); setError("");
     try {
-      await updateDoc(doc(db, "users", user.uid), { customDisplayName: value });
+      const token = await user.getIdToken();
+      const response = await fetch(apiBase + "/auth/steam/profile", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        body: JSON.stringify({ customDisplayName: value }),
+      });
+      if (!response.ok) throw new Error("profile_update_failed");
       setProfile((current) => ({ ...current, customDisplayName: value }));
       setMessage(t("Имя профиля сохранено.", "Profile name saved."));
     } catch { setError(t("Не удалось сохранить имя профиля.", "Could not save profile name.")); }
