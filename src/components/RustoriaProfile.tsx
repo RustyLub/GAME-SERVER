@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import type { User } from "firebase/auth";
 import MyStats from "./MyStats";
 import AdminUsersPanel from "./AdminUsersPanel";
+import AdminOrdersPanel from "./AdminOrdersPanel";
 
 type Profile = {
   displayName?: string;
@@ -112,6 +113,7 @@ export default function RustoriaProfile({
 
       {tab === "admin" && isOwner && <section className="rustoria-content" id="profile-admin">
         <AdminUsersPanel user={user} apiBase={apiBase} language={language} />
+        <div style={{ marginTop: 32 }}><AdminOrdersPanel user={user} apiBase={apiBase} language={language} /></div>
       </section>}
     </div>
     <footer className="rustoria-footer">
