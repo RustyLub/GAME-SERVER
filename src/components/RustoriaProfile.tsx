@@ -77,7 +77,7 @@ export default function RustoriaProfile({
       <nav className="rustoria-tabs" aria-label={t("Разделы профиля", "Profile tabs")}>
         {(["stats", "wipes", "clan", "orders"] as Tab[]).map((key) =>
           <button type="button" key={key} className={tab === key ? "active" : ""} onClick={() => setTab(key)}>
-            {key === "stats" ? "STATS" : key === "wipes" ? "WIPES" : key === "clan" ? "CLAN" : "ORDERS"}
+            {key === "stats" ? t("СТАТИСТИКА", "STATS") : key === "wipes" ? t("ВАЙПЫ", "WIPES") : key === "clan" ? t("КОМАНДА", "CLAN") : t("ЗАКАЗЫ", "ORDERS")}
           </button>
         )}
       </nav>
@@ -92,7 +92,7 @@ export default function RustoriaProfile({
 
       {tab === "clan" && <section className="rustoria-content" id="clan">
         <div className="rustoria-section-head">
-          <div><small>{t("СОСТАВ КОМАНДЫ", "TEAM ROSTER")}</small><h2>Clan</h2></div>
+          <div><small>{t("СОСТАВ КОМАНДЫ", "TEAM ROSTER")}</small><h2>{t("Команда", "Clan")}</h2></div>
         </div>
         <div className="rustoria-hidden">
           <div className="rustoria-lock">—</div>
