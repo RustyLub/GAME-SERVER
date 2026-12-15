@@ -84,12 +84,15 @@ export function createCarbonVipBridge({
         if (Number.isFinite(processingUntil) && processingUntil > now()) return null;
 
         let expiryMs = millis(data.expiresAt);
+        const patch = {
+          processingToken: createToken(),
+          processingUntil: Timestamp.fromMillis(now() + leaseMs),
+          deliveryAttempts: FieldValue.increment ? FieldValue.increment(1) : (Number(data.deliveryAttempts) || 0) + 1,
+          updatedAt: FieldValue.serverTimestamp(),
+        };
         if (data.status === "grant_pending" && !Number.isFinite(expiryMs)) {
           expiryMs = now() + durationMs;
-          transaction.update(doc.ref, {
-            expiresAt: Timestamp.fromMillis(expiryMs),
-            updatedAt: FieldValue.serverTimestamp(),
-          });
+          patch.expiresAt = Timestamp.fromMillis(expiryMs);
         }
         if (data.status === "grant_pending" && expiryMs <= now()) {
           transaction.update(doc.ref, {
@@ -102,13 +105,8 @@ export function createCarbonVipBridge({
           return null;
         }
 
-        const leaseToken = createToken();
-        transaction.update(doc.ref, {
-          processingToken: leaseToken,
-          processingUntil: Timestamp.fromMillis(now() + leaseMs),
-          deliveryAttempts: FieldValue.increment ? FieldValue.increment(1) : (Number(data.deliveryAttempts) || 0) + 1,
-          updatedAt: FieldValue.serverTimestamp(),
-        });
+        const leaseToken = patch.processingToken;
+        transaction.update(doc.ref, patch);
         return {
           id: doc.id,
           type: data.status === "grant_pending" ? "grant" : "expire",
