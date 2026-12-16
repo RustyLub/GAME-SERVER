@@ -13,7 +13,7 @@ namespace Oxide.Plugins
 
         private class PluginConfig
         {
-            public string WebhookUrl = "https://YOUR-BACKEND.onrender.com/api/integrations/rust/f7-report";
+            public string WebhookUrl = "https://rustylub-auth.onrender.com/api/integrations/rust/f7-report";
             public string ServerToken = "CHANGE_ME";
             public float TimeoutSeconds = 10f;
         }
@@ -29,7 +29,7 @@ namespace Oxide.Plugins
             base.LoadConfig();
             _config = Config.ReadObject<PluginConfig>() ?? new PluginConfig();
             if (string.IsNullOrWhiteSpace(_config.WebhookUrl))
-                _config.WebhookUrl = "https://YOUR-BACKEND.onrender.com/api/integrations/rust/f7-report";
+                _config.WebhookUrl = "https://rustylub-auth.onrender.com/api/integrations/rust/f7-report";
             if (_config.TimeoutSeconds < 3f || _config.TimeoutSeconds > 30f)
                 _config.TimeoutSeconds = 10f;
             SaveConfig();
