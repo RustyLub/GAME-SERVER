@@ -130,11 +130,11 @@ test("overview exposes live visitor and anti-fraud metrics only to owner/admin a
     const now = Date.now();
     await logs.doc("steam-a").set({
       ip: "203.0.113.42", steamId64: PLAYER, sessionHash: "session-a", path: "/account",
-      lastSeenAt: Timestamp.fromMillis(now - 1000), createdAt: Timestamp.fromMillis(now - 1000), statusCode: 403,
+      lastSeenAt: Timestamp.fromMillis(now - 1000), createdAt: Timestamp.fromMillis(now - 1000), statusCode: 403, restrictedAttempt: true,
     });
     await logs.doc("steam-b").set({
       ip: "203.0.113.42", steamId64: ADMIN, sessionHash: "session-b", path: "/admin-v2",
-      lastSeenAt: Timestamp.fromMillis(now - 2000), createdAt: Timestamp.fromMillis(now - 2000), statusCode: 404,
+      lastSeenAt: Timestamp.fromMillis(now - 2000), createdAt: Timestamp.fromMillis(now - 2000), statusCode: 404, restrictedAttempt: true,
     });
     await logs.doc("guest").set({
       ip: "198.51.100.10", steamId64: null, sessionHash: "session-c", path: "/",
