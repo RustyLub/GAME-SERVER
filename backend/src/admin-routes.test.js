@@ -186,6 +186,36 @@ test("overview exposes live visitor and anti-fraud metrics only to owner/admin a
   } finally { await t.close(); }
 });
 
+test("overview finance and promos are isolated by selected site", async () => {
+  const t = await setup();
+  try {
+    const other = await t.call(OWNER, "POST", "/cms/sites", { domain: "finance-other.example", name: "Finance Other" });
+    const otherSiteId = other.body.site.id;
+    const now = Timestamp.fromMillis(Date.now());
+    await t.db.collection("orders").doc("default-paid").set({
+      siteId: "rusty-lub-online", amount: 125, status: "paid", product: "VIP 7 days",
+      createdAt: now, paidAt: now,
+    });
+    await t.db.collection("orders").doc("other-paid").set({
+      siteId: otherSiteId, amount: 900, status: "paid", product: "Other VIP",
+      createdAt: now, paidAt: now,
+    });
+    const defaultOverview = await t.call(ADMIN, "GET", "/cms/overview", undefined, "rusty-lub-online");
+    const otherOverview = await t.call(ADMIN, "GET", "/cms/overview", undefined, otherSiteId);
+    assert.equal(defaultOverview.body.finance.days30.revenue, 125);
+    assert.equal(defaultOverview.body.finance.days30.orders, 1);
+    assert.equal(otherOverview.body.finance.days30.revenue, 900);
+    assert.equal(otherOverview.body.finance.days30.orders, 1);
+
+    const promo = await t.call(ADMIN, "POST", "/cms/promos", {
+      code: "OTHER10", type: "percent", value: 10, maxUses: 5,
+    }, otherSiteId);
+    assert.equal(promo.status, 201);
+    assert.equal((await t.call(ADMIN, "GET", "/cms/promos", undefined, "rusty-lub-online")).body.promos.some((row) => row.code === "OTHER10"), false);
+    assert.equal((await t.call(ADMIN, "GET", "/cms/promos", undefined, otherSiteId)).body.promos.some((row) => row.code === "OTHER10"), true);
+  } finally { await t.close(); }
+});
+
 test("user list, search by name, SteamID and public ID", async () => {
   const t = await setup();
   try {
