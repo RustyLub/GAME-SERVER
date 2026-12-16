@@ -724,7 +724,15 @@ export function registerAdminRoutes({
     await Promise.all(initial.map(async (item) => {
       const ref = collection.doc(item.id);
       const existing = await ref.get();
-      if (existing.exists) return;
+      if (existing.exists) {
+        if (item.id === "rules") {
+          const currentSections = Array.isArray(existing.data()?.sections) ? existing.data().sections : [];
+          if (!currentSections.some((section) => section?.id === "activity-points")) {
+            await ref.set({ sections: [...currentSections, { id: "activity-points", type: "text", title: "Внутриигровые баллы (Поинты активности)", visible: true, content: { text: "Поинты начисляются исключительно в развлекательных и рейтинговых целях за игровое время на серверах проекта. Они не являются денежными средствами, электронной валютой или ценными бумагами и не имеют денежного эквивалента. Поинты не продаются за реальные деньги, не подлежат выводу, возврату, передаче третьим лицам или обмену на платные товары и услуги. Администрация вправе изменять формулу начисления, корректировать баланс при ошибках синхронизации или АФК-накрутке, а также проводить сезонное обнуление (вайп) поинтов." } }], updatedAt: FieldValue.serverTimestamp(), updatedBy: "system" }, { merge: true });
+          }
+        }
+        return;
+      }
       await ref.create({
         ...item, status: "draft", seo: { title: item.title, description: "", image: "" },
         sections: item.id === "rules" ? [{ id: "activity-points", type: "text", title: "Внутриигровые баллы (Поинты активности)", visible: true, content: { text: "Поинты начисляются исключительно в развлекательных и рейтинговых целях за игровое время на серверах проекта. Они не являются денежными средствами, электронной валютой или ценными бумагами и не имеют денежного эквивалента. Поинты не продаются за реальные деньги, не подлежат выводу, возврату, передаче третьим лицам или обмену на платные товары и услуги. Администрация вправе изменять формулу начисления, корректировать баланс при ошибках синхронизации или АФК-накрутке, а также проводить сезонное обнуление (вайп) поинтов." } }] : [], createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
