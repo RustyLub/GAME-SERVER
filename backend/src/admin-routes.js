@@ -151,7 +151,7 @@ export function registerAdminRoutes({
     const now = Timestamp.now();
     const since24h = Timestamp.fromMillis(Date.now() - 86400_000);
     const siteId = context.siteId || "rusty-lub-online";
-    const auditQuery = db.collection("adminAudit").where("siteId", "==", siteId);
+    const auditQuery = db.collection("adminAudit").where("at", ">=", since24h);
     const [users, banned, orders, paid, activeVip, promos, wipes, news, pages, drafts, events24h, recentAudit] = await Promise.all([
       count(db.collection("users")),
       count(db.collection("bans")),
@@ -163,8 +163,7 @@ export function registerAdminRoutes({
       db.collection(CONTENT_DOC[0]).doc(CONTENT_DOC[1]).get(),
       count(pageCollection(siteId)),
       count(pageCollection(siteId).where("status", "==", "draft")),
-      count(auditQuery.where("at", ">=", since24h)),
-      auditQuery.orderBy("at", "desc").limit(10).get(),
+      auditQuery.get(),
     ]);
     const [recentUserDocs, recentOrderDocs] = await Promise.all([
       db.collection("users").orderBy("createdAt", "desc").limit(6).get(),
@@ -178,7 +177,9 @@ export function registerAdminRoutes({
       const data = doc.data();
       return { id: doc.id, amount: data.amount ?? null, status: data.status || "", promoCode: data.promoCode || null, at: iso(data.createdAt) };
     });
-    const recentActivity = recentAudit.docs.map((doc) => ({ ...doc.data(), id: doc.id, at: iso(doc.data().at) }))
+    const siteAuditDocs = recentAudit.docs.filter((doc) => doc.data().siteId === siteId);
+    const events24h = siteAuditDocs.length;
+    const recentActivity = siteAuditDocs.map((doc) => ({ ...doc.data(), id: doc.id, at: iso(doc.data().at) }))
       .sort((a, b) => new Date(b.at || 0).getTime() - new Date(a.at || 0).getTime()).slice(0, 10);
     return res.json({
       recentUsers, recentOrders, recentActivity, siteId,
