@@ -225,6 +225,23 @@ export function createCarbonVipBridge({
         vipRevocationReason: data.actionReason || null,
         updatedAt: FieldValue.serverTimestamp(),
       });
+      if (targetStatus === "expired") {
+        const auditId = "vip-expiry-" + String(data.actionId || payload.id).replace(/[^A-Za-z0-9_-]/g, "_");
+        transaction.set(db.collection("adminAudit").doc(auditId), {
+          actor: "system:vip-expiry-worker",
+          role: "system",
+          action: "vip_auto_expired",
+          target: data.steamId64 || payload.id,
+          details: {
+            message: "Автоматическое снятие VIP по истечении срока",
+            steamId64: data.steamId64 || null,
+            entitlementId: payload.id,
+            expiresAt: data.expiresAt || null,
+            reason: data.actionReason || "Истёк срок действия",
+          },
+          at: FieldValue.serverTimestamp(),
+        });
+      }
       return { ok: true, status: targetStatus };
     });
   }
