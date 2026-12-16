@@ -635,6 +635,7 @@ app.post("/public/track", async (req, res) => {
       device: req.body?.device,
       os: req.body?.os,
       browser: req.body?.browser,
+      statusCode: req.body?.statusCode,
     });
     return res.sendStatus(204);
   } catch (error) {
