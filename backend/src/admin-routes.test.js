@@ -379,7 +379,7 @@ test("role changes reject self-demotion and protect owner privileges", async () 
     assert.equal((await t.call(ADMIN, "POST", "/cms/users/steam_" + PLAYER + "/role", { role: "admin" }, "rusty-lub-online")).status, 403);
     assert.equal((await t.call(OWNER, "POST", "/cms/users/steam_" + PLAYER + "/role", { role: "moderator" }, "rusty-lub-online")).body.role, "moderator");
     assert.equal((await t.call(OWNER, "GET", "/cms/users?role=moderator", undefined, "rusty-lub-online")).body.users.length, 2);
-    assert.equal((await t.call(OWNER, "POST", "/cms/users/steam_" + PLAYER + "/role", { role: "user", "rusty-lub-online")).body.role, "user");
+    assert.equal((await t.call(OWNER, "POST", "/cms/users/steam_" + PLAYER + "/role", { role: "user" }, "rusty-lub-online")).body.role, "user");
   } finally { await t.close(); }
 });
 
