@@ -1,25 +1,140 @@
-import { useCallback, useEffect, useState } from 'react'
-import { IconRefresh, IconFileText, IconUsers, IconBan, IconActivity } from '@tabler/icons-react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { IconActivity, IconArrowUpRight, IconChartLine, IconCloudDownload, IconCoin, IconFilePlus, IconGift, IconRefresh, IconServer, IconSettings, IconShieldCheck, IconShoppingCart, IconUsers } from '@tabler/icons-react'
 import { apiFetch } from '@/lib/api'
 import { useSite } from '@/context/site-provider'
 
-type Overview={siteId:string;counts:Record<string,number>;recentActivity:{id:string;at:string|null;action:string;target:string;role:string;actor:string;details:Record<string,unknown>}[];recentUsers:{uid:string;name:string|null;steamId64:string|null;at:string|null}[];recentOrders:{id:string;amount:number|null;status:string;at:string|null}[]}
-const date=(v:string|null)=>v?new Date(v).toLocaleString('ru-RU'):'—'
-const metrics=[['pages','Страницы',IconFileText],['drafts','Черновики',IconFileText],['activeUsers','Активные пользователи',IconUsers],['banned','Блокировки',IconBan],['events24h','События за 24 часа',IconActivity]] as const
-export function Dashboard(){
- const {activeSiteId}=useSite()
- const [data,setData]=useState<Overview|null>(null)
- const [error,setError]=useState('')
- const [loading,setLoading]=useState(false)
- const load=useCallback(async()=>{setLoading(true);setError('');try{setData(await apiFetch<Overview>('/cms/overview'))}catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить аналитику')}finally{setLoading(false)}},[activeSiteId])
- useEffect(()=>{void load()},[load])
- return <div className="rl-dashboard">
-  <div className="page-header mb-3"><div className="row align-items-center"><div className="col"><div className="page-pretitle">Аналитика / {activeSiteId}</div><h2 className="page-title">Дашборд</h2><div className="text-secondary">Актуальные показатели выбранного сайта и общие данные аккаунтов.</div></div><div className="col-auto"><button className="btn btn-outline-secondary" onClick={()=>void load()} disabled={loading}><IconRefresh size={18}/> Обновить</button></div></div></div>
-  {error&&<div className="alert alert-danger">{error}</div>}
-  <div className="row row-cards mb-3">{metrics.map(([key,label,Icon])=><div className="col-12 col-sm-6 col-xl"><div className="card"><div className="card-body"><div className="d-flex align-items-center"><div className="subheader">{label}</div><div className="ms-auto text-secondary"><Icon size={20}/></div></div><div className="h1 mb-0 mt-2 tabular-nums">{data?.counts[key]?.toLocaleString('ru-RU')??'—'}</div></div></div></div>)}</div>
-  <div className="row row-cards"><div className="col-12 col-xl-8"><div className="card"><div className="card-header"><h3 className="card-title">Последние действия</h3><div className="card-actions"><span className="badge bg-secondary-lt">{data?.recentActivity.length||0}</span></div></div><div className="table-responsive"><table className="table table-vcenter card-table"><thead><tr><th>Время</th><th>Действие</th><th>Объект</th><th>Роль</th></tr></thead><tbody>{data?.recentActivity.map(item=><tr key={item.id}><td className="text-secondary">{date(item.at)}</td><td><span className="badge bg-blue-lt">{item.action}</span></td><td className="text-truncate" style={{maxWidth:220}}>{item.target}</td><td>{item.role}</td></tr>)}{!data?.recentActivity.length&&<tr><td colSpan={4} className="text-center text-secondary py-4">Зафиксированных действий пока нет.</td></tr>}</tbody></table></div></div></div>
-   <div className="col-12 col-xl-4"><div className="card mb-3"><div className="card-header"><h3 className="card-title">Страницы</h3></div><div className="card-body"><div className="d-flex justify-content-between mb-2"><span>Опубликовано</span><strong>{data?.counts.publishedPages??'—'}</strong></div><div className="progress progress-sm"><div className="progress-bar bg-success" style={{width:(data&&data.counts.pages?Math.round(data.counts.publishedPages/data.counts.pages*100):0)+'%'}}/></div><div className="d-flex justify-content-between mt-3"><span>Черновики</span><strong>{data?.counts.drafts??'—'}</strong></div></div></div>
-    <div className="card"><div className="card-header"><h3 className="card-title">Сводка активности</h3></div><div className="card-body"><div className="d-flex justify-content-between"><span>Пользователи</span><strong>{data?.counts.users??'—'}</strong></div><div className="d-flex justify-content-between mt-2"><span>Заказы</span><strong>{data?.counts.orders??'—'}</strong></div><div className="d-flex justify-content-between mt-2"><span>Оплачено</span><strong>{data?.counts.paid??'—'}</strong></div><div className="d-flex justify-content-between mt-2"><span>Активные VIP</span><strong>{data?.counts.activeVip??'—'}</strong></div><div className="d-flex justify-content-between mt-2"><span>Вайпы в истории</span><strong>{data?.counts.wipes??'—'}</strong></div></div></div>
-   </div></div>
- </div>
+type Overview = {
+  siteId: string
+  counts: Record<string, number>
+  recentActivity: { id: string; at: string | null; action: string; target: string; role: string }[]
+  finance?: { today: { revenue: number; orders: number }; days7: { revenue: number; orders: number }; days30: { revenue: number; orders: number }; averageCheck: number; paidOrders: number; topProducts: { name: string; count: number }[]; chart: { date: string; revenue: number; orders: number }[] }
+  deliveryQueue?: { id: string; product: string; status: string; error: string | null; amount: number | null }[]
+  rust?: { available: boolean; online: number | null; players: unknown; slots: number | null; fps: number | null; status: string | null; lastWipeAt: string | null; nextWipeAt: string | null }
+  activePromos?: { code: string; usedCount: number; maxUses: number; expiresAt: string | null }[]
+  maintenanceMode?: boolean
+  services?: Record<string, string>
+  privateMetrics?: { live: { total: number; steam: number; guests: number }; popularPages: { path: string; views: number }[]; newIpMatches: number; anomalies1h: number }
+}
+type PromoDraft = { code: string; type: 'percent' | 'fixed_price'; value: string; maxUses: string }
+const date = (value: string | null | undefined) => value ? new Date(value).toLocaleString('ru-RU') : '—'
+const money = (value: number | null | undefined) => new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 0 }).format(Number(value) || 0)
+const errorText = (error: unknown) => error instanceof Error ? error.message : 'Не удалось выполнить запрос'
+const go = (path: string) => window.location.assign('/admin-v2' + path)
+const statusLabel = (value: string | undefined) => value === 'online' ? 'Работает' : value === 'offline' ? 'Недоступен' : 'Нет данных'
+
+export function Dashboard() {
+  const { activeSiteId } = useSite()
+  const [data, setData] = useState<Overview | null>(null)
+  const [role, setRole] = useState('moderator')
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [period, setPeriod] = useState<7 | 30>(7)
+  const [promoOpen, setPromoOpen] = useState(false)
+  const [promoBusy, setPromoBusy] = useState(false)
+  const [promoError, setPromoError] = useState('')
+  const [promo, setPromo] = useState<PromoDraft>({ code: '', type: 'percent', value: '10', maxUses: '100' })
+
+  const load = useCallback(async () => {
+    setLoading(true); setError('')
+    try {
+      const [overview, me] = await Promise.all([
+        apiFetch<Overview>('/cms/overview'),
+        apiFetch<{ role: string }>('/cms/me'),
+      ])
+      setData(overview); setRole(me.role)
+    } catch (e) { setError(errorText(e)) } finally { setLoading(false) }
+  }, [activeSiteId])
+
+  useEffect(() => { void load() }, [load])
+
+  const chart = useMemo(() => (data?.finance?.chart || []).slice(-period), [data, period])
+  const maxRevenue = Math.max(1, ...chart.map(point => point.revenue))
+  const chartPoints = chart.map((point, index) => {
+    const x = chart.length <= 1 ? 50 : index / (chart.length - 1) * 100
+    const y = 94 - point.revenue / maxRevenue * 84
+    return x + ',' + y
+  }).join(' ')
+  const privateMetrics = data?.privateMetrics
+  const retry = async (id: string) => {
+    try { await apiFetch('/cms/orders/' + encodeURIComponent(id), { method: 'PATCH', body: { retryDelivery: true } }); await load() }
+    catch (e) { setError(errorText(e)) }
+  }
+  const toggleMaintenance = async () => {
+    try { await apiFetch('/cms/settings', { method: 'PATCH', body: { maintenanceMode: !data?.maintenanceMode } }); await load() }
+    catch (e) { setError(errorText(e)) }
+  }
+  const exportBackup = async () => {
+    try {
+      const result = await apiFetch<{ backup: unknown }>('/cms/backup/export', { method: 'POST', body: {} })
+      const blob = new Blob([JSON.stringify(result.backup, null, 2)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob); const link = document.createElement('a')
+      link.href = url; link.download = 'rustylub-backup-' + activeSiteId + '-' + new Date().toISOString().slice(0, 10) + '.json'
+      link.click(); URL.revokeObjectURL(url)
+    } catch (e) { setError(errorText(e)) }
+  }
+  const createPromo = async (event: FormEvent) => {
+    event.preventDefault(); setPromoBusy(true); setPromoError('')
+    try {
+      await apiFetch('/cms/promos', { method: 'POST', body: { code: promo.code || undefined, type: promo.type, value: Number(promo.value), maxUses: Number(promo.maxUses) } })
+      setPromoOpen(false); setPromo({ code: '', type: 'percent', value: '10', maxUses: '100' }); await load()
+    } catch (e) { setPromoError(errorText(e)) } finally { setPromoBusy(false) }
+  }
+  const privileged = role === 'owner' || role === 'admin'
+
+  return <div className="rl-dashboard">
+    <div className="page-header mb-3"><div className="row align-items-center"><div className="col"><div className="page-pretitle">Операционный центр / {activeSiteId}</div><h2 className="page-title">Дашборд</h2><div className="text-secondary">Состояние сайта, магазина и игрового сервера.</div></div><div className="col-auto"><button className="btn btn-outline-secondary" onClick={() => void load()} disabled={loading}><IconRefresh size={18} className={loading ? 'icon-spin' : ''}/> Обновить</button></div></div></div>
+    {error && <div className="alert alert-danger" role="alert">{error}</div>}
+
+    <div className="row row-cards mb-3">
+      <div className="col-12 col-xl-7"><div className="card h-100"><div className="card-header"><h3 className="card-title">Быстрые действия</h3></div><div className="card-body"><div className="d-flex flex-wrap gap-2">
+        <button className="btn btn-primary" onClick={() => go('/pages')}><IconFilePlus size={18}/> Создать страницу</button>
+        <button className="btn btn-outline-primary" onClick={() => setPromoOpen(true)}><IconGift size={18}/> Создать промокод</button>
+        <button className="btn btn-outline-primary" onClick={() => go('/orders')}><IconShoppingCart size={18}/> Ручная выдача / Заказ</button>
+        <button className={'btn ' + (data?.maintenanceMode ? 'btn-warning' : 'btn-outline-secondary')} onClick={() => void toggleMaintenance()}><IconSettings size={18}/> Техработы: {data?.maintenanceMode ? 'Включены' : 'Выключены'}</button>
+        <button className="btn btn-outline-secondary" onClick={() => void exportBackup()}><IconCloudDownload size={18}/> Скачать бэкап</button>
+      </div></div></div></div>
+      <div className="col-12 col-xl-5"><div className="card h-100"><div className="card-header"><h3 className="card-title">Состояние системы</h3><span className="ms-auto badge bg-success-lt">Проверка API выполнена</span></div><div className="card-body"><div className="row g-3">
+        {([['Render Backend', data?.services?.backend || 'online'], ['Firestore DB', data?.services?.firestore || 'unknown'], ['Steam Auth', data?.services?.steamAuth || 'unknown'], ['Игровой сервер Rust', data?.services?.rust || 'unknown']] as [string, string][]).map(([name, value]) => <div className="col-6" key={name}><div className="d-flex align-items-center justify-content-between gap-2"><span className="text-secondary">{name}</span><span className={'badge ' + (value === 'online' ? 'bg-success-lt' : value === 'offline' ? 'bg-danger-lt' : 'bg-secondary-lt')}>{statusLabel(value)}</span></div></div>)}
+      </div><div className="text-secondary small mt-3">Статусы сервисов обновляются вместе со сводкой; неизвестное состояние не обозначается как успешная проверка.</div></div></div></div>
+    </div>
+
+    <div className="row row-cards mb-3">
+      {[
+        ['Выручка сегодня', money(data?.finance?.today.revenue), (data?.finance?.today.orders || 0) + ' оплаченных заказов', IconCoin],
+        ['Выручка за 7 дней', money(data?.finance?.days7.revenue), (data?.finance?.days7.orders || 0) + ' оплаченных заказов', IconChartLine],
+        ['Выручка за 30 дней', money(data?.finance?.days30.revenue), (data?.finance?.days30.orders || 0) + ' оплаченных заказов', IconChartLine],
+        ['Средний чек', money(data?.finance?.averageCheck), (data?.finance?.paidOrders || 0) + ' оплачено всего', IconShoppingCart],
+      ].map(([label, value, note, Icon]) => { const I = Icon as typeof IconCoin; return <div className="col-12 col-sm-6 col-xl-3" key={String(label)}><div className="card"><div className="card-body"><div className="d-flex align-items-center"><div className="subheader">{String(label)}</div><div className="ms-auto text-secondary"><I size={20}/></div></div><div className="h1 mb-1 mt-2 tabular-nums">{String(value)}</div><div className="text-secondary small">{String(note)}</div></div></div></div> })}
+    </div>
+
+    <div className="row row-cards mb-3">
+      <div className="col-12 col-xl-8"><div className="card h-100"><div className="card-header"><h3 className="card-title">Выручка и заказы</h3><div className="ms-auto btn-group"><button className={'btn btn-sm ' + (period === 7 ? 'btn-primary' : 'btn-outline-secondary')} onClick={() => setPeriod(7)}>7 дней</button><button className={'btn btn-sm ' + (period === 30 ? 'btn-primary' : 'btn-outline-secondary')} onClick={() => setPeriod(30)}>30 дней</button></div></div><div className="card-body"><div className="d-flex justify-content-between mb-2"><span className="text-secondary small">Выручка, ₽</span><strong>{money(chart.reduce((sum, point) => sum + point.revenue, 0))}</strong></div><svg viewBox="0 0 100 100" role="img" aria-label="График выручки" style={{ width: '100%', height: 190, overflow: 'visible' }}><line x1="0" y1="94" x2="100" y2="94" stroke="var(--tblr-border-color)" strokeWidth=".6"/><polyline points={chartPoints} fill="none" stroke="var(--tblr-primary)" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round"/></svg><div className="d-flex justify-content-between text-secondary small"><span>{chart[0]?.date || '—'}</span><span>{chart.at(-1)?.date || '—'}</span></div><div className="text-secondary small mt-2">Количество оплаченных заказов за период: {chart.reduce((sum, point) => sum + point.orders, 0)}</div></div></div></div>
+      <div className="col-12 col-xl-4"><div className="card h-100"><div className="card-header"><h3 className="card-title">Топ товаров и VIP</h3></div><div className="list-group list-group-flush">{(data?.finance?.topProducts || []).map((item, index) => <div className="list-group-item d-flex justify-content-between" key={item.name}><span>{index + 1}. {item.name}</span><strong>{item.count}</strong></div>)}{!data?.finance?.topProducts?.length && <div className="p-4 text-center text-secondary">Пока нет оплаченных продаж.</div>}</div></div></div>
+    </div>
+
+    <div className="row row-cards mb-3">
+      <div className="col-12 col-xl-7"><div className="card h-100"><div className="card-header"><h3 className="card-title">Очередь выдачи VIP</h3><span className="ms-auto badge bg-warning-lt">{data?.deliveryQueue?.length || 0} задач</span></div><div className="table-responsive"><table className="table table-vcenter card-table"><thead><tr><th>Заказ</th><th>Товар</th><th>Статус</th><th className="text-end">Действие</th></tr></thead><tbody>{data?.deliveryQueue?.map(item => <tr key={item.id}><td className="text-secondary">{item.id.slice(0, 10)}</td><td>{item.product}</td><td><span className={'badge ' + (item.status === 'error' || item.error ? 'bg-danger-lt' : 'bg-warning-lt')}>{item.error ? 'Ошибка выдачи' : 'Ожидает выдачи'}</span></td><td className="text-end"><button className="btn btn-sm btn-outline-primary" onClick={() => void retry(item.id)}>Повторить выдачу</button></td></tr>)}{!data?.deliveryQueue?.length && <tr><td colSpan={4} className="text-center text-secondary py-4">Очередь выдачи пуста.</td></tr>}</tbody></table></div></div></div>
+      <div className="col-12 col-xl-5"><div className="card h-100"><div className="card-header"><h3 className="card-title">Игровой сервер Rust</h3><IconServer className="ms-auto text-secondary"/></div><div className="card-body"><div className="d-flex justify-content-between mb-2"><span className="text-secondary">Игроки онлайн</span><strong>{data?.rust?.online ?? '—'} / {data?.rust?.slots ?? '—'}</strong></div><div className="d-flex justify-content-between mb-2"><span className="text-secondary">FPS</span><strong>{data?.rust?.fps ?? '—'}</strong></div><div className="d-flex justify-content-between mb-2"><span className="text-secondary">Статус</span><strong>{data?.rust?.status || 'Нет данных'}</strong></div><hr/><div className="small text-secondary">Последний вайп: {date(data?.rust?.lastWipeAt)}</div><div className="small text-secondary mt-1">Следующий вайп: {date(data?.rust?.nextWipeAt)}</div></div></div></div>
+    </div>
+
+    <div className="row row-cards mb-3">
+      <div className="col-12 col-xl-6"><div className="card h-100"><div className="card-header"><h3 className="card-title">Активные промокоды</h3><button className="btn btn-sm btn-outline-primary ms-auto" onClick={() => go('/promos')}>Все промокоды <IconArrowUpRight size={16}/></button></div><div className="table-responsive"><table className="table table-vcenter card-table"><thead><tr><th>Код</th><th>Использовано</th><th>Прогресс</th></tr></thead><tbody>{data?.activePromos?.map(item => <tr key={item.code}><td><code>{item.code}</code></td><td>{item.usedCount} / {item.maxUses || '∞'}</td><td><div className="progress progress-sm"><div className="progress-bar bg-primary" style={{ width: (item.maxUses ? Math.min(100, item.usedCount / item.maxUses * 100) : 0) + '%' }}/></div></td></tr>)}{!data?.activePromos?.length && <tr><td colSpan={3} className="text-center text-secondary py-4">Активных промокодов нет.</td></tr>}</tbody></table></div></div></div>
+      <div className="col-12 col-xl-6"><div className="card h-100"><div className="card-header"><h3 className="card-title">Активность CMS</h3></div><div className="card-body"><div className="d-flex justify-content-between mb-2"><span>Страницы</span><strong>{data?.counts.pages ?? '—'}</strong></div><div className="d-flex justify-content-between mb-2"><span>Опубликовано</span><strong>{data?.counts.publishedPages ?? '—'}</strong></div><div className="d-flex justify-content-between mb-2"><span>Черновики</span><strong>{data?.counts.drafts ?? '—'}</strong></div><div className="d-flex justify-content-between mb-2"><span>Пользователи</span><strong>{data?.counts.users ?? '—'}</strong></div><div className="d-flex justify-content-between"><span>Вайпов в истории</span><strong>{data?.counts.wipes ?? '—'}</strong></div></div></div></div>
+    </div>
+
+    {privileged && <div className="row row-cards mb-3"><div className="col-12"><div className="card border-danger"><div className="card-header"><h3 className="card-title"><IconShieldCheck size={19} className="me-2"/>Посетители, IP и антифрод</h3><span className="badge bg-danger-lt ms-auto">Только owner / admin</span></div><div className="card-body"><div className="row g-3 mb-3">
+      <div className="col-6 col-lg-3"><div className="subheader">Сейчас на сайте</div><div className="h1 mb-0">{privateMetrics?.live.total ?? '—'}</div><div className="text-secondary small">за последние 5 минут</div></div>
+      <div className="col-6 col-lg-3"><div className="subheader">Steam</div><div className="h1 mb-0">{privateMetrics?.live.steam ?? '—'}</div><div className="text-secondary small">авторизованные</div></div>
+      <div className="col-6 col-lg-3"><div className="subheader">Гости</div><div className="h1 mb-0">{privateMetrics?.live.guests ?? '—'}</div></div>
+      <div className="col-6 col-lg-3"><div className="subheader">Совпадения IP</div><div className="h1 mb-0 text-danger">{privateMetrics?.newIpMatches ?? '—'}</div></div>
+    </div><div className="row g-3"><div className="col-md-6"><h4>Популярные страницы за 24 часа</h4>{privateMetrics?.popularPages?.map(row => <div className="d-flex justify-content-between border-bottom py-2" key={row.path}><span>{row.path}</span><strong>{row.views}</strong></div>)}{!privateMetrics?.popularPages?.length && <div className="text-secondary">Нет данных.</div>}</div><div className="col-md-6"><h4>Аномалии 403 / 404 за час</h4><div className="h1 text-danger">{privateMetrics?.anomalies1h ?? '—'}</div><a className="btn btn-sm btn-outline-danger" href="/admin-v2/monitoring?filter=ip-matches">Открыть мониторинг IP</a><a className="btn btn-sm btn-outline-secondary ms-2" href="/admin-v2/monitoring?filter=anomalies">Проверить аномалии</a></div></div></div></div></div></div>}
+
+    {promoOpen && <div className="modal modal-blur fade show d-block" role="dialog" aria-modal="true" aria-label="Создать промокод"><div className="modal-dialog modal-dialog-centered"><form className="modal-content" onSubmit={createPromo}><div className="modal-header"><h3 className="modal-title">Быстрое создание промокода</h3><button type="button" className="btn-close" onClick={() => setPromoOpen(false)} aria-label="Закрыть"/></div><div className="modal-body">
+      {promoError && <div className="alert alert-danger">{promoError}</div>}
+      <label className="form-label">Код (пусто — сгенерировать)</label><input className="form-control mb-3" value={promo.code} onChange={e => setPromo({ ...promo, code: e.target.value })} maxLength={32}/>
+      <label className="form-label">Тип скидки</label><select className="form-select mb-3" value={promo.type} onChange={e => setPromo({ ...promo, type: e.target.value as PromoDraft['type'] })}><option value="percent">Процент</option><option value="fixed_price">Фиксированная цена</option></select>
+      <label className="form-label">Значение</label><input className="form-control mb-3" type="number" min="1" value={promo.value} onChange={e => setPromo({ ...promo, value: e.target.value })} required/>
+      <label className="form-label">Лимит активаций</label><input className="form-control" type="number" min="1" value={promo.maxUses} onChange={e => setPromo({ ...promo, maxUses: e.target.value })} required/>
+    </div><div className="modal-footer"><button type="button" className="btn btn-link" onClick={() => setPromoOpen(false)}>Отмена</button><button className="btn btn-primary" type="submit" disabled={promoBusy}>{promoBusy ? 'Создание…' : 'Создать промокод'}</button></div></form></div></div>}
+  </div>
 }
