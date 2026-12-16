@@ -24,6 +24,7 @@ export function SiteManager({ role }: { role: 'owner' | 'admin' | 'moderator' })
   const user = auth.currentUser
   const steamId = user?.uid.startsWith('steam_') ? user.uid.slice(6) : ''
   const displayName = user?.displayName || (steamId ? 'Steam ' + steamId : 'Администратор')
+  const roleLabel = role === 'owner' ? 'Owner' : role === 'admin' ? 'Admin' : 'Moderator'
 
   async function loadSites() {
     setLoading(true)
@@ -90,7 +91,7 @@ export function SiteManager({ role }: { role: 'owner' | 'admin' | 'moderator' })
       <div className="dropdown">
         <button className="btn btn-ghost-secondary d-flex align-items-center gap-2" type="button" data-bs-toggle="dropdown" aria-expanded="false">
           <span className="avatar avatar-sm" style={{ backgroundImage: user?.photoURL ? `url(${user.photoURL})` : undefined }}>{!user?.photoURL && 'RL'}</span>
-          <span className="d-none d-lg-inline text-start"><strong className="d-block">{displayName}</strong><small className="text-secondary">Steam · {role === 'owner' ? 'Владелец' : role === 'admin' ? 'Администратор' : 'Модератор'}</small></span>
+          <span className="text-start"><strong className="d-block">{displayName}</strong><small className="text-secondary d-block">{roleLabel} · {steamId || 'SteamID64 unavailable'}</small></span>
           <IconChevronDown size={16} />
         </button>
         <div className="dropdown-menu dropdown-menu-end">
