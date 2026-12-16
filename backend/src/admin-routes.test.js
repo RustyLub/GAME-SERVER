@@ -6,6 +6,7 @@ import express from "express";
 import { registerAdminRoutes } from "./admin-routes.js";
 import { ensurePublicId, getActiveBan, recordAccess } from "./user-registry.js";
 import { isPublicId } from "./admin-tools.js";
+import { visitorIp } from "./private-access.js";
 import { createFakeDb, FieldValue, Timestamp } from "./fake-firestore.js";
 
 const OWNER = "76561199180387602";
@@ -57,6 +58,13 @@ async function setup({ extraOwnerIds = [] } = {}) {
   };
   return { db, calls, call, base, close: () => new Promise((resolve) => server.close(resolve)) };
 }
+
+test("visitor IP resolution prefers verified Cloudflare, then forwarded and real IP headers", () => {
+  assert.equal(visitorIp({ headers: { "cf-connecting-ip": "2001:db8::1", "cf-ray": "abc-LHR", "x-forwarded-for": "203.0.113.1" }, ip: "10.0.0.1" }), "2001:db8::1");
+  assert.equal(visitorIp({ headers: { "x-forwarded-for": "203.0.113.2, 10.0.0.1" }, ip: "10.0.0.1" }), "203.0.113.2");
+  assert.equal(visitorIp({ headers: { "x-real-ip": "198.51.100.4" }, ip: "10.0.0.1" }), "198.51.100.4");
+  assert.equal(visitorIp({ headers: {}, ip: "192.0.2.9" }), "192.0.2.9");
+});
 
 test("configured owner SteamID64 is normalized, forced to owner and synchronized to Firestore", async () => {
   const t = await setup({ extraOwnerIds: [` ${ENV_OWNER} `] });
@@ -547,9 +555,12 @@ test("moderator RBAC is limited to viewing and moderating regular users", async 
     const users = await t.call(MODERATOR, "GET", "/cms/users");
     assert.equal(users.status, 200);
     assert.deepEqual(users.body.users.map((user) => user.uid), ["steam_" + PLAYER]);
+    assert.equal(users.body.users[0].lastIp, null);
+    assert.equal(users.body.users[0].lastIpAt, null);
     const profile = await t.call(MODERATOR, "GET", "/cms/users/steam_" + PLAYER);
     assert.equal(profile.status, 200);
     assert.deepEqual(profile.body.orders, []);
+    assert.deepEqual(profile.body.ips, []);
     assert.equal((await t.call(MODERATOR, "GET", "/cms/users/steam_" + ADMIN)).status, 403);
     const moderatorOverview = await t.call(MODERATOR, "GET", "/cms/overview");
     assert.equal(moderatorOverview.status, 200);
