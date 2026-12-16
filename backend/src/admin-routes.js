@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import {
   cleanReason, cleanText, normalizePromoCode, sanitizeSiteContent, validatePromoInput,
 } from "./admin-tools.js";
@@ -195,7 +196,7 @@ export function registerAdminRoutes({
         displayName: data.displayName || null,
         avatarUrl: data.avatarUrl || null,
         profileUrl: "https://steamcommunity.com/profiles/" + (data.steamId64 || doc.id.slice("steam_".length)),
-        role: ownerIds.has(data.steamId64) ? "owner" : data.role === "admin" ? "admin" : "user",
+        role: ownerIds.has(data.steamId64) ? "owner" : ["admin", "moderator"].includes(data.role) ? data.role : "user",
         discord: data.discordUsername || null,
         multiAccount: data.possibleMultiAccount === true ? Number(data.registrationIpAccountCount) || 2 : 0,
         createdAt: iso(data.createdAt),
@@ -210,6 +211,8 @@ export function registerAdminRoutes({
 
   app.get("/cms/users", guard("admin", async (req, res) => {
     const q = cleanText(String(req.query.q || ""), 64);
+    const roleFilter = ["owner", "admin", "moderator", "user"].includes(req.query.role) ? req.query.role : "";
+    const statusFilter = ["active", "banned"].includes(req.query.status) ? req.query.status : "";
     const limit = Math.max(1, Math.min(100, Number.parseInt(String(req.query.limit || "30"), 10) || 30));
     let docs = [];
     let next = null;
@@ -231,7 +234,10 @@ export function registerAdminRoutes({
       docs = snapshot.docs;
       if (docs.length === limit) next = docs[docs.length - 1].data().createdAt?.toMillis?.() || null;
     }
-    return res.json({ users: await userRows(docs), next });
+    let users = await userRows(docs);
+    if (roleFilter) users = users.filter((row) => row.role === roleFilter);
+    if (statusFilter) users = users.filter((row) => statusFilter === "banned" ? row.banned : !row.banned);
+    return res.json({ users, next });
   }));
 
   app.get("/cms/users/:uid", guard("admin", async (req, res) => {
@@ -299,12 +305,16 @@ export function registerAdminRoutes({
     return res.json({ ok: true, game });
   }));
 
-  app.post("/cms/users/:uid/role", guard("owner", async (req, res, context) => {
+  app.post("/cms/users/:uid/role", guard("admin", async (req, res, context) => {
     const target = await loadTarget(req, res, context);
     if (!target) return;
-    const role = req.body?.role === "admin" ? "admin" : "user";
-    await db.collection("users").doc(target.uid).set({ role }, { merge: true });
-    await audit(context, "role", target.uid, { role });
+    if (target.uid === context.uid) return res.status(409).json({ error: "cannot_change_own_role" });
+    const role = req.body?.role;
+    if (!["admin", "moderator", "user"].includes(role)) return res.status(400).json({ error: "invalid_role" });
+    if (role === "admin" && context.role !== "owner") return res.status(403).json({ error: "owner_only" });
+    if (context.role !== "owner" && target.data.role === "admin") return res.status(403).json({ error: "owner_only" });
+    await db.collection("users").doc(target.uid).set({ role, roleUpdatedAt: FieldValue.serverTimestamp(), roleUpdatedBy: context.uid }, { merge: true });
+    await audit(context, "role", target.uid, { role, siteId: context.siteId || null });
     return res.json({ ok: true, role });
   }));
 
@@ -615,9 +625,143 @@ export function registerAdminRoutes({
     return res.json({ content });
   }));
 
-  app.get("/cms/audit", guard("owner", async (_req, res) => {
-    const snapshot = await db.collection("adminAudit").orderBy("at", "desc").limit(50).get();
-    return res.json({ entries: snapshot.docs.map((doc) => ({ ...doc.data(), id: doc.id, at: iso(doc.data().at) })) });
+  // --- Site settings, API credentials and backups ------------------------
+  const settingsRef = (siteId) => db.collection("cmsSites").doc(siteId).collection("private").doc("settings");
+  const defaultSettings = () => ({
+    seo: { title: "", description: "", keywords: "", ogTitle: "", ogDescription: "", ogImage: "", favicon: "" },
+    maintenanceMode: false, maintenanceMessage: "Сайт временно на техническом обслуживании.",
+    webhooks: [],
+  });
+  const cleanSettings = (value) => ({
+    seo: {
+      title: cleanText(value?.seo?.title || "", 160),
+      description: cleanText(value?.seo?.description || "", 320),
+      keywords: cleanText(value?.seo?.keywords || "", 500),
+      ogTitle: cleanText(value?.seo?.ogTitle || "", 160),
+      ogDescription: cleanText(value?.seo?.ogDescription || "", 320),
+      ogImage: cleanText(value?.seo?.ogImage || "", 2048),
+      favicon: cleanText(value?.seo?.favicon || "", 2048),
+    },
+    maintenanceMode: value?.maintenanceMode === true,
+    maintenanceMessage: cleanText(value?.maintenanceMessage || "", 500) || "Сайт временно на техническом обслуживании.",
+    webhooks: Array.isArray(value?.webhooks) ? value.webhooks.slice(0, 20).map((item) => ({
+      id: cleanText(item?.id || "", 64),
+      name: cleanText(item?.name || "", 80),
+      url: cleanText(item?.url || "", 2048),
+      enabled: item?.enabled !== false,
+    })).filter((item) => item.id && item.name && /^https:\/\//i.test(item.url)) : [],
+  });
+  app.get("/cms/settings", guard("admin", async (_req, res, context) => {
+    const siteId = context.siteId;
+    if (!siteId) return res.status(400).json({ error: "site_context_required" });
+    const [settings, keys] = await Promise.all([
+      settingsRef(siteId).get(),
+      db.collection("cmsSites").doc(siteId).collection("apiKeys").orderBy("createdAt", "desc").limit(50).get(),
+    ]);
+    return res.json({ settings: cleanSettings(settings.data() || defaultSettings()), apiKeys: keys.docs.map((doc) => ({
+      id: doc.id, name: doc.data().name, prefix: doc.data().prefix, createdAt: iso(doc.data().createdAt), revoked: doc.data().revoked === true,
+    })) });
+  }));
+  app.patch("/cms/settings", guard("admin", async (req, res, context) => {
+    const siteId = context.siteId;
+    if (!siteId) return res.status(400).json({ error: "site_context_required" });
+    const ref = settingsRef(siteId);
+    const current = (await ref.get()).data() || defaultSettings();
+    const merged = cleanSettings({ ...current, ...req.body, seo: { ...current.seo, ...(req.body?.seo || {}) } });
+    await ref.set({ ...merged, updatedAt: FieldValue.serverTimestamp(), updatedBy: context.uid });
+    await auditSite(context, siteId, "settings_update", "settings", { maintenanceMode: merged.maintenanceMode, seo: true });
+    return res.json({ settings: merged });
+  }));
+  app.post("/cms/settings/api-keys", guard("owner", async (req, res, context) => {
+    const siteId = context.siteId;
+    if (!siteId) return res.status(400).json({ error: "site_context_required" });
+    const name = cleanText(req.body?.name || "", 80);
+    if (!name) return res.status(400).json({ error: "key_name_required" });
+    const token = "rl_" + crypto.randomBytes(32).toString("base64url");
+    const ref = db.collection("cmsSites").doc(siteId).collection("apiKeys").doc();
+    await ref.set({ name, prefix: token.slice(0, 10), tokenHash: crypto.createHash("sha256").update(token).digest("hex"), createdAt: FieldValue.serverTimestamp(), createdBy: context.uid, revoked: false });
+    await auditSite(context, siteId, "api_key_create", ref.id, { name });
+    return res.status(201).json({ id: ref.id, token });
+  }));
+  app.delete("/cms/settings/api-keys/:keyId", guard("owner", async (req, res, context) => {
+    const siteId = context.siteId;
+    if (!siteId) return res.status(400).json({ error: "site_context_required" });
+    const ref = db.collection("cmsSites").doc(siteId).collection("apiKeys").doc(cleanText(req.params.keyId, 128));
+    if (!(await ref.get()).exists) return res.status(404).json({ error: "key_not_found" });
+    await ref.update({ revoked: true, revokedAt: FieldValue.serverTimestamp(), revokedBy: context.uid });
+    await auditSite(context, siteId, "api_key_revoke", ref.id);
+    return res.json({ ok: true });
+  }));
+  app.post("/cms/backup/export", guard("owner", async (_req, res, context) => {
+    const siteId = context.siteId;
+    if (!siteId) return res.status(400).json({ error: "site_context_required" });
+    const [site, pages, settings] = await Promise.all([
+      db.collection("cmsSites").doc(siteId).get(), pageCollection(siteId).get(), settingsRef(siteId).get(),
+    ]);
+    const backup = {
+      schemaVersion: 1, exportedAt: new Date().toISOString(), site: { id: siteId, domain: site.data()?.domain || "" },
+      settings: cleanSettings(settings.data() || defaultSettings()),
+      pages: pages.docs.map((doc) => ({ id: doc.id, ...doc.data(), createdAt: iso(doc.data().createdAt), updatedAt: iso(doc.data().updatedAt) })),
+    };
+    await auditSite(context, siteId, "backup_export", siteId, { pages: backup.pages.length });
+    return res.json({ backup });
+  }));
+  app.post("/cms/backup/restore", guard("owner", async (req, res, context) => {
+    const siteId = context.siteId;
+    if (!siteId) return res.status(400).json({ error: "site_context_required" });
+    const backup = req.body?.backup;
+    if (!backup || backup.schemaVersion !== 1 || !Array.isArray(backup.pages) || backup.pages.length > 500 || !backup.settings || typeof backup.settings !== "object") return res.status(400).json({ error: "invalid_backup_schema" });
+    const validated = [];
+    const slugs = new Set();
+    for (const page of backup.pages) {
+      const id = cleanText(page?.id || "", 128);
+      const slug = pageSlug(page?.slug);
+      const title = cleanText(page?.title || "", 160);
+      const sections = pageSections(page?.sections || []);
+      if (!id || !/^[A-Za-z0-9_-]+$/.test(id) || !slug || !title || !sections || !["draft", "published"].includes(page.status)) return res.status(400).json({ error: "invalid_backup_page" });
+      if (slugs.has(slug)) return res.status(400).json({ error: "duplicate_backup_slug" });
+      slugs.add(slug);
+      validated.push({ id, slug, title, status: page.status, seo: pageSeo(page.seo), sections, order: Math.max(0, Number(page.order) || 0), updatedAt: FieldValue.serverTimestamp(), updatedBy: context.uid });
+    }
+    const settings = cleanSettings(backup.settings);
+    const collection = pageCollection(siteId);
+    const existing = await collection.get();
+    for (const doc of existing.docs) await doc.ref.delete();
+    for (const page of validated) await collection.doc(page.id).set({ ...page, createdAt: FieldValue.serverTimestamp() });
+    await settingsRef(siteId).set({ ...settings, updatedAt: FieldValue.serverTimestamp(), updatedBy: context.uid });
+    await auditSite(context, siteId, "backup_restore", siteId, { pages: validated.length });
+    return res.json({ ok: true, restoredPages: validated.length });
+  }));
+
+  // Public, read-only CMS delivery. Domain is resolved from the request Host.
+  app.get("/public/pages/:slug", async (req, res) => {
+    res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+    const host = String(req.hostname || "").toLowerCase().replace(/:\\d+$/, "");
+    let siteId = cleanText(req.query.siteId || "", 80);
+    if (!siteId) {
+      const match = await db.collection("cmsSites").where("domain", "==", host).where("status", "==", "active").limit(1).get();
+      if (!match.empty) siteId = match.docs[0].id;
+    }
+    if (!siteId) return res.status(404).json({ error: "site_not_found" });
+    const site = await db.collection("cmsSites").doc(siteId).get();
+    if (!site.exists || site.data()?.status !== "active") return res.status(404).json({ error: "site_not_found" });
+    const slug = req.params.slug === "home" ? "/" : pageSlug(decodeURIComponent(req.params.slug));
+    const match = await pageCollection(siteId).where("slug", "==", slug).where("status", "==", "published").limit(1).get();
+    if (match.empty) return res.status(404).json({ error: "published_page_not_found" });
+    const settings = cleanSettings((await settingsRef(siteId).get()).data() || defaultSettings());
+    const page = pageRow(match.docs[0]);
+    page.sections = page.sections.filter((section) => section.visible);
+    return res.json({ page, settings: { maintenanceMode: settings.maintenanceMode, maintenanceMessage: settings.maintenanceMessage } });
+  });
+
+  const contextSiteFilter = (value) => cleanText(value || "", 80);\n\n  app.get("/cms/audit", guard("owner", async (req, res) => {
+    let query = db.collection("adminAudit").orderBy("at", "desc");
+    if (contextSiteFilter(req.query.siteId)) query = query.where("siteId", "==", contextSiteFilter(req.query.siteId));
+    if (req.query.action) query = query.where("action", "==", cleanText(req.query.action, 80));
+    const snapshot = await query.limit(200).get();
+    const actor = cleanText(req.query.actor || "", 128);
+    const entries = snapshot.docs.map((doc) => ({ ...doc.data(), id: doc.id, at: iso(doc.data().at) })).filter((entry) => !actor || entry.actor === actor);
+    return res.json({ entries });
   }));
 }
 
