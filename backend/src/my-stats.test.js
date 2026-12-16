@@ -56,8 +56,27 @@ test("accepts every declared Rusty.Lub player-stat counter", () => {
   assert.deepEqual(Object.keys(cleaned.max).sort(), [...MAX_KEYS].sort());
 });
 
-test("a player with no records gets an empty result", async () => {
+test("a player with no records gets zero-filled current and all-time statistics", async () => {
   const result = await readPlayerStats(fakeDb({}, []), steamId);
-  assert.equal(result.alltime, null);
+  assert.equal(result.steamId64, steamId);
+  assert.equal(result.lastSeenAt, null);
+  assert.equal(result.current.wipeId, null);
+  assert.equal(result.current.kills, 0);
+  assert.equal(result.current.playtimeSeconds, 0);
+  assert.equal(result.alltime.kills, 0);
+  assert.equal(result.alltime.playtimeSeconds, 0);
   assert.deepEqual(result.wipes, []);
+});
+
+test("a player who has not played the latest wipe receives zero current-wipe stats", async () => {
+  const startedAt = { toDate: () => new Date("2026-12-17T00:00:00Z") };
+  const result = await readPlayerStats(fakeDb({
+    "rustStatsWipes/wipe-new": { kind: "global", startedAt },
+    "rustStatsWipes/wipe-old": { kind: "map", startedAt },
+    ["rustStatsWipes/wipe-old/players/" + steamId]: { kills: 4 },
+  }, ["wipe-new", "wipe-old"]), steamId);
+  assert.equal(result.current.wipeId, "wipe-new");
+  assert.equal(result.current.kills, 0);
+  assert.equal(result.wipes.length, 1);
+  assert.equal(result.wipes[0].wipeId, "wipe-old");
 });
