@@ -754,7 +754,9 @@ export function registerAdminRoutes({
     return res.json({ page, settings: { maintenanceMode: settings.maintenanceMode, maintenanceMessage: settings.maintenanceMessage } });
   });
 
-  const contextSiteFilter = (value) => cleanText(value || "", 80);\n\n  app.get("/cms/audit", guard("owner", async (req, res) => {
+  const contextSiteFilter = (value) => cleanText(value || "", 80);
+
+  app.get("/cms/audit", guard("owner", async (req, res) => {
     let query = db.collection("adminAudit").orderBy("at", "desc");
     if (contextSiteFilter(req.query.siteId)) query = query.where("siteId", "==", contextSiteFilter(req.query.siteId));
     if (req.query.action) query = query.where("action", "==", cleanText(req.query.action, 80));
