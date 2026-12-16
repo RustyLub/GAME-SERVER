@@ -758,6 +758,34 @@ test("site registry supports domain editing, duplicate protection and disabling 
   }
 });
 
+test("wipe history CRUD is owner-only and protects the current wipe while deleting player records", async () => {
+  const t = await setup();
+  try {
+    assert.equal((await t.call(ADMIN, "GET", "/cms/wipes")).status, 403);
+    assert.equal((await t.call(MODERATOR, "GET", "/cms/wipes")).status, 403);
+    const created = await t.call(OWNER, "POST", "/cms/wipes", { label: "December Global", kind: "global" });
+    assert.equal(created.status, 201);
+    const currentId = created.body.wipe.wipeId;
+    assert.equal(created.body.wipe.isCurrent, true);
+    assert.equal((await t.call(OWNER, "DELETE", "/cms/wipes/" + currentId)).status, 409);
+    const edited = await t.call(OWNER, "PATCH", "/cms/wipes/" + currentId, { label: "December Global Wipe", kind: "map" });
+    assert.equal(edited.status, 200);
+    assert.equal(edited.body.wipe.label, "December Global Wipe");
+    assert.equal(edited.body.wipe.kind, "map");
+    assert.equal((await t.call(ADMIN, "PATCH", "/cms/wipes/" + currentId, { label: "Forbidden" })).status, 403);
+
+    const previous = await t.call(OWNER, "POST", "/cms/wipes", { label: "January Map", kind: "map" });
+    assert.equal(previous.status, 201);
+    await t.db.collection("rustStatsWipes").doc(currentId).collection("players").doc(PLAYER).set({ kills: 12 });
+    const removed = await t.call(OWNER, "DELETE", "/cms/wipes/" + currentId);
+    assert.equal(removed.status, 200);
+    assert.equal(removed.body.playerRecordsDeleted, 1);
+    assert.equal((await t.db.collection("rustStatsWipes").doc(currentId).get()).exists, false);
+    assert.equal((await t.db.collection("rustStatsWipes").doc(currentId).collection("players").doc(PLAYER).get()).exists, false);
+    assert.equal((await t.call(OWNER, "GET", "/cms/wipes")).body.wipes.some((row) => row.wipeId === previous.body.wipe.wipeId && row.isCurrent), true);
+  } finally { await t.close(); }
+});
+
 test("blocked visitor IP is rejected by backend middleware with HTTP 403", async () => {
   const t = await setup();
   try {
