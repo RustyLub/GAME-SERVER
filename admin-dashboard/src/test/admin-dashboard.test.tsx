@@ -190,26 +190,61 @@ describe('Settings UI', () => {
   })
 })
 
-describe('Rust server status route', () => {
-  it('renders the live status and player count from the public status endpoint', async () => {
+describe('Rust server WebRCON monitor', () => {
+  const rustMonitor = {
+    server: {
+      online: true, hostname: 'Rusty.Lub EU Medium', fps: 120, players: 37, maxPlayers: 200,
+      queued: 2, joining: 1, map: 'Procedural Map', worldSize: 4000, worldSeed: 12345,
+      saveCreatedTime: '2026-12-16T00:00:00.000Z', entityCount: 79575,
+    },
+    players: [{
+      steamId64: '76561198000000002', displayName: 'Alice', ping: 42,
+      connectedSeconds: 3661, address: '203.0.113.12',
+    }],
+    capabilities: { canViewIp: true, canModerate: true, canMuteTemporary: true },
+    updatedAt: '2026-12-16T12:00:00.000Z',
+  }
+
+  it('renders the four Rust metrics and searchable online player table', async () => {
     api.mockImplementation(async (path: string) => {
-      if (path === '/public/server-status') return { online: true, players: 37, maxPlayers: 200 } as never
+      if (path === '/cms/rust/monitor') return rustMonitor as never
       return {} as never
     })
     render(<ServerPage />)
     expect(await screen.findByText('В сети')).toBeInTheDocument()
-    expect(screen.getByText('Состояние')).toBeInTheDocument()
-    expect(screen.getByText('Игроки онлайн')).toBeInTheDocument()
+    expect(screen.getByText('120')).toBeInTheDocument()
     expect(screen.getByText('37 / 200')).toBeInTheDocument()
-    expect(screen.getByText('В сети')).toHaveClass('text-nowrap')
-    expect(screen.getByText('37 / 200')).toHaveClass('text-nowrap')
-    const cardsGrid = screen.getByText('Состояние').closest('.row.row-cards')
-    expect(cardsGrid).toBeInTheDocument()
-    expect(cardsGrid?.querySelectorAll('.col-12.col-md-6')).toHaveLength(2)
-    expect(api).toHaveBeenCalledWith('/public/server-status')
+    expect(screen.getByText('Procedural Map')).toBeInTheDocument()
+    expect(screen.getByText('79 575')).toBeInTheDocument()
+    expect(screen.getByText('Alice')).toBeInTheDocument()
+    expect(screen.getByText('42 мс')).toBeInTheDocument()
+    expect(screen.getByText('01:01')).toBeInTheDocument()
+    expect(api).toHaveBeenCalledWith('/cms/rust/monitor')
+    const search = screen.getByRole('textbox', { name: 'Поиск игроков' })
+    await userEvent.setup().type(search, 'not-a-player')
+    expect(screen.queryByText('Alice')).not.toBeInTheDocument()
+    expect(screen.getByText('Игроки не найдены.')).toBeInTheDocument()
   })
 
-  it('shows an explicit error when the status endpoint fails', async () => {
+  it('sends a kick reason to WebRCON and refreshes the player table', async () => {
+    const user = userEvent.setup()
+    api.mockImplementation(async (path: string, init?: { method?: string; body?: unknown }) => {
+      if (path === '/cms/rust/monitor') return rustMonitor as never
+      if (path === '/cms/rust/players/76561198000000002/kick' && init?.method === 'POST') return { ok: true } as never
+      return {} as never
+    })
+    render(<ServerPage />)
+    await user.click(await screen.findByRole('button', { name: 'Кик' }))
+    const dialog = screen.getByRole('dialog', { name: 'Кик игрока' })
+    await user.type(within(dialog).getByLabelText('Причина'), 'Flood')
+    await user.click(within(dialog).getByRole('button', { name: 'Подтвердить' }))
+    await waitFor(() => expect(api).toHaveBeenCalledWith('/cms/rust/players/76561198000000002/kick', expect.objectContaining({
+      method: 'POST', body: { reason: 'Flood' },
+    })))
+    expect(await screen.findByText('Alice')).toBeInTheDocument()
+  })
+
+  it('shows an explicit error when the WebRCON monitor endpoint fails', async () => {
     api.mockRejectedValue(new Error('status unavailable'))
     render(<ServerPage />)
     expect(await screen.findByText('status unavailable')).toBeInTheDocument()
