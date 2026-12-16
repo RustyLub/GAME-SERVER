@@ -240,7 +240,7 @@ test("allows X-Site-Id on authenticated CMS CORS preflight", async () => {
   await once(server, "listening");
   try {
     const address = server.address();
-    const response = await fetch(\`http://127.0.0.1:\${address.port}/cms/pages\`, {
+    const response = await fetch(`http://127.0.0.1:${address.port}/cms/pages`, {
       method: "OPTIONS",
       headers: { Origin: "https://rusty-lub.online", "Access-Control-Request-Headers": "authorization,content-type,x-site-id" },
     });
