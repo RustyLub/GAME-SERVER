@@ -742,3 +742,42 @@ test("site registry supports domain editing, duplicate protection and disabling 
     await t.close();
   }
 });
+
+test("blocked visitor IP is rejected by backend middleware with HTTP 403", async () => {
+  const t = await setup();
+  try {
+    const ip = "203.0.113.91";
+    await t.db.collection("securityBlockedIps").doc(ip).set({ ip, active: true });
+    const tools = createPrivateAccessTools({
+      db: t.db, FieldValue, Timestamp, secret: "private-access-test-secret",
+      authenticatedSteamUid: async () => null,
+    });
+    const makeRequest = (address) => ({
+      method: "GET", path: "/admin-v2/", originalUrl: "/admin-v2/", url: "/admin-v2/",
+      headers: { "cf-connecting-ip": address, "cf-ray": "test-ray-FRA", "user-agent": "Mozilla/5.0" },
+      body: {}, ip: address, socket: { remoteAddress: address },
+    });
+    const response = {
+      headers: {}, statusCode: 200, body: null,
+      setHeader(name, value) { this.headers[name] = value; },
+      status(code) { this.statusCode = code; return this; },
+      json(body) { this.body = body; return this; },
+    };
+    let nextCalled = false;
+    await tools.blockMiddleware(makeRequest(ip), response, () => { nextCalled = true; });
+    assert.equal(response.statusCode, 403);
+    assert.deepEqual(response.body, { error: "ip_blocked" });
+    assert.equal(response.headers["Cache-Control"], "no-store");
+    assert.equal(nextCalled, false);
+
+    const allowedResponse = {
+      statusCode: 200, status(code) { this.statusCode = code; return this; },
+      json(body) { this.body = body; return this; },
+      setHeader() {},
+    };
+    let allowedNext = false;
+    await tools.blockMiddleware(makeRequest("203.0.113.92"), allowedResponse, () => { allowedNext = true; });
+    assert.equal(allowedNext, true);
+    assert.equal(allowedResponse.statusCode, 200);
+  } finally { await t.close(); }
+});
