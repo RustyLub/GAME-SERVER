@@ -239,7 +239,7 @@ describe('Rust server WebRCON monitor', () => {
     await user.type(within(dialog).getByLabelText('Причина'), 'Flood')
     await user.click(within(dialog).getByRole('button', { name: 'Подтвердить' }))
     await waitFor(() => expect(api).toHaveBeenCalledWith('/cms/rust/players/76561198000000002/kick', expect.objectContaining({
-      method: 'POST', body: { reason: 'Flood' },
+      method: 'POST', body: { nickname: 'Alice', reason: 'Flood' },
     })))
     expect(await screen.findByText('Alice')).toBeInTheDocument()
   })
