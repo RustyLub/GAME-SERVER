@@ -714,7 +714,7 @@ export function registerAdminRoutes({
     await auditSite(context, siteId, "settings_update", "settings", { maintenanceMode: merged.maintenanceMode, seo: true });
     return res.json({ settings: merged });
   }));
-  app.post("/cms/settings/api-keys", guard("owner", async (req, res, context) => {
+  app.post("/cms/settings/api-keys", guard("admin", async (req, res, context) => {
     const siteId = context.siteId;
     if (!siteId) return res.status(400).json({ error: "site_context_required" });
     const name = cleanText(req.body?.name || "", 80);
@@ -725,7 +725,7 @@ export function registerAdminRoutes({
     await auditSite(context, siteId, "api_key_create", ref.id, { name });
     return res.status(201).json({ id: ref.id, token });
   }));
-  app.delete("/cms/settings/api-keys/:keyId", guard("owner", async (req, res, context) => {
+  app.delete("/cms/settings/api-keys/:keyId", guard("admin", async (req, res, context) => {
     const siteId = context.siteId;
     if (!siteId) return res.status(400).json({ error: "site_context_required" });
     const ref = db.collection("cmsSites").doc(siteId).collection("apiKeys").doc(cleanText(req.params.keyId, 128));
