@@ -135,12 +135,12 @@ test("detects a full refund without treating partial refunds as full", () => {
   assert.equal(isFullyRefunded(0, 149), false);
 });
 
-test("only redirects browsers to the official HTTPS Platega payment form", () => {
+test("accepts HTTPS payment-form hosts returned dynamically by Platega", () => {
   assert.equal(isSafePlategaRedirect("https://pay.platega.io?qrsbp"), true);
+  assert.equal(isSafePlategaRedirect("https://checkout-eu.provider.example/session/123"), true);
   assert.equal(isSafePlategaRedirect("http://pay.platega.io"), false);
-  assert.equal(isSafePlategaRedirect("https://pay.platega.io.attacker.example"), false);
-  assert.equal(isSafePlategaRedirect("https://attacker.example"), false);
-  assert.equal(isSafePlategaRedirect("https://user:pass@pay.platega.io"), false);
+  assert.equal(isSafePlategaRedirect("https://localhost/payment"), false);
+  assert.equal(isSafePlategaRedirect("https://user:pass@checkout.provider.example"), false);
   assert.equal(isSafePlategaRedirect("not-a-url"), false);
 });
 
