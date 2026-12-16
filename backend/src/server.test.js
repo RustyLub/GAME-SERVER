@@ -234,6 +234,23 @@ test("accepts CORS preflight from the secondary independent frontend domain", as
   }
 });
 
+test("allows X-Site-Id on authenticated CMS CORS preflight", async () => {
+  const server = createServer(app);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const address = server.address();
+    const response = await fetch(\`http://127.0.0.1:\${address.port}/cms/pages\`, {
+      method: "OPTIONS",
+      headers: { Origin: "https://rusty-lub.online", "Access-Control-Request-Headers": "authorization,content-type,x-site-id" },
+    });
+    assert.equal(response.status, 204);
+    assert.match(response.headers.get("access-control-allow-headers") || "", /X-Site-Id/i);
+  } finally {
+    if (server.listening) await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test("rejects a Steam login return origin outside the configured allowlist", async () => {
   const server = createServer(app);
   server.listen(0, "127.0.0.1");
