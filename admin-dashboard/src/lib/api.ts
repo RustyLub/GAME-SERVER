@@ -19,7 +19,7 @@ export async function apiFetch<T>(path: string, init: { method?: string; body?: 
     method: init.method || 'GET',
     cache: 'no-store',
     headers: {
-      Authorization: 'Bearer ' + token,
+      Authorization: 'Bearer ' + token,\n      ...(new URLSearchParams(window.location.search).get('siteId') ? { 'X-Site-Id': new URLSearchParams(window.location.search).get('siteId')! } : {}),
       ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
     },
     ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
