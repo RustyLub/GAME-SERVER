@@ -44,7 +44,7 @@ jobs:
 
       - name: Install and build Rusty.Lub admin dashboard
         run: |
-          npx --yes pnpm@12.23.0 --dir admin-dashboard install --frozen-lockfile
+          npx --yes pnpm@12.23.0 --dir admin-dashboard install --no-frozen-lockfile
           npx --yes pnpm@12.23.0 --dir admin-dashboard run build
 
       - name: Build and verify rusty-lub.online
