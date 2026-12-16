@@ -74,7 +74,9 @@ const RCON_HOST = process.env.RCON_HOST?.trim() || "";
 const RCON_PORT = Number(process.env.RCON_PORT || 0);
 const RUST_QUERY_PORT = Number(process.env.RUST_QUERY_PORT || (RCON_PORT > 1 ? RCON_PORT - 1 : 0));
 const RCON_PROTOCOL = process.env.RCON_PROTOCOL?.trim() || "wss";
-const RCON_PASSWORD = process.env.RCON_PASSWORD || "";\nconst RCON_MUTE_COMMAND_TEMPLATE = process.env.RCON_MUTE_COMMAND_TEMPLATE?.trim() || "mute {steamId64}";\nconst RCON_UNMUTE_COMMAND_TEMPLATE = process.env.RCON_UNMUTE_COMMAND_TEMPLATE?.trim() || "unmute {steamId64}";
+const RCON_PASSWORD = process.env.RCON_PASSWORD || "";
+const RCON_MUTE_COMMAND_TEMPLATE = process.env.RCON_MUTE_COMMAND_TEMPLATE?.trim() || "mute {steamId64}";
+const RCON_UNMUTE_COMMAND_TEMPLATE = process.env.RCON_UNMUTE_COMMAND_TEMPLATE?.trim() || "unmute {steamId64}";
 const PLATEGA_API_BASE = process.env.PLATEGA_API_BASE?.trim() || "https://api.eu.payplatform.cc";
 const PLATEGA_MERCHANT_ID = process.env.PLATEGA_MERCHANT_ID?.trim() || "";
 const PLATEGA_SECRET = process.env.PLATEGA_SECRET || "";
@@ -2611,7 +2613,8 @@ app.post("/internal/vip/reconcile", async (req, res) => {
 
 registerAdminRoutes({
   app, db, auth, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
-  ownerIds: CMS_OWNER_IDS, sendRconCommand, sendWebRconCommand,\n  muteCommandTemplate: RCON_MUTE_COMMAND_TEMPLATE, unmuteCommandTemplate: RCON_UNMUTE_COMMAND_TEMPLATE,
+  ownerIds: CMS_OWNER_IDS, sendRconCommand, sendWebRconCommand,
+  muteCommandTemplate: RCON_MUTE_COMMAND_TEMPLATE, unmuteCommandTemplate: RCON_UNMUTE_COMMAND_TEMPLATE,
   ensurePublicId: (uid) => ensurePublicId(db, FieldValue, uid),
   status: {
     vipCheckout: isVipCheckoutEnabled(), rcon: !!(RCON_HOST && RCON_PASSWORD), steamApiKey: !!STEAM_API_KEY,
