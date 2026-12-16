@@ -494,8 +494,10 @@ export function registerAdminRoutes({
     if (!siteId) return;
     const page = await loadPage(siteId, req.params.pageId);
     if (!page) return res.status(404).json({ error: "page_not_found" });
+    const versions = await page.ref.collection("versions").get();
+    for (const version of versions.docs) await version.ref.delete();
     await page.ref.delete();
-    await auditSite(context, siteId, "page_delete", page.snapshot.id, { slug: page.data.slug, title: page.data.title });
+    await auditSite(context, siteId, "page_delete", page.snapshot.id, { slug: page.data.slug, title: page.data.title, deletedVersions: versions.size });
     return res.json({ ok: true });
   }));
 
