@@ -51,6 +51,23 @@ describe('Private IP logs UI', () => {
     await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining('statusCode=403')))
   })
 
+  it('unblocks an IP and refreshes the visitor data', async () => {
+    const user = userEvent.setup()
+    apiFetch.mockImplementation(async (path: string, init?: { method?: string }) => {
+      if (path === '/cms/private-logs/online') return online
+      if (path.startsWith('/cms/private-logs?')) return logs
+      if (path === '/cms/security/block-ip/203.0.113.10' && init?.method === 'DELETE') return {}
+      return {}
+    })
+    mountPage()
+    const field = await screen.findByPlaceholderText('IPv4 или IPv6')
+    await user.type(field, '203.0.113.10')
+    await user.click(screen.getByRole('button', { name: 'Разблокировать' }))
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/cms/security/block-ip/203.0.113.10', { method: 'DELETE' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Блокировка IP снята.')
+    await waitFor(() => expect(apiFetch.mock.calls.filter(([path]) => path === '/cms/private-logs/online').length).toBeGreaterThan(1))
+  })
+
   it('blocks an IP, disables the action while pending and refreshes the logs', async () => {
     const user = userEvent.setup()
     let release!: () => void
