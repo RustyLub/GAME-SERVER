@@ -797,7 +797,7 @@ export function registerAdminRoutes({
     const settings = cleanSettings((await settingsRef(siteId).get()).data() || defaultSettings());
     const page = pageRow(match.docs[0]);
     page.sections = page.sections.filter((section) => section.visible).map((section) => ({ ...section, content: { ...section.content, image: safePublicUrl(section.content.image, true), buttonUrl: safePublicUrl(section.content.buttonUrl), items: (section.content.items || []).map((item) => ({ ...item, image: safePublicUrl(item.image, true) })), ...(section.type === "html" ? { html: sanitizePublicHtml(section.content.html || "") } : {}) } }));
-    return res.json({ page, settings: { maintenanceMode: settings.maintenanceMode, maintenanceMessage: settings.maintenanceMessage } });
+    return res.json({ page, settings: { maintenanceMode: settings.maintenanceMode, maintenanceMessage: settings.maintenanceMessage, seo: settings.seo } });
   });
 
   const contextSiteFilter = (value) => cleanText(value || "", 80);
