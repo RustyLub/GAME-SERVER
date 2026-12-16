@@ -1198,7 +1198,7 @@ export function registerAdminRoutes({
   }));
 
   app.post("/cms/security/block-ip", privateGuard(async (req, res, context) => {
-    const ip = String(req.body?.ip || "").trim();
+    const ip = String(req.body?.ip || "").trim().toLowerCase();
     if (!net.isIP(ip)) return res.status(400).json({ error: "invalid_ip" });
     const reason = cleanText(req.body?.reason || "Blocked from private access monitor", 200);
     await db.collection("securityBlockedIps").doc(ip).set({
@@ -1210,7 +1210,7 @@ export function registerAdminRoutes({
   }));
 
   app.delete("/cms/security/block-ip/:ip", privateGuard(async (req, res, context) => {
-    const ip = String(req.params.ip || "").trim();
+    const ip = String(req.params.ip || "").trim().toLowerCase();
     if (!net.isIP(ip)) return res.status(400).json({ error: "invalid_ip" });
     await db.collection("securityBlockedIps").doc(ip).delete();
     await audit(context, "security_unblock_ip", ip);
