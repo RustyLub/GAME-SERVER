@@ -19,7 +19,7 @@ describe('apiFetch tenant and request contract', () => {
   it('sends the active X-Site-Id, auth token and JSON body', async () => {
     window.history.replaceState({}, '', '/admin-v2/?siteId=site-alpha')
     sessionStorage.setItem('rl-visitor-session', 'visitor-session-1')
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }))
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({ ok: true }), { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
 
     await expect(apiFetch('/cms/promos', {
@@ -44,10 +44,10 @@ describe('apiFetch tenant and request contract', () => {
   })
 
   it('uses the default tenant when the siteId query parameter is absent', async () => {
-    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }))
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response('{}', { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
     await apiFetch('/cms/me')
-    expect(fetchMock.mock.calls[0][1]?.headers).toEqual(expect.objectContaining({
+    expect(fetchMock.mock.calls[0]?.[1]?.headers).toEqual(expect.objectContaining({
       'X-Site-Id': 'rusty-lub-online',
     }))
   })
