@@ -164,7 +164,9 @@ export function registerAdminRoutes({
     const count = async (query) => (await query.count().get()).data().count;
     const now = Timestamp.now();
     const since24h = Timestamp.fromMillis(Date.now() - 86400_000);
-    const siteId = context.siteId || "rusty-lub-online";
+    const siteId = context.siteId || DEFAULT_SITE.id;
+    await ensureDefaultSite();
+    await ensurePrimaryPages(siteId);
     const auditQuery = db.collection("adminAudit").where("at", ">", since24h);
     const [users, banned, orders, paid, activeVip, promos, wipes, news, pages, drafts, recentAudit] = await Promise.all([
       count(db.collection("users")),
@@ -411,8 +413,6 @@ export function registerAdminRoutes({
   async function ensurePrimaryPages(siteId) {
     if (siteId !== DEFAULT_SITE.id) return;
     const collection = pageCollection(siteId);
-    const existing = await collection.limit(1).get();
-    if (!existing.empty) return;
     const initial = [
       { id: "home", slug: "/", title: "Главная", order: 0 },
       { id: "server", slug: "server", title: "Сервер", order: 1 },
@@ -420,8 +420,10 @@ export function registerAdminRoutes({
       { id: "wipe", slug: "wipe", title: "Вайпы", order: 3 },
       { id: "news", slug: "news", title: "Новости", order: 4 },
     ];
-    for (const item of initial) {
+    await Promise.all(initial.map(async (item) => {
       const ref = collection.doc(item.id);
+      const existing = await ref.get();
+      if (existing.exists) return;
       await ref.create({
         ...item, status: "draft", seo: { title: item.title, description: "", image: "" },
         sections: [], createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
@@ -429,7 +431,7 @@ export function registerAdminRoutes({
       }).catch((error) => {
         if (error?.code !== 6 && !/already exists/i.test(error?.message || "")) throw error;
       });
-    }
+    }));
   }
   const loadPage = async (siteId, pageId) => {
     const ref = pageCollection(siteId).doc(cleanText(pageId, 128));
