@@ -2,10 +2,14 @@ import { describe, expect, it, vi } from 'vitest'
 
 const { apiFetch } = vi.hoisted(() => ({ apiFetch: vi.fn() }))
 vi.mock('@/lib/api', () => ({ apiFetch }))
-vi.mock('@tanstack/react-router', () => ({
-  createFileRoute: () => (options: unknown) => ({ options }),
-  redirect: (options: unknown) => Object.assign(new Error('redirect'), { options }),
-}))
+vi.mock('@tanstack/react-router', async importOriginal => {
+  const actual = await importOriginal<typeof import('@tanstack/react-router')>()
+  return {
+    ...actual,
+    createFileRoute: () => (options: unknown) => ({ options }),
+    redirect: (options: unknown) => Object.assign(new Error('redirect'), { options }),
+  }
+})
 
 import { Route } from '@/routes/_authenticated/private-logs/'
 
