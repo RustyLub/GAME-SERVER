@@ -80,9 +80,10 @@ export function validatePromoInput(body, now = Date.now(), random = crypto.rando
 }
 
 // Final price in whole roubles, never below 1 so the payment provider accepts it.
+// A fixed price is charged exactly as set, whatever the regular price is.
 export function promoPrice(listPrice, promo) {
   if (promo.type === "percent") return Math.max(1, Math.round(listPrice * (100 - promo.value) / 100));
-  return Math.max(1, Math.min(listPrice, promo.value));
+  return Math.max(1, promo.value);
 }
 
 export function promoProblem(promo, now = Date.now()) {

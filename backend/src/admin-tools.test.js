@@ -43,7 +43,8 @@ test("promo prices stay whole and at least one rouble", () => {
   assert.equal(promoPrice(180, { type: "percent", value: 25 }), 135);
   assert.equal(promoPrice(180, { type: "percent", value: 99 }), 2);
   assert.equal(promoPrice(180, { type: "fixed_price", value: 90 }), 90);
-  assert.equal(promoPrice(180, { type: "fixed_price", value: 500 }), 180);
+  assert.equal(promoPrice(180, { type: "fixed_price", value: 500 }), 500);
+  assert.equal(promoPrice(1, { type: "fixed_price", value: 10 }), 10);
 });
 
 test("promo problems are reported", () => {
