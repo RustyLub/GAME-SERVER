@@ -130,6 +130,8 @@ test("ban and unban: record, Firebase account, tokens and game server", async ()
     assert.match(t.calls.rcon[0], /^banid 76561198000000002 "Alice" "Cheats"$/);
     const list = await t.call(OWNER, "GET", "/cms/users?q=" + PLAYER);
     assert.equal(list.body.users[0].banned, true);
+    assert.equal((await t.call(OWNER, "GET", "/cms/users?status=banned")).body.users.length, 1);
+    assert.equal((await t.call(OWNER, "GET", "/cms/users?status=active")).body.users.length, 3);
     assert.equal((await t.call(OWNER, "GET", "/cms/overview")).body.counts.banned, 1);
     const unban = await t.call(ADMIN, "POST", "/cms/users/steam_" + PLAYER + "/unban", { gameBan: true });
     assert.equal(unban.status, 200);
