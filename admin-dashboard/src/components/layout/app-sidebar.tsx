@@ -8,7 +8,7 @@ const groups: NavGroup[] = [
   { title: 'ОБЗОР', items: [{ label: 'Дашборд и аналитика', to: '/', icon: IconLayoutDashboard }] },
   { title: 'УПРАВЛЕНИЕ САЙТОМ', items: [{ label: 'Страницы и секции', to: '/content', icon: IconArticle }] },
   { title: 'ПОЛЬЗОВАТЕЛИ', items: [{ label: 'Пользователи и RBAC', to: '/users', icon: IconUsers }] },
-  { title: 'СИСТЕМА', items: [{ label: 'Настройки сайта и SEO', to: '/settings', icon: IconSettings }, { label: 'Аудит и бэкапы', to: '/audit', icon: IconHistory, ownerOnly: true }] },
+  { title: 'СИСТЕМА', items: [{ label: 'Настройки сайта и SEO', to: '/settings', icon: IconSettings }, { label: 'Журнал аудита', to: '/audit', icon: IconHistory }] },
 ]
 
 export function AppSidebar({ role }: { role: AdminRole }) {
