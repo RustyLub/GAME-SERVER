@@ -144,23 +144,55 @@ export function normalizeRustBanList(value) {
     const idMatch = /(?:^|\D)(7656119\d{10})(?:\D|$)/.exec(line);
     if (!idMatch) continue;
     const steamId64 = idMatch[1];
-    const indexMatch = /^\s*(\d+)\s*[.)]/.exec(line);
+    const indexMatch = /^\s*(\d+)\s*[.)]?/.exec(line);
     let rest = line.slice(line.indexOf(steamId64) + steamId64.length).replace(/^[:|,;\-]+\s*/, "");
     let nickname = "Unknown player";
-    const quoted = /^"([^"]{1,64})"/.exec(rest);
-    const parenthesized = /^\(([^)]{1,64})\)/.exec(rest);
-    if (quoted) { nickname = safeString(quoted[1], 64); rest = rest.slice(quoted[0].length).trim(); }
-    else if (parenthesized) { nickname = safeString(parenthesized[1], 64); rest = rest.slice(parenthesized[0].length).trim(); }
-    const expiryMatch = /(?:expires?|until|истекает|до)\s*[:=]?\s*(\d{9,13}|\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?Z?)?|permanent|never)/i.exec(rest);
-    let expiresAt = null;
-    let permanent = !expiryMatch || /permanent|never/i.test(expiryMatch[1]);
-    if (expiryMatch && !permanent) {
-      const n = Number(expiryMatch[1]);
-      const d = Number.isFinite(n) ? new Date(n < 1e12 ? n * 1000 : n) : new Date(expiryMatch[1]);
-      if (!Number.isNaN(d.getTime())) expiresAt = d.toISOString(); else permanent = true;
+    let reason = "";
+    const quotedName = /^"([^"]{1,64})"\s*/.exec(rest);
+    if (quotedName) {
+      nickname = safeString(quotedName[1], 64);
+      rest = rest.slice(quotedName[0].length);
+      const quotedReason = /^"([^"]{0,200})"\s*/.exec(rest);
+      if (quotedReason) {
+        reason = safeString(quotedReason[1], 200);
+        rest = rest.slice(quotedReason[0].length);
+      }
+    } else {
+      const parenthesized = /^\(([^)]{1,64})\)\s*/.exec(rest);
+      if (parenthesized) {
+        nickname = safeString(parenthesized[1], 64);
+        rest = rest.slice(parenthesized[0].length);
+      }
     }
-    const reason = safeString(expiryMatch ? rest.slice(0, expiryMatch.index) : rest, 200).replace(/^[-:|\s]+|[-:|\s]+$/g, "") || "—";
-    bans.push({ index: Number(indexMatch?.[1] || bans.length + 1), steamId64, nickname, reason, expiresAt, permanent });
+
+    const trailingExpiry = /(?:^|\s)(-1|\d{9,13})\s*$/.exec(rest);
+    let expiresAt = null;
+    let permanent = false;
+    if (trailingExpiry) {
+      if (trailingExpiry[1] === "-1") permanent = true;
+      else {
+        const timestamp = Number(trailingExpiry[1]);
+        const date = new Date(timestamp < 1e12 ? timestamp * 1000 : timestamp);
+        if (!Number.isNaN(date.getTime())) expiresAt = date.toISOString();
+      }
+      rest = rest.slice(0, trailingExpiry.index).trim();
+    } else {
+      const expiryMatch = /(?:expires?|until|истекает|до)\s*[:=]?\s*(\d{9,13}|\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?Z?)?|permanent|never)/i.exec(rest);
+      if (expiryMatch) {
+        permanent = /permanent|never/i.test(expiryMatch[1]);
+        if (!permanent) {
+          const n = Number(expiryMatch[1]);
+          const d = Number.isFinite(n) ? new Date(n < 1e12 ? n * 1000 : n) : new Date(expiryMatch[1]);
+          if (!Number.isNaN(d.getTime())) expiresAt = d.toISOString(); else permanent = true;
+        }
+        rest = rest.slice(0, expiryMatch.index).trim();
+      } else {
+        permanent = /permanent|never/i.test(rest);
+      }
+    }
+    if (!reason) reason = safeString(rest.replace(/^[-:|\s]+|[-:|\s]+$/g, ""), 200) || "—";
+    bans.push({ index: Number(indexMatch?.[1] || bans.length + 1), steamId64, nickname, reason,
+      expiresAt, permanent: permanent || !expiresAt });
   }
   return bans.filter((row, index, all) => all.findIndex(item => item.steamId64 === row.steamId64) === index);
 }
