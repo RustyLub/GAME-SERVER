@@ -319,10 +319,13 @@ export function registerAdminRoutes({
 
     if (privileged) {
       const logsRef = db.collection("cmsSites").doc(siteId).collection("privateAccessLogs");
-      const [liveSnapshot, recentLogsSnapshot] = await Promise.all([
-        logsRef.where("lastSeenAt", ">=", since5m).orderBy("lastSeenAt", "desc").limit(1000).get().catch(() => ({ docs: [] })),
-        logsRef.orderBy("lastSeenAt", "desc").limit(2000).get().catch(() => ({ docs: [] })),
-      ]);
+      // Read a bounded set once and apply the five-minute window in memory.
+      // This avoids relying on composite-index/query-emulator behavior for live counts.
+      const recentLogsSnapshot = await logsRef.orderBy("lastSeenAt", "desc").limit(2000).get();
+      const liveDocs = recentLogsSnapshot.docs.filter((doc) =>
+        toMillis(doc.data().lastSeenAt) >= since5m.toMillis()
+      ).slice(0, 1000);
+      const liveSnapshot = { docs: liveDocs };
       const uniqueLive = new Map();
       for (const doc of liveSnapshot.docs) {
         const row = doc.data();
