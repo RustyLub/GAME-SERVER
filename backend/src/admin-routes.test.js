@@ -640,19 +640,19 @@ test("private visitor IP logs and live sessions are owner/admin only; denied rol
     await logs.doc("visit-a").set({
       ip: "203.0.113.10", steamId64: PLAYER, nickname: "Alice", uid: "steam_" + PLAYER,
       sessionHash: "session-a", path: "/account", country: "FI", device: "Desktop", os: "Windows",
-      browser: "Firefox", restrictedAttempt: true,
+      browser: "Firefox", restrictedAttempt: true, statusCode: 403,
       createdAt: Timestamp.fromMillis(now - 1000), lastSeenAt: Timestamp.fromMillis(now - 1000),
     });
     await logs.doc("visit-b").set({
       ip: "203.0.113.10", steamId64: ADMIN, nickname: "Admin", uid: "steam_" + ADMIN,
       sessionHash: "session-b", path: "/admin-v2", country: "FI", device: "Desktop", os: "Windows",
-      browser: "Firefox", restrictedAttempt: true,
+      browser: "Firefox", restrictedAttempt: true, statusCode: 404,
       createdAt: Timestamp.fromMillis(now - 2000), lastSeenAt: Timestamp.fromMillis(now - 2000),
     });
     await logs.doc("visit-c").set({
       ip: "198.51.100.8", steamId64: null, nickname: "Гость",
       sessionHash: "session-c", path: "/", country: "GB", device: "Mobile", os: "iOS",
-      browser: "Safari", restrictedAttempt: false,
+      browser: "Safari", restrictedAttempt: false, statusCode: 200,
       createdAt: Timestamp.fromMillis(now - 3000), lastSeenAt: Timestamp.fromMillis(now - 3000),
     });
 
@@ -666,6 +666,12 @@ test("private visitor IP logs and live sessions are owner/admin only; denied rol
     assert.equal(adminOnline.body.total, 3);
     const restricted = await t.call(OWNER, "GET", "/cms/private-logs?restrictedOnly=true");
     assert.equal(restricted.body.total, 2);
+    const forbidden = await t.call(OWNER, "GET", "/cms/private-logs?statusCode=403");
+    assert.equal(forbidden.body.total, 1);
+    assert.equal(forbidden.body.entries[0].statusCode, 403);
+    const notFound = await t.call(OWNER, "GET", "/cms/private-logs?statusCode=404");
+    assert.equal(notFound.body.total, 1);
+    assert.equal(notFound.body.entries[0].statusCode, 404);
 
     assert.equal((await t.call(MODERATOR, "GET", "/cms/private-logs")).status, 403);
     assert.equal((await t.call(MODERATOR, "GET", "/cms/private-logs/online")).status, 403);
