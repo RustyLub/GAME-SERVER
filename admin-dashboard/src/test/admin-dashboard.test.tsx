@@ -220,7 +220,7 @@ describe('Orders and VIP UI', () => {
     await user.click(await screen.findByRole('button', { name: 'Подробнее' }))
     const dialog = screen.getByRole('dialog', { name: 'Заказ order-1' })
     expect(dialog).toBeInTheDocument()
-    await user.selectOptions(within(dialog).getByDisplayValue('paid'), 'cancelled')
+    await user.selectOptions(within(dialog).getByRole('combobox'), 'cancelled')
     await user.click(within(dialog).getByRole('button', { name: 'Сохранить статус' }))
     await waitFor(() => expect(api).toHaveBeenCalledWith('/cms/orders/order-1', expect.objectContaining({
       method: 'PATCH', body: { status: 'cancelled' },
