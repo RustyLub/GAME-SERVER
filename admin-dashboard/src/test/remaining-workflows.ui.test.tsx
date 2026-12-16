@@ -167,7 +167,8 @@ describe('Settings, integrations and backups', () => {
     expect(await screen.findByText('rl_test_secret')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Скопировать токен' }))
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('rl_test_secret')
-    const keyRow = screen.getByText('Automation').closest('.list-group-item')!\n    await user.click(within(keyRow).getByRole('button'))
+    const keyRow = screen.getByText('Automation').closest('.list-group-item')!
+    await user.click(within(keyRow).getByRole('button'))
     await waitFor(() => expect(api).toHaveBeenCalledWith('/cms/settings/api-keys/key-1', { method: 'DELETE' }))
 
     await user.type(screen.getByPlaceholderText('Название'), 'Build hook')
