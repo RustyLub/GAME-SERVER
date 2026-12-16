@@ -7,7 +7,7 @@ import { FontProvider } from './context/font-provider'
 import { ThemeProvider } from './context/theme-provider'
 import { routeTree } from './routeTree.gen'
 import { ApiError } from './lib/api'
-import './styles/index.css'
+import './styles/index.css'\nimport '@tabler/core/dist/css/tabler.min.css'\nimport './styles/tabler-shell.css'
 
 // Restore a nested route forwarded by the GitHub Pages root 404 fallback.
 const deepLink = new URLSearchParams(window.location.search).get('adminPath')
