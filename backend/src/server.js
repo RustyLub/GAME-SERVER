@@ -4,6 +4,7 @@ import express from "express";
 import { OAuth2Client } from "google-auth-library";
 import { isExpectedSchedulerIdentity, normalizeCloudRunAudience } from "./scheduler-auth.js";
 import { applicationDefault, cert, getApps, initializeApp } from "firebase-admin/app";
+import { verifyFirebaseIdToken } from "./auth-security.js";
 import { getAuth } from "firebase-admin/auth";
 import { FieldPath, FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { buildPlategaCreateRequest, constantTimeEqual, isFullyRefunded, paymentEventKey, validatePlategaTransaction, VIP_DURATION_MS, isSafePlategaRedirect, isCheckoutLockActive, isValidVipRuntimeConfig, calculateVipPeriod, restoreVipPeriod } from "./payments.js";
@@ -457,7 +458,7 @@ async function authenticatedSteamUid(req, allowFormToken = false) {
     const match = /^Bearer\s+(.+)$/i.exec(authorization);
     const token = match?.[1] || (allowFormToken && typeof req.body?.idToken === "string" ? req.body.idToken : "");
     if (!token) throw new Error("unauthorized");
-    const decoded = await auth.verifyIdToken(token, true);
+    const decoded = await verifyFirebaseIdToken(auth, token);
     if (!/^steam_\d{17}$/.test(decoded.uid)) throw new Error("unauthorized");
     if (await getActiveBan(db, decoded.uid)) throw new Error("banned");
     return decoded.uid;
