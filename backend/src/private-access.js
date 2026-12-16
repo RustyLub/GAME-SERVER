@@ -97,7 +97,7 @@ export function createPrivateAccessTools({ db, FieldValue, Timestamp, secret, au
       restrictedAttempt,
       userAgent: ua,
       lastSeenAt: Timestamp.fromMillis(now),
-      expiresAt: Timestamp.fromMillis(now + 30 * 24 * 60 * 60 * 1000),
+      expiresAt: Timestamp.fromMillis((existing.data()?.createdAt?.toMillis?.() || now) + 30 * 24 * 60 * 60 * 1000),
       ...(existing.exists ? {} : { createdAt: Timestamp.fromMillis(now), hits: 0 }),
     };
     const lastSeenMs = existing.data()?.lastSeenAt?.toMillis?.() || 0;
