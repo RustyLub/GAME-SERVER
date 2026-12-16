@@ -46,7 +46,11 @@ export function Dashboard() {
     } catch (e) { setError(errorText(e)) } finally { setLoading(false) }
   }, [activeSiteId])
 
-  useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    void load()
+    const timer = window.setInterval(() => { void load() }, 30_000)
+    return () => window.clearInterval(timer)
+  }, [load])
 
   const chart = useMemo(() => (data?.finance?.chart || []).slice(-period), [data, period])
   const maxRevenue = Math.max(1, ...chart.map(point => point.revenue))
