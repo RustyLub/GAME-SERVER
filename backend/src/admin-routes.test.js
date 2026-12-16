@@ -44,9 +44,9 @@ async function setup() {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const base = "http://127.0.0.1:" + server.address().port;
-  const call = async (as, method, path, body) => {
+  const call = async (as, method, path, body, siteId) => {
     const response = await fetch(base + path, {
-      method, headers: { ...(as ? { "x-uid": "steam_" + as } : {}), ...(body ? { "Content-Type": "application/json" } : {}) },
+      method, headers: { ...(as ? { "x-uid": "steam_" + as } : {}), ...(siteId ? { "X-Site-Id": siteId } : {}), ...(body ? { "Content-Type": "application/json" } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
     return { status: response.status, body: await response.json().catch(() => ({})) };
@@ -215,5 +215,75 @@ test("every change is written to the audit log", async () => {
     await t.call(ADMIN, "PUT", "/cms/content", {});
     const audit = await t.call(OWNER, "GET", "/cms/audit");
     assert.deepEqual(audit.body.entries.map((entry) => entry.action).sort(), ["ban", "content_update", "promo_create"]);
+  } finally { await t.close(); }
+});
+
+
+test("site-isolated page builder: seed, CRUD, sections, versions and rollback", async () => {
+  const t = await setup();
+  try {
+    assert.equal((await t.call(ADMIN, "GET", "/cms/pages")).status, 400);
+    const seeded = await t.call(ADMIN, "GET", "/cms/pages", undefined, "rusty-lub-online");
+    assert.equal(seeded.status, 200);
+    assert.equal(seeded.body.pages.length, 5);
+    assert.deepEqual(seeded.body.pages.map((page) => page.slug), ["/", "server", "rules", "wipe", "news"]);
+    assert.ok(seeded.body.pages.every((page) => page.status === "draft"));
+
+    const created = await t.call(ADMIN, "POST", "/cms/pages", {
+      slug: "about", title: "О проекте", status: "draft", seo: { title: "About", description: "About Rusty.Lub" },
+      sections: [{ id: "intro", type: "hero", title: "О сервере", visible: true, content: { text: "Vanilla Rust" } }],
+    }, "rusty-lub-online");
+    assert.equal(created.status, 201);
+    const pageId = created.body.page.id;
+    assert.equal(created.body.page.sections[0].type, "hero");
+
+    const patched = await t.call(ADMIN, "PATCH", "/cms/pages/" + pageId, {
+      title: "О проекте Rusty.Lub", status: "published",
+      sections: [
+        { id: "intro", type: "hero", title: "Hero", visible: true, content: { text: "Updated" } },
+        { id: "copy", type: "text", title: "Описание", visible: false, content: { text: "Скрытый текст" } },
+      ],
+    }, "rusty-lub-online");
+    assert.equal(patched.status, 200);
+    assert.equal(patched.body.page.status, "published");
+    assert.deepEqual(patched.body.page.sections.map((section) => section.order), [0, 1]);
+
+    const version = await t.call(ADMIN, "POST", "/cms/pages/" + pageId + "/versions", { label: "До правок" }, "rusty-lub-online");
+    assert.equal(version.status, 201);
+    const versionList = await t.call(ADMIN, "GET", "/cms/pages/" + pageId + "/versions", undefined, "rusty-lub-online");
+    assert.equal(versionList.body.versions.length, 1);
+
+    await t.call(ADMIN, "PATCH", "/cms/pages/" + pageId, { title: "Изменённое название", status: "draft" }, "rusty-lub-online");
+    const rollback = await t.call(ADMIN, "POST", "/cms/pages/" + pageId + "/rollback/" + version.body.versionId, {}, "rusty-lub-online");
+    assert.equal(rollback.status, 200);
+    assert.equal(rollback.body.page.title, "О проекте Rusty.Lub");
+    assert.equal(rollback.body.page.status, "published");
+
+    assert.equal((await t.call(ADMIN, "POST", "/cms/pages", { slug: "bad", title: "Bad", sections: [{ type: "script", content: {} }] }, "rusty-lub-online")).status, 400);
+    assert.equal((await t.call(ADMIN, "POST", "/cms/pages", { slug: "about", title: "Duplicate" }, "rusty-lub-online")).status, 409);
+
+    const secondSite = await t.call(ADMIN, "POST", "/cms/sites", { domain: "example.org", name: "Example" });
+    assert.equal(secondSite.status, 201);
+    const otherSiteId = secondSite.body.site.id;
+    assert.equal((await t.call(ADMIN, "GET", "/cms/pages", undefined, otherSiteId)).body.pages.length, 0);
+    const otherPage = await t.call(ADMIN, "POST", "/cms/pages", { slug: "home", title: "Other home" }, otherSiteId);
+    assert.equal(otherPage.status, 201);
+    assert.equal((await t.call(ADMIN, "GET", "/cms/pages/" + pageId, undefined, otherSiteId)).status, 404);
+    assert.equal((await t.call(ADMIN, "GET", "/cms/pages", undefined, "rusty-lub-online")).body.pages.length, 6);
+
+    assert.equal((await t.call(ADMIN, "DELETE", "/cms/pages/" + pageId, undefined, "rusty-lub-online")).status, 200);
+    assert.equal((await t.call(ADMIN, "GET", "/cms/pages/" + pageId, undefined, "rusty-lub-online")).status, 404);
+    const audit = await t.call(OWNER, "GET", "/cms/audit");
+    assert.ok(audit.body.entries.some((entry) => entry.action === "page_create" && entry.siteId === "rusty-lub-online"));
+    assert.ok(audit.body.entries.some((entry) => entry.action === "page_rollback" && entry.siteId === "rusty-lub-online"));
+  } finally { await t.close(); }
+});
+
+test("page builder requires a valid server session and site context", async () => {
+  const t = await setup();
+  try {
+    assert.equal((await t.call(null, "GET", "/cms/pages", undefined, "rusty-lub-online")).status, 401);
+    assert.equal((await t.call(PLAYER, "GET", "/cms/pages", undefined, "rusty-lub-online")).status, 403);
+    assert.equal((await t.call(ADMIN, "GET", "/cms/pages", undefined, "missing-site")).status, 404);
   } finally { await t.close(); }
 });
