@@ -25,10 +25,11 @@ jobs:
         uses: actions/setup-go@v6
         with:
           go-version: "stable"
+          cache: false
 
       - name: Install Gitleaks, TruffleHog and OSV-Scanner
         run: |
-          go install github.com/gitleaks/gitleaks/v8@latest
+          go install github.com/zricethezav/gitleaks/v8@latest
           go install github.com/trufflesecurity/trufflehog/v3@latest
           go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
