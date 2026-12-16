@@ -2,9 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { validateDiscordBoostAmount, normalizeDiscordInvite, extractHoldBoostOrder } from "./holdboost.js";
 
-test("accepts only even quantities from 2 through 40", () => {
-  for (const amount of [2, 4, 6, 8, 10, 40]) assert.equal(validateDiscordBoostAmount(amount), amount);
-  for (const amount of [0, 1, 3, 5, 39, 41, "2.5", "abc"]) assert.throws(() => validateDiscordBoostAmount(amount), /invalid_boost_amount/);
+test("accepts only even quantities from 2 through 12 and rejects 14 through 40", () => {
+  for (const amount of [2, 4, 6, 8, 10, 12]) assert.equal(validateDiscordBoostAmount(amount), amount);
+  for (const amount of [0, 1, 3, 5, 13, 14, 16, 20, 30, 40, 41, "2.5", "abc"]) assert.throws(() => validateDiscordBoostAmount(amount), /invalid_boost_amount/);
 });
 
 test("normalizes Discord invite URLs", () => {
