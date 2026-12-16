@@ -332,12 +332,13 @@ test("promo codes: create, duplicate, toggle, delete rules", async () => {
     assert.equal(edited.body.promo.note, "updated promo");
     assert.equal(edited.body.promo.active, true);
     assert.ok(edited.body.promo.expiresAt);
-    assert.equal((await t.call(ADMIN, "PATCH", "/cms/promos/WINTER25", { maxUses: 0 })).status, 400);
-    assert.equal((await t.call(ADMIN, "PATCH", "/cms/promos/WINTER25", { maxUses: 0 })).body.error, "invalid_max_uses");
-    assert.equal((await t.call(ADMIN, "PATCH", "/cms/promos/WINTER25", { maxUses: 0 })).status, 400);
+    const invalidEdit = await t.call(ADMIN, "PATCH", "/cms/promos/WINTER25", { maxUses: 0 });
+    assert.equal(invalidEdit.status, 400);
+    assert.equal(invalidEdit.body.error, "invalid_max_uses");
+    assert.equal((await t.call(ADMIN, "PATCH", "/cms/promos/WINTER", { active: false })).status, 404);
     assert.equal((await t.call(ADMIN, "PATCH", "/cms/promos/nope", { active: false })).status, 404);
-    await t.db.collection("promoCodes").doc("WINTER").update({ usedCount: 1 });
-    assert.equal((await t.call(ADMIN, "DELETE", "/cms/promos/WINTER")).body.error, "promo_was_used");
+    await t.db.collection("promoCodes").doc("WINTER25").update({ usedCount: 1 });
+    assert.equal((await t.call(ADMIN, "DELETE", "/cms/promos/WINTER25")).body.error, "promo_was_used");
     assert.equal((await t.call(ADMIN, "DELETE", "/cms/promos/" + random.body.promo.code)).status, 200);
     assert.equal((await t.call(PLAYER, "POST", "/cms/promos", { type: "percent", value: 5, maxUses: 1 })).status, 403);
   } finally { await t.close(); }
