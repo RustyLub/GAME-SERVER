@@ -15,11 +15,7 @@ vi.mock('@tanstack/react-router', async importOriginal => {
   }
 })
 
-import { Route } from '@/routes/_authenticated/private-logs/'
-
-const PrivateLogsPage = (Route as unknown as {
-  options: { component: React.ComponentType }
-}).options.component
+import { PrivateLogsPage } from '@/routes/_authenticated/private-logs/'
 
 const online = { visitors: [], total: 0 }
 const logEntry = {
