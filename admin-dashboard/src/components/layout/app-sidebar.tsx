@@ -49,7 +49,7 @@ export function AppSidebar({ role }: { role: AdminRole }) {
               <Link to="/promos" className={`nav-link ${pathname.endsWith('/promos') ? 'active' : ''}`}><span className="nav-link-icon"><IconTicket size={20} /></span><span className="nav-link-title">Промокоды</span></Link>
               {role === 'owner' && <Link to="/vip" className={`nav-link ${pathname.endsWith('/vip') ? 'active' : ''}`}><span className="nav-link-icon"><IconCrown size={20} /></span><span className="nav-link-title">VIP</span></Link>}
               {role === 'owner' && <Link to="/orders" className={`nav-link ${pathname.endsWith('/orders') ? 'active' : ''}`}><span className="nav-link-icon"><IconDatabase size={20} /></span><span className="nav-link-title">Заказы</span></Link>}
-            </li>       </li>
+            </li>
           </ul>
         </div>
         <div className="rl-sidebar-footer"><IconWorld size={16} /> Мультитенантная CMS <span className="ms-auto badge bg-green-lt">ONLINE</span></div>
