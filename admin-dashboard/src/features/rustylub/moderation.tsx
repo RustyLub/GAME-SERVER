@@ -13,7 +13,7 @@ const punishmentLabels: Record<string,string> = { ban: 'Бан', kick: 'Кик',
 const statusLabels: Record<string,string> = { active: 'Активно', expired: 'Истекло', removed: 'Снято' }
 const reportStatusLabels: Record<string,string> = { new: 'Новый', in_progress: 'В работе', resolved: 'Закрыто', rejected: 'Отклонено' }
 
-export function RustModerationPanel() {
+export function RustModerationPanel({ canMuteTemporary = false }: { canMuteTemporary?: boolean }) {
   const [tab, setTab] = useState<'bans'|'history'|'reports'>('bans')
   const [bans, setBans] = useState<BanRow[]>([])
   const [history, setHistory] = useState<Punishment[]>([])
@@ -25,7 +25,6 @@ export function RustModerationPanel() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [canMuteTemporary, setCanMuteTemporary] = useState(false)
   const [punish, setPunish] = useState<PunishAction|null>(null)
   const [reason, setReason] = useState('')
   const [durationSeconds, setDurationSeconds] = useState(0)
@@ -54,7 +53,6 @@ export function RustModerationPanel() {
     finally { setLoading(false) }
   }, [tab, loadBans, loadHistory, loadReports])
   useEffect(() => { void load() }, [load])
-  useEffect(() => { void apiFetch<{capabilities:{canMuteTemporary:boolean}}>('/cms/rust/monitor').then(result => setCanMuteTemporary(result.capabilities?.canMuteTemporary === true)).catch(() => setCanMuteTemporary(false)) }, [])
 
   const filteredBans = useMemo(() => bans.filter(row => {
     const q = search.trim().toLocaleLowerCase()
