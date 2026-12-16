@@ -10,7 +10,7 @@ import { buildPlategaCreateRequest, constantTimeEqual, isFullyRefunded, paymentE
 import { createCachedServerStatusReader } from "./server-status.js";
 import { readPlayerStats, readPlayerRank } from "./my-stats.js";
 import { cleanPlayerStats } from "./stat-keys.js";
-import { clientIp, createRateLimiter, createFirestoreRateLimiter, normalizePromoCode, parseOwnerIds, promoPrice, promoProblem, sanitizeSiteContent } from "./admin-tools.js";
+import { clientIp, createFirestoreRateLimiter, normalizePromoCode, parseOwnerIds, promoPrice, promoProblem, sanitizeSiteContent } from "./admin-tools.js";
 import { ensurePublicId, getActiveBan, recordAccess } from "./user-registry.js";
 import { registerAdminRoutes } from "./admin-routes.js";
 import { persistCreatedVipOrder } from "./payment-order.js";
@@ -1960,12 +1960,17 @@ app.get("/discord-boosts/orders/:orderId", async (req, res) => {
   }
 });
 
-const promoCheckAllowed = createRateLimiter({ windowMs: 60_000, max: 15 });
+const promoCheckAllowed = createFirestoreRateLimiter({
+  db,
+  collection: "promoCheckRateLimits",
+  windowMs: 60_000,
+  max: 15,
+});
 
 // Shows the discounted price for a code. It does not use the code up.
 app.get("/promo/check", async (req, res) => {
   if (!requestFrontendOrigin(req)) return res.sendStatus(403);
-  if (!promoCheckAllowed(clientIp(req) || "unknown")) return res.status(429).json({ error: "too_many_requests" });
+  if (!await promoCheckAllowed(clientIp(req) || "unknown")) return res.status(429).json({ error: "too_many_requests" });
   const code = normalizePromoCode(String(req.query.code || ""));
   if (!code) return res.status(400).json({ error: "promo_not_found" });
   try {
@@ -2120,7 +2125,7 @@ app.post("/payments/orders", async (req, res) => {
     const rawPromo = typeof req.body?.promoCode === "string" ? req.body.promoCode.trim() : "";
     const promoCode = rawPromo ? normalizePromoCode(rawPromo) : "";
     if (rawPromo && !promoCode) return res.status(400).json({ error: "promo_not_found" });
-    if (promoCode && !promoCheckAllowed(clientIp(req) || uid)) return res.status(429).json({ error: "too_many_requests" });
+    if (promoCode && !await promoCheckAllowed(clientIp(req) || uid)) return res.status(429).json({ error: "too_many_requests" });
     const requestId = req.body?.requestId;
     if (typeof requestId !== "string" || !/^[0-9a-f-]{36}$/i.test(requestId)) return res.status(400).json({ error: "invalid_request_id" });
 
