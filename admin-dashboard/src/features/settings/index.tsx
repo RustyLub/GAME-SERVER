@@ -1,0 +1,73 @@
+import { useCallback, useEffect, useState, type ChangeEvent } from 'react'
+import { IconDownload, IconKey, IconPlus, IconRefresh, IconSave, IconTrash, IconUpload } from '@tabler/icons-react'
+import { apiFetch } from '@/lib/api'
+import { useSite } from '@/context/site-provider'
+
+type Settings={seo:{title:string;description:string;keywords:string;ogTitle:string;ogDescription:string;ogImage:string;favicon:string};maintenanceMode:boolean;maintenanceMessage:string;webhooks:{id:string;name:string;url:string;enabled:boolean}[]}
+type ApiKey={id:string;name:string;prefix:string;createdAt:string|null;revoked:boolean}
+const empty:Settings={seo:{title:'',description:'',keywords:'',ogTitle:'',ogDescription:'',ogImage:'',favicon:''},maintenanceMode:false,maintenanceMessage:'Сайт временно на техническом обслуживании.',webhooks:[]}
+const date=(v:string|null)=>v?new Date(v).toLocaleString('ru-RU'):'—'
+export function SettingsPage(){
+ const {activeSiteId}=useSite()
+ const [settings,setSettings]=useState<Settings>(empty)
+ const [keys,setKeys]=useState<ApiKey[]>([])
+ const [keyName,setKeyName]=useState('')
+ const [newToken,setNewToken]=useState('')
+ const [hookName,setHookName]=useState('')
+ const [hookUrl,setHookUrl]=useState('')
+ const [busy,setBusy]=useState(false)
+ const [error,setError]=useState('')
+ const [notice,setNotice]=useState('')
+ const [restoreFile,setRestoreFile]=useState<File|null>(null)
+ const load=useCallback(async()=>{setError('');try{const r=await apiFetch<{settings:Settings;apiKeys:ApiKey[]}>('/cms/settings');setSettings({...empty,...r.settings,seo:{...empty.seo,...r.settings.seo}});setKeys(r.apiKeys)}catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить настройки')}},[activeSiteId])
+ useEffect(()=>{void load()},[load])
+ async function save(){
+  setBusy(true);setError('');setNotice('')
+  try{const r=await apiFetch<{settings:Settings}>('/cms/settings',{method:'PATCH',body:settings});setSettings(r.settings);setNotice('Настройки сохранены.')}
+  catch(e){setError(e instanceof Error?e.message:'Не удалось сохранить настройки')}finally{setBusy(false)}
+ }
+ async function createKey(){
+  setBusy(true);setError('');setNewToken('')
+  try{const r=await apiFetch<{id:string;token:string}>('/cms/settings/api-keys',{method:'POST',body:{name:keyName}});setNewToken(r.token);setKeyName('');await load()}
+  catch(e){setError(e instanceof Error?e.message:'Не удалось создать ключ')}finally{setBusy(false)}
+ }
+ async function revokeKey(id:string){
+  if(!window.confirm('Отозвать API-ключ?'))return
+  setBusy(true);setError('')
+  try{await apiFetch('/cms/settings/api-keys/'+encodeURIComponent(id),{method:'DELETE'});await load()}
+  catch(e){setError(e instanceof Error?e.message:'Не удалось отозвать ключ')}finally{setBusy(false)}
+ }
+ async function exportBackup(){
+  setBusy(true);setError('')
+  try{
+   const r=await apiFetch<{backup:unknown}>('/cms/backup/export',{method:'POST',body:{}})
+   const blob=new Blob([JSON.stringify(r.backup,null,2)],{type:'application/json'})
+   const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='rustylub-cms-'+activeSiteId+'-'+new Date().toISOString().slice(0,10)+'.json';a.click();URL.revokeObjectURL(url);setNotice('Резервная копия подготовлена.')
+  }catch(e){setError(e instanceof Error?e.message:'Не удалось создать резервную копию')}finally{setBusy(false)}
+ }
+ async function restoreBackup(){
+  if(!restoreFile||!window.confirm('Восстановить резервную копию? Текущие страницы и настройки выбранного сайта будут заменены.'))return
+  setBusy(true);setError('')
+  try{const backup=JSON.parse(await restoreFile.text());const r=await apiFetch<{restoredPages:number}>('/cms/backup/restore',{method:'POST',body:{backup}});setNotice('Восстановлено страниц: '+r.restoredPages);setRestoreFile(null);await load()}
+  catch(e){setError(e instanceof Error?e.message:'Файл не удалось восстановить')}finally{setBusy(false)}
+ }
+ function addWebhook(){
+  if(!hookName.trim()||!/^https:\/\//i.test(hookUrl))return
+  setSettings(s=>({...s,webhooks:[...s.webhooks,{id:crypto.randomUUID(),name:hookName.trim(),url:hookUrl.trim(),enabled:true}]}));setHookName('');setHookUrl('')
+ }
+ const updateSeo=(key:keyof Settings['seo'],value:string)=>setSettings(s=>({...s,seo:{...s.seo,[key]:value}}))
+ return <div className="rl-settings-module">
+  <div className="page-header mb-3"><div className="row align-items-center"><div className="col"><div className="page-pretitle">Система / {activeSiteId}</div><h2 className="page-title">Настройки сайта и SEO</h2><div className="text-secondary">Конфигурация, интеграции и резервные копии выбранного сайта.</div></div><div className="col-auto"><button className="btn btn-outline-secondary" onClick={()=>void load()} disabled={busy}><IconRefresh size={18}/> Обновить</button></div></div></div>
+  {error&&<div className="alert alert-danger">{error}</div>}{notice&&<div className="alert alert-success">{notice}</div>}
+  <div className="row row-cards"><div className="col-12 col-xl-8">
+   <div className="card mb-3"><div className="card-header"><h3 className="card-title">SEO и Open Graph</h3></div><div className="card-body"><div className="row g-3">
+    {([['title','Title'],['description','Description'],['keywords','Keywords'],['ogTitle','OG Title'],['ogDescription','OG Description'],['ogImage','OG Image URL'],['favicon','Favicon URL']] as const).map(([key,label])=><div className="col-12"><label className="form-label">{label}</label><input className="form-control" value={settings.seo[key]} onChange={e=>updateSeo(key,e.target.value)}/></div>)}
+   </div></div></div>
+   <div className="card mb-3"><div className="card-header"><h3 className="card-title">Режим технических работ</h3><div className="card-actions"><span className={'badge '+(settings.maintenanceMode?'bg-warning-lt':'bg-success-lt')}>{settings.maintenanceMode?'Включён':'Выключен'}</span></div></div><div className="card-body"><label className="form-check form-switch mb-3"><input className="form-check-input" type="checkbox" checked={settings.maintenanceMode} onChange={e=>setSettings(s=>({...s,maintenanceMode:e.target.checked}))}/><span className="form-check-label">Включить maintenance mode</span></label><label className="form-label">Сообщение посетителям</label><textarea className="form-control" rows={3} value={settings.maintenanceMessage} onChange={e=>setSettings(s=>({...s,maintenanceMessage:e.target.value}))}/><div className="text-secondary small mt-2">Флаг и сообщение передаются публичному API. Публичный интерфейс применяет режим техработ при загрузке CMS-страниц.</div></div><div className="card-footer text-end"><button className="btn btn-primary" onClick={()=>void save()} disabled={busy}><IconSave size={18}/> Сохранить настройки</button></div></div>
+   <div className="card mb-3"><div className="card-header"><h3 className="card-title">Вебхуки</h3></div><div className="card-body"><div className="row g-2 mb-3"><div className="col-md-4"><input className="form-control" placeholder="Название" value={hookName} onChange={e=>setHookName(e.target.value)}/></div><div className="col-md-6"><input className="form-control" placeholder="https://…" value={hookUrl} onChange={e=>setHookUrl(e.target.value)}/></div><div className="col-md-2 d-grid"><button className="btn btn-outline-primary" onClick={addWebhook}><IconPlus size={17}/> Добавить</button></div></div><div className="list-group list-group-flush">{settings.webhooks.map(h=><div className="list-group-item px-0" key={h.id}><div className="d-flex align-items-center gap-2"><div className="flex-fill min-w-0"><div className="fw-semibold">{h.name}</div><div className="text-secondary small text-truncate">{h.url}</div></div><label className="form-check form-switch mb-0"><input className="form-check-input" type="checkbox" checked={h.enabled} onChange={e=>setSettings(s=>({...s,webhooks:s.webhooks.map(x=>x.id===h.id?{...x,enabled:e.target.checked}:x)}))}/></label><button className="btn btn-sm btn-outline-danger" onClick={()=>setSettings(s=>({...s,webhooks:s.webhooks.filter(x=>x.id!==h.id)}))}><IconTrash size={16}/></button></div></div>)}{!settings.webhooks.length&&<div className="text-secondary py-2">Вебхуки не настроены.</div>}</div></div><div className="card-footer text-end"><button className="btn btn-primary" onClick={()=>void save()} disabled={busy}><IconSave size={18}/> Сохранить вебхуки</button></div></div>
+  </div><div className="col-12 col-xl-4">
+   <div className="card mb-3"><div className="card-header"><h3 className="card-title"><IconKey size={18}/> API-ключи</h3></div><div className="card-body"><div className="input-group mb-3"><input className="form-control" placeholder="Название ключа" value={keyName} onChange={e=>setKeyName(e.target.value)}/><button className="btn btn-primary" onClick={()=>void createKey()} disabled={busy||!keyName.trim()}><IconPlus size={17}/></button></div>{newToken&&<div className="alert alert-warning"><strong>Скопируйте ключ сейчас.</strong><div className="font-monospace text-break mt-2">{newToken}</div><div className="small mt-1">Полный токен больше не будет показан.</div></div>}<div className="list-group list-group-flush">{keys.map(k=><div className="list-group-item px-0" key={k.id}><div className="d-flex justify-content-between align-items-center gap-2"><div><div className="fw-semibold">{k.name}</div><div className="font-monospace small text-secondary">{k.prefix}•••••• · {date(k.createdAt)}</div><span className={'badge mt-1 '+(k.revoked?'bg-secondary-lt':'bg-success-lt')}>{k.revoked?'Отозван':'Активен'}</span></div>{!k.revoked&&<button className="btn btn-sm btn-outline-danger" onClick={()=>void revokeKey(k.id)} disabled={busy}><IconTrash size={16}/></button>}</div></div>)}{!keys.length&&<div className="text-secondary">Ключей пока нет.</div>}</div><div className="text-secondary small mt-3">Полный токен показывается только при создании; в Firestore хранится SHA-256-хеш.</div></div></div>
+   <div className="card"><div className="card-header"><h3 className="card-title">Резервное копирование</h3></div><div className="card-body"><p className="text-secondary small">JSON содержит страницы, секции и настройки выбранного сайта. API-ключи и секреты вебхуков не экспортируются.</p><button className="btn btn-outline-primary w-100 mb-3" onClick={()=>void exportBackup()} disabled={busy}><IconDownload size={18}/> Скачать JSON-бэкап</button><label className="form-label">Восстановить из JSON</label><input className="form-control mb-3" type="file" accept="application/json,.json" onChange={(e:ChangeEvent<HTMLInputElement>)=>setRestoreFile(e.target.files?.[0]||null)}/><button className="btn btn-danger w-100" onClick={()=>void restoreBackup()} disabled={busy||!restoreFile}><IconUpload size={18}/> Восстановить бэкап</button><div className="text-secondary small mt-2">Восстановление заменяет страницы и настройки текущего сайта. Операция доступна владельцу.</div></div></div>
+  </div></div>
+ </div>
+}
