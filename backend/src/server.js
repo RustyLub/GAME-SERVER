@@ -1883,11 +1883,21 @@ async function processVipQueueWorker() {
     .where("expiresAt", "<=", Timestamp.now()).limit(100).get();
   let processed = 0;
   for (const doc of expired.docs) {
+    const expiryActionId = crypto.randomUUID();
     await db.runTransaction(async (transaction) => {
       const current = await transaction.get(doc.ref);
       if (!current.exists || current.data()?.status !== "active" ||
           current.data()?.expiresAt?.toMillis?.() > Date.now()) return;
-      transaction.update(doc.ref, { status: "revoke_pending", revokeToStatus: "expired", updatedAt: FieldValue.serverTimestamp() });
+      transaction.update(doc.ref, {
+        status: "revoke_pending",
+        revokeToStatus: "expired",
+        actionType: "expire",
+        actionReason: "Истёк срок действия",
+        actionId: expiryActionId,
+        processingToken: FieldValue.delete(),
+        processingUntil: FieldValue.delete(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
     });
     processed += 1;
   }
