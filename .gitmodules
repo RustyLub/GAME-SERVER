@@ -1,0 +1,3 @@
+[submodule "vendor/shadcn-admin"]
+	path = vendor/shadcn-admin
+	url = https://github.com/satnaing/shadcn-admin.git
