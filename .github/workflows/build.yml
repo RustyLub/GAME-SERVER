@@ -23,6 +23,7 @@ jobs:
         run: |
           npx --yes pnpm@12.23.0 --dir admin-dashboard install --no-frozen-lockfile
           npx --yes pnpm@12.23.0 --dir admin-dashboard audit --fix
+          npx --yes pnpm@12.23.0 --dir admin-dashboard install --no-frozen-lockfile
           npx --yes pnpm@12.23.0 --dir admin-dashboard run build
           node scripts/copy-admin-dashboard.mjs
           npm run verify:release
