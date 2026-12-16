@@ -6,7 +6,7 @@ import express from "express";
 import { registerAdminRoutes } from "./admin-routes.js";
 import { ensurePublicId, getActiveBan, recordAccess } from "./user-registry.js";
 import { isPublicId } from "./admin-tools.js";
-import { visitorIp } from "./private-access.js";
+import { createPrivateAccessTools, visitorIp } from "./private-access.js";
 import { createFakeDb, FieldValue, Timestamp } from "./fake-firestore.js";
 
 const OWNER = "76561199180387602";
@@ -64,6 +64,32 @@ test("visitor IP resolution prefers verified Cloudflare, then forwarded and real
   assert.equal(visitorIp({ headers: { "x-forwarded-for": "203.0.113.2, 10.0.0.1" }, ip: "10.0.0.1" }), "203.0.113.2");
   assert.equal(visitorIp({ headers: { "x-real-ip": "198.51.100.4" }, ip: "10.0.0.1" }), "198.51.100.4");
   assert.equal(visitorIp({ headers: {}, ip: "192.0.2.9" }), "192.0.2.9");
+});
+
+test("raw known IP history is isolated from the user-readable profile document", async () => {
+  const t = await setup();
+  try {
+    const tools = createPrivateAccessTools({
+      db: t.db, FieldValue, Timestamp, secret: "private-access-test-secret-0123456789",
+      authenticatedSteamUid: async () => "steam_" + PLAYER,
+    });
+    await tools.record({
+      headers: {
+        "x-forwarded-for": "203.0.113.55, 10.0.0.1",
+        origin: "https://rusty-lub.online",
+        "x-visitor-session": "session-identifier-at-least-20-chars",
+        "user-agent": "Mozilla/5.0 Firefox/162.0",
+      },
+      ip: "10.0.0.1", originalUrl: "/account", url: "/account",
+    }, { path: "/account" });
+    const publicProfile = await t.db.collection("users").doc("steam_" + PLAYER).get();
+    assert.equal(publicProfile.data().knownIps, undefined);
+    const privateHistory = await t.db.collection("users").doc("steam_" + PLAYER)
+      .collection("privateSecurity").doc("access").get();
+    assert.equal(privateHistory.data().knownIps[0].ip, "203.0.113.55");
+    assert.equal((await t.db.collection("cmsSites").doc("rusty-lub-online")
+      .collection("privateAccessLogs").get()).size, 1);
+  } finally { await t.close(); }
 });
 
 test("configured owner SteamID64 is normalized, forced to owner and synchronized to Firestore", async () => {
