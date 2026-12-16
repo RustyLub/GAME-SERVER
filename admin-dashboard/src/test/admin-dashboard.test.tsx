@@ -183,7 +183,7 @@ describe('Rusty.Lub operations', () => {
     let rows = [...wipeSeed]
     api.mockImplementation(async (path: string, init?: { method?: string; body?: unknown }) => {
       if (path === '/cms/wipes' && init?.method === 'POST') {
-        rows = [{ wipeId: 'new-1', label: (init.body as {label:string}).label, kind: 'map', startedAt: null, isCurrent: true }, ...rows.map(row => ({ ...row, isCurrent: false }))]
+        rows = [{ wipeId: 'new-1', label: (init.body as {label:string}).label, kind: 'map', startedAt: '2026-12-16T00:00:00.000Z', isCurrent: true }, ...rows.map(row => ({ ...row, isCurrent: false }))]
         return {} as never
       }
       if (path === '/cms/wipes/archive-1' && init?.method === 'PATCH') {
