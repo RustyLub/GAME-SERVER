@@ -182,6 +182,8 @@ describe('Settings, integrations and backups', () => {
   it('exports JSON, rejects malformed restore JSON and runs the seasonal points reset', async () => {
     const user = userEvent.setup()
     const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    if (!URL.createObjectURL) Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn() })
+    if (!URL.revokeObjectURL) Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() })
     const createUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test')
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
     api.mockImplementation(async (path: string, init?: { method?: string }) => {
@@ -239,11 +241,11 @@ describe('Multi-site manager', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /Main/ }))
+    await user.click(within(screen.getByText('Secondary').closest('.dropdown-item')!).getByRole('button', { name: /Secondary/ }))
+    expect(state.setActiveSiteId).toHaveBeenCalledWith('site-b')
+    await user.click(screen.getByRole('button', { name: /Main/ }))
     const updatedItem = screen.getByText('Secondary').closest('.dropdown-item')!
     await user.click(within(updatedItem).getByRole('button', { name: 'Откл.' }))
     await waitFor(() => expect(api).toHaveBeenCalledWith('/cms/sites/site-b', { method: 'PATCH', body: { status: 'inactive' } }))
-    await user.click(screen.getByRole('button', { name: /Main/ }))
-    await user.click(within(screen.getByText('Secondary').closest('.dropdown-item')!).getByRole('button', { name: 'Secondary' }))
-    expect(state.setActiveSiteId).toHaveBeenCalledWith('site-b')
   })
 })
