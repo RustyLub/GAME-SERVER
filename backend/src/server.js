@@ -2336,6 +2336,15 @@ app.post("/payments/platega/callback", async (req, res) => {
         transaction.get(orderRef), transaction.get(eventRef), transaction.get(entitlementRef), transaction.get(orderLockRef),
       ]);
       if (!currentOrder.exists) throw new Error("Order disappeared during callback processing");
+      if (status === "CONFIRMED" && currentOrder.data()?.lastProviderStatus === "CONFIRMED") {
+        // Platega may retry the same successful callback with a different event/refund identifier.
+        // Never extend a paid VIP period twice for one order.
+        if (!eventSnapshot.exists) transaction.create(eventRef, {
+          orderId: order.id, providerTransactionId: callback.id, providerStatus: status,
+          refundId: callback.refundId || null, receivedAt: FieldValue.serverTimestamp(),
+        });
+        return;
+      }
       if (eventSnapshot.exists && currentOrder.data()?.lastProviderStatus === status) return;
       if (!eventSnapshot.exists) transaction.create(eventRef, {
         orderId: order.id, providerTransactionId: callback.id, providerStatus: status,
