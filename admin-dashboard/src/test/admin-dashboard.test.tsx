@@ -4,6 +4,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event'
 import { AppSidebar } from '@/components/layout/app-sidebar'
 import { PagesPage } from '@/features/pages'
+import { Dashboard } from '@/features/dashboard'
 import { Users } from '@/features/users'
 import { AuditPage } from '@/features/audit'
 import { SettingsPage } from '@/features/settings'
@@ -69,6 +70,36 @@ describe('Admin dashboard role navigation', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
     await user.click(screen.getByRole('link', { name: /Мониторинг и IP-логи/ }))
     expect(screen.getByRole('button', { name: 'Открыть меню' })).toHaveAttribute('aria-expanded', 'false')
+  })
+})
+
+describe('Dashboard UI', () => {
+  it('hides private metrics and disables privileged quick actions for Moderator', async () => {
+    api.mockImplementation(async (path: string) => {
+      if (path === '/cms/overview') return { counts: {}, recentActivity: [] } as never
+      if (path === '/cms/me') return { role: 'moderator' } as never
+      return {} as never
+    })
+    render(<Dashboard />)
+    expect(await screen.findByText('Дашборд')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Создать промокод/ })).toBeDisabled()
+    expect(screen.queryByText('Посетители, IP и антифрод')).not.toBeInTheDocument()
+  })
+
+  it('opens and closes the quick promo modal for Owner', async () => {
+    const user = userEvent.setup()
+    api.mockImplementation(async (path: string, init?: { method?: string; body?: unknown }) => {
+      if (path === '/cms/overview') return { counts: {}, recentActivity: [], activePromos: [] } as never
+      if (path === '/cms/me') return { role: 'owner' } as never
+      if (path === '/cms/promos' && init?.method === 'POST') return {} as never
+      return {} as never
+    })
+    render(<Dashboard />)
+    await user.click(await screen.findByRole('button', { name: /Создать промокод/ }))
+    const dialog = screen.getByRole('dialog', { name: 'Создать промокод' })
+    expect(dialog).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Отмена' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })
 
