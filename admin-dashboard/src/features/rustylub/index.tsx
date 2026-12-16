@@ -487,7 +487,7 @@ export function ServerPage() {
       </div>
     </Card>
 
-    <RustModerationPanel />
+    <RustModerationPanel canMuteTemporary={canMuteTemporary} />
 
     {action && <div className='modal modal-blur show d-block' role='presentation' onMouseDown={event => { if (event.target === event.currentTarget && !submitting) setAction(null) }}>
       <div className='modal-dialog modal-dialog-centered' role='dialog' aria-modal='true' aria-labelledby='rust-action-title'>
