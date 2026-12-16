@@ -89,16 +89,23 @@ export function promoProblem(promo, now = Date.now()) {
 
 // Firestore-backed sliding-window limiter shared by all service instances.
 // The expiresAt field can be used by a Firestore TTL policy to clean old IP buckets.
-export function createFirestoreRateLimiter({ db, collection, windowMs, max, now = Date.now }) {
+export function hashRateLimitKey(value, secret) {
+  if (typeof value !== "string" || !value.trim() || typeof secret !== "string" || secret.length < 32) {
+    throw new TypeError("A non-empty key and a 32-character secret are required");
+  }
+  return crypto.createHmac("sha256", secret).update(value.trim()).digest("hex");
+}
+
+export function createFirestoreRateLimiter({ db, collection, windowMs, max, hashKey, now = Date.now }) {
   if (!db || typeof collection !== "string" || !collection || !Number.isFinite(windowMs) || windowMs < 1 ||
-      !Number.isInteger(max) || max < 1) {
+      !Number.isInteger(max) || max < 1 || typeof hashKey !== "string" || hashKey.length < 32) {
     throw new TypeError("Invalid Firestore rate limiter configuration");
   }
 
   return async (key) => {
     const normalized = typeof key === "string" ? key.trim() : "";
     if (!normalized) return false;
-    const bucketId = crypto.createHash("sha256").update(normalized).digest("hex");
+    const bucketId = hashRateLimitKey(normalized, hashKey);
     const ref = db.collection(collection).doc(bucketId);
     const currentTime = now();
 
