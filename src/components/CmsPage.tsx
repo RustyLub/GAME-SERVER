@@ -15,6 +15,21 @@ export function CmsPageFallback({path,existingPage,isEnglish}:{path:string;exist
  const [data,setData]=useState<CmsResult|null>(null)
  const [siteSettings,setSiteSettings]=useState<CmsResult['settings']|null>(null)
  useEffect(()=>{
+  let active=true
+  const slug=path==='/'?'home':path.replace(/^\/en\/?/,'').replace(/^\//,'')
+  setData(null)
+  const pageRequest=slug&&!slug.includes('/')?fetch(apiBase+'/public/pages/'+encodeURIComponent(slug),{cache:'no-store'}).then(async response=>response.ok?await response.json() as Promise<CmsResult>:null).catch(()=>null):Promise.resolve(null)
+  const siteRequest=fetch(apiBase+'/public/site',{cache:'no-store'}).then(async response=>response.ok?await response.json() as Promise<{settings:CmsResult['settings']}>:null).catch(()=>null)
+  Promise.all([pageRequest,siteRequest]).then(([page,site])=>{
+   if(!active)return
+   setSiteSettings(site?.settings||null)
+   if(page)setData({...page,settings:{...page.settings,seo:page.settings.seo||site?.settings.seo}})
+   else if(site?.settings.maintenanceMode)setData({page:{title:'',seo:{title:'',description:'',image:''},sections:[]},settings:site.settings})
+   else setData(null)
+  })
+  return()=>{active=false}
+ },[path])
+ useEffect(()=>{
   const seo=data?.page.seo
   const globalSeo=data?.settings.seo||siteSettings?.seo
   if(!data&&!globalSeo)return
