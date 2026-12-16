@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
       - run: npm install --no-audit --no-fund
       - run: npm run test:config
       - run: npm run build
