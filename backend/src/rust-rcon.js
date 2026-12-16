@@ -81,7 +81,7 @@ export function escapeRconArgument(value) {
     .replace(/\s+/g, " ")
     .trim()
     .replace(/\\/g, "\\\\")
-    .replace(/"/g, '\"');
+    .replace(/"/g, '\\"');
 }
 
 export function normalizeModerationReason(value) {
@@ -145,7 +145,7 @@ export function normalizeRustBanList(value) {
     if (!idMatch) continue;
     const steamId64 = idMatch[1];
     const indexMatch = /^\s*(\d+)\s*[.)]?/.exec(line);
-    let rest = line.slice(line.indexOf(steamId64) + steamId64.length).replace(/^[:|,;\-]+\s*/, "");
+    let rest = line.slice(line.indexOf(steamId64) + steamId64.length).replace(/^[:|,;\-]+\s*/, "").trimStart();
     let nickname = "Unknown player";
     let reason = "";
     const quotedName = /^"([^"]{1,64})"\s*/.exec(rest);
