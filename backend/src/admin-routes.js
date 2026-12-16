@@ -307,6 +307,242 @@ export function registerAdminRoutes({
     return res.json({ ok: true, role });
   }));
 
+  // --- Site-scoped pages and section builder ----------------------------
+  const PAGE_SECTION_TYPES = new Set(["hero", "text", "cards", "table", "gallery", "html"]);
+  const pageCollection = (siteId) => db.collection("cmsSites").doc(siteId).collection("pages");
+  const pageSlug = (value) => {
+    const slug = cleanText(String(value || ""), 96).toLowerCase()
+      .replace(/[^a-z0-9а-яё-]+/gi, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
+    return slug && /^[a-z0-9а-яё-]+$/i.test(slug) ? slug : "";
+  };
+  const pageSeo = (value) => ({
+    title: cleanText(value?.title || "", 160),
+    description: cleanText(value?.description || "", 320),
+    image: cleanText(value?.image || "", 2048),
+  });
+  const pageSections = (value) => {
+    if (!Array.isArray(value) || value.length > 50) return null;
+    const result = [];
+    for (let index = 0; index < value.length; index += 1) {
+      const section = value[index];
+      if (!section || typeof section !== "object" || !PAGE_SECTION_TYPES.has(section.type)) return null;
+      const rawContent = section.content && typeof section.content === "object" && !Array.isArray(section.content) ? section.content : {};
+      const items = Array.isArray(rawContent.items) ? rawContent.items.slice(0, 30).map((item) => ({
+        title: cleanText(item?.title || "", 160),
+        text: cleanText(item?.text || "", 2000),
+        image: cleanText(item?.image || "", 2048),
+        value: cleanText(item?.value || "", 160),
+      })) : [];
+      const html = typeof rawContent.html === "string" ? rawContent.html.slice(0, 30000) : "";
+      result.push({
+        id: cleanText(section.id || "", 64) || "section-" + (index + 1),
+        type: section.type,
+        title: cleanText(section.title || "", 160),
+        visible: section.visible !== false,
+        order: index,
+        content: {
+          text: cleanText(rawContent.text || "", 12000),
+          eyebrow: cleanText(rawContent.eyebrow || "", 160),
+          buttonText: cleanText(rawContent.buttonText || "", 80),
+          buttonUrl: cleanText(rawContent.buttonUrl || "", 2048),
+          image: cleanText(rawContent.image || "", 2048),
+          html,
+          items,
+        },
+      });
+    }
+    return result;
+  };
+  const pageRow = (doc) => {
+    const data = doc.data();
+    return {
+      id: doc.id, slug: data.slug, title: data.title, status: data.status,
+      seo: pageSeo(data.seo), sections: pageSections(data.sections || []),
+      order: Number(data.order) || 0, createdAt: iso(data.createdAt), updatedAt: iso(data.updatedAt),
+    };
+  };
+  const requirePageSite = (context, res) => {
+    if (!context.siteId) {
+      res.status(400).json({ error: "site_context_required", message: "Pass X-Site-Id with an active site ID." });
+      return null;
+    }
+    return context.siteId;
+  };
+  async function ensurePrimaryPages(siteId) {
+    if (siteId !== DEFAULT_SITE.id) return;
+    const collection = pageCollection(siteId);
+    const existing = await collection.limit(1).get();
+    if (!existing.empty) return;
+    const initial = [
+      { id: "home", slug: "/", title: "Главная", order: 0 },
+      { id: "server", slug: "server", title: "Сервер", order: 1 },
+      { id: "rules", slug: "rules", title: "Правила", order: 2 },
+      { id: "wipe", slug: "wipe", title: "Вайпы", order: 3 },
+      { id: "news", slug: "news", title: "Новости", order: 4 },
+    ];
+    for (const item of initial) {
+      const ref = collection.doc(item.id);
+      await ref.create({
+        ...item, status: "draft", seo: { title: item.title, description: "", image: "" },
+        sections: [], createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+        createdBy: "system", updatedBy: "system",
+      }).catch((error) => {
+        if (error?.code !== 6 && !/already exists/i.test(error?.message || "")) throw error;
+      });
+    }
+  }
+  const loadPage = async (siteId, pageId) => {
+    const ref = pageCollection(siteId).doc(cleanText(pageId, 128));
+    const snapshot = await ref.get();
+    return snapshot.exists ? { ref, snapshot, data: snapshot.data() } : null;
+  };
+  const savePageVersion = async (siteId, pageId, page, context, label = "Снимок") => {
+    const version = await pageCollection(siteId).doc(pageId).collection("versions").add({
+      label: cleanText(label, 100) || "Снимок",
+      page: {
+        slug: page.slug, title: page.title, status: page.status,
+        seo: page.seo || {}, sections: page.sections || [], order: page.order || 0,
+      },
+      createdAt: FieldValue.serverTimestamp(), createdBy: context.uid, actorRole: context.role,
+    });
+    return version.id;
+  };
+
+  app.get("/cms/pages", guard("admin", async (_req, res, context) => {
+    const siteId = requirePageSite(context, res);
+    if (!siteId) return;
+    await ensurePrimaryPages(siteId);
+    const snapshot = await pageCollection(siteId).orderBy("order", "asc").get();
+    return res.json({ siteId, pages: snapshot.docs.map(pageRow) });
+  }));
+
+  app.post("/cms/pages", guard("admin", async (req, res, context) => {
+    const siteId = requirePageSite(context, res);
+    if (!siteId) return;
+    const slug = pageSlug(req.body?.slug);
+    const title = cleanText(req.body?.title || "", 160);
+    const pageStatus = req.body?.status === "published" ? "published" : req.body?.status === "draft" || req.body?.status === undefined ? "draft" : null;
+    const sections = req.body?.sections === undefined ? [] : pageSections(req.body.sections);
+    if (!slug || !title || !pageStatus || !sections) return res.status(400).json({ error: "invalid_page" });
+    const duplicate = await pageCollection(siteId).where("slug", "==", slug).limit(1).get();
+    if (!duplicate.empty) return res.status(409).json({ error: "page_slug_exists" });
+    const orderSnapshot = await pageCollection(siteId).orderBy("order", "desc").limit(1).get();
+    const order = orderSnapshot.empty ? 0 : (Number(orderSnapshot.docs[0].data().order) || 0) + 1;
+    const ref = pageCollection(siteId).doc();
+    await ref.create({
+      slug, title, status: pageStatus, seo: pageSeo(req.body?.seo), sections, order,
+      createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+      createdBy: context.uid, updatedBy: context.uid,
+    });
+    await audit(context, "page_create", ref.id, { siteId, slug, title });
+    return res.status(201).json({ page: pageRow(await ref.get()) });
+  }));
+
+  app.get("/cms/pages/:pageId", guard("admin", async (req, res, context) => {
+    const siteId = requirePageSite(context, res);
+    if (!siteId) return;
+    const page = await loadPage(siteId, req.params.pageId);
+    if (!page) return res.status(404).json({ error: "page_not_found" });
+    return res.json({ page: pageRow(page.snapshot) });
+  }));
+
+  app.patch("/cms/pages/:pageId", guard("admin", async (req, res, context) => {
+    const siteId = requirePageSite(context, res);
+    if (!siteId) return;
+    const page = await loadPage(siteId, req.params.pageId);
+    if (!page) return res.status(404).json({ error: "page_not_found" });
+    const body = req.body || {};
+    const update = { updatedAt: FieldValue.serverTimestamp(), updatedBy: context.uid };
+    if (body.title !== undefined) {
+      const title = cleanText(body.title, 160);
+      if (!title) return res.status(400).json({ error: "invalid_title" });
+      update.title = title;
+    }
+    if (body.slug !== undefined) {
+      const slug = pageSlug(body.slug);
+      if (!slug) return res.status(400).json({ error: "invalid_slug" });
+      const duplicate = await pageCollection(siteId).where("slug", "==", slug).limit(1).get();
+      if (duplicate.docs.some((doc) => doc.id !== page.snapshot.id)) return res.status(409).json({ error: "page_slug_exists" });
+      update.slug = slug;
+    }
+    if (body.status !== undefined) {
+      if (!["draft", "published"].includes(body.status)) return res.status(400).json({ error: "invalid_page_status" });
+      update.status = body.status;
+    }
+    if (body.seo !== undefined) update.seo = pageSeo(body.seo);
+    if (body.sections !== undefined) {
+      const sections = pageSections(body.sections);
+      if (!sections) return res.status(400).json({ error: "invalid_sections" });
+      update.sections = sections;
+    }
+    if (body.order !== undefined) {
+      const order = Number(body.order);
+      if (!Number.isInteger(order) || order < 0 || order > 10000) return res.status(400).json({ error: "invalid_order" });
+      update.order = order;
+    }
+    await page.ref.update(update);
+    await audit(context, "page_update", page.snapshot.id, {
+      siteId, fields: Object.keys(update).filter((key) => !["updatedAt", "updatedBy"].includes(key)),
+    });
+    return res.json({ page: pageRow(await page.ref.get()) });
+  }));
+
+  app.delete("/cms/pages/:pageId", guard("admin", async (req, res, context) => {
+    const siteId = requirePageSite(context, res);
+    if (!siteId) return;
+    const page = await loadPage(siteId, req.params.pageId);
+    if (!page) return res.status(404).json({ error: "page_not_found" });
+    await page.ref.delete();
+    await audit(context, "page_delete", page.snapshot.id, { siteId, slug: page.data.slug, title: page.data.title });
+    return res.json({ ok: true });
+  }));
+
+  app.get("/cms/pages/:pageId/versions", guard("admin", async (req, res, context) => {
+    const siteId = requirePageSite(context, res);
+    if (!siteId) return;
+    const page = await loadPage(siteId, req.params.pageId);
+    if (!page) return res.status(404).json({ error: "page_not_found" });
+    const versions = await page.ref.collection("versions").orderBy("createdAt", "desc").limit(50).get();
+    return res.json({ versions: versions.docs.map((doc) => ({
+      id: doc.id, label: doc.data().label || "Снимок", createdAt: iso(doc.data().createdAt),
+      createdBy: doc.data().createdBy || null,
+    })) });
+  }));
+
+  app.post("/cms/pages/:pageId/versions", guard("admin", async (req, res, context) => {
+    const siteId = requirePageSite(context, res);
+    if (!siteId) return;
+    const page = await loadPage(siteId, req.params.pageId);
+    if (!page) return res.status(404).json({ error: "page_not_found" });
+    const versionId = await savePageVersion(siteId, page.snapshot.id, page.data, context, req.body?.label || "Снимок");
+    await audit(context, "page_version_create", page.snapshot.id, { siteId, versionId });
+    return res.status(201).json({ ok: true, versionId });
+  }));
+
+  app.post("/cms/pages/:pageId/rollback/:versionId", guard("admin", async (req, res, context) => {
+    const siteId = requirePageSite(context, res);
+    if (!siteId) return;
+    const page = await loadPage(siteId, req.params.pageId);
+    if (!page) return res.status(404).json({ error: "page_not_found" });
+    const versionRef = page.ref.collection("versions").doc(cleanText(req.params.versionId, 128));
+    const version = await versionRef.get();
+    if (!version.exists || !version.data()?.page) return res.status(404).json({ error: "version_not_found" });
+    const snapshot = version.data().page;
+    if (!pageSlug(snapshot.slug) || !cleanText(snapshot.title, 160) || !["draft", "published"].includes(snapshot.status) || !pageSections(snapshot.sections || [])) {
+      return res.status(409).json({ error: "version_invalid" });
+    }
+    const duplicate = await pageCollection(siteId).where("slug", "==", snapshot.slug).limit(1).get();
+    if (duplicate.docs.some((doc) => doc.id !== page.snapshot.id)) return res.status(409).json({ error: "page_slug_exists" });
+    await savePageVersion(siteId, page.snapshot.id, page.data, context, "Перед откатом");
+    await page.ref.update({
+      slug: snapshot.slug, title: snapshot.title, status: snapshot.status,
+      seo: pageSeo(snapshot.seo), sections: pageSections(snapshot.sections), order: Number(snapshot.order) || 0,
+      updatedAt: FieldValue.serverTimestamp(), updatedBy: context.uid,
+    });
+    await audit(context, "page_rollback", page.snapshot.id, { siteId, versionId: versionRef.id });
+    return res.json({ page: pageRow(await page.ref.get()) });
+  }));
+
   // --- Promo codes -------------------------------------------------------
   const promoRow = (doc) => {
     const data = doc.data();
