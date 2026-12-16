@@ -259,6 +259,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
 
   useEffect(() => {
     if (!user || !db || !apiBase || !paymentReturn) return;
+    const firestore = db;
     let active = true;
     let running = false;
     const startedAt = Date.now();
@@ -266,7 +267,6 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
       if (running || !active) return;
       running = true;
       try {
-        const firestore = db;
         const [token, snapshot] = await Promise.all([
           user.getIdToken(),
           getDocs(query(collection(firestore, "orders"), where("userId", "==", user.uid), orderBy("createdAt", "desc"), limit(10))),
