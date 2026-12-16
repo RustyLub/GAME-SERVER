@@ -35,31 +35,76 @@ jobs:
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - name: Install Semgrep
-        run: python -m pip install --user semgrep
+        run: |
+          python -m pip install --user semgrep
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Run all scanners and collect results
+      - name: Run all scanners and collect redacted reports
         shell: bash
         run: |
+          set +e
           mkdir -p security-results
           failures=0
+          : > security-results/summary.txt
 
-          run_scan() {
+          record_status() {
             name="$1"
-            shift
-            echo "::group::$name"
-            "$@" 2>&1 | tee "security-results/$name.txt"
-            status=${PIPESTATUS[0]}
-            echo "$name exit code: $status" | tee -a security-results/summary.txt
-            if [ "$status" -ne 0 ]; then failures=$((failures + 1)); fi
-            echo "::endgroup::"
+            status="$2"
+            if [ "$status" -eq 0 ]; then
+              outcome="completed_without_reported_findings"
+            elif [ "$status" -eq 183 ]; then
+              outcome="findings_reported"
+              failures=$((failures + 1))
+            else
+              outcome="findings_or_execution_error"
+              failures=$((failures + 1))
+            fi
+            printf '%s: exit=%s; %s\n' "$name" "$status" "$outcome" | tee -a security-results/summary.txt
           }
 
-          run_scan gitleaks gitleaks git .
-          run_scan trufflehog trufflehog git file://.
-          run_scan osv-scanner osv-scanner scan source -r .
-          run_scan semgrep semgrep --config=auto --metrics=off .
+          echo "::group::gitleaks"
+          gitleaks git . --redact=100 --report-format json --report-path security-results/gitleaks.raw.json > security-results/gitleaks.log 2>&1
+          status=$?
+          if [ -s security-results/gitleaks.raw.json ]; then
+            jq 'map({Description, File, StartLine, EndLine, Commit, RuleID, Fingerprint})' security-results/gitleaks.raw.json > security-results/gitleaks.json
+          else
+            echo '[]' > security-results/gitleaks.json
+          fi
+          rm -f security-results/gitleaks.raw.json
+          record_status gitleaks "$status"
+          echo "::endgroup::"
 
-          echo "Scanner failures/findings: $failures" | tee -a security-results/summary.txt
+          echo "::group::trufflehog"
+          trufflehog git file://. --json --fail > security-results/trufflehog.raw.jsonl 2> security-results/trufflehog.log
+          status=$?
+          if [ -s security-results/trufflehog.raw.jsonl ]; then
+            jq -c '{DetectorName, DetectorType, Verified, SourceMetadata, SourceName, SourceType}' security-results/trufflehog.raw.jsonl > security-results/trufflehog.jsonl
+          else
+            : > security-results/trufflehog.jsonl
+          fi
+          rm -f security-results/trufflehog.raw.jsonl
+          record_status trufflehog "$status"
+          echo "::endgroup::"
+
+          echo "::group::osv-scanner"
+          osv-scanner scan source -r . > security-results/osv-scanner.txt 2>&1
+          status=$?
+          record_status osv-scanner "$status"
+          echo "::endgroup::"
+
+          echo "::group::semgrep"
+          semgrep --config=auto --metrics=off --json . > security-results/semgrep.raw.json 2> security-results/semgrep.log
+          status=$?
+          if [ -s security-results/semgrep.raw.json ]; then
+            jq '{errors: [.errors[]? | {type, level, message}], results: [.results[]? | {check_id, path, start, end, extra: {message: .extra.message, metadata: .extra.metadata, severity: .extra.severity}}], paths: .paths}' security-results/semgrep.raw.json > security-results/semgrep.json
+          else
+            echo '{"errors":[],"results":[],"paths":{}}' > security-results/semgrep.json
+          fi
+          rm -f security-results/semgrep.raw.json
+          record_status semgrep "$status"
+          echo "::endgroup::"
+
+          echo "Scanner findings/errors: $failures" | tee -a security-results/summary.txt
           exit "$failures"
 
       - name: Upload scanner reports
