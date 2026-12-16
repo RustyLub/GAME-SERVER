@@ -144,6 +144,7 @@ if (process.env.NODE_ENV === "production" && !DISCORD_REGISTER_WEBHOOK) console.
 // Game statistics arrive in batches, so this one route accepts a larger body.
 app.use("/internal/rust-stats/event", express.json({ limit: "64kb", type: "application/json" }));
 app.use("/cms", express.json({ limit: "64kb", type: "application/json" }));
+app.use("/api/integrations/rust/f7-report", express.json({ limit: "16kb", type: "application/json" }));
 app.use(express.json({ limit: "2kb", type: "application/json" }));
 app.use(express.urlencoded({ extended: false, limit: "2kb", type: "application/x-www-form-urlencoded" }));
 app.use((req, res, next) => {
