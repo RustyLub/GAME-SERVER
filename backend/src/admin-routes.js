@@ -45,6 +45,94 @@ export function registerAdminRoutes({
     return res.json({ role: context.role, steamId64: context.steamId, publicId });
   }));
 
+  // --- Multi-site registry ------------------------------------------------
+  // The primary Rusty.Lub site is provisioned lazily and idempotently.
+  const DEFAULT_SITE = {
+    id: "rusty-lub-online",
+    domain: "rusty-lub.online",
+    name: "Rusty.Lub",
+    status: "active",
+  };
+  const siteRow = (doc) => {
+    const data = doc.data();
+    return {
+      id: doc.id,
+      domain: data.domain,
+      name: data.name,
+      status: data.status || "active",
+      createdAt: iso(data.createdAt),
+      updatedAt: iso(data.updatedAt),
+    };
+  };
+  async function ensureDefaultSite() {
+    const ref = db.collection("cmsSites").doc(DEFAULT_SITE.id);
+    const snapshot = await ref.get();
+    if (!snapshot.exists) {
+      await ref.create({
+        ...DEFAULT_SITE,
+        createdAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      }).catch((error) => {
+        if (error?.code !== 6 && !/already exists/i.test(error?.message || "")) throw error;
+      });
+    }
+  }
+  const normalizeSiteDomain = (value) => {
+    if (typeof value !== "string") return null;
+    const domain = value.trim().toLowerCase().replace(/^https?:\\/\\//, "").replace(/\\/$/, "");
+    if (domain.length > 253 || !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/.test(domain)) return null;
+    return domain;
+  };
+
+  app.get("/cms/sites", guard("admin", async (_req, res) => {
+    await ensureDefaultSite();
+    const snapshot = await db.collection("cmsSites").orderBy("createdAt", "asc").get();
+    return res.json({ sites: snapshot.docs.map(siteRow) });
+  }));
+
+  app.post("/cms/sites", guard("admin", async (req, res, context) => {
+    const domain = normalizeSiteDomain(req.body?.domain);
+    const name = cleanText(req.body?.name || domain || "", 80);
+    if (!domain || !name) return res.status(400).json({ error: "invalid_site" });
+    const id = domain.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
+    const ref = db.collection("cmsSites").doc(id);
+    try {
+      await ref.create({
+        id, domain, name, status: "active",
+        createdAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+        createdBy: context.uid,
+      });
+    } catch (error) {
+      if (error?.code === 6 || /already exists/i.test(error?.message || "")) return res.status(409).json({ error: "site_exists" });
+      throw error;
+    }
+    await audit(context, "site_create", id, { domain, name });
+    return res.status(201).json({ site: siteRow(await ref.get()) });
+  }));
+
+  app.patch("/cms/sites/:siteId", guard("admin", async (req, res, context) => {
+    const id = cleanText(req.params.siteId, 80);
+    const ref = db.collection("cmsSites").doc(id);
+    const snapshot = await ref.get();
+    if (!snapshot.exists) return res.status(404).json({ error: "site_not_found" });
+    const update = { updatedAt: FieldValue.serverTimestamp() };
+    if (req.body?.status !== undefined) {
+      if (!["active", "inactive"].includes(req.body.status)) return res.status(400).json({ error: "invalid_site_status" });
+      if (id === DEFAULT_SITE.id && req.body.status !== "active") return res.status(409).json({ error: "primary_site_cannot_be_disabled" });
+      update.status = req.body.status;
+    }
+    if (req.body?.name !== undefined) {
+      const name = cleanText(req.body.name, 80);
+      if (!name) return res.status(400).json({ error: "invalid_site_name" });
+      update.name = name;
+    }
+    if (Object.keys(update).length === 1) return res.status(400).json({ error: "empty_site_update" });
+    await ref.update(update);
+    await audit(context, "site_update", id, update.status ? { status: update.status } : { name: update.name });
+    return res.json({ site: siteRow(await ref.get()) });
+  }));
+
   app.get("/cms/overview", guard("admin", async (_req, res) => {
     const count = async (query) => (await query.count().get()).data().count;
     const now = Timestamp.now();
