@@ -14,7 +14,7 @@ const ThemeContext = createContext<ThemeProviderState | null>(null)
 
 export function ThemeProvider({ children }: ThemeProviderProps) {
   const [theme, setThemeState] = useState<Theme>(() => {
-    const saved = window.localStorage.getItem('rustylub-admin-theme')
+    const saved = window.localStorage.getItem('rustylub-admin-theme-v2')
     return saved === 'light' ? 'light' : 'dark'
   })
 
@@ -26,7 +26,7 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
     root.classList.toggle('dark', theme === 'dark')
     root.classList.toggle('light', theme === 'light')
     root.style.colorScheme = theme
-    window.localStorage.setItem('rustylub-admin-theme', theme)
+    window.localStorage.setItem('rustylub-admin-theme-v2', theme)
     document.querySelector("meta[name='theme-color']")?.setAttribute('content', theme === 'dark' ? '#182433' : '#ffffff')
   }, [theme])
 
