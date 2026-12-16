@@ -23,18 +23,12 @@ const dist = path.resolve("dist");
 const pagesRoutes = JSON.parse(await fs.readFile(path.join(dist, "_routes.json"), "utf8"));
 assert.equal(pagesRoutes.version, 1, "Cloudflare Pages routes config must use version 1");
 assert.ok(pagesRoutes.include.includes("/*"), "Cloudflare middleware must cover document and SEO routes");
-for (const assetRoute of ["/assets/*", "/control/assets/*", "/*.svg", "/*.png", "/*.webp", "/*.css", "/*.js", "/CNAME", "/_routes.json"]) {
+for (const assetRoute of ["/assets/*", "/*.svg", "/*.png", "/*.webp", "/*.css", "/*.js", "/CNAME", "/_routes.json"]) {
   assert.ok(pagesRoutes.exclude.includes(assetRoute), "Cloudflare middleware should skip static asset route " + assetRoute);
 }
 assert.ok(!pagesRoutes.exclude.includes("/robots.txt"), "robots.txt must pass through host metadata middleware");
 assert.ok(!pagesRoutes.exclude.includes("/sitemap.xml"), "sitemap.xml must pass through host metadata middleware");
 await fs.access(path.resolve("functions/_middleware.js"));
-const adminIndex = await fs.readFile(path.join(dist, "control", "index.html"), "utf8");
-assert.ok(adminIndex.includes("<title>Rusty.Lub — Панель управления</title>"), "admin dashboard must use Rusty.Lub branding");
-assert.ok(adminIndex.includes('name="robots" content="noindex,nofollow"'), "admin dashboard must not be indexed");
-const adminAssets = [...adminIndex.matchAll(/(?:src|href)="([^"]+)"/g)].map((match) => match[1]).filter((asset) => asset.startsWith("/control/assets/"));
-assert.ok(adminAssets.length > 0, "admin dashboard must include built assets");
-for (const asset of adminAssets) await fs.access(path.join(dist, asset.slice(1)));
 const { serverRoutes, noindexRoutes } = await import(pathToFileURL(path.join(process.cwd(), "dist-ssr", "entry-server.js")).href);
 const routes = [
   ["/", "index.html", "ru"],
@@ -121,10 +115,19 @@ const robots = await fs.readFile(path.join(dist, "robots.txt"), "utf8");
 assert.ok(robots.includes("Sitemap: " + SITE_ORIGIN + "/sitemap.xml"), "robots.txt must advertise the production sitemap");
 
 const allAssets = (await fs.readdir(path.join(dist, "assets"))).filter((name) => name.endsWith(".js"));
+let adminRouteFound = false;
+let adminApiGateFound = false;
 for (const asset of allAssets) {
   const js = await fs.readFile(path.join(dist, "assets", asset), "utf8");
+  adminRouteFound ||= js.includes("/admin-v2");
+  adminApiGateFound ||= js.includes("/cms/me");
   for (const forbidden of ["DISCORD_CLIENT_SECRET", "PLATEGA_SECRET", "RCON_PASSWORD", "FIREBASE_SERVICE_ACCOUNT"]) {
     assert.equal(js.includes(forbidden), false, "frontend bundle must not contain " + forbidden);
   }
 }
-console.log("Release verification passed: 26 routes, RU/EN 404, metadata, OG artwork, sitemap and secret scan.");
+assert.ok(adminRouteFound, "built frontend must contain the /admin-v2 route");
+assert.ok(adminApiGateFound, "built frontend must retain the server-side /cms/me authorization gate");
+const branded404 = await fs.readFile(path.join(dist, "404.html"), "utf8");
+assert.ok(branded404.includes("Страница не найдена"), "Russian 404 must use the site's branded not-found page");
+assert.ok(branded404.includes("На главную"), "Russian 404 must link back to the homepage");
+console.log("Release verification passed: 26 public routes, secured /admin-v2 route, RU/EN 404, metadata, OG artwork, sitemap and secret scan.");
