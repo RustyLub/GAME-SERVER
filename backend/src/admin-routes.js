@@ -16,7 +16,7 @@ const normalizeSteamId64 = (value) => {
 // Admin panel API. Every route needs a verified Steam session of an owner or admin.
 export function registerAdminRoutes({
   app, db, auth, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
-  ownerIds, sendRconCommand, sendWebRconCommand, muteCommandTemplate = "mute {steamId64}", unmuteCommandTemplate = "unmute {steamId64}", f7ServerToken = "", status, ensurePublicId,
+  ownerIds, sendRconCommand, sendWebRconCommand, webRconEventStream, muteCommandTemplate = "mute {steamId64}", unmuteCommandTemplate = "unmute {steamId64}", f7ServerToken = "", status, ensurePublicId,
 }) {
   const configuredOwnerIds = new Set([...ownerIds].map(normalizeSteamId64).filter(Boolean));
 
@@ -66,6 +66,20 @@ export function registerAdminRoutes({
     db.collection("adminAudit").add({ actor: context.uid, role: context.role, action, target, details, at: FieldValue.serverTimestamp() });
   const auditSite = (context, siteId, action, target, details = {}) =>
     db.collection("adminAudit").add({ actor: context.uid, role: context.role, siteId, action, target, details, at: FieldValue.serverTimestamp() });
+
+  const recordPunishment = (context, type, steamId64, nickname, reason, durationSeconds = 0) =>
+    db.collection("punishments").add({
+      siteId: context.siteId || "rusty-lub-online",
+      actor: context.uid,
+      administrator: context.uid,
+      steamId64,
+      nickname: cleanText(nickname, 64) || "—",
+      type,
+      reason: normalizeModerationReason(reason) || "—",
+      durationSeconds: Number(durationSeconds) || 0,
+      permanent: type === "ban" && Number(durationSeconds) === 0,
+      at: FieldValue.serverTimestamp(),
+    });
 
 
   const iso = (value) => value?.toDate?.().toISOString() || null;
@@ -982,24 +996,41 @@ export function registerAdminRoutes({
     const b = Buffer.from(String(right || ""));
     return a.length === b.length && crypto.timingSafeEqual(a, b);
   };
-  app.post("/api/integrations/rust/f7-report", async (req, res) => {
-    if (!f7ServerToken || !constantTokenEqual(req.headers["x-server-token"], f7ServerToken)) return res.sendStatus(401);
-    const body = req.body && typeof req.body === "object" ? req.body : {};
-    const reporterSteamId = String(body.reporterSteamId || "").trim();
-    const targetSteamId = String(body.targetSteamId || "").trim();
-    const reporterName = cleanText(body.reporterName, 64);
-    const targetName = cleanText(body.targetName, 64);
-    const subject = cleanText(body.subject, 120);
+  const saveF7Report = async (body, res) => {
+    const reporterSteamId = String(body.reporterSteamId || body.reporter_steamid || "").trim();
+    const targetSteamId = String(body.targetSteamId || body.target_steamid || "").trim();
+    const reporterName = cleanText(body.reporterName || body.reporter_name, 64);
+    const targetName = cleanText(body.targetName || body.target_name, 64);
+    const subject = cleanText(body.subject || body.reason, 120);
     const message = cleanText(body.message, 2000);
-    const reportType = cleanText(body.reportType, 80);
+    const reportType = cleanText(body.reportType || "F7 / report", 80);
     if (!isValidSteamId64(reporterSteamId) || !isValidSteamId64(targetSteamId) ||
-        !reporterName || !targetName || !subject || !message || !reportType) {
+        !reporterName || !targetName || !subject || !message) {
       return res.status(400).json({ error: "invalid_report" });
     }
+    const rawTimestamp = body.timestamp;
+    const parsedTimestamp = rawTimestamp == null ? null : new Date(
+      typeof rawTimestamp === "number" ? (rawTimestamp < 10000000000 ? rawTimestamp * 1000 : rawTimestamp) : rawTimestamp
+    );
     const ref = f7Reports.doc();
-    await ref.create({ reporterName, reporterSteamId, targetName, targetSteamId, subject, message,
-      reportType, status: "new", createdAt: FieldValue.serverTimestamp(), handledBy: null });
+    await ref.create({
+      reporterName, reporterSteamId, targetName, targetSteamId, subject, message, reportType,
+      sourceTimestamp: parsedTimestamp && !Number.isNaN(parsedTimestamp.getTime()) ? Timestamp.fromDate(parsedTimestamp) : null,
+      status: "new", createdAt: FieldValue.serverTimestamp(), handledBy: null,
+    });
     return res.status(201).json({ ok: true, id: ref.id });
+  };
+
+  app.post("/api/integrations/rust/f7-report", async (req, res) => {
+    if (!f7ServerToken || !constantTokenEqual(req.headers["x-server-token"], f7ServerToken)) return res.sendStatus(401);
+    return saveF7Report(req.body && typeof req.body === "object" ? req.body : {}, res);
+  });
+
+  app.post("/api/server/reports", async (req, res) => {
+    const authorization = String(req.headers.authorization || "");
+    const bearer = /^Bearer\s+(.+)$/i.exec(authorization)?.[1]?.trim() || "";
+    if (!f7ServerToken || !constantTokenEqual(bearer, f7ServerToken)) return res.sendStatus(401);
+    return saveF7Report(req.body && typeof req.body === "object" ? req.body : {}, res);
   });
 
   // --- Live Rust WebRCON monitor and moderation ---------------------------
@@ -1011,6 +1042,23 @@ export function registerAdminRoutes({
     }
     return true;
   };
+
+  app.get("/cms/rust/console/events", guard("admin", async (req, res, context) => {
+    if (!ensureRustSite(context, res)) return;
+    webRconEventStream?.start();
+    const after = Number(req.query.after) || 0;
+    return res.json({ events: webRconEventStream?.list(after) || [], updatedAt: new Date().toISOString() });
+  }));
+
+  app.post("/cms/rust/console", guard("admin", async (req, res, context) => {
+    if (!ensureRustSite(context, res)) return;
+    const command = String(req.body?.command || "").trim();
+    if (!command || command.length > 500 || /[\r\n\u0000]/.test(command)) {
+      return res.status(400).json({ error: "invalid_rcon_command" });
+    }
+    const output = await executeWebRcon(command, 10000);
+    return res.json({ ok: true, command, output: String(output || ""), executedAt: new Date().toISOString() });
+  }));
 
   app.get("/cms/rust/monitor", guard("moderator", async (_req, res, context) => {
     if (!ensureRustSite(context, res)) return;
@@ -1047,6 +1095,7 @@ export function registerAdminRoutes({
     if (!isValidSteamId64(steamId64)) return res.status(400).json({ error: "invalid_steam_id" });
     await executeWebRcon("unban " + steamId64, 7000);
     await executeWebRcon("server.writecfg", 7000);
+    await recordPunishment(context, "unban", steamId64, req.body?.nickname, req.body?.reason || "Разбан через админ-панель");
     await auditSite(context, context.siteId || "rusty-lub-online", "rust_player_unban", steamId64, {
       nickname: cleanText(req.body?.nickname, 64) || null,
       reason: normalizeModerationReason(req.body?.reason) || "Разбан через админ-панель",
@@ -1149,6 +1198,7 @@ export function registerAdminRoutes({
     const reason = moderationReason(req, res);
     if (!reason) return;
     await executeWebRcon("kick " + steamId64 + ' "' + escapeRconArgument(reason) + '"', 7000);
+    await recordPunishment(context, "kick", steamId64, req.body?.nickname, reason);
     await auditSite(context, context.siteId || "rusty-lub-online", "rust_player_kick", steamId64, { reason, nickname: cleanText(req.body?.nickname, 64) || null });
     return res.json({ ok: true, action: "kick", steamId64 });
   }));
@@ -1168,6 +1218,7 @@ export function registerAdminRoutes({
       '" "' + escapeRconArgument(reason) + '"' + duration;
     await executeWebRcon(banCommand, 7000);
     await executeWebRcon("server.writecfg", 7000);
+    await recordPunishment(context, "ban", steamId64, nickname, reason, durationSeconds);
     await auditSite(context, context.siteId || "rusty-lub-online", "rust_player_ban", steamId64, {
       nickname, reason, durationSeconds, permanent: durationSeconds === 0,
     });
@@ -1191,6 +1242,7 @@ export function registerAdminRoutes({
         ? "temporary_mute_not_configured" : "mute_command_not_configured" });
     }
     await executeWebRcon(command, 7000);
+    await recordPunishment(context, "mute", steamId64, req.body?.nickname, reason, durationSeconds);
     await auditSite(context, context.siteId || "rusty-lub-online", "rust_player_mute", steamId64, {
       reason, durationSeconds, permanent: durationSeconds === 0,
     });
@@ -1208,6 +1260,7 @@ export function registerAdminRoutes({
       return res.status(409).json({ error: "unmute_command_not_configured" });
     }
     await executeWebRcon(command, 7000);
+    await recordPunishment(context, "unmute", steamId64, req.body?.nickname, "Размут через админ-панель");
     await auditSite(context, context.siteId || "rusty-lub-online", "rust_player_unmute", steamId64);
     return res.json({ ok: true, action: "unmute", steamId64 });
   }));
