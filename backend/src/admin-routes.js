@@ -382,7 +382,7 @@ export function registerAdminRoutes({
     const orders = snapshot.docs.map(orderRow);
     return res.json({ orders });
   }));
-  app.get("/cms/orders/:orderId", guard("moderator", async (req, res) => {
+  app.get("/cms/orders/:orderId", guard("moderator", async (req, res, context) => {
     if (!orderIdIsValid(req.params.orderId)) return res.status(400).json({ error: "invalid_order_id" });
     const orderRef = db.collection("orders").doc(req.params.orderId);
     const snapshot = await orderRef.get();
