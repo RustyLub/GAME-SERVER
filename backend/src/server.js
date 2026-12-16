@@ -79,6 +79,7 @@ const PLATEGA_PAYMENT_METHOD = Number(process.env.PLATEGA_PAYMENT_METHOD || 2);
 const VIP_SCHEDULER_SERVICE_ACCOUNT = process.env.VIP_SCHEDULER_SERVICE_ACCOUNT?.trim() || "";
 const CARBON_SYNC_SECRET = process.env.CARBON_SYNC_SECRET || "";
 const LEGAL_DETAILS_COMPLETE = process.env.LEGAL_DETAILS_COMPLETE === "true";
+const VIP_TERMS_VERSION = "store-terms-2026-12-16-v1";
 const googleAuthClient = new OAuth2Client();
 
 
@@ -1822,6 +1823,7 @@ app.post("/discord-boosts/orders", async (req, res) => {
     const guildInvite = normalizeDiscordInvite(req.body?.guildInvite);
     const requestId = req.body?.requestId;
     if (typeof requestId !== "string" || !/^[0-9a-f-]{36}$/i.test(requestId)) return res.status(400).json({ error: "invalid_request_id" });
+    if (req.body?.termsVersion !== VIP_TERMS_VERSION) return res.status(400).json({ error: "vip_terms_not_accepted" });
 
     const stock = await getDiscordBoostStock(HOLDBOOST_API_KEY);
     const available = holdBoostMonthOneStock(stock);
@@ -2161,6 +2163,7 @@ app.post("/payments/orders", async (req, res) => {
       transaction.create(orderRef, {
         userId: uid, steamId64, displayName, product: "vip_queue_pass_10d",
         amount, currency: "RUB", status: "creating",
+        termsAcceptance: { version: VIP_TERMS_VERSION, acceptedAt: FieldValue.serverTimestamp(), method: "vip_checkout_checkbox" },
         ...(promoCode ? { promoCode, listAmount: VIP_PRICE_RUB } : {}),
         createdAt: FieldValue.serverTimestamp(), expiresAt,
       });
