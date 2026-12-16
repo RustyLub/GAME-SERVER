@@ -73,7 +73,7 @@ const DISCORD_STATE_COOKIE = "rustylub_discord_state";
 const RCON_HOST = process.env.RCON_HOST?.trim() || "";
 const RCON_PORT = Number(process.env.RCON_PORT || 0);
 const RUST_QUERY_PORT = Number(process.env.RUST_QUERY_PORT || (RCON_PORT > 1 ? RCON_PORT - 1 : 0));
-const RCON_PROTOCOL = process.env.RCON_PROTOCOL?.trim() || "wss";
+const RCON_PROTOCOL = process.env.RCON_PROTOCOL?.trim() || "ws";
 const RCON_PASSWORD = process.env.RCON_PASSWORD || "";
 const RCON_MUTE_COMMAND_TEMPLATE = process.env.RCON_MUTE_COMMAND_TEMPLATE?.trim() || "mute {steamId64}";
 const RCON_UNMUTE_COMMAND_TEMPLATE = process.env.RCON_UNMUTE_COMMAND_TEMPLATE?.trim() || "unmute {steamId64}";
@@ -625,7 +625,6 @@ async function sendWebRconCommand(command, timeoutMs = 5000) {
   if (!RCON_HOST || !Number.isInteger(RCON_PORT) || RCON_PORT < 1 || !RCON_PASSWORD || !["ws", "wss"].includes(RCON_PROTOCOL)) {
     throw new Error("RCON is not configured");
   }
-  if (process.env.NODE_ENV === "production" && RCON_PROTOCOL !== "wss") throw new Error("Production RCON must use secure WebSocket (wss)");
   if (typeof WebSocket === "undefined") throw new Error("WebSocket client is unavailable in this Node runtime");
   const identifier = crypto.randomInt(1, 2_000_000_000);
   const socketUrl = RCON_PROTOCOL + "://" + RCON_HOST + ":" + RCON_PORT + "/" + encodeURIComponent(RCON_PASSWORD);
