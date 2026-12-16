@@ -47,7 +47,7 @@ export function Users() {
   const [days, setDays] = useState('0')
   const [gameBan, setGameBan] = useState(false)
 
-  const load = useCallback(async (q = appliedQuery, after?: number, append = false) => {
+  const load = useCallback(async (q: string, after?: number, append = false) => {
     setLoading(true); setError('')
     try {
       const [result, current] = await Promise.all([
@@ -59,7 +59,7 @@ export function Users() {
       setMe(current)
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Ошибка загрузки игроков') }
     finally { setLoading(false) }
-  }, [appliedQuery])
+  }, [])
 
   useEffect(() => { void load('') }, [load])
 
@@ -100,7 +100,7 @@ export function Users() {
       <Main className='flex flex-1 flex-col gap-5 sm:gap-6'>
         <div className='flex flex-wrap items-end justify-between gap-3'>
           <div><h1 className='text-2xl font-bold tracking-tight'>Игроки</h1><p className='text-muted-foreground'>Аккаунты Steam, история IP, заказы и модерация.</p></div>
-          <Button variant='outline' onClick={() => void load()} disabled={loading}><RefreshCw className={loading ? 'animate-spin' : ''}/> Обновить</Button>
+          <Button variant='outline' onClick={() => void load(appliedQuery)} disabled={loading}><RefreshCw className={loading ? 'animate-spin' : ''}/> Обновить</Button>
         </div>
         <Card>
           <CardHeader><CardTitle>Поиск игроков</CardTitle><CardDescription>По нику, SteamID64 или публичному ID аккаунта.</CardDescription></CardHeader>
