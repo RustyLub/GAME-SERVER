@@ -718,7 +718,7 @@ export function registerAdminRoutes({
     await auditSite(context, siteId, "api_key_revoke", ref.id);
     return res.json({ ok: true });
   }));
-  app.post("/cms/backup/export", guard("owner", async (_req, res, context) => {
+  app.post("/cms/backup/export", guard("admin", async (_req, res, context) => {
     const siteId = context.siteId;
     if (!siteId) return res.status(400).json({ error: "site_context_required" });
     const [site, pages, settings] = await Promise.all([
@@ -732,7 +732,7 @@ export function registerAdminRoutes({
     await auditSite(context, siteId, "backup_export", siteId, { pages: backup.pages.length });
     return res.json({ backup });
   }));
-  app.post("/cms/backup/restore", guard("owner", async (req, res, context) => {
+  app.post("/cms/backup/restore", guard("admin", async (req, res, context) => {
     const siteId = context.siteId;
     if (!siteId) return res.status(400).json({ error: "site_context_required" });
     const backup = req.body?.backup;
@@ -752,7 +752,11 @@ export function registerAdminRoutes({
     const settings = cleanSettings(backup.settings);
     const collection = pageCollection(siteId);
     const existing = await collection.get();
-    for (const doc of existing.docs) await doc.ref.delete();
+    for (const doc of existing.docs) {
+      const revisions = await doc.ref.collection("versions").get();
+      for (const revision of revisions.docs) await revision.ref.delete();
+      await doc.ref.delete();
+    }
     for (const page of validated) await collection.doc(page.id).set({ ...page, createdAt: FieldValue.serverTimestamp() });
     await settingsRef(siteId).set({ ...settings, updatedAt: FieldValue.serverTimestamp(), updatedBy: context.uid });
     await auditSite(context, siteId, "backup_restore", siteId, { pages: validated.length });
@@ -798,7 +802,7 @@ export function registerAdminRoutes({
 
   const contextSiteFilter = (value) => cleanText(value || "", 80);
 
-  app.get("/cms/audit", guard("owner", async (req, res) => {
+  app.get("/cms/audit", guard("admin", async (req, res) => {
     let query = db.collection("adminAudit").orderBy("at", "desc");
     if (contextSiteFilter(req.query.siteId)) query = query.where("siteId", "==", contextSiteFilter(req.query.siteId));
     if (req.query.action) query = query.where("action", "==", cleanText(req.query.action, 80));
