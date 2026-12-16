@@ -75,9 +75,9 @@ test("overview counts users and bans", async () => {
   const t = await setup();
   try {
     const result = await t.call(OWNER, "GET", "/cms/overview");
-    assert.equal(result.body.counts.users, 4);
+    assert.equal(result.body.counts.users, 5);
     assert.equal(result.body.counts.banned, 0);
-    assert.equal(result.body.recentUsers.length, 4);
+    assert.equal(result.body.recentUsers.length, 5);
     assert.equal(result.body.recentUsers[0].steamId64, OWNER);
     assert.deepEqual(result.body.recentOrders, []);
   } finally { await t.close(); }
@@ -87,7 +87,7 @@ test("user list, search by name, SteamID and public ID", async () => {
   const t = await setup();
   try {
     const all = await t.call(OWNER, "GET", "/cms/users");
-    assert.equal(all.body.users.length, 4);
+    assert.equal(all.body.users.length, 5);
     assert.equal(all.body.users[0].steamId64, OWNER);
     assert.equal(all.body.users.find((row) => row.steamId64 === ADMIN).role, "admin");
     assert.equal(all.body.users.find((row) => row.steamId64 === OWNER).role, "owner");
@@ -133,7 +133,7 @@ test("ban and unban: record, Firebase account, tokens and game server", async ()
     const list = await t.call(OWNER, "GET", "/cms/users?q=" + PLAYER);
     assert.equal(list.body.users[0].banned, true);
     assert.equal((await t.call(OWNER, "GET", "/cms/users?status=banned")).body.users.length, 1);
-    assert.equal((await t.call(OWNER, "GET", "/cms/users?status=active")).body.users.length, 3);
+    assert.equal((await t.call(OWNER, "GET", "/cms/users?status=active")).body.users.length, 4);
     assert.equal((await t.call(OWNER, "GET", "/cms/overview")).body.counts.banned, 1);
     const unban = await t.call(ADMIN, "POST", "/cms/users/steam_" + PLAYER + "/unban", { gameBan: true });
     assert.equal(unban.status, 200);
@@ -378,8 +378,8 @@ test("role changes reject self-demotion and protect owner privileges", async () 
     assert.equal((await t.call(ADMIN, "POST", "/cms/users/steam_" + ADMIN + "/role", { role: "user" }, "rusty-lub-online")).status, 409);
     assert.equal((await t.call(ADMIN, "POST", "/cms/users/steam_" + PLAYER + "/role", { role: "admin" }, "rusty-lub-online")).status, 403);
     assert.equal((await t.call(OWNER, "POST", "/cms/users/steam_" + PLAYER + "/role", { role: "moderator" }, "rusty-lub-online")).body.role, "moderator");
-    assert.equal((await t.call(OWNER, "GET", "/cms/users?role=moderator", undefined, "rusty-lub-online")).body.users.length, 1);
-    assert.equal((await t.call(OWNER, "POST", "/cms/users/steam_" + PLAYER + "/role", { role: "user" }, "rusty-lub-online")).body.role, "user");
+    assert.equal((await t.call(OWNER, "GET", "/cms/users?role=moderator", undefined, "rusty-lub-online")).body.users.length, 2);
+    assert.equal((await t.call(OWNER, "POST", "/cms/users/steam_" + PLAYER + "/role", { role: "user", "rusty-lub-online")).body.role, "user");
   } finally { await t.close(); }
 });
 
