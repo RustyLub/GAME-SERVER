@@ -27,7 +27,7 @@ type LogsResponse = { entries: Visitor[]; total: number; page: number; limit: nu
 export const Route = createFileRoute('/_authenticated/private-logs/')({
   beforeLoad: ({ context }) => {
     const me = (context as { me?: { role?: string } }).me
-    if (!['owner', 'admin'].includes(me?.role || '')) throw redirect({ to: '/404' })
+    if (!['owner', 'admin'].includes(me?.role || '')) {\n      void apiFetch('/cms/private-logs/online').catch(() => {})\n      throw redirect({ to: '/404' })\n    }
   },
   component: PrivateLogsPage,
 })
