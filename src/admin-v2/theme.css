@@ -1,0 +1,30 @@
+/* Adapted from satnaing/shadcn-admin (MIT). Light theme only; Rusty.Lub red primary. */
+.rl-admin-v2 {
+  --radius: 0.625rem;
+  --background: #ffffff;
+  --foreground: #20242b;
+  --card: #ffffff;
+  --card-foreground: #20242b;
+  --popover: #ffffff;
+  --popover-foreground: #20242b;
+  --primary: #c6402e;
+  --primary-foreground: #ffffff;
+  --secondary: #f3f4f6;
+  --secondary-foreground: #252b33;
+  --muted: #f5f6f8;
+  --muted-foreground: #687382;
+  --accent: #f6eeee;
+  --accent-foreground: #9e3025;
+  --destructive: #b42318;
+  --border: #e5e7eb;
+  --input: #d9dee5;
+  --ring: #d97768;
+  --chart-1: #c6402e;
+  --chart-2: #64748b;
+  --chart-3: #0f766e;
+  --chart-4: #d97706;
+  --chart-5: #7c3aed;
+  color: var(--foreground);
+  background: var(--background);
+  color-scheme: light;
+}
