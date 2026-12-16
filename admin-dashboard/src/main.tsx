@@ -6,7 +6,8 @@ import { DirectionProvider } from './context/direction-provider'
 import { FontProvider } from './context/font-provider'
 import { ThemeProvider } from './context/theme-provider'
 import { routeTree } from './routeTree.gen'
-import { ApiError } from './lib/api'
+import { ApiError, apiBase } from './lib/api'
+import { auth } from './lib/firebase'
 import './styles/index.css'
 import '@tabler/core/dist/css/tabler.min.css'
 import '@tabler/core/dist/js/tabler.min.js'
@@ -29,6 +30,32 @@ const queryClient = new QueryClient({
   },
 })
 
+const trackAdminPath = () => {
+  try {
+    let visitorSessionId = sessionStorage.getItem('rl-visitor-session') || ''
+    if (!visitorSessionId) {
+      visitorSessionId = crypto.randomUUID()
+      sessionStorage.setItem('rl-visitor-session', visitorSessionId)
+    }
+    const path = window.location.pathname
+    const screen = window.screen.width + 'x' + window.screen.height
+    void (async () => {
+      const token = await auth.currentUser?.getIdToken().catch(() => '')
+      void fetch(apiBase + '/public/track', {
+        method: 'POST',
+        keepalive: true,
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Visitor-Session': visitorSessionId,
+          'X-Visitor-Screen': screen,
+          ...(token ? { Authorization: 'Bearer ' + token } : {}),
+        },
+        body: JSON.stringify({ path, referrer: document.referrer, screen }),
+      }).catch(() => {})
+    })()
+  } catch { /* Tracking must never interrupt dashboard navigation. */ }
+}
+
 const router = createRouter({
   routeTree,
   basepath: '/admin-v2',
@@ -36,6 +63,10 @@ const router = createRouter({
   defaultPreload: 'intent',
   defaultPreloadStaleTime: 0,
 })
+
+trackAdminPath()
+router.subscribe('onBeforeNavigate', trackAdminPath)
+router.subscribe('onResolved', trackAdminPath)
 
 declare module '@tanstack/react-router' {
   interface Register { router: typeof router }
