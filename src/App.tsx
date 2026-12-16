@@ -4,6 +4,7 @@ import { auth } from "./lib/firebase";
 import { SITE_CONFIG, isNoindexRoute } from "./config/site";
 import { WipeBanner } from "./components/Server";
 import { SiteBanner } from "./components/SiteNews";
+import AdminV2Page from "./admin-v2/AdminV2Page";
 import {
   HomePage, ServersPage, CommunityPage, ServerDetailsPage, WipesPage, RulesPage, SupportPage, PrivacyPage, CookiesPage, TermsPage,
   AccountPage, LinkPage, LeaderboardsPage, StorePage, NotFoundPage, pageMeta,
@@ -103,13 +104,13 @@ function App({ initialPath }: { initialPath?: string } = {}) {
     "/": <HomePage />, "/servers": <ServersPage />, "/community": <CommunityPage />, "/wipes": <WipesPage />,
     "/rules": <RulesPage />, "/support": <SupportPage />, "/privacy": <PrivacyPage />, "/cookies": <CookiesPage />,
     "/terms": <TermsPage />, "/account": <AccountPage />, "/link": <LinkPage />,
-    "/leaderboards": <LeaderboardsPage />, "/store": <StorePage />,
+    "/leaderboards": <LeaderboardsPage />, "/store": <StorePage />, "/admin-v2": <AdminV2Page />,
   };
   const enPages: Record<string, ReactNode> = {
     "/": <HomePageEn />, "/servers": <ServersPageEn />, "/community": <CommunityPageEn />, "/wipes": <WipesPageEn />,
     "/rules": <RulesPageEn />, "/support": <SupportPageEn />, "/privacy": <PrivacyPageEn />, "/cookies": <CookiesPageEn />,
     "/terms": <TermsPageEn />, "/account": <AccountPageEn />, "/link": <LinkPageEn />,
-    "/leaderboards": <LeaderboardsPageEn />, "/store": <StorePageEn />,
+    "/leaderboards": <LeaderboardsPageEn />, "/store": <StorePageEn />, "/admin-v2": <AdminV2Page />,
   };
   const currentPages = isEnglish ? enPages : ruPages;
   const serverSlug = /^\/servers\/([a-z0-9-]+)$/.exec(routePath)?.[1];
