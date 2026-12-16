@@ -21,6 +21,8 @@ export async function apiFetch<T>(path: string, init: { method?: string; body?: 
     headers: {
       Authorization: 'Bearer ' + token,
       'X-Site-Id': new URLSearchParams(window.location.search).get('siteId') || 'rusty-lub-online',
+      ...(typeof window !== 'undefined' && sessionStorage.getItem('rl-visitor-session') ? { 'X-Visitor-Session': sessionStorage.getItem('rl-visitor-session')! } : {}),
+      ...(typeof window !== 'undefined' ? { 'X-Visitor-Screen': window.screen.width + 'x' + window.screen.height } : {}),
       ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
     },
     ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
