@@ -977,7 +977,7 @@ app.get("/admin/users", async (req, res) => {
     if (rawCursor) usersQuery = usersQuery.startAfter(rawCursor);
     const snapshot = await usersQuery.get();
     const entitlementSnapshot = await db.collection("entitlements")
-      .where("status", "in", ["active", "grant_pending", "revoke_pending"])
+      .where("status", "in", ["active", "grant_pending", "revoke_pending", "expired", "revoked"])
       .limit(1000).get();
     const entitlementByUser = new Map();
     for (const entitlementDoc of entitlementSnapshot.docs) {
@@ -989,6 +989,8 @@ app.get("/admin/users", async (req, res) => {
           status: entitlement.status || "unknown",
           expiresAt: entitlement.expiresAt?.toDate?.()?.toISOString?.() || null,
           permanent: entitlement.permanent === true,
+          vipActive: entitlement.status === "active" && (entitlement.permanent === true || (entitlement.expiresAt?.toMillis?.() || 0) > Date.now()),
+          vipRemainingMs: entitlement.permanent === true ? null : Math.max(0, (entitlement.expiresAt?.toMillis?.() || 0) - Date.now()),
           processingUntil: entitlement.processingUntil?.toDate?.()?.toISOString?.() ||
             (entitlement.status === "grant_pending" && entitlement.updatedAt?.toMillis
               ? new Date(entitlement.updatedAt.toMillis() + 60_000).toISOString() : null),
@@ -1014,7 +1016,10 @@ app.get("/admin/users", async (req, res) => {
       return {
         steamId64, nickname, registeredAt, lastAuthorizedAt,
         vipStatus: vip?.status || null,
+        expiresAt: vip?.expiresAt || null,
         vipExpiresAt: vip?.expiresAt || null,
+        vipActive: vip?.vipActive === true,
+        vipRemainingMs: vip?.vipRemainingMs ?? null,
         vipPermanent: vip?.permanent === true,
         vipProcessingUntil: vip?.processingUntil || null,
         vipDeliveryError: vip?.deliveryError || null,
