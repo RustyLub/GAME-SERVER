@@ -53,6 +53,11 @@ export function RustModerationPanel({ canMuteTemporary = false }: { canMuteTempo
     finally { setLoading(false) }
   }, [tab, loadBans, loadHistory, loadReports])
   useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    if (tab !== 'reports') return
+    const timer = window.setInterval(() => { void loadReports().catch(() => {}) }, 8000)
+    return () => window.clearInterval(timer)
+  }, [tab, loadReports])
 
   const filteredBans = useMemo(() => bans.filter(row => {
     const q = search.trim().toLocaleLowerCase()
