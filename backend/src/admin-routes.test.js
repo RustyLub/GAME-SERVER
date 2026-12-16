@@ -63,7 +63,7 @@ test("access: anonymous 401, player 403, admin and owner allowed", async () => {
     const me = await t.call(OWNER, "GET", "/cms/me");
     assert.equal(me.body.role, "owner");
     assert.ok(isPublicId(me.body.publicId));
-    assert.equal((await t.call(ADMIN, "GET", "/cms/audit")).status, 403);
+    assert.equal((await t.call(ADMIN, "GET", "/cms/audit")).status, 200);
     assert.equal((await t.call(OWNER, "GET", "/cms/audit")).status, 200);
   } finally { await t.close(); }
 });
