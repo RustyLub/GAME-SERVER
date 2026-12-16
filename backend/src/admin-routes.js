@@ -6,17 +6,28 @@ import { getActiveBan } from "./user-registry.js";
 
 const STEAM_UID = /^steam_\d{17}$/;
 const CONTENT_DOC = ["siteContent", "main"];
+const normalizeSteamId64 = (value) => {
+  const id = String(value ?? "").trim();
+  return /^\d{17}$/.test(id) ? id : null;
+};
 
 // Admin panel API. Every route needs a verified Steam session of an owner or admin.
 export function registerAdminRoutes({
   app, db, auth, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
   ownerIds, sendRconCommand, status, ensurePublicId,
 }) {
+  const configuredOwnerIds = new Set([...ownerIds].map(normalizeSteamId64).filter(Boolean));
+
   async function contextFor(req) {
     const uid = await authenticatedSteamUid(req);
-    const steamId = uid.slice("steam_".length);
-    if (ownerIds.has(steamId)) return { uid, steamId, role: "owner" };
-    const snapshot = await db.collection("users").doc(uid).get();
+    const steamId = normalizeSteamId64(uid.startsWith("steam_") ? uid.slice("steam_".length) : "");
+    if (!steamId) throw new Error("unauthorized");
+    const userRef = db.collection("users").doc("steam_" + steamId);
+    if (configuredOwnerIds.has(steamId)) {
+      await userRef.set({ steamId64: steamId, role: "owner" }, { merge: true });
+      return { uid: "steam_" + steamId, steamId, role: "owner" };
+    }
+    const snapshot = await userRef.get();
     if (snapshot.data()?.role === "admin") return { uid, steamId, role: "admin" };
     if (snapshot.data()?.role === "moderator") return { uid, steamId, role: "moderator" };
     throw new Error("forbidden");
@@ -208,7 +219,7 @@ export function registerAdminRoutes({
         displayName: data.displayName || null,
         avatarUrl: data.avatarUrl || null,
         profileUrl: "https://steamcommunity.com/profiles/" + (data.steamId64 || doc.id.slice("steam_".length)),
-        role: ownerIds.has(data.steamId64) ? "owner" : ["admin", "moderator"].includes(data.role) ? data.role : "user",
+        role: configuredOwnerIds.has(normalizeSteamId64(data.steamId64)) ? "owner" : ["admin", "moderator"].includes(data.role) ? data.role : "user",
         discord: data.discordUsername || null,
         multiAccount: data.possibleMultiAccount === true ? Number(data.registrationIpAccountCount) || 2 : 0,
         createdAt: iso(data.createdAt),
@@ -257,7 +268,7 @@ export function registerAdminRoutes({
     if (!STEAM_UID.test(req.params.uid)) return res.status(400).json({ error: "invalid_user" });
     const doc = await db.collection("users").doc(req.params.uid).get();
     if (!doc.exists) return res.status(404).json({ error: "not_found" });
-    const profileRole = ownerIds.has(String(doc.data()?.steamId64 || "")) ? "owner" : ["admin", "moderator"].includes(doc.data()?.role) ? doc.data().role : "user";
+    const profileRole = configuredOwnerIds.has(normalizeSteamId64(doc.data()?.steamId64)) ? "owner" : ["admin", "moderator"].includes(doc.data()?.role) ? doc.data().role : "user";
     if (context.role === "moderator" && profileRole !== "user") return res.status(403).json({ error: "moderator_user_only" });
     const [row] = await userRows([doc]);
     const [access, orders] = await Promise.all([
@@ -275,10 +286,10 @@ export function registerAdminRoutes({
     const uid = req.params.uid;
     if (!STEAM_UID.test(uid)) { res.status(400).json({ error: "invalid_user" }); return null; }
     const steamId = uid.slice("steam_".length);
-    if (ownerIds.has(steamId)) { res.status(400).json({ error: "cannot_touch_owner" }); return null; }
+    if (configuredOwnerIds.has(normalizeSteamId64(steamId))) { res.status(400).json({ error: "cannot_touch_owner" }); return null; }
     const snapshot = await db.collection("users").doc(uid).get();
     if (!snapshot.exists) { res.status(404).json({ error: "not_found" }); return null; }
-    const targetRole = ownerIds.has(steamId) ? "owner" : ["admin", "moderator"].includes(snapshot.data()?.role) ? snapshot.data().role : "user";
+    const targetRole = configuredOwnerIds.has(normalizeSteamId64(steamId)) ? "owner" : ["admin", "moderator"].includes(snapshot.data()?.role) ? snapshot.data().role : "user";
     if (context.role === "moderator" && targetRole !== "user") { res.status(403).json({ error: "moderator_user_only" }); return null; }
     if (snapshot.data()?.role === "admin" && context.role !== "owner") { res.status(403).json({ error: "owner_only" }); return null; }
     return { uid, steamId, data: snapshot.data() };
