@@ -47,6 +47,26 @@ function referrerPath(value) {
 
 export function createPrivateAccessTools({ db, FieldValue, Timestamp, secret, authenticatedSteamUid }) {
   const hash = (value) => crypto.createHmac("sha256", secret).update(String(value)).digest("hex");
+  const BLOCKED_IP_CACHE_TTL_MS = 8 * 60 * 1000;
+  const blockedIpCache = new Map();
+  const rememberBlockedIp = (ip, blocked) => {
+    if (blockedIpCache.size > 5000) {
+      for (const [key, value] of blockedIpCache) {
+        if (value.expiresAt <= Date.now()) blockedIpCache.delete(key);
+        if (blockedIpCache.size <= 4000) break;
+      }
+    }
+    blockedIpCache.set(ip, { blocked, expiresAt: Date.now() + BLOCKED_IP_CACHE_TTL_MS });
+  };
+  const setBlockedIpCache = (value, blocked) => {
+    const ip = cleanIp(value);
+    if (ip) rememberBlockedIp(ip, blocked === true);
+  };
+  const rejectBlockedIp = async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    await record(req, { statusCode: 403 }).catch(() => {});
+    return res.status(403).json({ error: "ip_blocked" });
+  };
 
   async function resolveSiteId(req) {
     const origin = String(req.headers.origin || req.headers.referer || "");
@@ -132,22 +152,27 @@ export function createPrivateAccessTools({ db, FieldValue, Timestamp, secret, au
     if (req.method === "OPTIONS" || req.path === "/health" || (req.method === "DELETE" && req.path.startsWith("/cms/security/block-ip/"))) return next();
     const ip = visitorIp(req);
     if (!ip) return next();
-    try {
-      const blocked = await db.collection("securityBlockedIps").doc(ip).get();
-      if (blocked.exists && blocked.data()?.active !== false) {
-        res.setHeader("Cache-Control", "no-store");
-        await record(req, { statusCode: 403 }).catch(() => {});
-        return res.status(403).json({ error: "ip_blocked" });
-      }
-    } catch (error) {
-      console.error("IP block lookup failed:", error?.message || "unknown error");
-      return res.status(503).json({ error: "security_check_unavailable" });
+    const cached = blockedIpCache.get(ip);
+    if (cached && cached.expiresAt > Date.now()) {
+      if (cached.blocked) return rejectBlockedIp(req, res);
+      return next();
     }
-    next();
+    try {
+      const snapshot = await db.collection("securityBlockedIps").doc(ip).get();
+      const blocked = snapshot.exists && snapshot.data()?.active !== false;
+      rememberBlockedIp(ip, blocked);
+      if (blocked) return rejectBlockedIp(req, res);
+    } catch (error) {
+      console.error("IP block lookup failed; continuing with the last known decision:", error?.message || "unknown error");
+      // A stale positive decision remains protective; an unknown decision fails
+      // open so Firestore quota exhaustion cannot take down the whole website.
+      if (cached?.blocked) return rejectBlockedIp(req, res);
+    }
+    return next();
   }
 
   function trackingMiddleware(req, res, next) {
-    if (req.method === "OPTIONS" || req.path === "/health" || req.path === "/public/track") return next();
+    if (["OPTIONS", "GET", "HEAD"].includes(req.method) || req.path === "/health" || req.path === "/public/track") return next();
     res.on("finish", () => {
       record(req, { statusCode: res.statusCode }).catch((error) =>
         console.error("Private access log failed:", error?.message || "unknown error"));
@@ -155,5 +180,5 @@ export function createPrivateAccessTools({ db, FieldValue, Timestamp, secret, au
     next();
   }
 
-  return { record, blockMiddleware, trackingMiddleware };
+  return { record, blockMiddleware, trackingMiddleware, setBlockedIpCache };
 }
