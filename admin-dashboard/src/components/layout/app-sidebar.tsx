@@ -2,7 +2,9 @@ import { Link, useRouterState } from '@tanstack/react-router'
 import { IconActivity, IconArticle, IconChartBar, IconDatabase, IconHistory, IconLayoutDashboard, IconSettings, IconUsers, IconWorld } from '@tabler/icons-react'
 
 type AdminRole = 'owner' | 'admin'
-const groups = [
+type NavItem = { label: string; to: string; icon: React.ElementType; disabled?: boolean; ownerOnly?: boolean }
+type NavGroup = { title: string; items: NavItem[] }
+const groups: NavGroup[] = [
   { title: 'ОБЗОР', items: [{ label: 'Дашборд и аналитика', to: '/', icon: IconLayoutDashboard }] },
   { title: 'УПРАВЛЕНИЕ САЙТОМ', items: [{ label: 'Страницы и секции', to: '/content', icon: IconArticle }] },
   { title: 'ПОЛЬЗОВАТЕЛИ', items: [{ label: 'Пользователи и RBAC', to: '/users', icon: IconUsers }] },
