@@ -77,6 +77,8 @@ const RCON_PROTOCOL = process.env.RCON_PROTOCOL?.trim() || "wss";
 const RCON_PASSWORD = process.env.RCON_PASSWORD || "";
 const RCON_MUTE_COMMAND_TEMPLATE = process.env.RCON_MUTE_COMMAND_TEMPLATE?.trim() || "mute {steamId64}";
 const RCON_UNMUTE_COMMAND_TEMPLATE = process.env.RCON_UNMUTE_COMMAND_TEMPLATE?.trim() || "unmute {steamId64}";
+const RUST_F7_SERVER_TOKEN = process.env.RUST_F7_SERVER_TOKEN?.trim() || "";
+if (RUST_F7_SERVER_TOKEN && RUST_F7_SERVER_TOKEN.length < 32) throw new Error("RUST_F7_SERVER_TOKEN must contain at least 32 characters.");
 const PLATEGA_API_BASE = process.env.PLATEGA_API_BASE?.trim() || "https://api.eu.payplatform.cc";
 const PLATEGA_MERCHANT_ID = process.env.PLATEGA_MERCHANT_ID?.trim() || "";
 const PLATEGA_SECRET = process.env.PLATEGA_SECRET || "";
@@ -2613,7 +2615,7 @@ app.post("/internal/vip/reconcile", async (req, res) => {
 
 registerAdminRoutes({
   app, db, auth, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
-  ownerIds: CMS_OWNER_IDS, sendRconCommand, sendWebRconCommand, f7ServerToken: process.env.RUST_F7_SERVER_TOKEN || "",
+  ownerIds: CMS_OWNER_IDS, sendRconCommand, sendWebRconCommand, f7ServerToken: RUST_F7_SERVER_TOKEN,
   muteCommandTemplate: RCON_MUTE_COMMAND_TEMPLATE, unmuteCommandTemplate: RCON_UNMUTE_COMMAND_TEMPLATE,
   ensurePublicId: (uid) => ensurePublicId(db, FieldValue, uid),
   status: {
