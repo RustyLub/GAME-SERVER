@@ -38,54 +38,102 @@ type Promo = { code: string; type: 'percent' | 'fixed_price'; value: number; max
 export function PromosPage() {
   const [rows, setRows] = useState<Promo[]>([])
   const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
   const [busy, setBusy] = useState(false)
+  const [editing, setEditing] = useState<Promo | null>(null)
+  const [editForm, setEditForm] = useState({ code: '', type: 'percent' as Promo['type'], value: '10', maxUses: '100', note: '', expiresAt: '', active: true })
   const [form, setForm] = useState({ code: '', type: 'percent' as Promo['type'], value: '10', maxUses: '100', note: '', expiresAt: '' })
   const load = useCallback(async () => { setError(''); try { setRows((await apiFetch<{promos:Promo[]}>('/cms/promos')).promos) } catch(e) { setError(e instanceof Error ? e.message : 'Не удалось загрузить промокоды') } }, [])
   useEffect(() => { void load() }, [load])
+  function openEdit(row: Promo) {
+    const expiry = row.expiresAt ? new Date(row.expiresAt) : null
+    const localExpiry = expiry && !Number.isNaN(expiry.getTime())
+      ? new Date(expiry.getTime() - expiry.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+      : ''
+    setEditForm({ code: row.code, type: row.type, value: String(row.value), maxUses: String(row.maxUses), note: row.note || '', expiresAt: localExpiry, active: row.active })
+    setEditing(row)
+    setError('')
+    setSuccess('')
+  }
   async function create(event: FormEvent) {
-    event.preventDefault(); setBusy(true); setError('')
+    event.preventDefault(); setBusy(true); setError(''); setSuccess('')
     try {
       await apiFetch('/cms/promos', { method: 'POST', body: {
         code: form.code, type: form.type, value: Number(form.value), maxUses: Number(form.maxUses),
         note: form.note, ...(form.expiresAt ? { expiresAt: new Date(form.expiresAt).toISOString() } : {}),
       } })
       setForm({ code: '', type: 'percent', value: '10', maxUses: '100', note: '', expiresAt: '' })
+      setSuccess('Промокод создан.')
       await load()
     } catch(e) { setError(e instanceof Error ? e.message : 'Не удалось создать промокод') }
     finally { setBusy(false) }
   }
+  async function saveEdit(event: FormEvent) {
+    event.preventDefault()
+    if (!editing) return
+    setBusy(true); setError(''); setSuccess('')
+    try {
+      await apiFetch('/cms/promos/' + encodeURIComponent(editing.code), { method: 'PATCH', body: {
+        code: editForm.code, type: editForm.type, value: Number(editForm.value), maxUses: Number(editForm.maxUses),
+        note: editForm.note, expiresAt: editForm.expiresAt ? new Date(editForm.expiresAt).toISOString() : null,
+        active: editForm.active,
+      } })
+      setEditing(null)
+      setSuccess('Промокод обновлён.')
+      await load()
+    } catch(e) { setError(e instanceof Error ? e.message : 'Не удалось обновить промокод') }
+    finally { setBusy(false) }
+  }
   async function toggle(row: Promo) {
-    setBusy(true); setError('')
-    try { await apiFetch('/cms/promos/' + encodeURIComponent(row.code), { method: 'PATCH', body: { active: !row.active } }); await load() }
+    setBusy(true); setError(''); setSuccess('')
+    try { await apiFetch('/cms/promos/' + encodeURIComponent(row.code), { method: 'PATCH', body: { active: !row.active } }); setSuccess('Статус промокода изменён.'); await load() }
     catch(e) { setError(e instanceof Error ? e.message : 'Не удалось изменить промокод') }
     finally { setBusy(false) }
   }
   async function remove(row: Promo) {
     if (!window.confirm('Удалить промокод ' + row.code + '?')) return
-    setBusy(true); setError('')
-    try { await apiFetch('/cms/promos/' + encodeURIComponent(row.code), { method: 'DELETE' }); await load() }
+    setBusy(true); setError(''); setSuccess('')
+    try { await apiFetch('/cms/promos/' + encodeURIComponent(row.code), { method: 'DELETE' }); setSuccess('Промокод удалён.'); await load() }
     catch(e) { setError(e instanceof Error ? e.message : 'Не удалось удалить промокод') }
     finally { setBusy(false) }
   }
-  return <PageFrame title='Промокоды' description='Управление промокодами из Firestore.' refresh={() => void load()}>
+  return <PageFrame title='Промокоды' description='Управление кодами, скидками, лимитами и сроками действия.' refresh={() => void load()}>
     <ErrorText value={error} />
+    {success && <div role='status' className='alert alert-success'>{success}</div>}
     <Card><CardHeader><CardTitle>Новый промокод</CardTitle><CardDescription>Ограничения и срок действия проверяются backend.</CardDescription></CardHeader>
       <CardContent><form onSubmit={create} className='grid gap-3 sm:grid-cols-2 xl:grid-cols-3'>
         <Input placeholder='Код (например, RUSTY10)' value={form.code} onChange={e=>setForm({...form,code:e.target.value})} required />
-        <select className='h-9 rounded-md border bg-background px-3 text-sm' value={form.type} onChange={e=>setForm({...form,type:e.target.value as Promo['type']})}><option value='percent'>Скидка, %</option><option value='fixed_price'>Фиксированная цена, ₽</option></select>
-        <Input type='number' min='1' value={form.value} onChange={e=>setForm({...form,value:e.target.value})} required />
-        <Input type='number' min='1' max='100000' value={form.maxUses} onChange={e=>setForm({...form,maxUses:e.target.value})} required placeholder='Лимит использований' />
-        <Input value={form.note} onChange={e=>setForm({...form,note:e.target.value})} placeholder='Комментарий' />
-        <Input type='datetime-local' value={form.expiresAt} onChange={e=>setForm({...form,expiresAt:e.target.value})} />
+        <select aria-label='Тип скидки' className='h-9 rounded-md border bg-background px-3 text-sm' value={form.type} onChange={e=>setForm({...form,type:e.target.value as Promo['type']})}><option value='percent'>Скидка, %</option><option value='fixed_price'>Фиксированная цена, ₽</option></select>
+        <Input aria-label='Размер скидки или цена' type='number' min='1' value={form.value} onChange={e=>setForm({...form,value:e.target.value})} required />
+        <Input aria-label='Лимит активаций' type='number' min='1' max='100000' value={form.maxUses} onChange={e=>setForm({...form,maxUses:e.target.value})} required placeholder='Лимит использований' />
+        <Input aria-label='Комментарий' value={form.note} onChange={e=>setForm({...form,note:e.target.value})} placeholder='Комментарий' />
+        <Input aria-label='Срок действия' type='datetime-local' value={form.expiresAt} onChange={e=>setForm({...form,expiresAt:e.target.value})} />
         <div className='sm:col-span-2 xl:col-span-3'><Button disabled={busy}><Plus /> Создать промокод</Button></div>
       </form></CardContent>
     </Card>
     <Card><CardHeader><CardTitle>Существующие промокоды</CardTitle><CardDescription>Использованные коды нельзя удалить — их можно только отключить.</CardDescription></CardHeader>
       <CardContent><div className='overflow-x-auto'><Table><TableHeader><TableRow><TableHead>Код</TableHead><TableHead>Условие</TableHead><TableHead>Использовано</TableHead><TableHead>Статус</TableHead><TableHead>Окончание</TableHead><TableHead className='text-right'>Действия</TableHead></TableRow></TableHeader>
-        <TableBody>{rows.map(row=><TableRow key={row.code}><TableCell className='font-mono font-semibold'>{row.code}</TableCell><TableCell>{row.type==='percent'?row.value+'%':'Цена '+row.value+' ₽'}</TableCell><TableCell>{row.usedCount}/{row.maxUses}</TableCell><TableCell><Badge variant={row.active?'default':'secondary'}>{row.active?'Активен':'Отключён'}</Badge></TableCell><TableCell>{date(row.expiresAt)}</TableCell><TableCell><div className='flex justify-end gap-1'><Button size='sm' variant='outline' disabled={busy} onClick={()=>void toggle(row)}><Power /></Button><Button size='sm' variant='destructive' disabled={busy||row.usedCount>0} onClick={()=>void remove(row)}><Trash2 /></Button></div></TableCell></TableRow>)}
+        <TableBody>{rows.map(row=><TableRow key={row.code}><TableCell className='font-mono font-semibold'>{row.code}</TableCell><TableCell>{row.type==='percent'?row.value+'%':'Цена '+row.value+' ₽'}</TableCell><TableCell>{row.usedCount}/{row.maxUses}</TableCell><TableCell><Badge variant={row.active?'default':'secondary'}>{row.active?'Активен':'Отключён'}</Badge></TableCell><TableCell>{date(row.expiresAt)}</TableCell><TableCell><div className='flex justify-end gap-1'><Button size='sm' variant='outline' disabled={busy} onClick={()=>openEdit(row)}>Изменить</Button><Button size='sm' variant='outline' disabled={busy} onClick={()=>void toggle(row)}><Power /></Button><Button size='sm' variant='destructive' disabled={busy||row.usedCount>0} onClick={()=>void remove(row)}><Trash2 /></Button></div></TableCell></TableRow>)}
         {!rows.length&&<TableRow><TableCell colSpan={6} className='py-8 text-center text-muted-foreground'>Промокодов пока нет.</TableCell></TableRow>}</TableBody>
       </Table></div></CardContent>
     </Card>
+    {editing && <div className='modal modal-blur show d-block' role='presentation' onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setEditing(null)}}>
+      <div className='modal-dialog modal-dialog-centered' role='dialog' aria-modal='true' aria-labelledby='promo-edit-title'>
+        <form className='modal-content' onSubmit={saveEdit}>
+          <div className='modal-header'><h3 id='promo-edit-title' className='modal-title'>Редактирование промокода</h3><button type='button' className='btn-close' aria-label='Закрыть' disabled={busy} onClick={()=>setEditing(null)}/></div>
+          <div className='modal-body grid gap-3'>
+            <label className='form-label'>Код<Input value={editForm.code} onChange={e=>setEditForm({...editForm,code:e.target.value})} required /></label>
+            <label className='form-label'>Тип скидки<select className='form-select' value={editForm.type} onChange={e=>setEditForm({...editForm,type:e.target.value as Promo['type']})}><option value='percent'>Процент</option><option value='fixed_price'>Фиксированная цена, ₽</option></select></label>
+            <label className='form-label'>Размер скидки / цена<Input type='number' min='1' value={editForm.value} onChange={e=>setEditForm({...editForm,value:e.target.value})} required /></label>
+            <label className='form-label'>Лимит активаций<Input type='number' min={editing.usedCount} max='100000' value={editForm.maxUses} onChange={e=>setEditForm({...editForm,maxUses:e.target.value})} required /></label>
+            <label className='form-label'>Комментарий<Input value={editForm.note} onChange={e=>setEditForm({...editForm,note:e.target.value})} /></label>
+            <label className='form-label'>Срок действия<Input type='datetime-local' value={editForm.expiresAt} onChange={e=>setEditForm({...editForm,expiresAt:e.target.value})} /></label>
+            <label className='form-check'><input className='form-check-input' type='checkbox' checked={editForm.active} onChange={e=>setEditForm({...editForm,active:e.target.checked})}/><span className='form-check-label'>Активен</span></label>
+          </div>
+          <div className='modal-footer'><Button type='button' variant='outline' disabled={busy} onClick={()=>setEditing(null)}>Отмена</Button><Button type='submit' disabled={busy}>{busy?'Сохранение…':'Сохранить изменения'}</Button></div>
+        </form>
+      </div>
+    </div>}
   </PageFrame>
 }
 
