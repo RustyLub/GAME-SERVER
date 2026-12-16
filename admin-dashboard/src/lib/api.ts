@@ -20,7 +20,7 @@ export async function apiFetch<T>(path: string, init: { method?: string; body?: 
     cache: 'no-store',
     headers: {
       Authorization: 'Bearer ' + token,
-      ...(new URLSearchParams(window.location.search).get('siteId') ? { 'X-Site-Id': new URLSearchParams(window.location.search).get('siteId')! } : {}),
+      'X-Site-Id': new URLSearchParams(window.location.search).get('siteId') || 'rusty-lub-online',
       ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
     },
     ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
