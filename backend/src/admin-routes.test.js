@@ -115,19 +115,17 @@ test("raw known IP history is isolated from the user-readable profile document",
   } finally { await t.close(); }
 });
 
-test("configured owner SteamID64 is normalized, forced to owner and synchronized to Firestore", async () => {
+test("configured owner SteamID64 is authorized from the allowlist without Firestore writes", async () => {
   const t = await setup({ extraOwnerIds: [` ${ENV_OWNER} `] });
   try {
     const response = await t.call(ENV_OWNER, "GET", "/cms/me");
     assert.equal(response.status, 200);
     assert.equal(response.body.role, "owner");
     assert.equal(response.body.steamId64, ENV_OWNER);
-    const stored = (await t.db.collection("users").doc("steam_" + ENV_OWNER).get()).data();
-    assert.equal(stored.role, "owner");
-    assert.equal(stored.steamId64, ENV_OWNER);
+    assert.equal((await t.db.collection("users").doc("steam_" + ENV_OWNER).get()).exists, false);
     const primary = await t.call(OWNER, "GET", "/cms/me");
     assert.equal(primary.body.role, "owner");
-    assert.equal((await t.db.collection("users").doc("steam_" + OWNER).get()).data().role, "owner");
+    assert.equal((await t.db.collection("users").doc("steam_" + OWNER).get()).data().role, undefined);
   } finally { await t.close(); }
 });
 
@@ -139,7 +137,7 @@ test("access: anonymous 401, player 403, admin and owner allowed", async () => {
     assert.equal((await t.call(ADMIN, "GET", "/cms/overview")).status, 200);
     const me = await t.call(OWNER, "GET", "/cms/me");
     assert.equal(me.body.role, "owner");
-    assert.ok(isPublicId(me.body.publicId));
+    assert.equal(me.body.publicId, null);
     assert.equal((await t.call(ADMIN, "GET", "/cms/audit")).status, 200);
     assert.equal((await t.call(OWNER, "GET", "/cms/audit")).status, 200);
   } finally { await t.close(); }
