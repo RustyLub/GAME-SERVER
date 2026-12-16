@@ -16,6 +16,7 @@ import { clientIp, createFirestoreRateLimiter, normalizePromoCode, parseOwnerIds
 import { ensurePublicId, getActiveBan, recordAccess } from "./user-registry.js";
 import { registerAdminRoutes } from "./admin-routes.js";
 import { createPrivateAccessTools } from "./private-access.js";
+import { purgeExpiredPrivateAccessLogs } from "./private-access-cleanup.js";
 import { persistCreatedVipOrder } from "./payment-order.js";
 import { createCarbonVipBridge, isValidCarbonAck } from "./carbon-vip.js";
 import { parseFrontendOrigins, resolveFrontendOrigin, resolveDiscordFrontendOrigin } from "./frontend-origin.js";
@@ -2546,18 +2547,10 @@ registerAdminRoutes({
   },
 });
 
-async function purgeExpiredPrivateAccessLogs() {
-  const expired = await db.collectionGroup("privateAccessLogs")
-    .where("expiresAt", "<=", Timestamp.now()).limit(400).get();
-  if (expired.empty) return 0;
-  const batch = db.batch();
-  for (const doc of expired.docs) batch.delete(doc.ref);
-  await batch.commit();
-  return expired.size;
-}
+
 
 if (process.env.NODE_ENV !== "test") {
-  const cleanupExpiredLogs = () => purgeExpiredPrivateAccessLogs()
+  const cleanupExpiredLogs = () => purgeExpiredPrivateAccessLogs(db, Timestamp)
     .then((count) => { if (count) console.log("Expired private access records deleted:", count); })
     .catch((error) => console.error("Private access log cleanup failed:", error?.message || "unknown error"));
   void cleanupExpiredLogs();
