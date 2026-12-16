@@ -588,6 +588,10 @@ test("order detail, public reply and internal note are role-protected and audite
     const updated = await t.call(ADMIN, "PATCH", "/cms/orders/order-123", { fulfillmentStatus: "issued_manual" });
     assert.equal(updated.status, 200);
     assert.equal(updated.body.order.fulfillmentStatus, "issued_manual");
+    assert.equal((await t.call(ADMIN, "PATCH", "/cms/orders/order-123", { status: "refunded" })).status, 200);
+    assert.equal((await t.call(ADMIN, "PATCH", "/cms/orders/order-123", { status: "unknown" })).status, 400);
+    await t.db.collection("orders").doc("pending-order").set({ status: "pending", createdAt: Timestamp.fromMillis(Date.now()) });
+    assert.equal((await t.call(ADMIN, "PATCH", "/cms/orders/pending-order", { status: "refunded" })).status, 409);
     assert.equal((await t.call(MODERATOR, "PATCH", "/cms/orders/order-123", { status: "refunded" })).status, 403);
     const refreshed = await t.call(ADMIN, "GET", "/cms/orders/order-123");
     assert.equal(refreshed.body.messages.length, 2);
