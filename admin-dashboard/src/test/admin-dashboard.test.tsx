@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { AppSidebar } from '@/components/layout/app-sidebar'
 import { PagesPage } from '@/features/pages'
 import { Users } from '@/features/users'
+import { AuditPage } from '@/features/audit'
 import { SettingsPage } from '@/features/settings'
 import { PromosPage, WipesPage } from '@/features/rustylub'
 import { apiFetch } from '@/lib/api'
@@ -112,6 +113,23 @@ describe('Users and RBAC', () => {
     expect(roleButton).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Сохранить роль' })).not.toBeInTheDocument()
     expect(api).not.toHaveBeenCalledWith('/cms/users/user-admin/role', expect.anything())
+  })
+})
+
+describe('Audit UI', () => {
+  it('filters audit events for the selected site and renders the refreshed result', async () => {
+    const user = userEvent.setup()
+    api.mockImplementation(async (path: string) => {
+      if (path.startsWith('/cms/audit?')) return { entries: [{ id: 'event-1', at: null, action: 'role_change', target: 'player-1', role: 'owner', actor: 'admin-1', siteId: 'site-test', details: { role: 'moderator' } }] } as never
+      return {} as never
+    })
+    render(<AuditPage />)
+    expect(await screen.findByText('role_change')).toBeInTheDocument()
+    const action = screen.getByPlaceholderText('например, page_update')
+    await user.clear(action)
+    await user.type(action, 'role_change{Enter}')
+    await waitFor(() => expect(api).toHaveBeenLastCalledWith(expect.stringContaining('/cms/audit?siteId=site-test&action=role_change')))
+    expect(screen.getByText('admin-1')).toBeInTheDocument()
   })
 })
 
