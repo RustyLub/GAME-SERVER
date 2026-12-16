@@ -9,6 +9,13 @@ import { routeTree } from './routeTree.gen'
 import { ApiError } from './lib/api'
 import './styles/index.css'
 
+// Restore a nested route forwarded by the GitHub Pages root 404 fallback.
+const deepLink = new URLSearchParams(window.location.search).get('adminPath')
+if (deepLink) {
+  const target = deepLink.startsWith('/') ? deepLink : '/' + deepLink
+  window.history.replaceState(null, '', '/admin-v2' + target)
+}
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
