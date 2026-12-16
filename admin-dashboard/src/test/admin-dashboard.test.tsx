@@ -215,7 +215,7 @@ describe('Rust server WebRCON monitor', () => {
     expect(screen.getByText('120')).toBeInTheDocument()
     expect(screen.getByText('37 / 200')).toBeInTheDocument()
     expect(screen.getByText('Procedural Map')).toBeInTheDocument()
-    expect(screen.getByText(value => value.replace(/\\s/g, '') === '79575')).toBeInTheDocument()
+    expect(screen.getByText(/79\\s?575/)).toBeInTheDocument()
     expect(screen.getByText('Alice')).toBeInTheDocument()
     expect(screen.getByText('42 мс')).toBeInTheDocument()
     expect(screen.getByText('01:01')).toBeInTheDocument()
