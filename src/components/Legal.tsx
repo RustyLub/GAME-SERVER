@@ -11,7 +11,7 @@ function Document({ lang, sections, date }: { lang: Lang; sections: Section[]; d
       <ol>{sections.map((section) => <li key={section.id}><a href={"#" + section.id}>{section.title}</a></li>)}</ol>
     </nav>
     <div className="legal-text">
-      <p className="legal-date">{date ?? (lang === "en" ? "Updated 15 December 2026" : "Редакция от 15 декабря 2026 года")}</p>
+      <p className="legal-date">{date ?? (lang === "en" ? "Updated 16 December 2026" : "Редакция от 16 декабря 2026 года")}</p>
       {sections.map((section) => <section key={section.id} id={section.id}><h2>{section.title}</h2>{section.body}</section>)}
     </div>
   </div>;
