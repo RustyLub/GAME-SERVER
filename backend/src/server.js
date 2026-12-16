@@ -14,6 +14,7 @@ import { cleanPlayerStats } from "./stat-keys.js";
 import { clientIp, createFirestoreRateLimiter, normalizePromoCode, parseOwnerIds, promoPrice, promoProblem, sanitizeSiteContent } from "./admin-tools.js";
 import { ensurePublicId, getActiveBan, recordAccess } from "./user-registry.js";
 import { registerAdminRoutes } from "./admin-routes.js";
+import { createPrivateAccessTools } from "./private-access.js";
 import { persistCreatedVipOrder } from "./payment-order.js";
 import { createCarbonVipBridge, isValidCarbonAck } from "./carbon-vip.js";
 import { parseFrontendOrigins, resolveFrontendOrigin, resolveDiscordFrontendOrigin } from "./frontend-origin.js";
@@ -116,6 +117,7 @@ if (!getApps().length) {
 const auth = getAuth();
 const db = getFirestore("ai-studio-rustylub-2e66bd8d-85dd-4eba-bb83-f354ddc97d59");
 const app = express();
+const privateAccess = createPrivateAccessTools({ db, FieldValue, Timestamp, secret: RATE_LIMIT_HASH_SECRET, authenticatedSteamUid });
 const STEAM_OPENID_ENDPOINT = "https://steamcommunity.com/openid/login";
 const OPENID_NS = "http://specs.openid.net/auth/2.0";
 const IDENTIFIER_SELECT = OPENID_NS + "/identifier_select";
@@ -150,7 +152,7 @@ app.use((req, res, next) => {
   if (allowedOrigin) {
     res.setHeader("Access-Control-Allow-Origin", allowedOrigin);
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Site-Id");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Site-Id, X-Visitor-Session, X-Visitor-Screen");
     res.setHeader("Access-Control-Allow-Credentials", "true");
   }
   if (req.method === "OPTIONS") {
@@ -159,6 +161,9 @@ app.use((req, res, next) => {
   }
   next();
 });
+
+app.use(privateAccess.blockMiddleware);
+app.use(privateAccess.trackingMiddleware);
 
 function parseCookies(header = "") {
   const result = {};
@@ -619,6 +624,24 @@ function frontendError(res, frontendOrigin = FRONTEND_ORIGIN) {
 }
 
 app.get("/health", (_req, res) => res.status(200).json({ ok: true }));
+
+app.post("/public/track", async (req, res) => {
+  if (!requestFrontendOrigin(req)) return res.sendStatus(403);
+  try {
+    await privateAccess.record(req, {
+      path: req.body?.path,
+      referrer: req.body?.referrer,
+      screen: req.body?.screen,
+      device: req.body?.device,
+      os: req.body?.os,
+      browser: req.body?.browser,
+    });
+    return res.sendStatus(204);
+  } catch (error) {
+    console.error("Public visit tracking failed:", error?.message || "unknown error");
+    return res.sendStatus(204);
+  }
+});
 
 app.get("/auth/steam", async (req, res) => {
   const frontendOrigin = req.query.origin === undefined
