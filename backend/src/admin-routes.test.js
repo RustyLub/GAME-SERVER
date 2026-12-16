@@ -905,6 +905,9 @@ test("Rust WebRCON moderation validates targets, escapes quotes and audits succe
     const actions = audit.docs.map((doc) => doc.data().action);
     assert.ok(actions.includes("rust_player_kick"));
     assert.ok(actions.filter((action) => action === "rust_player_ban").length >= 2);
+    const punishments = await t.db.collection("punishments").get();
+    assert.ok(punishments.size >= 3);
+    assert.ok(punishments.docs.some((doc) => doc.data().type === "kick" && doc.data().steamId64 === PLAYER));
   } finally { await t.close(); }
 });
 
