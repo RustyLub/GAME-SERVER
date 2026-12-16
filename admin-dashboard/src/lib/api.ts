@@ -1,0 +1,30 @@
+import { auth } from './firebase'
+
+export const apiBase = (import.meta.env.VITE_API_BASE_URL?.trim() || 'https://rustylub-auth.onrender.com').replace(/\/$/, '')
+
+export class ApiError extends Error {
+  constructor(message: string, public status: number) {
+    super(message)
+    this.name = 'ApiError'
+  }
+}
+
+export async function apiFetch<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  await auth.authStateReady()
+  const user = auth.currentUser
+  if (!user) throw new ApiError('unauthorized', 401)
+
+  const token = await user.getIdToken()
+  const response = await fetch(apiBase + path, {
+    method: init.method || 'GET',
+    cache: 'no-store',
+    headers: {
+      Authorization: 'Bearer ' + token,
+      ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    },
+    ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+  })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) throw new ApiError(typeof data.error === 'string' ? data.error : 'request_failed', response.status)
+  return data as T
+}
