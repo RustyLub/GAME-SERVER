@@ -35,6 +35,14 @@ function ErrorText({ value }: { value: string }) {
   return value ? <div role="alert" className="alert alert-danger">{value}</div> : null
 }
 const date = (value: string | null) => value ? new Date(value).toLocaleString('ru-RU') : '—'
+const remaining = (value: number | null | undefined) => {
+  if (value == null) return '—'
+  const total = Math.max(0, Math.floor(value / 1000))
+  const days = Math.floor(total / 86400)
+  const hours = Math.floor((total % 86400) / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  return days > 0 ? `${days} дн. ${hours} ч.` : hours > 0 ? `${hours} ч. ${minutes} мин.` : `${minutes} мин.`
+}
 
 type Promo = { code: string; type: 'percent' | 'fixed_price'; value: number; maxUses: number; usedCount: number; active: boolean; expiresAt: string | null; note: string }
 export function PromosPage() {
@@ -163,7 +171,7 @@ export function AuditPage() {
   const [error,setError]=useState('')
   const load=useCallback(async()=>{setError('');try{setRows((await apiFetch<{entries:AuditEntry[]}>('/cms/audit')).entries)}catch(e){setError(e instanceof ApiError&&e.status===403?'Журнал доступен только владельцу проекта.':e instanceof Error?e.message:'Не удалось загрузить журнал')}},[])
   useEffect(()=>{void load()},[load])
-  const names:Record<string,string>={ban:'Блокировка',unban:'Снятие блокировки',role:'Изменение роли',promo_create:'Создание промокода',promo_toggle:'Изменение промокода',promo_delete:'Удаление промокода',content_update:'Изменение контента'}
+  const names:Record<string,string>={ban:'Блокировка',unban:'Снятие блокировки',role:'Изменение роли',promo_create:'Создание промокода',promo_toggle:'Изменение промокода',promo_delete:'Удаление промокода',content_update:'Изменение контента',vip_auto_expired:'Автоматическое снятие VIP по истечении срока'}
   return <PageFrame title='Журнал действий' description='Аудит административных операций.' refresh={()=>void load()}>
     <ErrorText value={error}/>
     <Card><CardHeader><CardTitle>Последние действия</CardTitle><CardDescription>Записи из коллекции adminAudit.</CardDescription></CardHeader>
@@ -175,35 +183,99 @@ export function AuditPage() {
   </PageFrame>
 }
 
-type VipUser={steamId64:string;nickname:string;registeredAt:string|null;lastAuthorizedAt:string|null;vipStatus:string|null;vipExpiresAt:string|null;vipPermanent?:boolean;vipProcessingUntil?:string|null;vipDeliveryError?:string|null}
+type VipUser={steamId64:string;nickname:string;registeredAt:string|null;lastAuthorizedAt:string|null;vipStatus:string|null;vipExpiresAt:string|null;vipActive?:boolean;vipRemainingMs?:number|null;expiresAt?:string|null;vipPermanent?:boolean;vipProcessingUntil?:string|null;vipDeliveryError?:string|null}
+type VipProfile={
+  user:{uid:string;steamId64:string;displayName:string|null;avatarUrl:string|null;role:string;createdAt:string|null;vip:{status:string;permanent:boolean;expiresAt:string|null;remainingMs:number|null;active:boolean;canRevoke:boolean;lastDeliveryError:string|null}|null}
+  orders:{id:string;amount:number|null;status:string;createdAt:string|null;vipStatus:string|null;vipExpiresAt:string|null;vipActive?:boolean;vipRemainingMs?:number|null}[]
+  ips:{ip:string;firstAt:string|null;lastAt:string|null;count:number}[]
+}
 export function VipPage() {
   const [rows,setRows]=useState<VipUser[]>([])
   const [cursor,setCursor]=useState<string|null>(null)
   const [error,setError]=useState('')
   const [busy,setBusy]=useState('')
+  const [profile,setProfile]=useState<VipProfile|null>(null)
+  const [profileLoading,setProfileLoading]=useState(false)
+  const [revokeTarget,setRevokeTarget]=useState<VipUser|null>(null)
+  const [revokeReason,setRevokeReason]=useState('')
   const load=useCallback(async(next:string|null=null,append=false)=>{setError('');try{const url=new URL(apiBase+'/admin/users');if(next)url.searchParams.set('cursor',next);const token=await auth.currentUser?.getIdToken();if(!token)throw new Error('unauthorized');const response=await fetch(url,{headers:{Authorization:'Bearer '+token},cache:'no-store'});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(response.status===403?'Доступ к VIP-разделу есть только у владельца.':data.error||'Не удалось загрузить игроков');setRows(old=>append?[...old,...(data.users||[])]:data.users||[]);setCursor(data.nextCursor||null)}catch(e){setError(e instanceof Error?e.message:'Ошибка загрузки')}},[])
   useEffect(()=>{void load()},[load])
+  async function openProfile(row:VipUser) {
+    setProfileLoading(true);setError('')
+    try { setProfile(await apiFetch<VipProfile>('/cms/users/steam_'+encodeURIComponent(row.steamId64))) }
+    catch(e) { toast.error(e instanceof Error?e.message:'Не удалось загрузить профиль игрока') }
+    finally { setProfileLoading(false) }
+  }
   async function action(row:VipUser,kind:'grant'|'revoke',duration:'10d'|'permanent'='10d'){
-    const reason=window.prompt(kind==='grant'?'Причина выдачи VIP:':'Причина отзыва VIP:')?.trim()||''
+    if(kind==='revoke'){setRevokeTarget(row);setRevokeReason('');return}
+    const reason=window.prompt('Причина выдачи VIP:')?.trim()||''
     if(reason.length<3)return
-    if(!window.confirm((kind==='grant'?'Выдать VIP '+(duration==='permanent'?'навсегда':'на 10 дней')+' игроку ':'Отозвать VIP у ')+row.nickname+'?'))return
+    if(!window.confirm('Выдать VIP '+(duration==='permanent'?'навсегда':'на 10 дней')+' игроку '+row.nickname+'?'))return
     setBusy(row.steamId64);setError('')
-    try{const token=await auth.currentUser?.getIdToken();if(!token)throw new Error('unauthorized');const response=await fetch(apiBase+'/admin/users/'+encodeURIComponent(row.steamId64)+'/vip-'+(kind==='grant'?'grant':'revoke'),{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(kind==='grant'?{duration,reason}:{reason})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error==='carbon_bridge_offline'?'Carbon/RCON-мост недоступен. VIP не изменён.':data.error||'Операция не выполнена');await load()}catch(e){setError(e instanceof Error?e.message:'Ошибка VIP-операции')}finally{setBusy('')}
+    try{await apiFetch('/admin/users/'+encodeURIComponent(row.steamId64)+'/vip-grant',{method:'POST',body:{duration,reason}});toast.success('Заявка на выдачу VIP отправлена');await load()}catch(e){toast.error(e instanceof Error?e.message:'Ошибка VIP-операции')}finally{setBusy('')}
+  }
+  async function submitRevoke(event:FormEvent) {
+    event.preventDefault()
+    if(!revokeTarget||revokeReason.trim().length<3)return
+    setBusy(revokeTarget.steamId64);setError('')
+    try {
+      await apiFetch('/admin/users/'+encodeURIComponent(revokeTarget.steamId64)+'/vip-revoke',{method:'POST',body:{reason:revokeReason.trim()}})
+      toast.success('Снятие VIP поставлено в очередь Carbon')
+      setRevokeTarget(null);setRevokeReason('')
+      if(profile?.user.steamId64===revokeTarget.steamId64)setProfile(null)
+      await load()
+    } catch(e) { toast.error(e instanceof Error?e.message:'Не удалось снять VIP') }
+    finally { setBusy('') }
+  }
+  const vipStatus=(row:VipUser)=>{
+    const expiresAt=row.expiresAt||row.vipExpiresAt
+    const active=row.vipActive??(row.vipPermanent===true||(row.vipStatus==='active'&&(!expiresAt||Date.parse(expiresAt)>Date.now())))
+    if(row.vipPermanent&&row.vipStatus==='active')return <span className='badge bg-success-lt'>VIP Queue Pass активен · навсегда</span>
+    if(active)return <div className='d-flex flex-column align-items-start gap-1'><span className='badge bg-success-lt'>VIP Queue Pass активен</span><span className='small text-secondary'>Действует до {date(expiresAt)}</span><span className='small text-secondary'>Осталось: {remaining(row.vipRemainingMs??(expiresAt?Date.parse(expiresAt)-Date.now():null))}</span></div>
+    if(row.vipStatus==='expired'||(expiresAt&&Date.parse(expiresAt)<=Date.now()))return <span className='badge bg-secondary-lt'>Истёк</span>
+    return <span className='badge bg-secondary-lt'>{row.vipStatus||'Нет VIP'}</span>
   }
   return <PageFrame title='VIP' description='Ручная выдача и отзыв VIP через существующий Carbon bridge.' refresh={()=>void load()}>
     <ErrorText value={error}/>
-    <Card><CardHeader><CardTitle>Игроки и VIP-статусы</CardTitle><CardDescription>Изменения доступны только владельцу и выполняются через защищённые backend endpoints.</CardDescription></CardHeader>
-      <CardContent><div className='overflow-x-auto'><Table><TableHeader><TableRow><TableHead>Игрок</TableHead><TableHead>SteamID64</TableHead><TableHead>Статус</TableHead><TableHead>Истекает</TableHead><TableHead>Ошибка доставки</TableHead><TableHead className='text-right'>Действия</TableHead></TableRow></TableHeader>
-        <TableBody>{rows.map(row=><TableRow key={row.steamId64}><TableCell className='font-medium'>{row.nickname}</TableCell><TableCell className='font-mono text-xs'>{row.steamId64}</TableCell><TableCell>{row.vipPermanent?'Навсегда':row.vipStatus||'Нет VIP'}</TableCell><TableCell>{row.vipPermanent?'—':date(row.vipExpiresAt)}</TableCell><TableCell className='max-w-xs text-xs text-destructive'>{row.vipDeliveryError||'—'}</TableCell><TableCell><div className='flex justify-end gap-1'><Button size='sm' disabled={!!busy} onClick={()=>void action(row,'grant','10d')}>10 дней</Button><Button size='sm' variant='outline' disabled={!!busy} onClick={()=>void action(row,'grant','permanent')}>Навсегда</Button><Button size='sm' variant='destructive' disabled={!!busy||!row.vipStatus} onClick={()=>void action(row,'revoke')}>Отозвать</Button></div></TableCell></TableRow>)}
-        {!rows.length&&<TableRow><TableCell colSpan={6} className='py-8 text-center text-muted-foreground'>Нет данных или доступ ограничен.</TableCell></TableRow>}</TableBody></Table></div>
+    <Card><CardHeader><CardTitle>Игроки и VIP-статусы</CardTitle><CardDescription>Срок привилегии, история покупок и досрочное снятие через защищённые backend endpoints.</CardDescription></CardHeader>
+      <CardContent><div className='overflow-x-auto'><Table><TableHeader><TableRow><TableHead>Игрок</TableHead><TableHead>SteamID64</TableHead><TableHead>Статус VIP</TableHead><TableHead>Ошибка доставки</TableHead><TableHead className='text-right'>Действия</TableHead></TableRow></TableHeader>
+        <TableBody>{rows.map(row=><TableRow key={row.steamId64}><TableCell className='font-medium'><button type='button' className='btn btn-link p-0 text-reset text-decoration-none' onClick={()=>void openProfile(row)}>{row.nickname}</button><div className='small text-secondary'>Регистрация: {date(row.registeredAt)}</div></TableCell><TableCell className='font-mono text-xs'>{row.steamId64}</TableCell><TableCell>{vipStatus(row)}</TableCell><TableCell className='max-w-xs text-xs text-danger'>{row.vipDeliveryError||'—'}</TableCell><TableCell><div className='d-flex flex-wrap justify-content-end gap-1'><Button size='sm' variant='outline' onClick={()=>void openProfile(row)} disabled={!!busy||profileLoading}>Профиль</Button><Button size='sm' disabled={!!busy} onClick={()=>void action(row,'grant','10d')}>10 дней</Button><Button size='sm' variant='outline' disabled={!!busy} onClick={()=>void action(row,'grant','permanent')}>Навсегда</Button><Button size='sm' variant='destructive' disabled={!!busy||!row.vipStatus||row.vipStatus==='expired'||row.vipStatus==='revoked'} onClick={()=>void action(row,'revoke')}>Снять VIP</Button></div></TableCell></TableRow>)}
+        {!rows.length&&<TableRow><TableCell colSpan={5} className='py-8 text-center text-muted-foreground'>Нет данных или доступ ограничен.</TableCell></TableRow>}</TableBody></Table></div>
         {cursor&&<div className='mt-4'><Button variant='outline' onClick={()=>void load(cursor,true)} disabled={!!busy}>Загрузить ещё</Button></div>}
       </CardContent>
     </Card>
+    {profile&&<div className='modal modal-blur show d-block' role='presentation' onMouseDown={event=>{if(event.target===event.currentTarget)setProfile(null)}}>
+      <div className='modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable' role='dialog' aria-modal='true' aria-labelledby='vip-profile-title'>
+        <div className='modal-content'>
+          <div className='modal-header'><div><div className='text-secondary small'>Профиль игрока</div><h3 id='vip-profile-title' className='modal-title'>{profile.user.displayName||'Без имени'}</h3></div><button type='button' className='btn-close' aria-label='Закрыть' onClick={()=>setProfile(null)}/></div>
+          <div className='modal-body'>
+            <div className='d-flex flex-wrap align-items-center gap-3 mb-3'>{profile.user.avatarUrl&&<img src={profile.user.avatarUrl} alt='' className='avatar avatar-lg'/>}<div><div className='font-monospace'>{profile.user.steamId64}</div><div className='small text-secondary'>Роль: {profile.user.role} · Регистрация: {date(profile.user.createdAt)}</div></div></div>
+            <Card><CardHeader><CardTitle>VIP Queue Pass</CardTitle></CardHeader><CardContent>
+              {profile.user.vip?.active?<><span className='badge bg-success-lt'>VIP Queue Pass активен</span><div className='mt-2'>Действует до: <strong>{profile.user.vip.permanent?'Навсегда':date(profile.user.vip.expiresAt)}</strong></div>{!profile.user.vip.permanent&&<div className='text-secondary small'>Осталось: {remaining(profile.user.vip.remainingMs)}</div>}</>:<span className='badge bg-secondary-lt'>{profile.user.vip?.status==='expired'?'Истёк':profile.user.vip?.status||'VIP отсутствует'}</span>}
+              {profile.user.vip?.lastDeliveryError&&<div className='alert alert-danger mt-2 mb-0'>{profile.user.vip.lastDeliveryError}</div>}
+              {profile.user.vip?.canRevoke&&<div className='mt-3'><Button variant='destructive' size='sm' onClick={()=>{setProfile(null);setRevokeTarget({steamId64:profile.user.steamId64,nickname:profile.user.displayName||profile.user.steamId64,registeredAt:null,lastAuthorizedAt:null,vipStatus:profile.user.vip?.status||'active',vipExpiresAt:profile.user.vip?.expiresAt||null})}}>Снять VIP</Button></div>}
+            </CardContent></Card>
+            <Card className='mt-3'><CardHeader><CardTitle>Последние заказы</CardTitle></CardHeader><CardContent><Table><TableHeader><TableRow><TableHead>Заказ</TableHead><TableHead>Сумма</TableHead><TableHead>Статус оплаты</TableHead><TableHead>VIP</TableHead><TableHead>Дата</TableHead></TableRow></TableHeader><TableBody>{profile.orders.map(order=><TableRow key={order.id}><TableCell className='font-mono text-xs'>{order.id.slice(0,12)}</TableCell><TableCell>{order.amount??'—'}</TableCell><TableCell>{order.status}</TableCell><TableCell>{order.vipStatus==='active'?<span className='badge bg-success-lt'>Активен</span>:<span className='badge bg-secondary-lt'>{order.vipStatus==='expired'?'Истёк':order.vipStatus||'—'}</span>}{order.vipExpiresAt&&<div className='small text-secondary'>До {date(order.vipExpiresAt)}</div>}{order.vipActive&&<div className='small text-secondary'>Осталось: {remaining(order.vipRemainingMs??(Date.parse(order.vipExpiresAt||'')-Date.now()))}</div>}</TableCell><TableCell>{date(order.createdAt)}</TableCell></TableRow>)}{!profile.orders.length&&<TableRow><TableCell colSpan={5} className='text-center text-secondary'>Заказов нет.</TableCell></TableRow>}</TableBody></Table></CardContent></Card>
+            <Card className='mt-3'><CardHeader><CardTitle>История IP</CardTitle></CardHeader><CardContent>{profile.ips.map(ip=><div key={ip.ip} className='border-bottom py-2 small'><span className='font-monospace'>{ip.ip}</span> · {ip.count} входов · {date(ip.lastAt)}</div>)}{!profile.ips.length&&<div className='text-secondary small'>Нет истории IP.</div>}</CardContent></Card>
+          </div>
+          <div className='modal-footer'><Button variant='outline' onClick={()=>setProfile(null)}>Закрыть</Button></div>
+        </div>
+      </div>
+    </div>}
+    {revokeTarget&&<div className='modal modal-blur show d-block' role='presentation' onMouseDown={event=>{if(event.target===event.currentTarget&&!busy)setRevokeTarget(null)}}>
+      <div className='modal-dialog modal-dialog-centered' role='dialog' aria-modal='true' aria-labelledby='vip-revoke-title'>
+        <form className='modal-content' onSubmit={submitRevoke}>
+          <div className='modal-header'><h3 id='vip-revoke-title' className='modal-title'>Досрочное снятие VIP</h3><button type='button' className='btn-close' aria-label='Закрыть' disabled={!!busy} onClick={()=>setRevokeTarget(null)}/></div>
+          <div className='modal-body'><div className='fw-semibold'>{revokeTarget.nickname}</div><div className='font-monospace small text-secondary'>{revokeTarget.steamId64}</div><label className='form-label mt-3' htmlFor='vip-revoke-reason'>Причина снятия</label><Textarea id='vip-revoke-reason' rows={3} minLength={3} maxLength={300} required value={revokeReason} onChange={event=>setRevokeReason(event.target.value)} placeholder='Укажите причину…'/></div>
+          <div className='modal-footer'><Button type='button' variant='outline' disabled={!!busy} onClick={()=>setRevokeTarget(null)}>Отмена</Button><Button type='submit' variant='destructive' disabled={!!busy||revokeReason.trim().length<3}>{busy?'Отправка…':'Подтвердить снятие'}</Button></div>
+        </form>
+      </div>
+    </div>}
   </PageFrame>
 }
 
 
-type Order={id:string;steamId64:string|null;displayName:string;product:string;amount:number|null;currency:string;status:string;fulfillmentStatus:string|null;paymentMode:string;isTest:boolean;paymentMethod:string|null;createdAt:string|null;paidAt:string|null;vipStatus:string|null;vipExpiresAt:string|null;vipPermanent:boolean;promoCode?:string|null}
+type Order={id:string;steamId64:string|null;displayName:string;product:string;amount:number|null;currency:string;status:string;fulfillmentStatus:string|null;paymentMode:string;isTest:boolean;paymentMethod:string|null;createdAt:string|null;paidAt:string|null;vipStatus:string|null;vipExpiresAt:string|null;vipRemainingMs?:number|null;vipActive?:boolean;vipPermanent:boolean;promoCode?:string|null}
 type OrderDetail={order:Order & {customer:{uid:string|null;displayName:string;avatarUrl:string|null;steamId64:string|null;profileUrl:string|null;adminUrl:string|null};payment:{provider:string|null;method:string|null;methodId:string|null;transactionId:string|null;mode:string};entitlement:{status:string|null;permanent:boolean;expiresAt:string|null;deliveryAttempts:number;lastDeliveryError:string|null;lastDeliveryAt:string|null}|null;deliveryLogs?:unknown[];customerReplies?:{message:string;createdAt:string|null}[]};messages:{id:string;type:'public'|'internal';message:string;author:string;role:string;createdAt:string|null}[];technicalLogs:{at:string|null;source:string;status:string;message:string}[];permissions:{canReply:boolean;canManage:boolean;role:string}}
 export function OrdersPage() {
   const [rows,setRows]=useState<Order[]>([])
@@ -223,7 +295,7 @@ export function OrdersPage() {
     <ErrorText value={error}/>
     <Card><CardHeader><CardTitle>Заказы</CardTitle><CardDescription>Последние 100 записей. Нажмите на заказ, чтобы открыть полную карточку.</CardDescription></CardHeader>
       <CardContent><Table><TableHeader><TableRow><TableHead>Покупатель</TableHead><TableHead>Товар</TableHead><TableHead>Дата</TableHead><TableHead>Сумма</TableHead><TableHead>Оплата</TableHead><TableHead>Выдача</TableHead><TableHead/></TableRow></TableHeader>
-        <TableBody>{rows.map(row=><TableRow key={row.id} className='cursor-pointer' onClick={()=>void openOrder(row.id)}><TableCell><div className='fw-medium'>{row.displayName}</div><div className='text-secondary small font-monospace'>{row.steamId64||'—'}</div></TableCell><TableCell>{row.product}</TableCell><TableCell>{date(row.createdAt)}</TableCell><TableCell>{row.amount==null?'—':row.amount+' '+row.currency}</TableCell><TableCell><Badge variant={row.status==='paid'?'default':'secondary'}>{row.status}</Badge></TableCell><TableCell>{row.fulfillmentStatus||row.vipStatus||'—'}</TableCell><TableCell><Button size='sm' variant='outline' onClick={event=>{event.stopPropagation();void openOrder(row.id)}}>Подробнее</Button></TableCell></TableRow>)}
+        <TableBody>{rows.map(row=><TableRow key={row.id} className='cursor-pointer' onClick={()=>void openOrder(row.id)}><TableCell><div className='fw-medium'>{row.displayName}</div><div className='text-secondary small font-monospace'>{row.steamId64||'—'}</div></TableCell><TableCell>{row.product}</TableCell><TableCell>{date(row.createdAt)}</TableCell><TableCell>{row.amount==null?'—':row.amount+' '+row.currency}</TableCell><TableCell><Badge variant={row.status==='paid'?'default':'secondary'}>{row.status}</Badge></TableCell><TableCell>{row.vipActive?<><span className='badge bg-success-lt'>VIP Queue Pass активен</span>{row.vipPermanent?<div className='small text-secondary'>Навсегда</div>:<><div className='small text-secondary'>До {date(row.vipExpiresAt)}</div><div className='small text-secondary'>Осталось: {remaining(row.vipRemainingMs??(row.vipExpiresAt?Date.parse(row.vipExpiresAt)-Date.now():null))}</div></>}</>:row.vipStatus==='expired'||(row.vipExpiresAt&&Date.parse(row.vipExpiresAt)<=Date.now())?<span className='badge bg-secondary-lt'>Истёк</span>:row.fulfillmentStatus||row.vipStatus||'—'}</TableCell><TableCell><Button size='sm' variant='outline' onClick={event=>{event.stopPropagation();void openOrder(row.id)}}>Подробнее</Button></TableCell></TableRow>)}
         {!rows.length&&<TableRow><TableCell colSpan={7} className='py-8 text-center text-muted-foreground'>Заказов пока нет.</TableCell></TableRow>}</TableBody></Table>
       </CardContent>
     </Card>
@@ -234,7 +306,7 @@ export function OrdersPage() {
           <div className='col-lg-7'><Card><CardHeader><CardTitle>Основная информация</CardTitle></CardHeader><CardContent><dl className='row mb-0'>
             <dt className='col-sm-4'>Статус оплаты</dt><dd className='col-sm-8'>{order.status}</dd><dt className='col-sm-4'>Создан</dt><dd className='col-sm-8'>{date(order.createdAt)}</dd><dt className='col-sm-4'>Оплачен</dt><dd className='col-sm-8'>{date(order.paidAt)}</dd><dt className='col-sm-4'>Сумма</dt><dd className='col-sm-8'>{order.amount==null?'—':order.amount+' '+order.currency}</dd><dt className='col-sm-4'>Промокод</dt><dd className='col-sm-8'>{order.promoCode||'—'}</dd><dt className='col-sm-4'>Товар</dt><dd className='col-sm-8'>{order.product}</dd><dt className='col-sm-4'>Сервер</dt><dd className='col-sm-8'>{(order as Order & {server?:string|null}).server||'—'}</dd><dt className='col-sm-4'>Платёж</dt><dd className='col-sm-8'>{selected.order.payment.provider||'—'} / {selected.order.payment.method||'—'}</dd><dt className='col-sm-4'>ID транзакции</dt><dd className='col-sm-8 font-monospace'>{selected.order.payment.transactionId||'—'}</dd>
           </dl></CardContent></Card>
-          <Card className='mt-3'><CardHeader><CardTitle>VIP и выдача</CardTitle></CardHeader><CardContent><dl className='row mb-0'><dt className='col-sm-4'>Статус VIP</dt><dd className='col-sm-8'>{order.vipStatus||'—'}</dd><dt className='col-sm-4'>Срок</dt><dd className='col-sm-8'>{order.vipPermanent?'Навсегда':date(order.vipExpiresAt)}</dd><dt className='col-sm-4'>Entitlement</dt><dd className='col-sm-8'>{selected.order.entitlement?.status||'—'}</dd><dt className='col-sm-4'>Попытки</dt><dd className='col-sm-8'>{selected.order.entitlement?.deliveryAttempts??0}</dd><dt className='col-sm-4'>Ошибка</dt><dd className='col-sm-8 text-danger'>{selected.order.entitlement?.lastDeliveryError||'—'}</dd></dl></CardContent></Card></div>
+          <Card className='mt-3'><CardHeader><CardTitle>VIP и выдача</CardTitle></CardHeader><CardContent><dl className='row mb-0'><dt className='col-sm-4'>Статус VIP</dt><dd className='col-sm-8'>{order.vipActive?<span className='badge bg-success-lt'>VIP Queue Pass активен</span>:order.vipStatus==='expired'||(order.vipExpiresAt&&Date.parse(order.vipExpiresAt)<=Date.now())?<span className='badge bg-secondary-lt'>Истёк</span>:order.vipStatus||'—'}</dd><dt className='col-sm-4'>Срок</dt><dd className='col-sm-8'>{order.vipPermanent?'Навсегда':date(order.vipExpiresAt)}{order.vipActive&&!order.vipPermanent&&<div className='small text-secondary'>Осталось: {remaining(order.vipRemainingMs??(order.vipExpiresAt?Date.parse(order.vipExpiresAt)-Date.now():null))}</div>}</dd><dt className='col-sm-4'>Entitlement</dt><dd className='col-sm-8'>{selected.order.entitlement?.status||'—'}</dd><dt className='col-sm-4'>Попытки</dt><dd className='col-sm-8'>{selected.order.entitlement?.deliveryAttempts??0}</dd><dt className='col-sm-4'>Ошибка</dt><dd className='col-sm-8 text-danger'>{selected.order.entitlement?.lastDeliveryError||'—'}</dd></dl></CardContent></Card></div>
           <div className='col-lg-5'><Card><CardHeader><CardTitle>Покупатель</CardTitle></CardHeader><CardContent><div className='d-flex align-items-center gap-3 mb-3'>{selected.order.customer.avatarUrl&&<img src={selected.order.customer.avatarUrl} alt='' className='avatar avatar-lg'/>}<div className='fw-semibold'>{selected.order.customer.displayName}</div></div><div className='font-monospace small mb-2'>{selected.order.customer.steamId64||'—'}</div><div className='d-flex flex-wrap gap-2'>{selected.order.customer.steamId64&&<Button size='sm' variant='outline' onClick={()=>void navigator.clipboard.writeText(selected.order.customer.steamId64!)}>Копировать SteamID</Button>}{selected.order.customer.profileUrl&&<a className='btn btn-sm btn-outline-secondary' href={selected.order.customer.profileUrl} target='_blank' rel='noreferrer'>Профиль Steam</a>}{selected.order.customer.adminUrl&&<a className='btn btn-sm btn-outline-secondary' href={selected.order.customer.adminUrl}>Карточка пользователя</a>}</div></CardContent></Card>
           <Card className='mt-3'><CardHeader><CardTitle>Технический журнал</CardTitle></CardHeader><CardContent>{selected.technicalLogs.length?selected.technicalLogs.map((log,index)=><div key={index} className='border-bottom py-2'><div className='d-flex justify-content-between small text-secondary'><span>{log.source} · {log.status}</span><span>{date(log.at)}</span></div><div className='small'>{log.message}</div></div>):<div className='text-secondary small'>Технических ошибок или логов пока нет.</div>}</CardContent></Card></div>
           <div className='col-12'><Card><CardHeader><CardTitle>Переписка по заказу</CardTitle><CardDescription>Публичные ответы попадут в историю заказа покупателя. Внутренние заметки доступны только персоналу.</CardDescription></CardHeader><CardContent><div className='d-flex flex-column gap-2 mb-3'>{selected.messages.map(message=><div key={message.id} className='border rounded p-3'><div className='d-flex justify-content-between small text-secondary'><span>{message.type==='public'?'Ответ клиенту':'Внутренняя заметка'} · {message.role}</span><span>{date(message.createdAt)}</span></div><div className='mt-1'>{message.message}</div></div>)}{!selected.messages.length&&<div className='text-secondary small'>Сообщений пока нет.</div>}</div>
