@@ -140,18 +140,18 @@ export function normalizeRustBanList(value) {
   }).filter(Boolean);
 
   const bans = [];
-  for (const line of raw.split(/\\r?\\n/).map(item => item.trim()).filter(Boolean)) {
-    const idMatch = /(?:^|\\D)(7656119\\d{10})(?:\\D|$)/.exec(line);
+  for (const line of raw.split(/\r?\n/).map(item => item.trim()).filter(Boolean)) {
+    const idMatch = /(?:^|\D)(7656119\d{10})(?:\D|$)/.exec(line);
     if (!idMatch) continue;
     const steamId64 = idMatch[1];
-    const indexMatch = /^\\s*(\\d+)\\s*[.)]/.exec(line);
-    let rest = line.slice(line.indexOf(steamId64) + steamId64.length).replace(/^[:|,;\\-]+\\s*/, "");
+    const indexMatch = /^\s*(\d+)\s*[.)]/.exec(line);
+    let rest = line.slice(line.indexOf(steamId64) + steamId64.length).replace(/^[:|,;\-]+\s*/, "");
     let nickname = "Unknown player";
     const quoted = /^"([^"]{1,64})"/.exec(rest);
-    const parenthesized = /^\\(([^)]{1,64})\\)/.exec(rest);
+    const parenthesized = /^\(([^)]{1,64})\)/.exec(rest);
     if (quoted) { nickname = safeString(quoted[1], 64); rest = rest.slice(quoted[0].length).trim(); }
     else if (parenthesized) { nickname = safeString(parenthesized[1], 64); rest = rest.slice(parenthesized[0].length).trim(); }
-    const expiryMatch = /(?:expires?|until|истекает|до)\\s*[:=]?\\s*(\\d{9,13}|\\d{4}-\\d{2}-\\d{2}(?:[ T]\\d{2}:\\d{2}(?::\\d{2})?Z?)?|permanent|never)/i.exec(rest);
+    const expiryMatch = /(?:expires?|until|истекает|до)\s*[:=]?\s*(\d{9,13}|\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?Z?)?|permanent|never)/i.exec(rest);
     let expiresAt = null;
     let permanent = !expiryMatch || /permanent|never/i.test(expiryMatch[1]);
     if (expiryMatch && !permanent) {
@@ -159,7 +159,7 @@ export function normalizeRustBanList(value) {
       const d = Number.isFinite(n) ? new Date(n < 1e12 ? n * 1000 : n) : new Date(expiryMatch[1]);
       if (!Number.isNaN(d.getTime())) expiresAt = d.toISOString(); else permanent = true;
     }
-    const reason = safeString(expiryMatch ? rest.slice(0, expiryMatch.index) : rest, 200).replace(/^[-:|\\s]+|[-:|\\s]+$/g, "") || "—";
+    const reason = safeString(expiryMatch ? rest.slice(0, expiryMatch.index) : rest, 200).replace(/^[-:|\s]+|[-:|\s]+$/g, "") || "—";
     bans.push({ index: Number(indexMatch?.[1] || bans.length + 1), steamId64, nickname, reason, expiresAt, permanent });
   }
   return bans.filter((row, index, all) => all.findIndex(item => item.steamId64 === row.steamId64) === index);
