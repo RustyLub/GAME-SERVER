@@ -173,7 +173,12 @@ export function PagesPage() {
     if (!draft) return
     setSaving(true); setError('')
     try {
-      await savePage()
+      const saved = await apiFetch<{ page: Page }>('/cms/pages/' + encodeURIComponent(draft.id), {
+        method: 'PATCH',
+        body: { title: draft.title, slug: draft.slug, status: draft.status, seo: draft.seo, sections: draft.sections.map((section, order) => ({ ...section, order })) },
+      })
+      setDraft(saved.page)
+      setPages(current => current.map(page => page.id === saved.page.id ? saved.page : page))
       await apiFetch('/cms/pages/' + encodeURIComponent(draft.id) + '/versions', { method: 'POST', body: { label: 'Снимок от ' + new Date().toLocaleString('ru-RU') } })
       await loadVersions(); setHistoryModal(true)
     } catch (e) { setError(errorMessage(e)) }
