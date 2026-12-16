@@ -338,7 +338,7 @@ test("public CMS only returns published pages and visible sections, with safe HT
     const created = await t.call(ADMIN, "POST", "/cms/pages", {
       slug: "public-test", title: "Public page", status: "published",
       sections: [
-        { id: "visible", type: "text", title: "Visible", visible: true, content: { text: "Hello" } },
+        { id: "visible", type: "text", title: "Visible", visible: true, content: { text: "Hello", buttonUrl: "javascript:alert(1)", image: "data:text/html,evil" } },
         { id: "hidden", type: "text", title: "Hidden", visible: false, content: { text: "Secret" } },
         { id: "html", type: "html", title: "Safe HTML", visible: true, content: { html: "<h1 onclick=\\"evil()\\">Hi</h1><script>alert(1)</script><a href=\\"javascript:alert(1)\\">bad</a>" } },
       ],
@@ -349,6 +349,8 @@ test("public CMS only returns published pages and visible sections, with safe HT
     const result = await response.json();
     assert.equal(result.page.sections.length, 2);
     assert.equal(result.page.sections.some((section) => section.id === "hidden"), false);
+    assert.equal(result.page.sections.find((section) => section.id === "visible").content.buttonUrl, "");
+    assert.equal(result.page.sections.find((section) => section.id === "visible").content.image, "");
     const html = result.page.sections.find((section) => section.type === "html").content.html;
     assert.equal(/<script|onclick|javascript:/i.test(html), false);
     assert.equal((await fetch(t.base + "/public/pages/rules?siteId=rusty-lub-online")).status, 404);
