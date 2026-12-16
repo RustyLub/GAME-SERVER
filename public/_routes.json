@@ -6,7 +6,6 @@
   "exclude": [
     "/assets/*",
     "/control/assets/*",
-    "/control/assets/*",
     "/*.svg",
     "/*.png",
     "/*.jpg",

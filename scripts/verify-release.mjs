@@ -30,17 +30,11 @@ assert.ok(!pagesRoutes.exclude.includes("/robots.txt"), "robots.txt must pass th
 assert.ok(!pagesRoutes.exclude.includes("/sitemap.xml"), "sitemap.xml must pass through host metadata middleware");
 await fs.access(path.resolve("functions/_middleware.js"));
 const adminIndex = await fs.readFile(path.join(dist, "control", "index.html"), "utf8");
-assert.match(adminIndex, /Rusty\\.Lub — Панель управления/, "admin dashboard must use Rusty.Lub branding");
-assert.match(adminIndex, /name="robots" content="noindex,nofollow"/, "admin dashboard must not be indexed");
-const adminAssets = [...adminIndex.matchAll(/(?:src|href)="([^"]*\\/control\\/assets\\/[^"]+)"/g)].map((match) => match[1]);
+assert.ok(adminIndex.includes("<title>Rusty.Lub — Панель управления</title>"), "admin dashboard must use Rusty.Lub branding");
+assert.ok(adminIndex.includes('name="robots" content="noindex,nofollow"'), "admin dashboard must not be indexed");
+const adminAssets = [...adminIndex.matchAll(/(?:src|href)="([^"]+)"/g)].map((match) => match[1]).filter((asset) => asset.startsWith("/control/assets/"));
 assert.ok(adminAssets.length > 0, "admin dashboard must include built assets");
-for (const asset of adminAssets) await fs.access(path.join(dist, asset.replace(/^\\//, "")));
-const adminIndex = await fs.readFile(path.join(dist, "control", "index.html"), "utf8");
-assert.match(adminIndex, /Rusty\\.Lub — Панель управления/, "admin dashboard must use Rusty.Lub branding");
-assert.match(adminIndex, /name="robots" content="noindex,nofollow"/, "admin dashboard must not be indexed");
-const adminAssets = [...adminIndex.matchAll(/(?:src|href)="([^"]*\\/control\\/assets\\/[^"]+)"/g)].map((match) => match[1]);
-assert.ok(adminAssets.length > 0, "admin dashboard must include built assets");
-for (const asset of adminAssets) await fs.access(path.join(dist, asset.replace(/^\\//, "")));
+for (const asset of adminAssets) await fs.access(path.join(dist, asset.slice(1)));
 const { serverRoutes, noindexRoutes } = await import(pathToFileURL(path.join(process.cwd(), "dist-ssr", "entry-server.js")).href);
 const routes = [
   ["/", "index.html", "ru"],

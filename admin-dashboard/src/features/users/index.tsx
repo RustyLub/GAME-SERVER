@@ -113,7 +113,7 @@ export function Users() {
                     <TableCell>{player.banned ? <Badge variant='destructive'>Заблокирован</Badge> : <Badge variant='outline'>Активен</Badge>}</TableCell>
                     <TableCell><div className='flex justify-end gap-1'>
                       <Button size='sm' variant='outline' disabled={!!busyUid || player.role === 'owner' || me?.role !== 'owner'} onClick={() => void changeRole(player)} title='Изменить роль'><ShieldCheck /></Button>
-                      <Button size='sm' variant={player.banned ? 'secondary' : 'destructive'} disabled={!!busyUid || player.role === 'owner'} onClick={() => void toggleBan(player)} title={player.banned ? 'Разблокировать' : 'Заблокировать'}>{player.banned ? <UserRoundCheck /> : <Ban />}</Button>
+                      <Button size='sm' variant={player.banned ? 'secondary' : 'destructive'} disabled={!!busyUid || player.role === 'owner' || (player.role === 'admin' && me?.role !== 'owner')} onClick={() => void toggleBan(player)} title={player.banned ? 'Разблокировать' : 'Заблокировать'}>{player.banned ? <UserRoundCheck /> : <Ban />}</Button>
                     </div></TableCell>
                   </TableRow>)}
                   {!loading && !rows.length && <TableRow><TableCell colSpan={7} className='py-8 text-center text-muted-foreground'>Игроки не найдены.</TableCell></TableRow>}
