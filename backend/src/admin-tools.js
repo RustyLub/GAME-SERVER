@@ -23,17 +23,10 @@ export function parseOwnerIds(value) {
 }
 
 export function clientIp(req) {
-  const candidates = [
-    req.headers["true-client-ip"],
-    req.headers["cf-connecting-ip"],
-    String(req.headers["x-forwarded-for"] || "").split(",")[0],
-    req.socket?.remoteAddress,
-  ];
-  for (const candidate of candidates) {
-    const ip = String(candidate || "").trim().replace(/^::ffff:/, "");
-    if (net.isIP(ip)) return ip;
-  }
-  return "";
+  // Express derives req.ip using the explicitly configured trusted-proxy chain.
+  // Never read forwarding headers directly: clients can forge those values.
+  const candidate = String(req.ip || req.socket?.remoteAddress || "").trim().replace(/^::ffff:/, "");
+  return net.isIP(candidate) ? candidate : "";
 }
 
 export function cleanText(value, max) {
@@ -92,6 +85,38 @@ export function promoProblem(promo, now = Date.now()) {
   if (promo.expiresAt && promo.expiresAt.toMillis?.() <= now) return "promo_expired";
   if (Number(promo.usedCount || 0) >= Number(promo.maxUses || 0)) return "promo_used_up";
   return null;
+}
+
+// Firestore-backed sliding-window limiter shared by all service instances.
+// The expiresAt field can be used by a Firestore TTL policy to clean old IP buckets.
+export function createFirestoreRateLimiter({ db, collection, windowMs, max, now = Date.now }) {
+  if (!db || typeof collection !== "string" || !collection || !Number.isFinite(windowMs) || windowMs < 1 ||
+      !Number.isInteger(max) || max < 1) {
+    throw new TypeError("Invalid Firestore rate limiter configuration");
+  }
+
+  return async (key) => {
+    const normalized = typeof key === "string" ? key.trim() : "";
+    if (!normalized) return false;
+    const bucketId = crypto.createHash("sha256").update(normalized).digest("hex");
+    const ref = db.collection(collection).doc(bucketId);
+    const currentTime = now();
+
+    return db.runTransaction(async (transaction) => {
+      const snapshot = await transaction.get(ref);
+      const storedHits = Array.isArray(snapshot.data()?.hits) ? snapshot.data().hits : [];
+      const recentHits = storedHits.filter((value) =>
+        Number.isFinite(value) && value <= currentTime && currentTime - value < windowMs);
+      if (recentHits.length >= max) return false;
+
+      recentHits.push(currentTime);
+      transaction.set(ref, {
+        hits: recentHits,
+        expiresAt: new Date(currentTime + windowMs),
+      });
+      return true;
+    });
+  };
 }
 
 export function createRateLimiter({ windowMs, max }) {
