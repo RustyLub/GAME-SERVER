@@ -127,7 +127,7 @@ export function createPrivateAccessTools({ db, FieldValue, Timestamp, secret, au
   }
 
   async function blockMiddleware(req, res, next) {
-    if (req.method === "OPTIONS" || req.path === "/health") return next();
+    if (req.method === "OPTIONS" || req.path === "/health" || (req.method === "DELETE" && req.path.startsWith("/cms/security/block-ip/"))) return next();
     const ip = visitorIp(req);
     if (!ip) return next();
     try {
