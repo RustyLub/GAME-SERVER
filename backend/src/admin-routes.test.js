@@ -327,9 +327,12 @@ test("site settings, maintenance mode, API keys and backups are site-isolated", 
 
     const site = await t.call(OWNER, "POST", "/cms/sites", { domain: "other-example.org", name: "Other" });
     const otherId = site.body.site.id;
-    assert.equal((await t.call(ADMIN, "GET", "/cms/settings", undefined, otherId)).body.settings.maintenanceMode, false);
+    const otherSettings = await t.call(ADMIN, "GET", "/cms/settings", undefined, otherId);
+    assert.equal(otherSettings.body.settings.maintenanceMode, false);
+    assert.equal(otherSettings.body.apiKeys.length, 0);
     assert.equal((await t.call(ADMIN, "GET", "/cms/pages", undefined, otherId)).body.pages.length, 0);
-    assert.equal((await t.call(ADMIN, "POST", "/cms/settings/api-keys", { name: "Forbidden" }, otherId)).status, 403);
+    assert.equal((await t.call(ADMIN, "POST", "/cms/settings/api-keys", { name: "Other site key" }, otherId)).status, 201);
+    assert.equal((await t.call(ADMIN, "GET", "/cms/settings", undefined, "rusty-lub-online")).body.apiKeys.length, 1);
   } finally { await t.close(); }
 });
 
