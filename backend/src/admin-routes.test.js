@@ -51,7 +51,7 @@ async function setup() {
     });
     return { status: response.status, body: await response.json().catch(() => ({})) };
   };
-  return { db, calls, call, close: () => new Promise((resolve) => server.close(resolve)) };
+  return { db, calls, call, base, close: () => new Promise((resolve) => server.close(resolve)) };
 }
 
 test("access: anonymous 401, player 403, admin and owner allowed", async () => {
