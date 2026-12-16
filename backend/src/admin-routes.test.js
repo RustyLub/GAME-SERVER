@@ -114,6 +114,44 @@ test("overview counts users and bans", async () => {
   } finally { await t.close(); }
 });
 
+test("overview exposes live visitor and anti-fraud metrics only to owner/admin and scopes them by site", async () => {
+  const t = await setup();
+  try {
+    await t.call(OWNER, "GET", "/cms/overview", undefined, "rusty-lub-online");
+    const logs = t.db.collection("cmsSites").doc("rusty-lub-online").collection("privateAccessLogs");
+    const now = Date.now();
+    await logs.doc("steam-a").set({
+      ip: "203.0.113.42", steamId64: PLAYER, sessionHash: "session-a", path: "/account",
+      lastSeenAt: Timestamp.fromMillis(now - 1000), createdAt: Timestamp.fromMillis(now - 1000), statusCode: 403,
+    });
+    await logs.doc("steam-b").set({
+      ip: "203.0.113.42", steamId64: ADMIN, sessionHash: "session-b", path: "/admin-v2",
+      lastSeenAt: Timestamp.fromMillis(now - 2000), createdAt: Timestamp.fromMillis(now - 2000), statusCode: 404,
+    });
+    await logs.doc("guest").set({
+      ip: "198.51.100.10", steamId64: null, sessionHash: "session-c", path: "/",
+      lastSeenAt: Timestamp.fromMillis(now - 3000), createdAt: Timestamp.fromMillis(now - 3000), statusCode: 200,
+    });
+
+    const admin = await t.call(ADMIN, "GET", "/cms/overview", undefined, "rusty-lub-online");
+    assert.equal(admin.status, 200);
+    assert.deepEqual(admin.body.privateMetrics.live, { total: 3, steam: 2, guests: 1 });
+    assert.equal(admin.body.privateMetrics.newIpMatches, 1);
+    assert.equal(admin.body.privateMetrics.anomalies1h, 2);
+    assert.equal(admin.body.privateMetrics.popularPages.length > 0, true);
+
+    const moderator = await t.call(MODERATOR, "GET", "/cms/overview", undefined, "rusty-lub-online");
+    assert.equal(moderator.status, 200);
+    assert.equal(Object.hasOwn(moderator.body, "privateMetrics"), false);
+    assert.equal(JSON.stringify(moderator.body).includes("203.0.113.42"), false);
+
+    const other = await t.call(OWNER, "POST", "/cms/sites", { domain: "metrics-other.example", name: "Metrics Other" });
+    const isolated = await t.call(ADMIN, "GET", "/cms/overview", undefined, other.body.site.id);
+    assert.equal(isolated.body.privateMetrics.live.total, 0);
+    assert.equal(isolated.body.privateMetrics.newIpMatches, 0);
+  } finally { await t.close(); }
+});
+
 test("user list, search by name, SteamID and public ID", async () => {
   const t = await setup();
   try {
@@ -513,7 +551,9 @@ test("moderator RBAC is limited to viewing and moderating regular users", async 
     assert.equal(profile.status, 200);
     assert.deepEqual(profile.body.orders, []);
     assert.equal((await t.call(MODERATOR, "GET", "/cms/users/steam_" + ADMIN)).status, 403);
-    assert.equal((await t.call(MODERATOR, "GET", "/cms/overview")).status, 403);
+    const moderatorOverview = await t.call(MODERATOR, "GET", "/cms/overview");
+    assert.equal(moderatorOverview.status, 200);
+    assert.equal("privateMetrics" in moderatorOverview.body, false);
     assert.equal((await t.call(MODERATOR, "GET", "/cms/settings")).status, 403);
     assert.equal((await t.call(MODERATOR, "POST", "/cms/users/steam_" + PLAYER + "/role", { role: "admin" })).status, 403);
     assert.equal((await t.call(MODERATOR, "POST", "/cms/users/steam_" + PLAYER + "/ban", { reason: "Rule violation", days: 1 })).status, 200);
