@@ -520,3 +520,68 @@ test("moderator RBAC is limited to viewing and moderating regular users", async 
     assert.equal((await t.call(MODERATOR, "POST", "/cms/users/steam_" + ADMIN + "/ban", { reason: "Rule violation", days: 1 })).status, 403);
   } finally { await t.close(); }
 });
+
+
+test("private visitor IP logs and live sessions are owner/admin only; denied roles are audited", async () => {
+  const t = await setup();
+  try {
+    await t.call(OWNER, "GET", "/cms/private-logs");
+    const logs = t.db.collection("cmsSites").doc("rusty-lub-online").collection("privateAccessLogs");
+    const now = Date.now();
+    await logs.doc("visit-a").set({
+      ip: "203.0.113.10", steamId64: PLAYER, nickname: "Alice", uid: "steam_" + PLAYER,
+      sessionHash: "session-a", path: "/account", country: "FI", device: "Desktop", os: "Windows",
+      browser: "Firefox", restrictedAttempt: true,
+      createdAt: Timestamp.fromMillis(now - 1000), lastSeenAt: Timestamp.fromMillis(now - 1000),
+    });
+    await logs.doc("visit-b").set({
+      ip: "203.0.113.10", steamId64: ADMIN, nickname: "Admin", uid: "steam_" + ADMIN,
+      sessionHash: "session-b", path: "/admin-v2", country: "FI", device: "Desktop", os: "Windows",
+      browser: "Firefox", restrictedAttempt: true,
+      createdAt: Timestamp.fromMillis(now - 2000), lastSeenAt: Timestamp.fromMillis(now - 2000),
+    });
+    await logs.doc("visit-c").set({
+      ip: "198.51.100.8", steamId64: null, nickname: "Гость",
+      sessionHash: "session-c", path: "/", country: "GB", device: "Mobile", os: "iOS",
+      browser: "Safari", restrictedAttempt: false,
+      createdAt: Timestamp.fromMillis(now - 3000), lastSeenAt: Timestamp.fromMillis(now - 3000),
+    });
+
+    const ownerLogs = await t.call(OWNER, "GET", "/cms/private-logs?onlyMatches=true");
+    assert.equal(ownerLogs.status, 200);
+    assert.equal(ownerLogs.body.total, 2);
+    assert.equal(ownerLogs.body.entries[0].ipMatchCount, 2);
+    assert.deepEqual(ownerLogs.body.entries[0].matchingSteamIds.sort(), [ADMIN, PLAYER].sort());
+    const adminOnline = await t.call(ADMIN, "GET", "/cms/private-logs/online");
+    assert.equal(adminOnline.status, 200);
+    assert.equal(adminOnline.body.total, 3);
+    const restricted = await t.call(OWNER, "GET", "/cms/private-logs?restrictedOnly=true");
+    assert.equal(restricted.body.total, 2);
+
+    assert.equal((await t.call(MODERATOR, "GET", "/cms/private-logs")).status, 403);
+    assert.equal((await t.call(MODERATOR, "GET", "/cms/private-logs/online")).status, 403);
+    assert.equal((await t.call(PLAYER, "GET", "/cms/private-logs")).status, 403);
+    assert.equal((await t.call(null, "GET", "/cms/private-logs")).status, 403);
+    const audit = await t.db.collection("adminAudit").get();
+    assert.ok(audit.docs.filter((doc) => doc.data().action === "private_access_denied").length >= 4);
+  } finally { await t.close(); }
+});
+
+test("IP block and unblock endpoints are owner/admin only and write audit events", async () => {
+  const t = await setup();
+  try {
+    const ip = "203.0.113.77";
+    assert.equal((await t.call(MODERATOR, "POST", "/cms/security/block-ip", { ip })).status, 403);
+    assert.equal((await t.call(PLAYER, "POST", "/cms/security/block-ip", { ip })).status, 403);
+    assert.equal((await t.call(OWNER, "POST", "/cms/security/block-ip", { ip, reason: "Abuse" })).status, 201);
+    const blocked = await t.db.collection("securityBlockedIps").doc(ip).get();
+    assert.equal(blocked.data().active, true);
+    assert.equal((await t.call(ADMIN, "DELETE", "/cms/security/block-ip/" + encodeURIComponent(ip))).status, 200);
+    assert.equal((await t.db.collection("securityBlockedIps").doc(ip).get()).exists, false);
+    assert.equal((await t.call(OWNER, "POST", "/cms/security/block-ip", { ip: "not-an-ip" })).status, 400);
+    const audit = await t.db.collection("adminAudit").get();
+    assert.ok(audit.docs.some((doc) => doc.data().action === "security_block_ip"));
+    assert.ok(audit.docs.some((doc) => doc.data().action === "security_unblock_ip"));
+    assert.ok(audit.docs.some((doc) => doc.data().action === "private_access_denied"));
+  } finally { await t.close(); }
+});
