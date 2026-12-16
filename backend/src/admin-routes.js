@@ -763,14 +763,19 @@ export function registerAdminRoutes({
     return res.json({ ok: true, restoredPages: validated.length });
   }));
 
+  async function resolvePublicSiteId(req) {
+    let siteId = cleanText(req.query.siteId || "", 80);
+    if (siteId) return siteId;
+    let host = String(req.hostname || "").toLowerCase().replace(/:\d+$/, "");
+    if (host.startsWith("www.")) host = host.slice(4);
+    if (host === "rusty-lub.ru") host = "rusty-lub.online";
+    const match = await db.collection("cmsSites").where("domain", "==", host).where("status", "==", "active").limit(1).get();
+    return match.empty ? "" : match.docs[0].id;
+  }
+
   app.get("/public/site", async (req, res) => {
     res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
-    const host = String(req.hostname || "").toLowerCase().replace(/:\d+$/, "");
-    let siteId = cleanText(req.query.siteId || "", 80);
-    if (!siteId) {
-      const match = await db.collection("cmsSites").where("domain", "==", host).where("status", "==", "active").limit(1).get();
-      if (!match.empty) siteId = match.docs[0].id;
-    }
+    const siteId = await resolvePublicSiteId(req);
     if (!siteId) return res.status(404).json({ error: "site_not_found" });
     const site = await db.collection("cmsSites").doc(siteId).get();
     if (!site.exists || site.data()?.status !== "active") return res.status(404).json({ error: "site_not_found" });
@@ -781,12 +786,7 @@ export function registerAdminRoutes({
   // Public, read-only CMS delivery. Domain is resolved from the request Host.
   app.get("/public/pages/:slug", async (req, res) => {
     res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
-    const host = String(req.hostname || "").toLowerCase().replace(/:\\d+$/, "");
-    let siteId = cleanText(req.query.siteId || "", 80);
-    if (!siteId) {
-      const match = await db.collection("cmsSites").where("domain", "==", host).where("status", "==", "active").limit(1).get();
-      if (!match.empty) siteId = match.docs[0].id;
-    }
+    const siteId = await resolvePublicSiteId(req);
     if (!siteId) return res.status(404).json({ error: "site_not_found" });
     const site = await db.collection("cmsSites").doc(siteId).get();
     if (!site.exists || site.data()?.status !== "active") return res.status(404).json({ error: "site_not_found" });
