@@ -1,6 +1,9 @@
 name: Deploy dual-domain site to Cloudflare Pages
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
