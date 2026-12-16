@@ -115,19 +115,34 @@ const robots = await fs.readFile(path.join(dist, "robots.txt"), "utf8");
 assert.ok(robots.includes("Sitemap: " + SITE_ORIGIN + "/sitemap.xml"), "robots.txt must advertise the production sitemap");
 
 const allAssets = (await fs.readdir(path.join(dist, "assets"))).filter((name) => name.endsWith(".js"));
-let adminRouteFound = false;
-let adminApiGateFound = false;
 for (const asset of allAssets) {
   const js = await fs.readFile(path.join(dist, "assets", asset), "utf8");
-  adminRouteFound ||= js.includes("/admin-v2");
-  adminApiGateFound ||= js.includes("/cms/me");
   for (const forbidden of ["DISCORD_CLIENT_SECRET", "PLATEGA_SECRET", "RCON_PASSWORD", "FIREBASE_SERVICE_ACCOUNT"]) {
     assert.equal(js.includes(forbidden), false, "frontend bundle must not contain " + forbidden);
   }
 }
-assert.ok(adminRouteFound, "built frontend must contain the /admin-v2 route");
-assert.ok(adminApiGateFound, "built frontend must retain the server-side /cms/me authorization gate");
+const adminDist = path.join(dist, "admin-v2");
+const adminHtml = await fs.readFile(path.join(adminDist, "index.html"), "utf8");
+assert.match(adminHtml, /name="robots" content="noindex,nofollow"/i, "admin dashboard must remain excluded from indexing");
+assert.ok(adminHtml.includes("/admin-v2/assets/"), "admin dashboard must use its own asset namespace");
+const adminAssets = (await fs.readdir(path.join(adminDist, "assets"))).filter((name) => name.endsWith(".js"));
+assert.ok(adminAssets.length > 0, "standalone admin dashboard must include a JavaScript bundle");
+let adminApiGateFound = false;
+const adminBundle = [];
+for (const asset of adminAssets) {
+  const js = await fs.readFile(path.join(adminDist, "assets", asset), "utf8");
+  adminBundle.push(js);
+  for (const forbidden of ["DISCORD_CLIENT_SECRET", "PLATEGA_SECRET", "RCON_PASSWORD", "FIREBASE_SERVICE_ACCOUNT"]) {
+    assert.equal(js.includes(forbidden), false, "admin bundle must not contain " + forbidden);
+  }
+}
+const adminCode = adminBundle.join("\\n");
+for (const route of ["/cms/me", "/cms/overview", "/cms/users", "/vip", "/orders", "/promos", "/content", "/audit", "/server", "/wipes"]) {
+  assert.ok(adminCode.includes(route), "standalone admin bundle must include " + route);
+}
+adminApiGateFound = adminCode.includes("/cms/me");
+assert.ok(adminApiGateFound, "standalone admin must retain server-side Steam/admin authorization");
 const branded404 = await fs.readFile(path.join(dist, "404.html"), "utf8");
 assert.ok(branded404.includes("Страница не найдена"), "Russian 404 must use the site's branded not-found page");
 assert.ok(branded404.includes("На главную"), "Russian 404 must link back to the homepage");
-console.log("Release verification passed: 26 public routes, secured /admin-v2 route, RU/EN 404, metadata, OG artwork, sitemap and secret scan.");
+console.log("Release verification passed: 26 public routes, standalone secured /admin-v2 dashboard, RU/EN 404, metadata, OG artwork, sitemap and secret scan.");
