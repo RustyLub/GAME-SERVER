@@ -1,5 +1,5 @@
 const MAX_REASON_LENGTH = 200;
-const VALID_STEAM_ID64 = /^7656119\\d{10}$/;
+const VALID_STEAM_ID64 = /^7656119\d{10}$/;
 const BAN_DURATIONS = new Set([0, 600, 3600, 86400, 604800, 2592000]);
 
 function parseJson(value, label) {
@@ -18,7 +18,7 @@ function finiteNumber(value) {
 
 function safeString(value, maxLength = 128) {
   return typeof value === "string"
-    ? value.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, maxLength)
+    ? value.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, maxLength)
     : "";
 }
 
@@ -49,9 +49,9 @@ export function normalizeRustServerInfo(value) {
 export function stripRconAddressPort(value) {
   const address = safeString(value, 96);
   if (!address) return "";
-  const bracketed = /^\\[([^\\]]+)\\](?::\\d+)?$/.exec(address);
+  const bracketed = /^\[([^\]]+)\](?::\d+)?$/.exec(address);
   if (bracketed) return bracketed[1];
-  if ((address.match(/:/g) || []).length === 1) return address.replace(/:\\d+$/, "");
+  if ((address.match(/:/g) || []).length === 1) return address.replace(/:\d+$/, "");
   return address;
 }
 
@@ -75,26 +75,26 @@ export function normalizeRustPlayerList(value, { includeAddress = false } = {}) 
 
 export function escapeRconArgument(value) {
   return String(value ?? "")
-    .replace(/[\\u0000-\\u001f\\u007f]/g, " ")
-    .replace(/\\s+/g, " ")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
     .trim()
-    .replace(/\\\\/g, "\\\\\\\\")
-    .replace(/"/g, '\\"');
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\"');
 }
 
 export function normalizeModerationReason(value) {
-  return safeString(value, MAX_REASON_LENGTH).replace(/\\s+/g, " ").trim();
+  return safeString(value, MAX_REASON_LENGTH).replace(/\s+/g, " ").trim();
 }
 
 export function isValidBanDuration(seconds) {
   return Number.isInteger(seconds) && BAN_DURATIONS.has(seconds);
 }
 
-const TEMPLATE_TOKEN = /\\{(steamId64|reason|durationSeconds|duration)\\}/g;
+const TEMPLATE_TOKEN = /\{(steamId64|reason|durationSeconds|duration)\}/g;
 
 export function renderMuteCommand(template, { steamId64, reason, durationSeconds }) {
   if (typeof template !== "string" || !template.trim() || !template.includes("{steamId64}") ||
-      /[\\r\\n;]/.test(template)) {
+      /[\r\n;]/.test(template)) {
     throw new Error("Mute command template is not configured safely");
   }
   if (durationSeconds > 0 && !template.includes("{durationSeconds}") && !template.includes("{duration}")) {
