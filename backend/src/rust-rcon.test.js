@@ -90,8 +90,8 @@ test("parses text banlistex output", () => {
 
 test("parses native Rust banlistex rows with quoted name, reason and Unix expiry", () => {
   const bans = normalizeRustBanList(
-    '1 ' + PLAYER + ' "Alice Player" "Cheating" -1\\n' +
-    '2 76561198000000003 "Bob" "Spam" 1893456000\\n',
+    '1 ' + PLAYER + ' "Alice Player" "Cheating" -1\n' +
+    '2 76561198000000003 "Bob" "Spam" 1893456000\n',
   );
   assert.equal(bans.length, 2);
   assert.equal(bans[0].nickname, "Alice Player");
