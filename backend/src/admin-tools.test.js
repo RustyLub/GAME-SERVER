@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { generatePublicId, isPublicId, parseOwnerIds, clientIp, validatePromoInput, promoPrice, promoProblem, sanitizeSiteContent, createRateLimiter, cleanReason } from "./admin-tools.js";
+import { generatePublicId, isPublicId, parseOwnerIds, clientIp, validatePromoInput, promoPrice, promoProblem, sanitizeSiteContent, createRateLimiter, createFirestoreRateLimiter, cleanReason } from "./admin-tools.js";
 
 test("public ids are 32 characters with 8 digits and 24 letters", () => {
   const seen = new Set();
@@ -23,8 +23,16 @@ test("owner ids accept only 17-digit SteamIDs", () => {
   assert.deepEqual([...parseOwnerIds("76561198000000000, abc;76561198000000001 123")], ["76561198000000000", "76561198000000001"]);
 });
 
-test("client ip prefers proxy headers and rejects junk", () => {
-  assert.equal(clientIp({ headers: { "x-forwarded-for": "203.0.113.7, 10.0.0.1" }, socket: {} }), "203.0.113.7");
+test("client ip ignores untrusted forwarding headers", () => {
+  assert.equal(clientIp({
+    ip: "203.0.113.7",
+    headers: {
+      "true-client-ip": "198.51.100.9",
+      "cf-connecting-ip": "198.51.100.8",
+      "x-forwarded-for": "198.51.100.7, 10.0.0.1",
+    },
+    socket: { remoteAddress: "10.0.0.1" },
+  }), "203.0.113.7");
   assert.equal(clientIp({ headers: { "x-forwarded-for": "not-an-ip" }, socket: { remoteAddress: "::ffff:198.51.100.2" } }), "198.51.100.2");
 });
 
@@ -68,6 +76,44 @@ test("site content is cleaned and unsafe links are dropped", () => {
   assert.equal(clean.news[0].date, "2026-12-15");
   assert.equal(sanitizeSiteContent({ banner: { url: "/store" } }).banner.url, "/store");
   assert.equal(sanitizeSiteContent({ banner: { url: "//evil.example" } }).banner.url, "");
+});
+
+test("Firestore rate limiter shares a sliding window and rejects empty keys", async () => {
+  const documents = new Map();
+  const db = {
+    collection(name) {
+      return {
+        doc(id) {
+          const key = name + "/" + id;
+          return { key };
+        },
+      };
+    },
+    async runTransaction(callback) {
+      const writes = [];
+      const transaction = {
+        async get(ref) {
+          const data = documents.get(ref.key);
+          return { exists: Boolean(data), data: () => data };
+        },
+        set(ref, data) { writes.push([ref.key, data]); },
+      };
+      const result = await callback(transaction);
+      for (const [key, value] of writes) documents.set(key, value);
+      return result;
+    },
+  };
+  let now = 1_000;
+  const allow = createFirestoreRateLimiter({
+    db, collection: "steamAuthRateLimits", windowMs: 60_000, max: 2, now: () => now,
+  });
+  assert.equal(await allow("203.0.113.7"), true);
+  assert.equal(await allow("203.0.113.7"), true);
+  assert.equal(await allow("203.0.113.7"), false);
+  assert.equal(await allow("203.0.113.8"), true);
+  now += 60_001;
+  assert.equal(await allow("203.0.113.7"), true);
+  assert.equal(await allow(""), false);
 });
 
 test("rate limiter blocks after the limit", () => {
