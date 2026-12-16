@@ -30,6 +30,7 @@ async function setup() {
   await seed(PLAYER, { displayName: "Alice" }, 3000);
 
   const app = express();
+  app.set("trust proxy", 1);
   app.use(express.json());
   registerAdminRoutes({
     app, db, auth, FieldValue, Timestamp,
@@ -388,7 +389,7 @@ test("public site resolver maps the secondary Rusty.Lub domain to the primary CM
   const t = await setup();
   try {
     await t.call(ADMIN, "GET", "/cms/pages", undefined, "rusty-lub-online");
-    const response = await fetch(t.base + "/public/site", { headers: { Host: "rusty-lub.ru" } });
+    const response = await fetch(t.base + "/public/site", { headers: { "X-Forwarded-Host": "rusty-lub.ru" } });
     assert.equal(response.status, 200);
     const result = await response.json();
     assert.equal(result.site.id, "rusty-lub-online");
