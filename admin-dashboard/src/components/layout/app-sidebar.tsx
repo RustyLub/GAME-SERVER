@@ -5,14 +5,17 @@ import { NavGroup } from './nav-group'
 import { NavUser } from './nav-user'
 import { TeamSwitcher } from './team-switcher'
 
-export function AppSidebar() {
+const ownerOnly = ['/vip', '/orders', '/audit', '/wipes']
+export function AppSidebar({ role }: { role: 'owner' | 'admin' }) {
   const { collapsible, variant } = useLayout()
+  const groups = sidebarData.navGroups.map(group => ({
+    ...group,
+    items: group.items.filter(item => role === 'owner' || !ownerOnly.includes(item.url)),
+  }))
   return (
     <Sidebar collapsible={collapsible} variant={variant}>
       <SidebarHeader><TeamSwitcher teams={sidebarData.teams} /></SidebarHeader>
-      <SidebarContent>
-        {sidebarData.navGroups.map((props) => <NavGroup key={props.title} {...props} />)}
-      </SidebarContent>
+      <SidebarContent>{groups.map(props => <NavGroup key={props.title} {...props} />)}</SidebarContent>
       <SidebarFooter><NavUser /></SidebarFooter>
       <SidebarRail />
     </Sidebar>

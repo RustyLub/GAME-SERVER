@@ -17,5 +17,10 @@ export const Route = createFileRoute('/_authenticated')({
       throw error
     }
   },
-  component: AuthenticatedLayout,
+  component: AuthenticatedRouteLayout,
 })
+
+function AuthenticatedRouteLayout() {
+  const { me } = Route.useRouteContext()
+  return <AuthenticatedLayout role={me.role} />
+}

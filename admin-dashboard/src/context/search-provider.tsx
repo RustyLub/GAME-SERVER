@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { CommandMenu } from '@/components/command-menu'
 
+type AdminRole = 'owner' | 'admin'
 type SearchContextType = {
   open: boolean
   setOpen: React.Dispatch<React.SetStateAction<boolean>>
@@ -9,17 +10,18 @@ type SearchContextType = {
 const SearchContext = createContext<SearchContextType | null>(null)
 
 type SearchProviderProps = {
+  role: AdminRole
   children: React.ReactNode
 }
 
-export function SearchProvider({ children }: SearchProviderProps) {
+export function SearchProvider({ role, children }: SearchProviderProps) {
   const [open, setOpen] = useState(false)
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.key === 'k' && (e.metaKey || e.ctrlKey)) {
         e.preventDefault()
-        setOpen((open) => !open)
+        setOpen(value => !value)
       }
     }
     document.addEventListener('keydown', down)
@@ -29,7 +31,7 @@ export function SearchProvider({ children }: SearchProviderProps) {
   return (
     <SearchContext value={{ open, setOpen }}>
       {children}
-      <CommandMenu />
+      <CommandMenu role={role} />
     </SearchContext>
   )
 }
@@ -37,10 +39,6 @@ export function SearchProvider({ children }: SearchProviderProps) {
 // eslint-disable-next-line react-refresh/only-export-components
 export const useSearch = () => {
   const searchContext = useContext(SearchContext)
-
-  if (!searchContext) {
-    throw new Error('useSearch has to be used within SearchProvider')
-  }
-
+  if (!searchContext) throw new Error('useSearch has to be used within SearchProvider')
   return searchContext
 }
