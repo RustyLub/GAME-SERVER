@@ -89,10 +89,22 @@ const firebaseCredentialPath = process.env.GOOGLE_APPLICATION_CREDENTIALS?.trim(
 if (process.env.NODE_ENV === "production" && !firebaseCredentialPath) {
   throw new Error("Production requires GOOGLE_APPLICATION_CREDENTIALS pointing to the Firebase service-account JSON file.");
 }
+const firebaseServiceAccount = firebaseCredentialPath
+  ? JSON.parse(readFileSync(firebaseCredentialPath, "utf8"))
+  : null;
+// Prefer a dedicated secret; otherwise derive the HMAC key from the mounted
+// service-account private key. It stays stable across service restarts and is
+// never sent to Firestore or to the browser.
+const RATE_LIMIT_HASH_SECRET = process.env.RATE_LIMIT_HASH_SECRET?.trim() ||
+  firebaseServiceAccount?.private_key ||
+  (process.env.NODE_ENV === "production" ? "" : FIREBASE_PROJECT_ID + "-local-test-only-rate-limit-key");
+if (RATE_LIMIT_HASH_SECRET.length < 32) {
+  throw new Error("A stable 32-character rate-limit HMAC secret is required.");
+}
 
 if (!getApps().length) {
-  const firebaseCredential = firebaseCredentialPath
-    ? cert(JSON.parse(readFileSync(firebaseCredentialPath, "utf8")))
+  const firebaseCredential = firebaseServiceAccount
+    ? cert(firebaseServiceAccount)
     : applicationDefault();
   initializeApp({
     credential: firebaseCredential,
@@ -113,6 +125,7 @@ const steamAuthStartAllowed = createFirestoreRateLimiter({
   collection: "steamAuthRateLimits",
   windowMs: 10 * 60 * 1000,
   max: 10,
+  hashKey: RATE_LIMIT_HASH_SECRET,
 });
 
 app.disable("x-powered-by");
@@ -444,7 +457,7 @@ async function authenticatedSteamUid(req, allowFormToken = false) {
     const match = /^Bearer\s+(.+)$/i.exec(authorization);
     const token = match?.[1] || (allowFormToken && typeof req.body?.idToken === "string" ? req.body.idToken : "");
     if (!token) throw new Error("unauthorized");
-    const decoded = await auth.verifyIdToken(token);
+    const decoded = await auth.verifyIdToken(token, true);
     if (!/^steam_\d{17}$/.test(decoded.uid)) throw new Error("unauthorized");
     if (await getActiveBan(db, decoded.uid)) throw new Error("banned");
     return decoded.uid;
@@ -1965,6 +1978,7 @@ const promoCheckAllowed = createFirestoreRateLimiter({
   collection: "promoCheckRateLimits",
   windowMs: 60_000,
   max: 15,
+  hashKey: RATE_LIMIT_HASH_SECRET,
 });
 
 // Shows the discounted price for a code. It does not use the code up.
