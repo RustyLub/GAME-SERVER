@@ -131,7 +131,7 @@ test("returns only the RCON response matching the generated identifier", async (
   }
   globalThis.WebSocket = RespondingWebSocket;
   try {
-    assert.equal(await sendRconCommand("serverinfo"), "serverinfo response");
+    assert.equal(await sendRconCommand("say test"), "serverinfo response");
   } finally {
     if (previous) Object.defineProperty(globalThis, "WebSocket", previous);
     else delete globalThis.WebSocket;
@@ -164,7 +164,7 @@ test("rejects an RCON request when WebSocket closes before returning a response"
   process.env.RCON_PASSWORD = "test-password";
   globalThis.WebSocket = ClosingWebSocket;
   try {
-    const pending = sendRconCommand("serverinfo");
+    const pending = sendRconCommand("say test");
     await Promise.resolve();
     ClosingWebSocket.instance.close();
     await assert.rejects(pending, /RCON connection closed before a response/);
