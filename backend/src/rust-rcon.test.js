@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   escapeRconArgument, isValidBanDuration, isValidSteamId64, normalizeModerationReason,
-  normalizeRustPlayerList, normalizeRustServerInfo, renderMuteCommand, stripRconAddressPort,
+  normalizeRustBanList, normalizeRustPlayerList, normalizeRustServerInfo, renderMuteCommand, stripRconAddressPort,
 } from "./rust-rcon.js";
 
 const PLAYER = "76561198000000002";
@@ -65,4 +65,24 @@ test("mute command templates substitute validated values and require duration su
   assert.throws(() => renderMuteCommand("mute {steamId64}; quit", {
     steamId64: PLAYER, reason: "test", durationSeconds: 0,
   }), /not configured safely/);
+});
+
+
+test("parses structured banlistex output", () => {
+  const bans = normalizeRustBanList([
+    { Index: 1, SteamID: PLAYER, Username: "Alice", Reason: "Cheating", Expiry: 1893456000 },
+    { Index: 2, SteamID: "76561198000000003", Username: "Bob", Reason: "Permanent", Permanent: true },
+  ]);
+  assert.equal(bans.length, 2);
+  assert.equal(bans[0].nickname, "Alice");
+  assert.equal(bans[0].reason, "Cheating");
+  assert.equal(bans[0].permanent, false);
+  assert.equal(bans[1].permanent, true);
+});
+
+test("parses text banlistex output", () => {
+  const bans = normalizeRustBanList("1. " + PLAYER + " (Alice) Cheating - Permanent\\n");
+  assert.equal(bans.length, 1);
+  assert.equal(bans[0].nickname, "Alice");
+  assert.equal(bans[0].permanent, true);
 });
