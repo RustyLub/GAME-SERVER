@@ -57,6 +57,7 @@ export function createFakeDb() {
           if (op === "==") return actual === value;
           if (actual === undefined) return false;
           if (op === ">") return compare(actual, value) > 0;
+          if (op === ">=") return compare(actual, value) >= 0;
           if (op === "<") return compare(actual, value) < 0;
           if (op === "in") return value.includes(actual);
           throw new Error("unsupported op " + op);
