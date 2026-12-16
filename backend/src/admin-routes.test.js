@@ -415,7 +415,9 @@ test("moderator RBAC is limited to viewing and moderating regular users", async 
     const users = await t.call(MODERATOR, "GET", "/cms/users");
     assert.equal(users.status, 200);
     assert.deepEqual(users.body.users.map((user) => user.uid), ["steam_" + PLAYER]);
-    assert.equal((await t.call(MODERATOR, "GET", "/cms/users/steam_" + PLAYER)).status, 200);
+    const profile = await t.call(MODERATOR, "GET", "/cms/users/steam_" + PLAYER);
+    assert.equal(profile.status, 200);
+    assert.deepEqual(profile.body.orders, []);
     assert.equal((await t.call(MODERATOR, "GET", "/cms/users/steam_" + ADMIN)).status, 403);
     assert.equal((await t.call(MODERATOR, "GET", "/cms/overview")).status, 403);
     assert.equal((await t.call(MODERATOR, "GET", "/cms/settings")).status, 403);
