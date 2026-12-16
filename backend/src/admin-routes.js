@@ -644,14 +644,30 @@ export function registerAdminRoutes({
     return "";
   };
   const sanitizePublicHtml = (input) => {
-    let html = String(input || "").slice(0, 30000);
-    html = html.replace(/<!--[\s\S]*?-->/g, "");
-    html = html.replace(/<(script|style|iframe|object|embed|form|input|button|meta|link|base|svg|math)[^>]*>[\s\S]*?<\/\1\s*>/gi, "");
-    html = html.replace(/<(script|style|iframe|object|embed|form|input|button|meta|link|base|svg|math)\b[^>]*\/?\s*>/gi, "");
-    html = html.replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
-    html = html.replace(/\s+(href|src|action|formaction)\s*=\s*(["'])\s*javascript:[\s\S]*?\2/gi, "");
-    html = html.replace(/\s+style\s*=\s*(["'])[^"']*\1/gi, "");
-    return html;
+    const allowedTags = new Set(["a", "p", "div", "span", "h1", "h2", "h3", "h4", "h5", "h6", "strong", "b", "em", "i", "u", "blockquote", "ul", "ol", "li", "br", "hr", "pre", "code", "table", "thead", "tbody", "tr", "th", "td", "img"]);
+    const voidTags = new Set(["br", "hr", "img"]);
+    const html = String(input || "").slice(0, 30000).replace(/<!--[\s\S]*?-->/g, "");
+    return html.replace(/<\/?([a-z][a-z0-9-]*)\b([^>]*)>/gi, (tagText, rawName, rawAttributes) => {
+      const name = String(rawName).toLowerCase();
+      if (!allowedTags.has(name)) return "";
+      if (tagText.startsWith("</")) return voidTags.has(name) ? "" : "</" + name + ">";
+      const attributes = [];
+      String(rawAttributes || "").replace(/([a-z][a-z0-9-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi, (_match, rawKey, doubleValue, singleValue, bareValue) => {
+        const key = String(rawKey).toLowerCase();
+        const value = doubleValue ?? singleValue ?? bareValue ?? "";
+        if (key === "title" || key === "alt" || key === "class") attributes.push(key + '="' + cleanText(value, 240).replace(/&/g, "&amp;").replace(/"/g, "&quot;") + '"');
+        else if (["width", "height", "colspan", "rowspan"].includes(key) && /^\d{1,4}$/.test(value)) attributes.push(key + '="' + value + '"');
+        else if (name === "a" && key === "href") {
+          const safe = safePublicUrl(value);
+          if (safe) attributes.push('href="' + safe.replace(/&/g, "&amp;").replace(/"/g, "&quot;") + '"');
+        } else if (name === "img" && key === "src") {
+          const safe = safePublicUrl(value, true);
+          if (safe) attributes.push('src="' + safe.replace(/&/g, "&amp;").replace(/"/g, "&quot;") + '"');
+        }
+        return "";
+      });
+      return "<" + name + (attributes.length ? " " + attributes.join(" ") : "") + (voidTags.has(name) ? ">" : ">");
+    });
   };
   const defaultSettings = () => ({
     seo: { title: "", description: "", keywords: "", ogTitle: "", ogDescription: "", ogImage: "", favicon: "" },
