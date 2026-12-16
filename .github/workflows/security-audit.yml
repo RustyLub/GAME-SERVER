@@ -103,11 +103,11 @@ jobs:
           # Keep the requested auto command as the first attempt. Semgrep currently
           # refuses auto mode when telemetry is explicitly disabled, so use explicit
           # security packs as a privacy-preserving fallback.
-          semgrep --config=auto --metrics=off --json . > security-results/semgrep-auto.raw.json 2> security-results/semgrep-auto.log
+          semgrep --config=auto --metrics=off --json --exclude security-results . > security-results/semgrep-auto.raw.json 2> security-results/semgrep-auto.log
           auto_status=$?
           if [ "$auto_status" -eq 2 ] && grep -q "Cannot create auto config when metrics are off" security-results/semgrep-auto.log; then
             echo "Semgrep auto mode requires metrics; retrying with explicit rulesets and metrics disabled." | tee security-results/semgrep.log
-            semgrep --config=p/security-audit --config=p/secrets --metrics=off --json . > security-results/semgrep.raw.json 2>> security-results/semgrep.log
+            semgrep --config=p/security-audit --config=p/secrets --metrics=off --json --exclude security-results . > security-results/semgrep.raw.json 2>> security-results/semgrep.log
             status=$?
           else
             mv security-results/semgrep-auto.raw.json security-results/semgrep.raw.json
