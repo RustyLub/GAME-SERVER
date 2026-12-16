@@ -229,7 +229,7 @@ export function VipPage() {
   }
   const vipStatus=(row:VipUser)=>{
     const expiresAt=row.expiresAt||row.vipExpiresAt
-    const active=row.vipActive??(row.vipPermanent===true||(row.vipStatus==='active'&&(!expiresAt||Date.parse(expiresAt)>Date.now())))
+    const active=row.vipActive??(row.vipStatus==='active'&&(row.vipPermanent===true||(!expiresAt||Date.parse(expiresAt)>Date.now())))
     if(row.vipPermanent&&row.vipStatus==='active')return <span className='badge bg-success-lt'>VIP Queue Pass активен · навсегда</span>
     if(active)return <div className='d-flex flex-column align-items-start gap-1'><span className='badge bg-success-lt'>VIP Queue Pass активен</span><span className='small text-secondary'>Действует до {date(expiresAt)}</span><span className='small text-secondary'>Осталось: {remaining(row.vipRemainingMs??(expiresAt?Date.parse(expiresAt)-Date.now():null))}</span></div>
     if(row.vipStatus==='expired'||(row.vipStatus!=='revoked'&&row.vipStatus!=='revoke_pending'&&expiresAt&&Date.parse(expiresAt)<=Date.now()))return <span className='badge bg-secondary-lt'>Истёк</span>
