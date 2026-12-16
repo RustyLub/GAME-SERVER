@@ -74,7 +74,7 @@ const RCON_HOST = process.env.RCON_HOST?.trim() || "";
 const RCON_PORT = Number(process.env.RCON_PORT || 0);
 const RUST_QUERY_PORT = Number(process.env.RUST_QUERY_PORT || (RCON_PORT > 1 ? RCON_PORT - 1 : 0));
 const RCON_PROTOCOL = process.env.RCON_PROTOCOL?.trim() || "wss";
-const RCON_PASSWORD = process.env.RCON_PASSWORD || "";
+const RCON_PASSWORD = process.env.RCON_PASSWORD || "";\nconst RCON_MUTE_COMMAND_TEMPLATE = process.env.RCON_MUTE_COMMAND_TEMPLATE?.trim() || "mute {steamId64}";\nconst RCON_UNMUTE_COMMAND_TEMPLATE = process.env.RCON_UNMUTE_COMMAND_TEMPLATE?.trim() || "unmute {steamId64}";
 const PLATEGA_API_BASE = process.env.PLATEGA_API_BASE?.trim() || "https://api.eu.payplatform.cc";
 const PLATEGA_MERCHANT_ID = process.env.PLATEGA_MERCHANT_ID?.trim() || "";
 const PLATEGA_SECRET = process.env.PLATEGA_SECRET || "";
@@ -619,14 +619,7 @@ async function queryRustServerInfo(timeoutMs = 4500) {
   });
 }
 
-async function sendRconCommand(command, timeoutMs = 5000) {
-  // Game availability is checked through the dedicated UDP query port, not RCON.
-  // Rust WebRCON is commonly plain ws://; requiring wss:// here falsely marks
-  // healthy game servers offline when no TLS-terminating proxy is configured.
-  if (command === "serverinfo") {
-    const info = await queryRustServerInfo(timeoutMs);
-    return JSON.stringify({ Players: info.players, MaxPlayers: info.maxPlayers });
-  }
+async function sendWebRconCommand(command, timeoutMs = 5000) {
   if (!RCON_HOST || !Number.isInteger(RCON_PORT) || RCON_PORT < 1 || !RCON_PASSWORD || !["ws", "wss"].includes(RCON_PROTOCOL)) {
     throw new Error("RCON is not configured");
   }
@@ -647,7 +640,7 @@ async function sendRconCommand(command, timeoutMs = 5000) {
     };
     timer = setTimeout(() => finish(new Error("RCON command timed out")), timeoutMs);
     socket.addEventListener("open", () => {
-      socket.send(JSON.stringify({ Identifier: identifier, Message: command, Name: "Rusty.Lub" }));
+      socket.send(JSON.stringify({ Identifier: identifier, Message: command, Name: "WebRcon" }));
     }, { once: true });
     socket.addEventListener("message", (event) => {
       try {
@@ -662,6 +655,16 @@ async function sendRconCommand(command, timeoutMs = 5000) {
       finish(new Error("RCON connection closed before a response"));
     }, { once: true });
   });
+}
+
+async function sendRconCommand(command, timeoutMs = 5000) {
+  // Public availability checks use the dedicated UDP query port; management
+  // operations always use the authenticated Rust WebRCON WebSocket.
+  if (command === "serverinfo") {
+    const info = await queryRustServerInfo(timeoutMs);
+    return JSON.stringify({ Players: info.players, MaxPlayers: info.maxPlayers });
+  }
+  return sendWebRconCommand(command, timeoutMs);
 }
 
 function parseRustServerInfo(message) {
@@ -2608,7 +2611,7 @@ app.post("/internal/vip/reconcile", async (req, res) => {
 
 registerAdminRoutes({
   app, db, auth, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
-  ownerIds: CMS_OWNER_IDS, sendRconCommand,
+  ownerIds: CMS_OWNER_IDS, sendRconCommand, sendWebRconCommand,\n  muteCommandTemplate: RCON_MUTE_COMMAND_TEMPLATE, unmuteCommandTemplate: RCON_UNMUTE_COMMAND_TEMPLATE,
   ensurePublicId: (uid) => ensurePublicId(db, FieldValue, uid),
   status: {
     vipCheckout: isVipCheckoutEnabled(), rcon: !!(RCON_HOST && RCON_PASSWORD), steamApiKey: !!STEAM_API_KEY,
@@ -2633,4 +2636,4 @@ if (process.env.NODE_ENV !== "test") {
   });
 }
 
-export { parseSteamCommunityXml, app, parseCookies, sha256, steamIdFromClaim, buildSteamOpenIdUrl, verifySteamAssertion, buildDiscordAuthorizeUrl, parseRustServerInfo, sendRconCommand, processVipQueueWorker, isVipCheckoutEnabled, isVipSchedulerRequest, requestFrontendOrigin };
+export { parseSteamCommunityXml, app, parseCookies, sha256, steamIdFromClaim, buildSteamOpenIdUrl, verifySteamAssertion, buildDiscordAuthorizeUrl, parseRustServerInfo, sendRconCommand, sendWebRconCommand, processVipQueueWorker, isVipCheckoutEnabled, isVipSchedulerRequest, requestFrontendOrigin };
