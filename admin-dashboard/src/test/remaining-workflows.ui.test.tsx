@@ -69,7 +69,7 @@ describe('Page builder remaining workflows', () => {
     render(<PagesPage />)
     expect(await screen.findByText('Rules')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Добавить секцию' }))
+    await user.click(await screen.findByRole('button', { name: 'Добавить секцию' }))
     const addDialog = screen.getByRole('dialog', { name: 'Новая секция' })
     await user.clear(within(addDialog).getAllByRole('textbox')[0])
     await user.type(within(addDialog).getAllByRole('textbox')[0], 'New section')
@@ -228,8 +228,9 @@ describe('Multi-site manager', () => {
       }
       return {} as never
     })
-    render(<SiteManager role="owner" />)
-    const dropdown = await screen.findByRole('button', { name: /Main/ })
+const { container } = render(<SiteManager role="owner" />)
+    const dropdown = container.querySelector('.dropdown-toggle') as HTMLButtonElement
+    await waitFor(() => expect(dropdown).toHaveTextContent('Main'))
     await user.click(dropdown)
     const item = screen.getByText('Secondary').closest<HTMLElement>('.dropdown-item')!
     await user.click(within(item).getByRole('button', { name: 'Изменить' }))
@@ -240,7 +241,7 @@ describe('Multi-site manager', () => {
     await waitFor(() => expect(api).toHaveBeenCalledWith('/cms/sites/site-b', { method: 'PATCH', body: { domain: 'new.example.com', name: 'Secondary' } }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: /Main/ }))
+    await user.click(dropdown)
     await user.click(within(screen.getByText('Secondary').closest<HTMLElement>('.dropdown-item')!).getByRole('button', { name: /Secondary/ }))
     expect(state.setActiveSiteId).toHaveBeenCalledWith('site-b')
     await user.click(screen.getByRole('button', { name: /Main/ }))
