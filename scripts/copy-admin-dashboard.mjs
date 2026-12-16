@@ -26,7 +26,7 @@ const fallbackScript = `
 })();
 </script>`;
 if (!html404.includes("adminPath=")) {
-  html404 = html404.replace("</body>", fallbackScript + "\\n</body>");
+  html404 = html404.replace("</body>", fallbackScript + "\n</body>");
   await fs.writeFile(root404, html404);
 }
 console.log("Admin dashboard copied to dist/admin-v2 with nested-route fallback.");
