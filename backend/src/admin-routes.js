@@ -298,7 +298,36 @@ export function registerAdminRoutes({
       .filter((promo) => promo.active && (!promo.expiresAt || new Date(promo.expiresAt).getTime() > nowMs)).slice(0, 8);
     const latestWipeDoc = wipes.slice().sort((a, b) => toMillis(b.data().createdAt || b.data().wipedAt) - toMillis(a.data().createdAt || a.data().wipedAt))[0];
     const latestWipe = latestWipeDoc?.data() || null;
-    const rustStatus = status && typeof status === "object" ? status : {};
+    // Report live dependency checks, not configuration flags. The previous
+    // implementation passed static config into this field, which made Rust and
+    // Steam permanently appear as "unknown" and Firestore always appear online.
+    const [firestoreProbe, rustProbe, steamProbe] = await Promise.allSettled([
+      db.collection("users").limit(1).get(),
+      sendRconCommand("serverinfo", 4500).then((raw) => {
+        const info = typeof raw === "string" ? JSON.parse(raw) : raw;
+        const players = Number(info?.Players ?? info?.players);
+        const maxPlayers = Number(info?.MaxPlayers ?? info?.maxPlayers ?? info?.maxplayers);
+        if (!Number.isInteger(players) || players < 0 ||
+            !Number.isInteger(maxPlayers) || maxPlayers < 1 || players > maxPlayers) {
+          throw new Error("Invalid Rust serverinfo response");
+        }
+        return { players, maxPlayers, status: "online" };
+      }),
+      process.env.NODE_ENV === "test"
+        ? Promise.resolve(null)
+        : fetch("https://steamcommunity.com/openid/login", { signal: AbortSignal.timeout(4000) })
+            .then((response) => {
+              if (!response.ok) throw new Error("Steam OpenID returned HTTP " + response.status);
+              return true;
+            }),
+    ]);
+    const rustStatus = rustProbe.status === "fulfilled" ? rustProbe.value : { status: "offline" };
+    const services = {
+      backend: "online",
+      firestore: firestoreProbe.status === "fulfilled" ? "online" : "offline",
+      steamAuth: steamProbe.status === "fulfilled" ? (steamProbe.value === null ? "unknown" : "online") : "offline",
+      rust: rustStatus.status,
+    };
     const settings = settingsSnapshot.data() || {};
     const result = {
       recentUsers, recentOrders, recentActivity, siteId,
@@ -316,16 +345,17 @@ export function registerAdminRoutes({
       },
       deliveryQueue,
       rust: {
-        available: Object.keys(rustStatus).length > 0,
-        online: rustStatus.online ?? rustStatus.players?.online ?? null,
-        players: rustStatus.players ?? null, slots: rustStatus.maxPlayers ?? rustStatus.slots ?? null,
-        fps: rustStatus.fps ?? null, status: rustStatus.status || null,
+        available: rustProbe.status === "fulfilled",
+        online: rustProbe.status === "fulfilled" ? rustStatus.players : null,
+        players: rustProbe.status === "fulfilled" ? rustStatus.players : null,
+        slots: rustProbe.status === "fulfilled" ? rustStatus.maxPlayers : null,
+        fps: null, status: rustStatus.status,
         lastWipeAt: iso(latestWipe?.wipedAt || latestWipe?.createdAt),
         nextWipeAt: iso(latestWipe?.nextWipeAt),
       },
       activePromos,
       maintenanceMode: settings.maintenanceMode === true,
-      services: { backend: "online", firestore: "online", steamAuth: status?.steamAuth || "unknown", rust: rustStatus.status || "unknown" },
+      services,
     };
 
     if (privileged) {
