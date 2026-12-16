@@ -14,6 +14,7 @@ import {
   isCheckoutLockActive,
   isValidVipRuntimeConfig,
   calculateVipPeriod,
+  restoreVipPeriod,
 } from "./payments.js";
 
 const steamId64 = "76561198000000000";
@@ -53,6 +54,16 @@ test("starts a new VIP period immediately when no valid active period remains", 
   assert.deepEqual(calculateVipPeriod(now - 1, now), {
     startsAtMs: now, endsAtMs: now + VIP_DURATION_MS,
   });
+});
+
+test("restores a disputed VIP period without granting extra days", () => {
+  const now = 1_800_000_000_000;
+  const originalStart = now - 2 * 24 * 60 * 60 * 1000;
+  const originalExpiry = originalStart + VIP_DURATION_MS;
+  assert.deepEqual(restoreVipPeriod(originalExpiry, originalStart, now), {
+    startsAtMs: originalStart, endsAtMs: originalExpiry,
+  });
+  assert.equal(restoreVipPeriod(now - 1, originalStart, now), null);
 });
 
 test("VIP Queue Pass duration is exactly ten days", () => {
