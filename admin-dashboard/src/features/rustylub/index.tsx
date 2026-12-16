@@ -261,19 +261,62 @@ export function ServerPage() {
   </PageFrame>
 }
 
-type WipeRow={wipeId:string;kind:'global'|'map'|string;label:string;startedAt:string|null}
+type WipeRow={wipeId:string;kind:'global'|'map'|string;label:string;startedAt:string|null;isCurrent:boolean}
 export function WipesPage() {
   const [rows,setRows]=useState<WipeRow[]>([])
   const [error,setError]=useState('')
-  const load=useCallback(async()=>{setError('');try{setRows((await apiFetch<{wipes:WipeRow[]}>('/public/player-stats/wipes')).wipes)}catch(e){setError(e instanceof ApiError&&e.status===403?'История вайпов доступна только владельцу проекта.':e instanceof Error?e.message:'Не удалось загрузить историю вайпов')}},[])
+  const [success,setSuccess]=useState('')
+  const [busy,setBusy]=useState(false)
+  const [form,setForm]=useState({label:'',kind:'map' as 'global'|'map'})
+  const [editing,setEditing]=useState<WipeRow|null>(null)
+  const [editForm,setEditForm]=useState({label:'',kind:'map' as 'global'|'map'})
+  const load=useCallback(async()=>{setError('');try{setRows((await apiFetch<{wipes:WipeRow[]}>('/cms/wipes')).wipes)}catch(e){setError(e instanceof ApiError&&e.status===403?'Управление историей вайпов доступно только владельцу проекта.':e instanceof Error?e.message:'Не удалось загрузить историю вайпов')}},[])
   useEffect(()=>{void load()},[load])
-  return <PageFrame title='История вайпов' description='История глобальных и обычных вайпов из статистики Rust.' refresh={()=>void load()}>
+  async function create(event:FormEvent){
+    event.preventDefault();setBusy(true);setError('');setSuccess('')
+    try{await apiFetch('/cms/wipes',{method:'POST',body:form});setForm({label:'',kind:'map'});setSuccess('Новый вайп создан и назначен текущим.');await load()}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось создать вайп')}finally{setBusy(false)}
+  }
+  function openEdit(row:WipeRow){setEditing(row);setEditForm({label:row.label,kind:row.kind==='global'?'global':'map'});setError('');setSuccess('')}
+  async function saveEdit(event:FormEvent){
+    event.preventDefault();if(!editing)return;setBusy(true);setError('');setSuccess('')
+    try{await apiFetch('/cms/wipes/'+encodeURIComponent(editing.wipeId),{method:'PATCH',body:editForm});setEditing(null);setSuccess('Запись вайпа обновлена.');await load()}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось изменить вайп')}finally{setBusy(false)}
+  }
+  async function remove(row:WipeRow){
+    if(row.isCurrent||!window.confirm('Удалить запись вайпа «'+row.label+'» и связанные записи статистики игроков?'))return
+    setBusy(true);setError('');setSuccess('')
+    try{await apiFetch('/cms/wipes/'+encodeURIComponent(row.wipeId),{method:'DELETE'});setSuccess('Запись вайпа и связанная статистика удалены.');await load()}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось удалить вайп')}finally{setBusy(false)}
+  }
+  return <PageFrame title='История вайпов' description='Управление периодами статистики Rust. Текущий вайп защищён от удаления.' refresh={()=>void load()}>
     <ErrorText value={error}/>
-    <Card><CardHeader><CardTitle>Последние вайпы</CardTitle><CardDescription>Сохранённые периоды статистики. Текущий период не показывается в архиве.</CardDescription></CardHeader>
-      <CardContent><div className='overflow-x-auto'><Table><TableHeader><TableRow><TableHead>Название</TableHead><TableHead>Тип</TableHead><TableHead>Дата начала</TableHead><TableHead>ID</TableHead></TableRow></TableHeader>
-        <TableBody>{rows.map(row=><TableRow key={row.wipeId}><TableCell className='font-medium'>{row.label}</TableCell><TableCell><Badge variant={row.kind==='global'?'default':'secondary'}>{row.kind==='global'?'Глобальный':'Карта'}</Badge></TableCell><TableCell>{date(row.startedAt)}</TableCell><TableCell className='font-mono text-xs'>{row.wipeId}</TableCell></TableRow>)}
-        {!rows.length&&<TableRow><TableCell colSpan={4} className='py-8 text-center text-muted-foreground'>Архив вайпов пуст.</TableCell></TableRow>}</TableBody></Table></div>
+    {success&&<div role='status' className='alert alert-success'>{success}</div>}
+    <Card><CardHeader><CardTitle>Создать вайп</CardTitle><CardDescription>Новый период станет текущим; предыдущий останется в архиве.</CardDescription></CardHeader>
+      <CardContent><form onSubmit={create} className='grid gap-3 sm:grid-cols-[1fr_220px_auto]'>
+        <Input aria-label='Название вайпа' placeholder='Название вайпа' value={form.label} onChange={e=>setForm({...form,label:e.target.value})} required maxLength={120}/>
+        <select aria-label='Тип вайпа' className='form-select' value={form.kind} onChange={e=>setForm({...form,kind:e.target.value as 'global'|'map'})}><option value='map'>Карта</option><option value='global'>Глобальный</option></select>
+        <Button type='submit' disabled={busy||!form.label.trim()}><Plus/> Создать вайп</Button>
+      </form></CardContent>
+    </Card>
+    <Card><CardHeader><CardTitle>Записи вайпов</CardTitle><CardDescription>Удаление архивной записи также удаляет её подколлекцию статистики игроков. Текущий период нельзя удалить.</CardDescription></CardHeader>
+      <CardContent><div className='overflow-x-auto'><Table><TableHeader><TableRow><TableHead>Название</TableHead><TableHead>Тип</TableHead><TableHead>Дата начала</TableHead><TableHead>ID</TableHead><TableHead>Состояние</TableHead><TableHead className='text-right'>Действия</TableHead></TableRow></TableHeader>
+        <TableBody>{rows.map(row=><TableRow key={row.wipeId}><TableCell className='font-medium'>{row.label}</TableCell><TableCell><Badge variant={row.kind==='global'?'default':'secondary'}>{row.kind==='global'?'Глобальный':'Карта'}</Badge></TableCell><TableCell>{date(row.startedAt)}</TableCell><TableCell className='font-mono text-xs'>{row.wipeId}</TableCell><TableCell>{row.isCurrent?<Badge>Текущий</Badge>:<Badge variant='secondary'>Архив</Badge>}</TableCell><TableCell><div className='flex justify-end gap-1'><Button size='sm' variant='outline' disabled={busy} onClick={()=>openEdit(row)}>Изменить</Button><Button size='sm' variant='destructive' disabled={busy||row.isCurrent} onClick={()=>void remove(row)}><Trash2/></Button></div></TableCell></TableRow>)}
+        {!rows.length&&<TableRow><TableCell colSpan={6} className='py-8 text-center text-muted-foreground'>Записей вайпов пока нет.</TableCell></TableRow>}</TableBody></Table></div>
       </CardContent>
     </Card>
+    {editing&&<div className='modal modal-blur show d-block' role='presentation' onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setEditing(null)}}>
+      <div className='modal-dialog modal-dialog-centered' role='dialog' aria-modal='true' aria-labelledby='wipe-edit-title'>
+        <form className='modal-content' onSubmit={saveEdit}>
+          <div className='modal-header'><h3 id='wipe-edit-title' className='modal-title'>Изменить запись вайпа</h3><button type='button' className='btn-close' aria-label='Закрыть' disabled={busy} onClick={()=>setEditing(null)}/></div>
+          <div className='modal-body grid gap-3'>
+            <label className='form-label'>Название<Input value={editForm.label} onChange={e=>setEditForm({...editForm,label:e.target.value})} required maxLength={120}/></label>
+            <label className='form-label'>Тип<select className='form-select' value={editForm.kind} onChange={e=>setEditForm({...editForm,kind:e.target.value as 'global'|'map'})}><option value='map'>Карта</option><option value='global'>Глобальный</option></select></label>
+          </div>
+          <div className='modal-footer'><Button type='button' variant='outline' disabled={busy} onClick={()=>setEditing(null)}>Отмена</Button><Button type='submit' disabled={busy||!editForm.label.trim()}>{busy?'Сохранение…':'Сохранить'}</Button></div>
+        </form>
+      </div>
+    </div>}
   </PageFrame>
 }
+
