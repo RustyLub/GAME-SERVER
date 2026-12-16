@@ -9,7 +9,7 @@ export function createWebRconEventStream({
   let stopped = false;
 
   function push(type, message) {
-    const text = String(message || "").replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/g, "").trim();
+    const text = String(message || "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim();
     if (!text) return;
     events.push({ id: String(now()) + "-" + String(events.length), type, message: text.slice(0, 4000), at: new Date(now()).toISOString() });
     if (events.length > maxEvents) events.splice(0, events.length - maxEvents);
