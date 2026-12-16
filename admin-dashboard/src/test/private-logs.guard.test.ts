@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-const apiFetch = vi.fn()
+const { apiFetch } = vi.hoisted(() => ({ apiFetch: vi.fn() }))
 vi.mock('@/lib/api', () => ({ apiFetch }))
 vi.mock('@tanstack/react-router', () => ({
   createFileRoute: () => (options: unknown) => ({ options }),
