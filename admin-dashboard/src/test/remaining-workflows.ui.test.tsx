@@ -1,4 +1,3 @@
-import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -29,7 +28,7 @@ const player = {
   uid: 'player-1', steamId64: '76561198000000002', displayName: 'Player One',
   avatarUrl: null, profileUrl: 'https://steamcommunity.com', role: 'user',
   createdAt: null, lastIp: null, lastIpAt: null, banned: false,
-  activityPoints: 100, playtimeSeconds: 3600, unrewardedPlaytimeSec: 0, ban: null,
+  activityPoints: 100, playtimeSeconds: 3600, unrewardedPlaytimeSec: 0, ban: null as { reason: string; expiresAt: null; at: null } | null,
 }
 const playerDetail = { user: player, ips: [], orders: [] }
 const baseSettings = {
@@ -77,7 +76,7 @@ describe('Page builder remaining workflows', () => {
     await user.click(within(addDialog).getByRole('button', { name: 'Применить секцию' }))
     expect(await screen.findByText('New section')).toBeInTheDocument()
 
-    const intro = screen.getByText('Intro').closest('.card-sm')!
+    const intro = screen.getByText('Intro').closest<HTMLElement>('.card-sm')!
     await user.click(within(intro).getByRole('button', { name: 'Изменить' }))
     const editDialog = screen.getByRole('dialog', { name: 'Редактировать секцию' })
     await user.clear(within(editDialog).getAllByRole('textbox')[0])
@@ -88,7 +87,7 @@ describe('Page builder remaining workflows', () => {
     const visibility = screen.getAllByRole('checkbox', { name: 'Видимость секции' })[0]
     await user.click(visibility)
     expect(visibility).not.toBeChecked()
-    const editedRow = screen.getByText('Intro edited').closest('.card-sm')!
+    const editedRow = screen.getByText('Intro edited').closest<HTMLElement>('.card-sm')!
     await user.click(within(editedRow).getByRole('button', { name: 'Вниз' }))
     expect(screen.getAllByText(/Intro edited|Safe HTML|New section/)[0]).toBeInTheDocument()
 
@@ -105,8 +104,8 @@ describe('Page builder remaining workflows', () => {
     expect(await screen.findByText('Restored Rules')).toBeInTheDocument()
 
     window.confirm = vi.fn(() => true)
-    const safeRow = screen.getByText('Safe HTML').closest('.card-sm')!
-    await user.click(within(safeRow).getAllByRole('button').at(-1)!)
+    const safeRow = screen.getByText('Safe HTML').closest<HTMLElement>('.card-sm')!
+    await user.click(within(safeRow).getAllByRole('button')[within(safeRow).getAllByRole('button').length - 1])
     expect(screen.queryByText('Safe HTML')).not.toBeInTheDocument()
   })
 })
@@ -115,7 +114,7 @@ describe('Users moderation and points', () => {
   it('requires a ban reason, bans, unbans and adjusts activity points', async () => {
     const user = userEvent.setup()
     let current = { ...player }
-    api.mockImplementation(async (path: string, init?: { method?: string; body?: unknown }) => {
+    api.mockImplementation(async (path: string, _init?: { method?: string; body?: unknown }) => {
       if (path.startsWith('/cms/users?')) return { users: [current] } as never
       if (path === '/cms/me') return { role: 'owner', steamId64: '76561198000000001' } as never
       if (path === '/cms/users/player-1') return { ...playerDetail, user: current } as never
@@ -167,7 +166,7 @@ describe('Settings, integrations and backups', () => {
     expect(await screen.findByText('rl_test_secret')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Скопировать токен' }))
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('rl_test_secret')
-    const keyRow = screen.getByText('Automation').closest('.list-group-item')!
+    const keyRow = screen.getByText('Automation').closest<HTMLElement>('.list-group-item')!
     await user.click(within(keyRow).getByRole('button'))
     await waitFor(() => expect(api).toHaveBeenCalledWith('/cms/settings/api-keys/key-1', { method: 'DELETE' }))
 
@@ -175,7 +174,7 @@ describe('Settings, integrations and backups', () => {
     await user.type(screen.getByPlaceholderText('https://…'), 'https://example.com/build')
     await user.click(screen.getByRole('button', { name: 'Добавить' }))
     expect(screen.getByText('Build hook')).toBeInTheDocument()
-    const hook = screen.getByText('Build hook').closest('.list-group-item')!
+    const hook = screen.getByText('Build hook').closest<HTMLElement>('.list-group-item')!
     await user.click(within(hook).getByRole('button'))
     expect(screen.queryByText('Build hook')).not.toBeInTheDocument()
   })
@@ -187,7 +186,7 @@ describe('Settings, integrations and backups', () => {
     if (!URL.revokeObjectURL) Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() })
     const createUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test')
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
-    api.mockImplementation(async (path: string, init?: { method?: string }) => {
+    api.mockImplementation(async (path: string, _init?: { method?: string }) => {
       if (path === '/cms/settings') return { settings: baseSettings, apiKeys: [] } as never
       if (path === '/cms/backup/export') return { backup: { schemaVersion: 1, pages: [] } } as never
       if (path === '/cms/activity-points/season-reset') return { players: 12 } as never
@@ -232,7 +231,7 @@ describe('Multi-site manager', () => {
     render(<SiteManager role="owner" />)
     const dropdown = screen.getByRole('button', { name: /Main/ })
     await user.click(dropdown)
-    const item = screen.getByText('Secondary').closest('.dropdown-item')!
+    const item = screen.getByText('Secondary').closest<HTMLElement>('.dropdown-item')!
     await user.click(within(item).getByRole('button', { name: 'Изменить' }))
     const dialog = screen.getByRole('dialog', { name: 'Настройки сайта' })
     await user.clear(within(dialog).getByLabelText('Домен'))
@@ -242,10 +241,10 @@ describe('Multi-site manager', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /Main/ }))
-    await user.click(within(screen.getByText('Secondary').closest('.dropdown-item')!).getByRole('button', { name: /Secondary/ }))
+    await user.click(within(screen.getByText('Secondary').closest<HTMLElement>('.dropdown-item')!).getByRole('button', { name: /Secondary/ }))
     expect(state.setActiveSiteId).toHaveBeenCalledWith('site-b')
     await user.click(screen.getByRole('button', { name: /Main/ }))
-    const updatedItem = screen.getByText('Secondary').closest('.dropdown-item')!
+    const updatedItem = screen.getByText('Secondary').closest<HTMLElement>('.dropdown-item')!
     await user.click(within(updatedItem).getByRole('button', { name: 'Откл.' }))
     await waitFor(() => expect(api).toHaveBeenCalledWith('/cms/sites/site-b', { method: 'PATCH', body: { status: 'inactive' } }))
   })
