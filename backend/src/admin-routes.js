@@ -1015,6 +1015,7 @@ export function registerAdminRoutes({
     const steamId64 = String(req.params.steamId64 || "");
     if (!isValidSteamId64(steamId64)) return res.status(400).json({ error: "invalid_steam_id" });
     await executeWebRcon("unban " + steamId64, 7000);
+    await executeWebRcon("server.writecfg", 7000);
     await auditSite(context, context.siteId || "rusty-lub-online", "rust_player_unban", steamId64, {
       nickname: cleanText(req.body?.nickname, 64) || null,
       reason: normalizeModerationReason(req.body?.reason) || "Разбан через админ-панель",
@@ -1135,6 +1136,7 @@ export function registerAdminRoutes({
     const banCommand = "banid " + steamId64 + ' "' + escapeRconArgument(nickname) +
       '" "' + escapeRconArgument(reason) + '"' + duration;
     await executeWebRcon(banCommand, 7000);
+    await executeWebRcon("server.writecfg", 7000);
     await auditSite(context, context.siteId || "rusty-lub-online", "rust_player_ban", steamId64, {
       nickname, reason, durationSeconds, permanent: durationSeconds === 0,
     });
