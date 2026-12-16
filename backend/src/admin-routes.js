@@ -321,7 +321,7 @@ export function registerAdminRoutes({
       const logsRef = db.collection("cmsSites").doc(siteId).collection("privateAccessLogs");
       // Read a bounded set once and apply the five-minute window in memory.
       // This avoids relying on composite-index/query-emulator behavior for live counts.
-      const recentLogsSnapshot = await logsRef.orderBy("lastSeenAt", "desc").limit(2000).get();
+      const recentLogsSnapshot = await logsRef.limit(2000).get();
       const liveDocs = recentLogsSnapshot.docs.filter((doc) =>
         toMillis(doc.data().lastSeenAt) >= since5m.toMillis()
       ).slice(0, 1000);
