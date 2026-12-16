@@ -39,11 +39,12 @@ export function PromosPage() {
   const [rows, setRows] = useState<Promo[]>([])
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [canManage, setCanManage] = useState(false)
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState<Promo | null>(null)
   const [editForm, setEditForm] = useState({ code: '', type: 'percent' as Promo['type'], value: '10', maxUses: '100', note: '', expiresAt: '', active: true })
   const [form, setForm] = useState({ code: '', type: 'percent' as Promo['type'], value: '10', maxUses: '100', note: '', expiresAt: '' })
-  const load = useCallback(async () => { setError(''); try { setRows((await apiFetch<{promos:Promo[]}>('/cms/promos')).promos) } catch(e) { setError(e instanceof Error ? e.message : 'Не удалось загрузить промокоды') } }, [])
+  const load = useCallback(async () => { setError(''); try { setRows((await apiFetch<{promos:Promo[]}>('/cms/promos')).promos); setCanManage(true) } catch(e) { setCanManage(!(e instanceof ApiError && e.status === 403)); setRows([]); setError(e instanceof Error ? e.message : 'Не удалось загрузить промокоды') } }, [])
   useEffect(() => { void load() }, [load])
   function openEdit(row: Promo) {
     const expiry = row.expiresAt ? new Date(row.expiresAt) : null
@@ -100,7 +101,7 @@ export function PromosPage() {
   return <PageFrame title='Промокоды' description='Управление кодами, скидками, лимитами и сроками действия.' refresh={() => void load()}>
     <ErrorText value={error} />
     {success && <div role='status' className='alert alert-success'>{success}</div>}
-    <Card><CardHeader><CardTitle>Новый промокод</CardTitle><CardDescription>Ограничения и срок действия проверяются backend.</CardDescription></CardHeader>
+    {canManage && <Card><CardHeader><CardTitle>Новый промокод</CardTitle><CardDescription>Ограничения и срок действия проверяются backend.</CardDescription></CardHeader>
       <CardContent><form onSubmit={create} className='grid gap-3 sm:grid-cols-2 xl:grid-cols-3'>
         <Input placeholder='Код (например, RUSTY10)' value={form.code} onChange={e=>setForm({...form,code:e.target.value})} required />
         <select aria-label='Тип скидки' className='h-9 rounded-md border bg-background px-3 text-sm' value={form.type} onChange={e=>setForm({...form,type:e.target.value as Promo['type']})}><option value='percent'>Скидка, %</option><option value='fixed_price'>Фиксированная цена, ₽</option></select>
@@ -110,14 +111,14 @@ export function PromosPage() {
         <Input aria-label='Срок действия' type='datetime-local' value={form.expiresAt} onChange={e=>setForm({...form,expiresAt:e.target.value})} />
         <div className='sm:col-span-2 xl:col-span-3'><Button disabled={busy}><Plus /> Создать промокод</Button></div>
       </form></CardContent>
-    </Card>
+    </Card>}
     <Card><CardHeader><CardTitle>Существующие промокоды</CardTitle><CardDescription>Использованные коды нельзя удалить — их можно только отключить.</CardDescription></CardHeader>
-      <CardContent><div className='overflow-x-auto'><Table><TableHeader><TableRow><TableHead>Код</TableHead><TableHead>Условие</TableHead><TableHead>Использовано</TableHead><TableHead>Статус</TableHead><TableHead>Окончание</TableHead><TableHead className='text-right'>Действия</TableHead></TableRow></TableHeader>
-        <TableBody>{rows.map(row=><TableRow key={row.code}><TableCell className='font-mono font-semibold'>{row.code}</TableCell><TableCell>{row.type==='percent'?row.value+'%':'Цена '+row.value+' ₽'}</TableCell><TableCell>{row.usedCount}/{row.maxUses}</TableCell><TableCell><Badge variant={row.active?'default':'secondary'}>{row.active?'Активен':'Отключён'}</Badge></TableCell><TableCell>{date(row.expiresAt)}</TableCell><TableCell><div className='flex justify-end gap-1'><Button size='sm' variant='outline' disabled={busy} onClick={()=>openEdit(row)}>Изменить</Button><Button size='sm' variant='outline' disabled={busy} onClick={()=>void toggle(row)}><Power /></Button><Button size='sm' variant='destructive' disabled={busy||row.usedCount>0} onClick={()=>void remove(row)}><Trash2 /></Button></div></TableCell></TableRow>)}
+      <CardContent><div className='overflow-x-auto'><Table><TableHeader><TableRow><TableHead>Код</TableHead><TableHead>Условие</TableHead><TableHead>Использовано</TableHead><TableHead>Статус</TableHead><TableHead>Окончание</TableHead>{canManage && <TableHead className='text-right'>Действия</TableHead>}</TableRow></TableHeader>
+        <TableBody>{rows.map(row=><TableRow key={row.code}><TableCell className='font-mono font-semibold'>{row.code}</TableCell><TableCell>{row.type==='percent'?row.value+'%':'Цена '+row.value+' ₽'}</TableCell><TableCell>{row.usedCount}/{row.maxUses}</TableCell><TableCell><Badge variant={row.active?'default':'secondary'}>{row.active?'Активен':'Отключён'}</Badge></TableCell><TableCell>{date(row.expiresAt)}</TableCell>{canManage && <TableCell><div className='flex justify-end gap-1'><Button size='sm' variant='outline' disabled={busy} onClick={()=>openEdit(row)}>Изменить</Button><Button size='sm' variant='outline' disabled={busy} onClick={()=>void toggle(row)}><Power /></Button><Button size='sm' variant='destructive' disabled={busy||row.usedCount>0} onClick={()=>void remove(row)}><Trash2 /></Button></div></TableCell>}</TableRow>)}
         {!rows.length&&<TableRow><TableCell colSpan={6} className='py-8 text-center text-muted-foreground'>Промокодов пока нет.</TableCell></TableRow>}</TableBody>
       </Table></div></CardContent>
     </Card>
-    {editing && <div className='modal modal-blur show d-block' role='presentation' onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setEditing(null)}}>
+    {canManage && editing && <div className='modal modal-blur show d-block' role='presentation' onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setEditing(null)}}>
       <div className='modal-dialog modal-dialog-centered' role='dialog' aria-modal='true' aria-labelledby='promo-edit-title'>
         <form className='modal-content' onSubmit={saveEdit}>
           <div className='modal-header'><h3 id='promo-edit-title' className='modal-title'>Редактирование промокода</h3><button type='button' className='btn-close' aria-label='Закрыть' disabled={busy} onClick={()=>setEditing(null)}/></div>
@@ -266,11 +267,12 @@ export function WipesPage() {
   const [rows,setRows]=useState<WipeRow[]>([])
   const [error,setError]=useState('')
   const [success,setSuccess]=useState('')
+  const [canManage,setCanManage]=useState(false)
   const [busy,setBusy]=useState(false)
   const [form,setForm]=useState({label:'',kind:'map' as 'global'|'map'})
   const [editing,setEditing]=useState<WipeRow|null>(null)
   const [editForm,setEditForm]=useState({label:'',kind:'map' as 'global'|'map'})
-  const load=useCallback(async()=>{setError('');try{setRows((await apiFetch<{wipes:WipeRow[]}>('/cms/wipes')).wipes)}catch(e){setError(e instanceof ApiError&&e.status===403?'Управление историей вайпов доступно только владельцу проекта.':e instanceof Error?e.message:'Не удалось загрузить историю вайпов')}},[])
+  const load=useCallback(async()=>{setError('');try{setRows((await apiFetch<{wipes:WipeRow[]}>('/cms/wipes')).wipes);setCanManage(true)}catch(e){setCanManage(false);setRows([]);setError(e instanceof ApiError&&e.status===403?'Управление историей вайпов доступно только владельцу проекта.':e instanceof Error?e.message:'Не удалось загрузить историю вайпов')}},[])
   useEffect(()=>{void load()},[load])
   async function create(event:FormEvent){
     event.preventDefault();setBusy(true);setError('');setSuccess('')
@@ -292,20 +294,20 @@ export function WipesPage() {
   return <PageFrame title='История вайпов' description='Управление периодами статистики Rust. Текущий вайп защищён от удаления.' refresh={()=>void load()}>
     <ErrorText value={error}/>
     {success&&<div role='status' className='alert alert-success'>{success}</div>}
-    <Card><CardHeader><CardTitle>Создать вайп</CardTitle><CardDescription>Новый период станет текущим; предыдущий останется в архиве.</CardDescription></CardHeader>
+    {canManage && <Card><CardHeader><CardTitle>Создать вайп</CardTitle><CardDescription>Новый период станет текущим; предыдущий останется в архиве.</CardDescription></CardHeader>
       <CardContent><form onSubmit={create} className='grid gap-3 sm:grid-cols-[1fr_220px_auto]'>
         <Input aria-label='Название вайпа' placeholder='Название вайпа' value={form.label} onChange={e=>setForm({...form,label:e.target.value})} required maxLength={120}/>
         <select aria-label='Тип вайпа' className='form-select' value={form.kind} onChange={e=>setForm({...form,kind:e.target.value as 'global'|'map'})}><option value='map'>Карта</option><option value='global'>Глобальный</option></select>
         <Button type='submit' disabled={busy||!form.label.trim()}><Plus/> Создать вайп</Button>
       </form></CardContent>
-    </Card>
+    </Card>}
     <Card><CardHeader><CardTitle>Записи вайпов</CardTitle><CardDescription>Удаление архивной записи также удаляет её подколлекцию статистики игроков. Текущий период нельзя удалить.</CardDescription></CardHeader>
-      <CardContent><div className='overflow-x-auto'><Table><TableHeader><TableRow><TableHead>Название</TableHead><TableHead>Тип</TableHead><TableHead>Дата начала</TableHead><TableHead>ID</TableHead><TableHead>Состояние</TableHead><TableHead className='text-right'>Действия</TableHead></TableRow></TableHeader>
-        <TableBody>{rows.map(row=><TableRow key={row.wipeId}><TableCell className='font-medium'>{row.label}</TableCell><TableCell><Badge variant={row.kind==='global'?'default':'secondary'}>{row.kind==='global'?'Глобальный':'Карта'}</Badge></TableCell><TableCell>{date(row.startedAt)}</TableCell><TableCell className='font-mono text-xs'>{row.wipeId}</TableCell><TableCell>{row.isCurrent?<Badge>Текущий</Badge>:<Badge variant='secondary'>Архив</Badge>}</TableCell><TableCell><div className='flex justify-end gap-1'><Button size='sm' variant='outline' disabled={busy} onClick={()=>openEdit(row)}>Изменить</Button><Button size='sm' variant='destructive' disabled={busy||row.isCurrent} onClick={()=>void remove(row)}><Trash2/></Button></div></TableCell></TableRow>)}
+      <CardContent><div className='overflow-x-auto'><Table><TableHeader><TableRow><TableHead>Название</TableHead><TableHead>Тип</TableHead><TableHead>Дата начала</TableHead><TableHead>ID</TableHead><TableHead>Состояние</TableHead>{canManage && <TableHead className='text-right'>Действия</TableHead>}</TableRow></TableHeader>
+        <TableBody>{rows.map(row=><TableRow key={row.wipeId}><TableCell className='font-medium'>{row.label}</TableCell><TableCell><Badge variant={row.kind==='global'?'default':'secondary'}>{row.kind==='global'?'Глобальный':'Карта'}</Badge></TableCell><TableCell>{date(row.startedAt)}</TableCell><TableCell className='font-mono text-xs'>{row.wipeId}</TableCell><TableCell>{row.isCurrent?<Badge>Текущий</Badge>:<Badge variant='secondary'>Архив</Badge>}</TableCell>{canManage && <TableCell><div className='flex justify-end gap-1'><Button size='sm' variant='outline' disabled={busy} onClick={()=>openEdit(row)}>Изменить</Button><Button size='sm' variant='destructive' disabled={busy||row.isCurrent} onClick={()=>void remove(row)}><Trash2/></Button></div></TableCell>}</TableRow>)}
         {!rows.length&&<TableRow><TableCell colSpan={6} className='py-8 text-center text-muted-foreground'>Записей вайпов пока нет.</TableCell></TableRow>}</TableBody></Table></div>
       </CardContent>
     </Card>
-    {editing&&<div className='modal modal-blur show d-block' role='presentation' onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setEditing(null)}}>
+    {canManage&&editing&&<div className='modal modal-blur show d-block' role='presentation' onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setEditing(null)}}>
       <div className='modal-dialog modal-dialog-centered' role='dialog' aria-modal='true' aria-labelledby='wipe-edit-title'>
         <form className='modal-content' onSubmit={saveEdit}>
           <div className='modal-header'><h3 id='wipe-edit-title' className='modal-title'>Изменить запись вайпа</h3><button type='button' className='btn-close' aria-label='Закрыть' disabled={busy} onClick={()=>setEditing(null)}/></div>
