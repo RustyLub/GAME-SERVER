@@ -86,3 +86,19 @@ test("parses text banlistex output", () => {
   assert.equal(bans[0].nickname, "Alice");
   assert.equal(bans[0].permanent, true);
 });
+
+
+test("parses native Rust banlistex rows with quoted name, reason and Unix expiry", () => {
+  const bans = normalizeRustBanList(
+    '1 ' + PLAYER + ' "Alice Player" "Cheating" -1\\n' +
+    '2 76561198000000003 "Bob" "Spam" 1893456000\\n',
+  );
+  assert.equal(bans.length, 2);
+  assert.equal(bans[0].nickname, "Alice Player");
+  assert.equal(bans[0].reason, "Cheating");
+  assert.equal(bans[0].permanent, true);
+  assert.equal(bans[1].nickname, "Bob");
+  assert.equal(bans[1].reason, "Spam");
+  assert.equal(bans[1].permanent, false);
+  assert.equal(bans[1].expiresAt, new Date(1893456000000).toISOString());
+});
