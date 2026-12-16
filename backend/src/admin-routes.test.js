@@ -441,6 +441,66 @@ test("public site resolver maps the secondary Rusty.Lub domain to the primary CM
 });
 
 
+
+test("order detail, public reply and internal note are role-protected and audited", async () => {
+  const t = await setup();
+  try {
+    await t.db.collection("orders").doc("order-123").set({
+      userId: "steam_" + PLAYER, steamId64: PLAYER, displayName: "Alice", product: "VIP 10 days",
+      amount: 150, currency: "RUB", status: "paid", createdAt: Timestamp.fromMillis(Date.now()),
+      paidAt: Timestamp.fromMillis(Date.now()), provider: "platega", providerTransactionId: "tx-1",
+      promoCode: "WINTER", vipStatus: "retry_pending", vipDeliveryError: "Carbon offline",
+    });
+    await t.db.collection("entitlements").doc("vip-" + PLAYER).set({
+      userId: "steam_" + PLAYER, steamId64: PLAYER, status: "grant_pending",
+      deliveryAttempts: 2, lastDeliveryError: "Carbon offline",
+    });
+    const detail = await t.call(MODERATOR, "GET", "/cms/orders/order-123");
+    assert.equal(detail.status, 200);
+    assert.equal(detail.body.order.customer.displayName, "Alice");
+    assert.equal(detail.body.order.payment.transactionId, "tx-1");
+    assert.equal(detail.body.order.promoCode, "WINTER");
+    assert.equal(detail.body.technicalLogs.length, 2);
+    assert.equal((await t.call(PLAYER, "GET", "/cms/orders/order-123")).status, 403);
+    const publicReply = await t.call(ADMIN, "POST", "/cms/orders/order-123/reply", { type: "public", message: "Ваш VIP скоро будет выдан." });
+    assert.equal(publicReply.status, 201);
+    const internal = await t.call(OWNER, "POST", "/cms/orders/order-123/reply", { type: "internal", message: "Проверить Carbon." });
+    assert.equal(internal.status, 201);
+    assert.equal((await t.call(MODERATOR, "POST", "/cms/orders/order-123/reply", { type: "internal", message: "No" })).status, 403);
+    const updated = await t.call(ADMIN, "PATCH", "/cms/orders/order-123", { fulfillmentStatus: "issued_manual" });
+    assert.equal(updated.status, 200);
+    assert.equal(updated.body.order.fulfillmentStatus, "issued_manual");
+    assert.equal((await t.call(MODERATOR, "PATCH", "/cms/orders/order-123", { status: "refunded" })).status, 403);
+    const refreshed = await t.call(ADMIN, "GET", "/cms/orders/order-123");
+    assert.equal(refreshed.body.messages.length, 2);
+    assert.equal(refreshed.body.order.customerReplies.length, 1);
+    const audit = await t.call(OWNER, "GET", "/cms/audit");
+    assert.ok(audit.body.entries.some((entry) => entry.action === "order_public_reply"));
+    assert.ok(audit.body.entries.some((entry) => entry.action === "order_internal_note"));
+    assert.ok(audit.body.entries.some((entry) => entry.action === "order_update"));
+  } finally { await t.close(); }
+});
+
+test("order retry only requeues paid pending VIP grants and is admin-only", async () => {
+  const t = await setup();
+  try {
+    await t.db.collection("orders").doc("retry-1").set({ userId: "steam_" + PLAYER, status: "paid", vipStatus: "retry_pending" });
+    await t.db.collection("entitlements").doc("vip-retry").set({
+      userId: "steam_" + PLAYER, status: "grant_pending", processingToken: "lease", deliveryAttempts: 1,
+    });
+    assert.equal((await t.call(MODERATOR, "PATCH", "/cms/orders/retry-1", { retryDelivery: true })).status, 403);
+    const result = await t.call(ADMIN, "PATCH", "/cms/orders/retry-1", { retryDelivery: true });
+    assert.equal(result.status, 200);
+    assert.equal(result.body.retryQueued, true);
+    const entitlement = (await t.db.collection("entitlements").doc("vip-retry").get()).data();
+    assert.equal(entitlement.processingToken, null);
+    assert.equal(entitlement.actionType, "grant");
+    assert.equal((await t.call(ADMIN, "PATCH", "/cms/orders/retry-1", { retryDelivery: true })).status, 200);
+    await t.db.collection("orders").doc("not-paid").set({ userId: "steam_" + PLAYER, status: "pending" });
+    assert.equal((await t.call(ADMIN, "PATCH", "/cms/orders/not-paid", { retryDelivery: true })).status, 409);
+  } finally { await t.close(); }
+});
+
 test("moderator RBAC is limited to viewing and moderating regular users", async () => {
   const t = await setup();
   try {
