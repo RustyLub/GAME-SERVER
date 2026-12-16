@@ -749,6 +749,21 @@ export function registerAdminRoutes({
     return res.json({ ok: true, restoredPages: validated.length });
   }));
 
+  app.get("/public/site", async (req, res) => {
+    res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+    const host = String(req.hostname || "").toLowerCase().replace(/:\d+$/, "");
+    let siteId = cleanText(req.query.siteId || "", 80);
+    if (!siteId) {
+      const match = await db.collection("cmsSites").where("domain", "==", host).where("status", "==", "active").limit(1).get();
+      if (!match.empty) siteId = match.docs[0].id;
+    }
+    if (!siteId) return res.status(404).json({ error: "site_not_found" });
+    const site = await db.collection("cmsSites").doc(siteId).get();
+    if (!site.exists || site.data()?.status !== "active") return res.status(404).json({ error: "site_not_found" });
+    const settings = cleanSettings((await settingsRef(siteId).get()).data() || defaultSettings());
+    return res.json({ site: { id: siteId, domain: site.data().domain }, settings });
+  });
+
   // Public, read-only CMS delivery. Domain is resolved from the request Host.
   app.get("/public/pages/:slug", async (req, res) => {
     res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
