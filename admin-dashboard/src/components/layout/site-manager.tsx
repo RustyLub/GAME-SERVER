@@ -3,7 +3,8 @@ import { useNavigate } from '@tanstack/react-router'
 import { IconChevronDown, IconLogout, IconMoon, IconPlus, IconSun, IconWorld } from '@tabler/icons-react'
 import { apiFetch } from '@/lib/api'
 import { auth } from '@/lib/firebase'
-import { useTheme } from '@/context/theme-provider'\nimport { useSite } from '@/context/site-provider'
+import { useTheme } from '@/context/theme-provider'
+import { useSite } from '@/context/site-provider'
 
 type CmsSite = { id: string; domain: string; name: string; status: 'active' | 'inactive'; createdAt: string | null }
 
@@ -17,6 +18,8 @@ export function SiteManager({ role }: { role: 'owner' | 'admin' }) {
   const [saving, setSaving] = useState(false)
   const navigate = useNavigate()
   const { theme, setTheme } = useTheme()
+  const { activeSiteId, setActiveSiteId } = useSite()
+  const activeId = activeSiteId
   const activeId = useMemo(() => new URLSearchParams(window.location.search).get('siteId') || 'rusty-lub-online', [sites])
   const activeSite = sites.find(site => site.id === activeId) || sites.find(site => site.id === 'rusty-lub-online')
   const user = auth.currentUser
@@ -38,7 +41,9 @@ export function SiteManager({ role }: { role: 'owner' | 'admin' }) {
 
   useEffect(() => { void loadSites() }, [])
 
-  function selectSite(siteId: string) {
+  function selectSite(siteId: string) { setActiveSiteId(siteId) }
+
+  function legacySelectSite(siteId: string) {
     const url = new URL(window.location.href)
     url.searchParams.set('siteId', siteId)
     window.location.assign(url.toString())
