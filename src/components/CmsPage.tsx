@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { apiBase } from '../lib/api'
 
 type Section={id:string;type:'hero'|'text'|'cards'|'table'|'gallery'|'html';title:string;visible:boolean;content:{text?:string;eyebrow?:string;buttonText?:string;buttonUrl?:string;image?:string;html?:string;items?:{title?:string;text?:string;image?:string;value?:string}[]}}
-type CmsResult={page:{title:string;seo:{title:string;description:string;image:string};sections:Section[]};settings:{maintenanceMode:boolean;maintenanceMessage:string}}
+type CmsResult={page:{title:string;seo:{title:string;description:string;image:string};sections:Section[]};settings:{maintenanceMode:boolean;maintenanceMessage:string;seo?:{title:string;description:string;keywords:string;ogTitle:string;ogDescription:string;ogImage:string;favicon:string}}}
 function SectionView({section}:{section:Section}){
  const c=section.content||{}
  if(section.type==='hero')return <section className="content-section page-section"><div className="server-card" style={c.image?{backgroundImage:'linear-gradient(90deg,rgba(0,0,0,.78),rgba(0,0,0,.25)),url("'+c.image.replace(/["'()]/g,'')+'")',backgroundSize:'cover',backgroundPosition:'center'}:{}}><p className="eyebrow">{c.eyebrow}</p><h1>{section.title}</h1><p>{c.text}</p>{c.buttonText&&<a className="steam-button" href={c.buttonUrl||'#'}>{c.buttonText}</a>}</div></section>
@@ -13,6 +13,7 @@ function SectionView({section}:{section:Section}){
 }
 export function CmsPageFallback({path,existingPage,isEnglish}:{path:string;existingPage:React.ReactNode;isEnglish:boolean}){
  const [data,setData]=useState<CmsResult|null>(null)
+ const [siteSettings,setSiteSettings]=useState<CmsResult['settings']|null>(null)
  useEffect(()=>{
   let active=true
   const slug=path==='/'?'home':path.replace(/^\/en\/?/,'').replace(/^\//,'')
@@ -20,7 +21,8 @@ export function CmsPageFallback({path,existingPage,isEnglish}:{path:string;exist
   const siteRequest=fetch(apiBase+'/public/site',{cache:'no-store'}).then(async response=>response.ok?await response.json() as Promise<{settings:{maintenanceMode:boolean;maintenanceMessage:string}}> :null).catch(()=>null)
   Promise.all([pageRequest,siteRequest]).then(([page,site])=>{
    if(!active)return
-   if(page)setData(page)
+   setSiteSettings(site?.settings||null)
+   if(page)setData({...page,settings:{...page.settings,seo:page.settings.seo||site?.settings.seo}})
    else if(site?.settings.maintenanceMode)setData({page:{title:'',seo:{title:'',description:'',image:''},sections:[]},settings:site.settings})
    else setData(null)
   })
@@ -28,12 +30,22 @@ export function CmsPageFallback({path,existingPage,isEnglish}:{path:string;exist
  },[path])
  useEffect(()=>{
   if(!data)return
-  document.title=data.page.seo?.title||data.page.title
+  const seo=data.page.seo
+  const globalSeo=data.settings.seo||siteSettings?.seo
+  document.title=seo?.title||globalSeo?.title||data.page.title
   const description=document.querySelector('meta[name="description"]')
-  if(description&&data.page.seo?.description)description.setAttribute('content',data.page.seo.description)
+  if(description&&(seo?.description||globalSeo?.description))description.setAttribute('content',seo?.description||globalSeo?.description||'')
+  const keywords=document.querySelector('meta[name="keywords"]')
+  if(keywords&&globalSeo?.keywords)keywords.setAttribute('content',globalSeo.keywords)
   const ogTitle=document.querySelector('meta[property="og:title"]')
-  if(ogTitle)ogTitle.setAttribute('content',data.page.seo?.title||data.page.title)
- },[data])
+  if(ogTitle)ogTitle.setAttribute('content',globalSeo?.ogTitle||seo?.title||globalSeo?.title||data.page.title)
+  const ogDescription=document.querySelector('meta[property="og:description"]')
+  if(ogDescription&&(globalSeo?.ogDescription||seo?.description))ogDescription.setAttribute('content',globalSeo?.ogDescription||seo?.description||'')
+  const ogImage=document.querySelector('meta[property="og:image"]')
+  if(ogImage&&(globalSeo?.ogImage||seo?.image))ogImage.setAttribute('content',globalSeo?.ogImage||seo?.image||'')
+  const favicon=document.querySelector('link[rel="icon"]')
+  if(favicon&&globalSeo?.favicon)favicon.setAttribute('href',globalSeo.favicon)
+ },[data,siteSettings])
  if(data?.settings.maintenanceMode)return <main className="content-section page-section"><div className="server-card"><p className="eyebrow">RUSTY.LUB</p><h1>{isEnglish?'Maintenance':'Технические работы'}</h1><p>{data.settings.maintenanceMessage}</p></div></main>
  if(data)return <>{data.page.sections.filter(section=>section.visible).map(section=><SectionView key={section.id} section={section}/>)}</>
  return <>{existingPage}</>
