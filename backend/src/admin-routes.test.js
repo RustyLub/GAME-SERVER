@@ -382,3 +382,15 @@ test("audit filters are scoped by site, action and administrator", async () => {
     assert.ok(selected.body.entries.every((entry) => entry.siteId === "rusty-lub-online" && entry.action === "settings_update" && entry.actor === "steam_" + ADMIN));
   } finally { await t.close(); }
 });
+
+
+test("public site resolver maps the secondary Rusty.Lub domain to the primary CMS site", async () => {
+  const t = await setup();
+  try {
+    await t.call(ADMIN, "GET", "/cms/pages", undefined, "rusty-lub-online");
+    const response = await fetch(t.base + "/public/site", { headers: { Host: "rusty-lub.ru" } });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.site.id, "rusty-lub-online");
+  } finally { await t.close(); }
+});
