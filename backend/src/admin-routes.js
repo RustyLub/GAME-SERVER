@@ -504,7 +504,7 @@ export function registerAdminRoutes({
         vipStatus: order.data().vipStatus || null,
         expiresAt: iso(order.data().vipExpiresAt || order.data().vipPeriodEndsAt),
         vipExpiresAt: iso(order.data().vipExpiresAt || order.data().vipPeriodEndsAt),
-        vipActive: order.data().vipPermanent === true || (order.data().vipStatus === "active" && (order.data().vipExpiresAt || order.data().vipPeriodEndsAt)?.toMillis?.() > Date.now()),
+        vipActive: order.data().vipStatus === "active" && (order.data().vipPermanent === true || (order.data().vipExpiresAt || order.data().vipPeriodEndsAt)?.toMillis?.() > Date.now()),
         vipRemainingMs: order.data().vipPermanent === true ? null : Math.max(0, ((order.data().vipExpiresAt || order.data().vipPeriodEndsAt)?.toMillis?.() || 0) - Date.now()),
       })),
     });
@@ -593,7 +593,7 @@ export function registerAdminRoutes({
       expiresAt: orderTime(data.expiresAt), vipStatus: data.vipStatus || null,
       vipExpiresAt: orderTime(data.vipExpiresAt || data.vipPeriodEndsAt),
       vipRemainingMs: data.vipPermanent === true ? null : Math.max(0, (data.vipExpiresAt || data.vipPeriodEndsAt)?.toMillis?.() - Date.now() || 0),
-      vipActive: data.vipPermanent === true || (data.vipStatus === "active" && (data.vipExpiresAt || data.vipPeriodEndsAt)?.toMillis?.() > Date.now()),
+      vipActive: data.vipStatus === "active" && (data.vipPermanent === true || (data.vipExpiresAt || data.vipPeriodEndsAt)?.toMillis?.() > Date.now()),
       vipPeriodStartsAt: orderTime(data.vipPeriodStartsAt),
       vipPeriodEndsAt: orderTime(data.vipPeriodEndsAt), vipPermanent: data.vipPermanent === true,
       vipReason: data.vipReason || null, vipDeliveryError: data.vipDeliveryError || null,
