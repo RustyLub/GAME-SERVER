@@ -20,6 +20,10 @@ const fallbackScript = `
 <script>
 (function () {
   var path = window.location.pathname;
+  if (path === '/admin-v2') {
+    window.location.replace('/admin-v2/');
+    return;
+  }
   if (!path.startsWith('/admin-v2/') || path === '/admin-v2/' || path === '/admin-v2/index.html') return;
   var route = path.slice('/admin-v2'.length) + window.location.search + window.location.hash;
   window.location.replace('/admin-v2/?adminPath=' + encodeURIComponent(route));
