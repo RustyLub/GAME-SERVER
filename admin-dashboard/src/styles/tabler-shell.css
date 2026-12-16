@@ -39,3 +39,11 @@ body { min-height: 100vh; }
   .rl-pages-module .card-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
   .rl-pages-module .btn-list { flex-wrap: wrap; }
 }
+
+@media (max-width: 991.98px) {
+  .rl-sidebar > .container-fluid { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .rl-sidebar .navbar-brand { margin: 0; }
+  .rl-sidebar .navbar-collapse.rl-sidebar-nav { display: none !important; flex-basis: 100%; width: 100%; }
+  .rl-sidebar.rl-sidebar-open .navbar-collapse.rl-sidebar-nav { display: flex !important; }
+  .rl-sidebar .rl-sidebar-footer { flex-basis: 100%; }
+}
