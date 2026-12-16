@@ -336,7 +336,7 @@ export function registerAdminRoutes({
         const row = doc.data();
         if (toMillis(row.lastSeenAt || row.createdAt) < nowMs - 86400_000) continue;
         const path = String(row.path || "/").slice(0, 200);
-        popular.set(path, (popular.get(path) || 0) + 1);
+        popular.set(path, (popular.get(path) || 0) + (Number(row.hits) || 1));
       }
       const byIp = new Map();
       for (const doc of recentLogsSnapshot.docs) {
@@ -346,7 +346,7 @@ export function registerAdminRoutes({
       }
       const anomalies = recentLogsSnapshot.docs.filter((doc) => {
         const row = doc.data();
-        return toMillis(row.lastSeenAt || row.createdAt) >= nowMs - 3600_000 && [403, 404].includes(Number(row.statusCode || row.httpStatus));
+        return row.restrictedAttempt === true && toMillis(row.lastSeenAt || row.createdAt) >= nowMs - 3600_000 && [403, 404].includes(Number(row.statusCode || row.httpStatus));
       });
       result.privateMetrics = {
         live: { total: liveRows.length, steam: liveRows.filter((row) => Boolean(row.steamId64)).length, guests: liveRows.filter((row) => !row.steamId64).length },
