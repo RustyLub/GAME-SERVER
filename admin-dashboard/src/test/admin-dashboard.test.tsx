@@ -198,7 +198,9 @@ describe('Rust server status route', () => {
     })
     render(<ServerPage />)
     expect(await screen.findByText('В сети')).toBeInTheDocument()
-    expect(screen.getByText('37 / 200')).toBeInTheDocument()
+    expect(screen.getByText('37')).toBeInTheDocument()
+    expect(screen.getByText('из 200 мест')).toBeInTheDocument()
+    expect(screen.getByText(/Сейчас подключено игроков/)).toBeInTheDocument()
     expect(api).toHaveBeenCalledWith('/public/server-status')
   })
 
