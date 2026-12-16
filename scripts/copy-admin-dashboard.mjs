@@ -29,7 +29,7 @@ const fallbackScript = `
   window.location.replace('/admin-v2/?adminPath=' + encodeURIComponent(route));
 })();
 </script>`;
-if (!html404.includes("adminPath=")) {
+if (!html404.includes("path.startsWith('/admin-v2/')")) {
   html404 = html404.replace("</body>", fallbackScript + "\n</body>");
   await fs.writeFile(root404, html404);
 }
