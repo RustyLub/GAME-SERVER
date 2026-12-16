@@ -1,0 +1,40 @@
+import { useEffect, useState } from 'react'
+import { apiBase } from '../lib/api'
+
+type Section={id:string;type:'hero'|'text'|'cards'|'table'|'gallery'|'html';title:string;visible:boolean;content:{text?:string;eyebrow?:string;buttonText?:string;buttonUrl?:string;image?:string;html?:string;items?:{title?:string;text?:string;image?:string;value?:string}[]}}
+type CmsResult={page:{title:string;seo:{title:string;description:string;image:string};sections:Section[]};settings:{maintenanceMode:boolean;maintenanceMessage:string}}
+function SectionView({section}:{section:Section}){
+ const c=section.content||{}
+ if(section.type==='hero')return <section className="content-section page-section"><div className="server-card" style={c.image?{backgroundImage:'linear-gradient(90deg,rgba(0,0,0,.78),rgba(0,0,0,.25)),url("'+c.image.replace(/["'()]/g,'')+'")',backgroundSize:'cover',backgroundPosition:'center'}:{}}><p className="eyebrow">{c.eyebrow}</p><h1>{section.title}</h1><p>{c.text}</p>{c.buttonText&&<a className="steam-button" href={c.buttonUrl||'#'}>{c.buttonText}</a>}</div></section>
+ if(section.type==='text')return <section className="content-section page-section"><div className="server-card"><h2>{section.title}</h2><p style={{whiteSpace:'pre-wrap'}}>{c.text}</p></div></section>
+ if(section.type==='html')return <section className="content-section page-section"><div className="server-card"><iframe title={section.title||'HTML section'} sandbox="" srcDoc={'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px system-ui;margin:16px;color:#222}img{max-width:100%}</style></head><body>'+(c.html||'')+'</body></html>'} style={{width:'100%',minHeight:220,border:0,background:'#fff'}}/></div></section>
+ if(section.type==='cards'||section.type==='gallery')return <section className="content-section page-section"><div className="section-heading"><h2>{section.title}</h2></div><div className="page-columns">{(c.items||[]).map((item,i)=><article className="server-card" key={i}>{item.image&&<img src={item.image} alt="" loading="lazy" style={{width:'100%',maxHeight:220,objectFit:'cover'}}/>}<h3>{item.title}</h3><p>{item.text}</p></article>)}</div></section>
+ return <section className="content-section page-section"><div className="server-card"><h2>{section.title}</h2><div style={{overflowX:'auto'}}><table className="data-table"><thead><tr><th>Позиция</th><th>Описание</th><th>Значение</th></tr></thead><tbody>{(c.items||[]).map((item,i)=><tr key={i}><td>{item.title}</td><td>{item.text}</td><td>{item.value}</td></tr>)}</tbody></table></div></div></section>
+}
+export function CmsPageFallback({path,existingPage,isEnglish}:{path:string;existingPage:React.ReactNode;isEnglish:boolean}){
+ const [data,setData]=useState<CmsResult|null>(null)
+ const [checked,setChecked]=useState(false)
+ useEffect(()=>{
+  let active=true
+  const slug=path==='/'?'home':path.replace(/^\/en\/?/,'').replace(/^\//,'')
+  if(!slug||slug.includes('/')){setData(null);setChecked(true);return}
+  setData(null);setChecked(false)
+  fetch(apiBase+'/public/pages/'+encodeURIComponent(slug),{cache:'no-store'})
+   .then(async response=>{if(!response.ok)throw new Error('not_found');return response.json() as Promise<CmsResult>})
+   .then(result=>{if(active)setData(result)})
+   .catch(()=>{if(active)setData(null)})
+   .finally(()=>{if(active)setChecked(true)})
+  return()=>{active=false}
+ },[path])
+ useEffect(()=>{
+  if(!data)return
+  document.title=data.page.seo?.title||data.page.title
+  const description=document.querySelector('meta[name="description"]')
+  if(description&&data.page.seo?.description)description.setAttribute('content',data.page.seo.description)
+  const ogTitle=document.querySelector('meta[property="og:title"]')
+  if(ogTitle)ogTitle.setAttribute('content',data.page.seo?.title||data.page.title)
+ },[data])
+ if(data?.settings.maintenanceMode)return <main className="content-section page-section"><div className="server-card"><p className="eyebrow">RUSTY.LUB</p><h1>{isEnglish?'Maintenance':'Технические работы'}</h1><p>{data.settings.maintenanceMessage}</p></div></main>
+ if(data)return <>{data.page.sections.filter(section=>section.visible).map(section=><SectionView key={section.id} section={section}/>)}</>
+ return <>{existingPage}</>
+}
