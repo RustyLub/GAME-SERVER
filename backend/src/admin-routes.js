@@ -30,6 +30,7 @@ export function registerAdminRoutes({
     const requestedSiteId = String(req.headers["x-site-id"] || "").trim();
     if (requestedSiteId && !req.path.startsWith("/cms/sites")) {
       try {
+        if (requestedSiteId === "rusty-lub-online") await ensureDefaultSite();
         const site = await db.collection("cmsSites").doc(requestedSiteId).get();
         if (!site.exists || site.data()?.status !== "active") return res.status(404).json({ error: "site_not_available" });
         context.siteId = requestedSiteId;
