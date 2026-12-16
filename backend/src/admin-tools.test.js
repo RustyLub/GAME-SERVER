@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { generatePublicId, isPublicId, parseOwnerIds, clientIp, validatePromoInput, promoPrice, promoProblem, sanitizeSiteContent, createRateLimiter, createFirestoreRateLimiter, cleanReason } from "./admin-tools.js";
+import { generatePublicId, isPublicId, parseOwnerIds, clientIp, validatePromoInput, promoPrice, promoProblem, sanitizeSiteContent, createRateLimiter, createFirestoreRateLimiter, hashRateLimitKey, cleanReason } from "./admin-tools.js";
 
 test("public ids are 32 characters with 8 digits and 24 letters", () => {
   const seen = new Set();
@@ -78,6 +78,15 @@ test("site content is cleaned and unsafe links are dropped", () => {
   assert.equal(sanitizeSiteContent({ banner: { url: "//evil.example" } }).banner.url, "");
 });
 
+test("rate-limit IP identifiers use keyed HMAC and reject weak keys", () => {
+  const secret = "test-only-rate-limit-secret-with-at-least-32-characters";
+  const first = hashRateLimitKey("203.0.113.7", secret);
+  assert.equal(first, hashRateLimitKey("203.0.113.7", secret));
+  assert.notEqual(first, hashRateLimitKey("203.0.113.7", secret + "-rotated"));
+  assert.notEqual(first, hashRateLimitKey("203.0.113.8", secret));
+  assert.throws(() => hashRateLimitKey("203.0.113.7", "short"));
+});
+
 test("Firestore rate limiter shares a sliding window and rejects empty keys", async () => {
   const documents = new Map();
   const db = {
@@ -105,7 +114,8 @@ test("Firestore rate limiter shares a sliding window and rejects empty keys", as
   };
   let now = 1_000;
   const allow = createFirestoreRateLimiter({
-    db, collection: "steamAuthRateLimits", windowMs: 60_000, max: 2, now: () => now,
+    db, collection: "steamAuthRateLimits", windowMs: 60_000, max: 2,
+    hashKey: "test-only-rate-limit-secret-with-at-least-32-characters", now: () => now,
   });
   assert.equal(await allow("203.0.113.7"), true);
   assert.equal(await allow("203.0.113.7"), true);
