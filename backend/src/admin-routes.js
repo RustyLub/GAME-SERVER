@@ -27,6 +27,16 @@ export function registerAdminRoutes({
     try { context = await contextFor(req); }
     catch (error) { return res.status(error?.message === "forbidden" ? 403 : 401).json({ error: error?.message === "forbidden" ? "forbidden" : "unauthorized" }); }
     if (minimum === "owner" && context.role !== "owner") return res.status(403).json({ error: "owner_only" });
+    const requestedSiteId = String(req.headers["x-site-id"] || "").trim();
+    if (requestedSiteId && !req.path.startsWith("/cms/sites")) {
+      try {
+        const site = await db.collection("cmsSites").doc(requestedSiteId).get();
+        if (!site.exists || site.data()?.status !== "active") return res.status(404).json({ error: "site_not_available" });
+        context.siteId = requestedSiteId;
+      } catch {
+        return res.status(500).json({ error: "site_context_failed" });
+      }
+    }
     try { return await handler(req, res, context); }
     catch (error) {
       console.error("Admin request failed:", req.method, req.path, error?.message || "unknown error");
