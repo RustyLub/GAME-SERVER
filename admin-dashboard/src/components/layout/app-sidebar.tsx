@@ -1,8 +1,8 @@
 import { Link, useRouterState } from '@tanstack/react-router'
-import { IconActivity, IconArticle, IconChartBar, IconDatabase, IconHistory, IconLayoutDashboard, IconSettings, IconUsers, IconWorld } from '@tabler/icons-react'
+import { IconActivity, IconArticle, IconChartBar, IconDatabase, IconHistory, IconLayoutDashboard, IconSettings, IconUsers, IconWorld, IconTicket, IconCrown } from '@tabler/icons-react'
 
 type AdminRole = 'owner' | 'admin'
-type NavItem = { label: string; to: string; icon: React.ElementType; disabled?: boolean; ownerOnly?: boolean }
+type NavItem = { label: string; to: string; icon: React.ElementType; ownerOnly?: boolean }
 type NavGroup = { title: string; items: NavItem[] }
 const groups: NavGroup[] = [
   { title: 'ОБЗОР', items: [{ label: 'Дашборд и аналитика', to: '/', icon: IconLayoutDashboard }] },
@@ -33,18 +33,10 @@ export function AppSidebar({ role }: { role: AdminRole }) {
                   const active = item.to === '/' ? pathname === '/' || pathname === '/admin-v2/' || pathname === '/admin-v2' : pathname.endsWith(item.to)
                   return (
                     <div className="nav-item" key={item.to}>
-                      {item.disabled ? (
-                        <span className="nav-link disabled" aria-disabled="true" title="Модуль будет реализован на следующем этапе">
-                          <span className="nav-link-icon"><Icon size={20} stroke={1.7} /></span>
-                          <span className="nav-link-title">{item.label}</span>
-                          <span className="badge bg-secondary-lt ms-auto">Этап 4</span>
-                        </span>
-                      ) : (
-                        <Link to={item.to} className={`nav-link ${active ? 'active' : ''}`}>
-                          <span className="nav-link-icon"><Icon size={20} stroke={1.7} /></span>
-                          <span className="nav-link-title">{item.label}</span>
-                        </Link>
-                      )}
+                      <Link to={item.to} className={`nav-link ${active ? 'active' : ''}`}>
+                        <span className="nav-link-icon"><Icon size={20} stroke={1.7} /></span>
+                        <span className="nav-link-title">{item.label}</span>
+                      </Link>
                     </div>
                   )
                 })}
