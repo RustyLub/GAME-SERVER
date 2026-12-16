@@ -634,6 +634,15 @@ export function registerAdminRoutes({
 
   // --- Site settings, API credentials and backups ------------------------
   const settingsRef = (siteId) => db.collection("cmsSites").doc(siteId).collection("private").doc("settings");
+  const safePublicUrl = (value, image = false) => {
+    const url = cleanText(value || "", 2048);
+    if (!url) return "";
+    if (/^https?:\/\//i.test(url)) return url;
+    if (!image && /^(mailto:|tel:)/i.test(url)) return url;
+    if (url.startsWith("/") && !url.startsWith("//")) return url;
+    if (!image && url.startsWith("#")) return url;
+    return "";
+  };
   const sanitizePublicHtml = (input) => {
     let html = String(input || "").slice(0, 30000);
     html = html.replace(/<!--[\s\S]*?-->/g, "");
@@ -783,7 +792,7 @@ export function registerAdminRoutes({
     if (match.empty) return res.status(404).json({ error: "published_page_not_found" });
     const settings = cleanSettings((await settingsRef(siteId).get()).data() || defaultSettings());
     const page = pageRow(match.docs[0]);
-    page.sections = page.sections.filter((section) => section.visible).map((section) => section.type === "html" ? { ...section, content: { ...section.content, html: sanitizePublicHtml(section.content.html || "") } } : section);
+    page.sections = page.sections.filter((section) => section.visible).map((section) => ({ ...section, content: { ...section.content, image: safePublicUrl(section.content.image, true), buttonUrl: safePublicUrl(section.content.buttonUrl), items: (section.content.items || []).map((item) => ({ ...item, image: safePublicUrl(item.image, true) })), ...(section.type === "html" ? { html: sanitizePublicHtml(section.content.html || "") } : {}) } }));
     return res.json({ page, settings: { maintenanceMode: settings.maintenanceMode, maintenanceMessage: settings.maintenanceMessage } });
   });
 
