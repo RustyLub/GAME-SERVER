@@ -17,7 +17,7 @@ export function Users() {
  const [query,setQuery]=useState('')
  const [role,setRole]=useState('')
  const [status,setStatus]=useState('')
- const [me,setMe]=useState<{role:'owner'|'admin';steamId64:string}|null>(null)
+ const [me,setMe]=useState<{role:'owner'|'admin'|'moderator';steamId64:string}|null>(null)
  const [loading,setLoading]=useState(false)
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')
@@ -90,7 +90,7 @@ export function Users() {
     {modal==='ban'&&<><label className="form-label">Причина блокировки</label><textarea className="form-control mb-3" rows={3} value={reason} onChange={e=>setReason(e.target.value)}/><label className="form-label">Срок (дней, 0 — бессрочно)</label><input className="form-control" type="number" min="0" max="3650" value={days} onChange={e=>setDays(e.target.value)}/></>}
     </>}
    </div>
-   <div className="modal-footer">{modal==='profile'&&detail&&<><button className="btn btn-outline-secondary me-auto" onClick={()=>{setNextRole(detail.user.role);setModal('role')}} disabled={!canEditRole}><IconShieldCheck size={17}/> Роль</button>{detail.user.banned?<button className="btn btn-success" onClick={()=>void changeBan(true)} disabled={busy}><IconUserCheck size={17}/> Разблокировать</button>:<button className="btn btn-outline-danger" onClick={()=>{setReason('');setDays('0');setModal('ban')}} disabled={detail.user.role==='owner'||(detail.user.role==='admin'&&me?.role!=='owner')}><IconBan size={17}/> Заблокировать</button>}</>}
+   <div className="modal-footer">{modal==='profile'&&detail&&<><button className="btn btn-outline-secondary me-auto" onClick={()=>{setNextRole(detail.user.role);setModal('role')}} disabled={!canEditRole}><IconShieldCheck size={17}/> Роль</button>{detail.user.banned?<button className="btn btn-success" onClick={()=>void changeBan(true)} disabled={busy}><IconUserCheck size={17}/> Разблокировать</button>:<button className="btn btn-outline-danger" onClick={()=>{setReason('');setDays('0');setModal('ban')}} disabled={detail.user.role==='owner'||(detail.user.role==='admin'&&me?.role!=='owner')||(me?.role==='moderator'&&detail.user.role!=='user')}><IconBan size={17}/> Заблокировать</button>}</>}
     {modal==='role'&&<><button className="btn btn-outline-secondary" onClick={()=>setModal('profile')}>Назад</button><button className="btn btn-primary" onClick={()=>void changeRole()} disabled={busy}>Сохранить роль</button></>}
     {modal==='ban'&&<><button className="btn btn-outline-secondary" onClick={()=>setModal('profile')}>Отмена</button><button className="btn btn-danger" onClick={()=>void changeBan()} disabled={busy||reason.trim().length<3}>Подтвердить блокировку</button></>}
    </div>
