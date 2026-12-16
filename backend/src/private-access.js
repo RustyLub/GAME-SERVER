@@ -111,7 +111,9 @@ export function createPrivateAccessTools({ db, FieldValue, Timestamp, secret, au
     await ref.set({ ...data, ...(isRecentDuplicate ? {} : { hits: FieldValue.increment(1) }) }, { merge: true });
 
     if (uid) {
-      const userRef = db.collection("users").doc(uid);
+      // Keep raw IP history in a deny-by-default subcollection. The parent
+      // users/{uid} document is readable by its owner under Firestore rules.
+      const userRef = db.collection("users").doc(uid).collection("privateSecurity").doc("access");
       const userSnapshot = await userRef.get();
       const knownIps = Array.isArray(userSnapshot.data()?.knownIps) ? userSnapshot.data().knownIps : [];
       const known = knownIps.find((entry) => entry?.ip === ip);
