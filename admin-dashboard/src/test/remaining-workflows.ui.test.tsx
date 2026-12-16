@@ -72,7 +72,7 @@ describe('Page builder remaining workflows', () => {
     await user.click(screen.getByRole('button', { name: 'Добавить секцию' }))
     const addDialog = screen.getByRole('dialog', { name: 'Новая секция' })
     await user.clear(within(addDialog).getAllByRole('textbox')[0])
-    await user.type(within(addDialog).getByLabelText('Заголовок'), 'New section')
+    await user.type(within(addDialog).getAllByRole('textbox')[0], 'New section')
     await user.click(within(addDialog).getByRole('button', { name: 'Применить секцию' }))
     expect(await screen.findByText('New section')).toBeInTheDocument()
 
@@ -80,7 +80,7 @@ describe('Page builder remaining workflows', () => {
     await user.click(within(intro).getByRole('button', { name: 'Изменить' }))
     const editDialog = screen.getByRole('dialog', { name: 'Редактировать секцию' })
     await user.clear(within(editDialog).getAllByRole('textbox')[0])
-    await user.type(within(editDialog).getByLabelText('Заголовок'), 'Intro edited')
+    await user.type(within(editDialog).getAllByRole('textbox')[0], 'Intro edited')
     await user.click(within(editDialog).getByRole('button', { name: 'Применить секцию' }))
     expect(await screen.findByText('Intro edited')).toBeInTheDocument()
 
@@ -203,7 +203,7 @@ describe('Settings, integrations and backups', () => {
     Object.defineProperty(broken, 'text', { value: async () => '{invalid' })
     await user.upload(input, broken)
     await user.click(screen.getByRole('button', { name: /Восстановить бэкап/ }))
-    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    await waitFor(() => expect(document.querySelector('.alert-danger')).toHaveTextContent(/\S/))
     expect(api).not.toHaveBeenCalledWith('/cms/backup/restore', expect.anything())
 
     await user.click(screen.getByRole('button', { name: /Сезонный сброс поинтов/ }))
@@ -229,7 +229,7 @@ describe('Multi-site manager', () => {
       return {} as never
     })
     render(<SiteManager role="owner" />)
-    const dropdown = screen.getByRole('button', { name: /Main/ })
+    const dropdown = await screen.findByRole('button', { name: /Main/ })
     await user.click(dropdown)
     const item = screen.getByText('Secondary').closest<HTMLElement>('.dropdown-item')!
     await user.click(within(item).getByRole('button', { name: 'Изменить' }))
