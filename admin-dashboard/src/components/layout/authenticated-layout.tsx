@@ -1,37 +1,31 @@
 import { Outlet } from '@tanstack/react-router'
-import { getCookie } from '@/lib/cookies'
-import { cn } from '@/lib/utils'
-import { LayoutProvider } from '@/context/layout-provider'
-import { SearchProvider } from '@/context/search-provider'
-import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { AppSidebar } from '@/components/layout/app-sidebar'
-import { SkipToMain } from '@/components/skip-to-main'
+import { SiteManager } from '@/components/layout/site-manager'
 
 type AdminRole = 'owner' | 'admin'
-type AuthenticatedLayoutProps = {
-  role: AdminRole
-  children?: React.ReactNode
-}
+type AuthenticatedLayoutProps = { role: AdminRole; children?: React.ReactNode }
 
 export function AuthenticatedLayout({ role, children }: AuthenticatedLayoutProps) {
-  const defaultOpen = getCookie('sidebar_state') !== 'false'
   return (
-    <SearchProvider role={role}>
-      <LayoutProvider>
-        <SidebarProvider defaultOpen={defaultOpen}>
-          <SkipToMain />
-          <AppSidebar role={role} />
-          <SidebarInset
-            className={cn(
-              '@container/content',
-              'has-data-[layout=fixed]:h-svh',
-              'peer-data-[variant=inset]:has-data-[layout=fixed]:h-[calc(100svh-(var(--spacing)*4))]'
-            )}
-          >
+    <div className="page rl-admin-page">
+      <AppSidebar role={role} />
+      <div className="page-wrapper rl-page-wrapper">
+        <header className="navbar navbar-expand-md d-print-none rl-topbar">
+          <div className="container-fluid">
+            <div className="navbar-nav flex-row order-md-last ms-auto align-items-center gap-3">
+              <SiteManager />
+            </div>
+            <div className="navbar-nav flex-row d-md-none">
+              <button className="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#sidebar-menu" aria-label="Открыть меню"><span className="navbar-toggler-icon" /></button>
+            </div>
+          </div>
+        </header>
+        <div className="page-body rl-page-body">
+          <div className="container-fluid">
             {children ?? <Outlet />}
-          </SidebarInset>
-        </SidebarProvider>
-      </LayoutProvider>
-    </SearchProvider>
+          </div>
+        </div>
+      </div>
+    </div>
   )
 }
