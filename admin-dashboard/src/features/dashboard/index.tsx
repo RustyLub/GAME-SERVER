@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { IconActivity, IconArrowUpRight, IconChartLine, IconCloudDownload, IconCoin, IconFilePlus, IconGift, IconRefresh, IconServer, IconSettings, IconShieldCheck, IconShoppingCart, IconUsers } from '@tabler/icons-react'
+import { IconArrowUpRight, IconChartLine, IconCloudDownload, IconCoin, IconFilePlus, IconGift, IconRefresh, IconServer, IconSettings, IconShieldCheck, IconShoppingCart } from '@tabler/icons-react'
 import { apiFetch } from '@/lib/api'
 import { useSite } from '@/context/site-provider'
 
