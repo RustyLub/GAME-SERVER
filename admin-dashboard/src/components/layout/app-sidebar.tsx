@@ -1,5 +1,5 @@
 import { Link, useRouterState } from '@tanstack/react-router'
-import { IconActivity, IconArticle, IconChartBar, IconDatabase, IconFileText, IconHistory, IconLayoutDashboard, IconSettings, IconUsers, IconWorld } from '@tabler/icons-react'
+import { IconActivity, IconArticle, IconChartBar, IconDatabase, IconHistory, IconLayoutDashboard, IconSettings, IconUsers, IconWorld } from '@tabler/icons-react'
 
 type AdminRole = 'owner' | 'admin'
 const groups = [
@@ -27,7 +27,7 @@ export function AppSidebar({ role }: { role: AdminRole }) {
                 <div className="rl-nav-group-title">{group.title}</div>
                 {group.items.map(item => {
                   const Icon = item.icon
-                  const active = item.to === '/' ? pathname === '/admin-v2/' || pathname === '/admin-v2' : pathname.endsWith(item.to)
+                  const active = item.to === '/' ? pathname === '/' || pathname === '/admin-v2/' || pathname === '/admin-v2' : pathname.endsWith(item.to)
                   return (
                     <div className="nav-item" key={item.to}>
                       <Link to={item.to} className={`nav-link ${active ? 'active' : ''}`}>
