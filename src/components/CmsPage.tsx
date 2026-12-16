@@ -18,7 +18,7 @@ export function CmsPageFallback({path,existingPage,isEnglish}:{path:string;exist
   let active=true
   const slug=path==='/'?'home':path.replace(/^\/en\/?/,'').replace(/^\//,'')
   const pageRequest=slug&&!slug.includes('/')?fetch(apiBase+'/public/pages/'+encodeURIComponent(slug),{cache:'no-store'}).then(async response=>response.ok?await response.json() as Promise<CmsResult>:null).catch(()=>null):Promise.resolve(null)
-  const siteRequest=fetch(apiBase+'/public/site',{cache:'no-store'}).then(async response=>response.ok?await response.json() as Promise<{settings:{maintenanceMode:boolean;maintenanceMessage:string}}> :null).catch(()=>null)
+  const siteRequest=fetch(apiBase+'/public/site',{cache:'no-store'}).then(async response=>response.ok?await response.json() as Promise<{settings:{maintenanceMode:boolean;maintenanceMessage:string;seo?:CmsResult['settings']['seo']}}> :null).catch(()=>null)
   Promise.all([pageRequest,siteRequest]).then(([page,site])=>{
    if(!active)return
    setSiteSettings(site?.settings||null)
