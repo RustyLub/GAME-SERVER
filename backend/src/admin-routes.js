@@ -46,8 +46,9 @@ export function registerAdminRoutes({
   };
 
   const audit = (context, action, target, details = {}) =>
-    db.collection("adminAudit").add({ actor: context.uid, role: context.role, action, target, details, at: FieldValue.serverTimestamp() })
-      .catch(() => {});
+    db.collection("adminAudit").add({ actor: context.uid, role: context.role, action, target, details, at: FieldValue.serverTimestamp() });
+  const auditSite = (context, siteId, action, target, details = {}) =>
+    db.collection("adminAudit").add({ actor: context.uid, role: context.role, siteId, action, target, details, at: FieldValue.serverTimestamp() });
 
   const iso = (value) => value?.toDate?.().toISOString() || null;
 
@@ -311,6 +312,7 @@ export function registerAdminRoutes({
   const PAGE_SECTION_TYPES = new Set(["hero", "text", "cards", "table", "gallery", "html"]);
   const pageCollection = (siteId) => db.collection("cmsSites").doc(siteId).collection("pages");
   const pageSlug = (value) => {
+    if (value === "/") return "/";
     const slug = cleanText(String(value || ""), 96).toLowerCase()
       .replace(/[^a-z0-9а-яё-]+/gi, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
     return slug && /^[a-z0-9а-яё-]+$/i.test(slug) ? slug : "";
@@ -428,13 +430,13 @@ export function registerAdminRoutes({
     if (!duplicate.empty) return res.status(409).json({ error: "page_slug_exists" });
     const orderSnapshot = await pageCollection(siteId).orderBy("order", "desc").limit(1).get();
     const order = orderSnapshot.empty ? 0 : (Number(orderSnapshot.docs[0].data().order) || 0) + 1;
-    const ref = pageCollection(siteId).doc();
+    const ref = pageCollection(siteId).doc("page-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10));
     await ref.create({
       slug, title, status: pageStatus, seo: pageSeo(req.body?.seo), sections, order,
       createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
       createdBy: context.uid, updatedBy: context.uid,
     });
-    await audit(context, "page_create", ref.id, { siteId, slug, title });
+    await auditSite(context, siteId, "page_create", ref.id, { slug, title });
     return res.status(201).json({ page: pageRow(await ref.get()) });
   }));
 
@@ -481,8 +483,8 @@ export function registerAdminRoutes({
       update.order = order;
     }
     await page.ref.update(update);
-    await audit(context, "page_update", page.snapshot.id, {
-      siteId, fields: Object.keys(update).filter((key) => !["updatedAt", "updatedBy"].includes(key)),
+    await auditSite(context, siteId, "page_update", page.snapshot.id, {
+      fields: Object.keys(update).filter((key) => !["updatedAt", "updatedBy"].includes(key)),
     });
     return res.json({ page: pageRow(await page.ref.get()) });
   }));
@@ -493,7 +495,7 @@ export function registerAdminRoutes({
     const page = await loadPage(siteId, req.params.pageId);
     if (!page) return res.status(404).json({ error: "page_not_found" });
     await page.ref.delete();
-    await audit(context, "page_delete", page.snapshot.id, { siteId, slug: page.data.slug, title: page.data.title });
+    await auditSite(context, siteId, "page_delete", page.snapshot.id, { slug: page.data.slug, title: page.data.title });
     return res.json({ ok: true });
   }));
 
@@ -515,7 +517,7 @@ export function registerAdminRoutes({
     const page = await loadPage(siteId, req.params.pageId);
     if (!page) return res.status(404).json({ error: "page_not_found" });
     const versionId = await savePageVersion(siteId, page.snapshot.id, page.data, context, req.body?.label || "Снимок");
-    await audit(context, "page_version_create", page.snapshot.id, { siteId, versionId });
+    await auditSite(context, siteId, "page_version_create", page.snapshot.id, { versionId });
     return res.status(201).json({ ok: true, versionId });
   }));
 
@@ -539,7 +541,7 @@ export function registerAdminRoutes({
       seo: pageSeo(snapshot.seo), sections: pageSections(snapshot.sections), order: Number(snapshot.order) || 0,
       updatedAt: FieldValue.serverTimestamp(), updatedBy: context.uid,
     });
-    await audit(context, "page_rollback", page.snapshot.id, { siteId, versionId: versionRef.id });
+    await auditSite(context, siteId, "page_rollback", page.snapshot.id, { versionId: versionRef.id });
     return res.json({ page: pageRow(await page.ref.get()) });
   }));
 
