@@ -124,7 +124,8 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
       <h2>Discord Boosts</h2>
       <span className="store-product-period">{t("1 месяц", "1 month")}</span>
     </div>
-    <p className="vip-shop-price">{config?.price ?? 36} ₽ <small>{t("за один буст", "per boost")}</small></p>
+    <p className="vip-shop-price">{2 * (config?.price ?? 36)} ₽ <small>{t("за 2 буста", "for 2 boosts")}</small></p>
+    <p className="store-checkout-copy">{config?.price ?? 36} ₽ {t("за один буст", "per boost")}</p>
     <p>{t("Бусты для Discord-сервера. Выдача начинается после подтверждения оплаты.", "Boosts for your Discord server. Fulfilment starts after payment is confirmed.")}</p>
     <label className="discord-boost-field">
       <span>{t("Количество бустов", "Number of boosts")}</span>
