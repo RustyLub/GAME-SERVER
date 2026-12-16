@@ -24,6 +24,7 @@ jobs:
           npx --yes pnpm@12.23.0 --dir admin-dashboard install --no-frozen-lockfile
           npx --yes pnpm@12.23.0 --dir admin-dashboard run build
           node scripts/copy-admin-dashboard.mjs
+          npm run verify:release
       - name: Test Firebase variable setup helper
         run: node --test scripts/configure-github-variables.test.mjs
       - name: Test Steam auth backend
