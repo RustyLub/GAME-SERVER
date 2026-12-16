@@ -20,12 +20,12 @@ type Overview = {
 const date = (value: string | null) => value ? new Date(value).toLocaleString('ru-RU') : '—'
 const cards = [
   { key: 'users', label: 'Игроки', icon: Users },
-  { key: 'banned', label: 'В бане', icon: Ban },
+  { key: 'banned', label: 'Записи банов', icon: Ban },
   { key: 'orders', label: 'Заказы', icon: ShoppingBag },
-  { key: 'paid', label: 'Оплачено', icon: Activity },
-  { key: 'activeVip', label: 'Активный VIP', icon: Crown },
+  { key: 'paid', label: 'Оплаченные заказы', icon: Activity },
+  { key: 'activeVip', label: 'VIP с датой окончания', icon: Crown },
   { key: 'promos', label: 'Промокоды', icon: TicketPercent },
-  { key: 'wipes', label: 'Вайпы в статистике', icon: Server },
+  { key: 'wipes', label: 'Сохранённые вайпы', icon: Server },
 ] as const
 
 export function Dashboard() {

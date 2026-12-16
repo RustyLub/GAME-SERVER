@@ -28,15 +28,16 @@ export function Users() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [busyUid, setBusyUid] = useState('')
+  const [next, setNext] = useState<number | null>(null)
 
-  const load = useCallback(async (q = appliedQuery) => {
+  const load = useCallback(async (q = appliedQuery, after?: number, append = false) => {
     setLoading(true); setError('')
     try {
       const [result, current] = await Promise.all([
-        apiFetch<Result>('/cms/users?limit=50' + (q ? '&q=' + encodeURIComponent(q) : '')),
+        apiFetch<Result>('/cms/users?limit=50' + (q ? '&q=' + encodeURIComponent(q) : after ? '&after=' + after : '')),
         apiFetch<Me>('/cms/me'),
       ])
-      setRows(result.users); setMe(current)
+      setRows(old => append ? [...old, ...result.users] : result.users); setNext(result.next); setMe(current)
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Ошибка загрузки игроков') }
     finally { setLoading(false) }
   }, [appliedQuery])
@@ -123,6 +124,7 @@ export function Users() {
             </div>
           </CardContent>
         </Card>
+        {next !== null && <div className='flex justify-center'><Button variant='outline' disabled={loading} onClick={() => void load(appliedQuery, next, true)}>Показать ещё</Button></div>}
       </Main>
     </>
   )
