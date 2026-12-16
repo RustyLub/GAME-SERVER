@@ -52,7 +52,7 @@ export function RustModerationPanel() {
     } catch (e) { setError(e instanceof Error ? e.message : 'Не удалось загрузить данные модерации') }
     finally { setLoading(false) }
   }, [tab, loadBans, loadHistory, loadReports])
-  useEffect(() => { void load() }, [load])
+  useEffect(() => { void load() }, [load])\n  useEffect(() => { void apiFetch<{capabilities:{canMuteTemporary:boolean}}>('/cms/rust/monitor').then(result => setCanMuteTemporary(result.capabilities?.canMuteTemporary === true)).catch(() => setCanMuteTemporary(false)) }, [])
 
   const filteredBans = useMemo(() => bans.filter(row => {
     const q = search.trim().toLocaleLowerCase()
@@ -179,7 +179,7 @@ export function RustModerationPanel() {
           <div className='modal-body'>
             <div className='fw-semibold'>{punish.report.targetName}</div><div className='font-monospace small text-secondary'>{punish.report.targetSteamId}</div>
             <label className='form-label mt-3' htmlFor='f7-punish-reason'>Причина</label><textarea id='f7-punish-reason' className='form-control' rows={4} maxLength={200} minLength={3} required value={reason} onChange={e=>setReason(e.target.value)}/>
-            {(punish.kind==='ban'||punish.kind==='mute')&&<><label className='form-label mt-3' htmlFor='f7-punish-duration'>Срок</label><select id='f7-punish-duration' className='form-select' value={durationSeconds} onChange={e=>setDurationSeconds(Number(e.target.value))}>{durations.map(item=><option key={item.value} value={item.value}>{item.label}</option>)}</select></>}
+            {(punish.kind==='ban'||punish.kind==='mute')&&<><label className='form-label mt-3' htmlFor='f7-punish-duration'>Срок</label><select id='f7-punish-duration' className='form-select' value={durationSeconds} onChange={e=>setDurationSeconds(Number(e.target.value))}>{durations.filter(item=>punish.kind!=='mute'||canMuteTemporary||item.value===0).map(item=><option key={item.value} value={item.value}>{item.label}</option>)}</select></>}
           </div>
           <div className='modal-footer'><button type='button' className='btn btn-outline-secondary' disabled={busy} onClick={()=>setPunish(null)}>Отмена</button><button type='submit' className={'btn '+(punish.kind==='ban'?'btn-danger':'btn-primary')} disabled={busy||reason.trim().length<3}>{busy?'Отправка…':'Подтвердить'}</button></div>
         </form>
