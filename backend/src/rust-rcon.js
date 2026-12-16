@@ -60,6 +60,7 @@ export function normalizeRustPlayerList(value, { includeAddress = false } = {}) 
   const rows = Array.isArray(parsed) ? parsed : Array.isArray(parsed.players) ? parsed.players : null;
   if (!rows) throw new Error("Rust playerlist response did not contain a player array");
   return rows.map((row) => {
+    if (!row || typeof row !== "object" || Array.isArray(row)) return null;
     const rawSteamId = row.SteamID ?? row.SteamId ?? row.steamId;
     if (typeof rawSteamId !== "string" || !VALID_STEAM_ID64.test(rawSteamId)) return null;
     const steamId64 = rawSteamId;
@@ -76,7 +77,7 @@ export function normalizeRustPlayerList(value, { includeAddress = false } = {}) 
 
 export function escapeRconArgument(value) {
   return String(value ?? "")
-    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/[\u0000-\u001f\u007f;]/g, " ")
     .replace(/\s+/g, " ")
     .trim()
     .replace(/\\/g, "\\\\")
@@ -84,7 +85,7 @@ export function escapeRconArgument(value) {
 }
 
 export function normalizeModerationReason(value) {
-  return safeString(value, MAX_REASON_LENGTH).replace(/\s+/g, " ").trim();
+  return safeString(value, MAX_REASON_LENGTH).replace(/[;\s]+/g, " ").trim();
 }
 
 export function isValidBanDuration(seconds) {
