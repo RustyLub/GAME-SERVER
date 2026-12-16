@@ -267,7 +267,7 @@ export function registerAdminRoutes({
     return res.json({
       user: row,
       ips: (access.data()?.ips || []).map((item) => ({ ip: item.ip, firstAt: new Date(item.firstAt).toISOString(), lastAt: new Date(item.lastAt).toISOString(), count: item.count })),
-      orders: orders.docs.map((order) => ({ id: order.id, amount: order.data().amount, status: order.data().status, promoCode: order.data().promoCode || null, createdAt: iso(order.data().createdAt) })),
+      orders: context.role === "moderator" ? [] : orders.docs.map((order) => ({ id: order.id, amount: order.data().amount, status: order.data().status, promoCode: order.data().promoCode || null, createdAt: iso(order.data().createdAt) })),
     });
   }));
 
