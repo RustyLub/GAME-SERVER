@@ -314,7 +314,7 @@ test("site settings, maintenance mode, API keys and backups are site-isolated", 
 
     const page = await t.call(ADMIN, "POST", "/cms/pages", {
       slug: "backup-test", title: "Backup test", status: "published",
-      sections: [{ id: "html", type: "html", title: "HTML", visible: true, content: { html: "<h1 onclick=\\"bad()\\">Hello</h1><script>alert(1)</script><a href=\\"javascript:alert(1)\\">link</a>" } }],
+      sections: [{ id: "html", type: "html", title: "HTML", visible: true, content: { html: "<h1 onclick=\"bad()\">Hello</h1><script>alert(1)</script><a href=\"javascript:alert(1)\">link</a>" } }],
     }, "rusty-lub-online");
     assert.equal(page.status, 201);
     const exported = await t.call(OWNER, "POST", "/cms/backup/export", {}, "rusty-lub-online");
@@ -340,7 +340,7 @@ test("public CMS only returns published pages and visible sections, with safe HT
       sections: [
         { id: "visible", type: "text", title: "Visible", visible: true, content: { text: "Hello", buttonUrl: "javascript:alert(1)", image: "data:text/html,evil" } },
         { id: "hidden", type: "text", title: "Hidden", visible: false, content: { text: "Secret" } },
-        { id: "html", type: "html", title: "Safe HTML", visible: true, content: { html: "<h1 onclick=\\"evil()\\">Hi</h1><script>alert(1)</script><a href=\\"javascript:alert(1)\\">bad</a>" } },
+        { id: "html", type: "html", title: "Safe HTML", visible: true, content: { html: "<h1 onclick=\"evil()\">Hi</h1><script>alert(1)</script><a href=\"javascript:alert(1)\">bad</a>" } },
       ],
     }, "rusty-lub-online");
     assert.equal(created.status, 201);
