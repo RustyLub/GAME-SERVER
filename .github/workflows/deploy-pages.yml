@@ -78,7 +78,7 @@ jobs:
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
       - name: Install backend dependencies
         run: npm install --prefix backend --no-audit --no-fund
       - name: Commit reproducible npm lockfiles
