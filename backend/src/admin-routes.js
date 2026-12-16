@@ -427,13 +427,14 @@ export function registerAdminRoutes({
     const profileRole = configuredOwnerIds.has(normalizeSteamId64(doc.data()?.steamId64)) ? "owner" : ["admin", "moderator"].includes(doc.data()?.role) ? doc.data().role : "user";
     if (context.role === "moderator" && profileRole !== "user") return res.status(403).json({ error: "moderator_user_only" });
     const [row] = await userRows([doc]);
-    const [access, orders] = await Promise.all([
+    const [access, orders, privateSecurity] = await Promise.all([
       db.collection("userAccess").doc(req.params.uid).get(),
       db.collection("orders").where("userId", "==", req.params.uid).limit(10).get(),
+      db.collection("users").doc(req.params.uid).collection("privateSecurity").doc("access").get(),
     ]);
     return res.json({
       user: row,
-      ips: context.role === "moderator" ? [] : (doc.data()?.knownIps || access.data()?.ips || []).map((item) => ({ ip: item.ip, firstAt: item.firstAt?.toDate?.().toISOString?.() || (typeof item.firstAt === "number" ? new Date(item.firstAt).toISOString() : null), lastAt: item.lastAt?.toDate?.().toISOString?.() || (typeof item.lastAt === "number" ? new Date(item.lastAt).toISOString() : null), count: item.count })),
+      ips: context.role === "moderator" ? [] : (privateSecurity.data()?.knownIps || access.data()?.ips || []).map((item) => ({ ip: item.ip, firstAt: item.firstAt?.toDate?.().toISOString?.() || (typeof item.firstAt === "number" ? new Date(item.firstAt).toISOString() : null), lastAt: item.lastAt?.toDate?.().toISOString?.() || (typeof item.lastAt === "number" ? new Date(item.lastAt).toISOString() : null), count: item.count })),
       orders: context.role === "moderator" ? [] : orders.docs.map((order) => ({ id: order.id, amount: order.data().amount, status: order.data().status, promoCode: order.data().promoCode || null, createdAt: iso(order.data().createdAt) })),
     });
   }));
