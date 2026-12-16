@@ -366,3 +366,17 @@ test("role changes reject self-demotion and protect owner privileges", async () 
     assert.equal((await t.call(OWNER, "POST", "/cms/users/steam_" + PLAYER + "/role", { role: "user" }, "rusty-lub-online")).body.role, "user");
   } finally { await t.close(); }
 });
+
+
+test("audit filters are scoped by site, action and administrator", async () => {
+  const t = await setup();
+  try {
+    await t.call(ADMIN, "POST", "/cms/pages", { slug: "audit-page", title: "Audit page" }, "rusty-lub-online");
+    await t.call(ADMIN, "PATCH", "/cms/settings", { maintenanceMode: true }, "rusty-lub-online");
+    const site = await t.call(OWNER, "POST", "/cms/sites", { domain: "audit-example.org", name: "Audit" });
+    await t.call(ADMIN, "PATCH", "/cms/settings", { maintenanceMode: true }, site.body.site.id);
+    const selected = await t.call(OWNER, "GET", "/cms/audit?siteId=rusty-lub-online&action=settings_update&actor=steam_" + ADMIN);
+    assert.ok(selected.body.entries.length >= 1);
+    assert.ok(selected.body.entries.every((entry) => entry.siteId === "rusty-lub-online" && entry.action === "settings_update" && entry.actor === "steam_" + ADMIN));
+  } finally { await t.close(); }
+});
