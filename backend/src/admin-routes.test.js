@@ -360,7 +360,7 @@ test("public CMS only returns published pages and visible sections, with safe HT
 test("role changes reject self-demotion and protect owner privileges", async () => {
   const t = await setup();
   try {
-    assert.equal((await t.call(OWNER, "POST", "/cms/users/steam_" + OWNER + "/role", { role: "user" })).status, 400);
+    assert.equal((await t.call(OWNER, "POST", "/cms/users/steam_" + OWNER + "/role", { role: "user" })).status, 409);
     assert.equal((await t.call(ADMIN, "POST", "/cms/users/steam_" + ADMIN + "/role", { role: "user" }, "rusty-lub-online")).status, 409);
     assert.equal((await t.call(ADMIN, "POST", "/cms/users/steam_" + PLAYER + "/role", { role: "admin" }, "rusty-lub-online")).status, 403);
     assert.equal((await t.call(OWNER, "POST", "/cms/users/steam_" + PLAYER + "/role", { role: "moderator" }, "rusty-lub-online")).body.role, "moderator");
