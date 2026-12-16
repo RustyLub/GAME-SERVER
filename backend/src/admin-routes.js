@@ -807,7 +807,7 @@ export function registerAdminRoutes({
     const site = await db.collection("cmsSites").doc(siteId).get();
     if (!site.exists || site.data()?.status !== "active") return res.status(404).json({ error: "site_not_found" });
     const settings = cleanSettings((await settingsRef(siteId).get()).data() || defaultSettings());
-    return res.json({ site: { id: siteId, domain: site.data().domain }, settings });
+    return res.json({ site: { id: siteId, domain: site.data().domain }, settings: { seo: settings.seo, maintenanceMode: settings.maintenanceMode, maintenanceMessage: settings.maintenanceMessage } });
   });
 
   // Public, read-only CMS delivery. Domain is resolved from the request Host.
