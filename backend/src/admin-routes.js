@@ -502,7 +502,10 @@ export function registerAdminRoutes({
         id: order.id, amount: order.data().amount, status: order.data().status,
         promoCode: order.data().promoCode || null, createdAt: iso(order.data().createdAt),
         vipStatus: order.data().vipStatus || null,
+        expiresAt: iso(order.data().vipExpiresAt || order.data().vipPeriodEndsAt),
         vipExpiresAt: iso(order.data().vipExpiresAt || order.data().vipPeriodEndsAt),
+        vipActive: order.data().vipPermanent === true || (order.data().vipStatus === "active" && (order.data().vipExpiresAt || order.data().vipPeriodEndsAt)?.toMillis?.() > Date.now()),
+        vipRemainingMs: order.data().vipPermanent === true ? null : Math.max(0, ((order.data().vipExpiresAt || order.data().vipPeriodEndsAt)?.toMillis?.() || 0) - Date.now()),
       })),
     });
   }));
