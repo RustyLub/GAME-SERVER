@@ -954,7 +954,7 @@ test("Rust live console is admin-only and sends commands through WebRCON", async
     assert.equal(command.status, 200);
     assert.equal(command.body.output, "ok");
     assert.equal(t.calls.rconWeb.at(-1), "status");
-    assert.equal((await t.call(ADMIN, "POST", "/cms/rust/console", { command: "status\\nquit" })).status, 400);
+    assert.equal((await t.call(ADMIN, "POST", "/cms/rust/console", { command: "status\nquit" })).status, 400);
   } finally { await t.close(); }
 });
 
