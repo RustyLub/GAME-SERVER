@@ -146,10 +146,11 @@ export function registerAdminRoutes({
     return res.json({ site: siteRow(await ref.get()) });
   }));
 
-  app.get("/cms/overview", guard("admin", async (_req, res) => {
+  app.get("/cms/overview", guard("admin", async (_req, res, context) => {
     const count = async (query) => (await query.count().get()).data().count;
     const now = Timestamp.now();
-    const [users, banned, orders, paid, activeVip, promos, wipes, news] = await Promise.all([
+    const siteId = context.siteId || "rusty-lub-online";
+    const [users, banned, orders, paid, activeVip, promos, wipes, news, pages, drafts, recentAudit] = await Promise.all([
       count(db.collection("users")),
       count(db.collection("bans")),
       count(db.collection("orders")),
@@ -158,8 +159,10 @@ export function registerAdminRoutes({
       count(db.collection("promoCodes")),
       count(db.collection("rustStatsWipes")),
       db.collection(CONTENT_DOC[0]).doc(CONTENT_DOC[1]).get(),
+      count(pageCollection(siteId)),
+      count(pageCollection(siteId).where("status", "==", "draft")),
+      db.collection("adminAudit").where("siteId", "==", siteId).limit(100).get(),
     ]);
-    const iso = (value) => value?.toDate?.()?.toISOString?.() || null;
     const [recentUserDocs, recentOrderDocs] = await Promise.all([
       db.collection("users").orderBy("createdAt", "desc").limit(6).get(),
       db.collection("orders").orderBy("createdAt", "desc").limit(6).get(),
@@ -172,9 +175,12 @@ export function registerAdminRoutes({
       const data = doc.data();
       return { id: doc.id, amount: data.amount ?? null, status: data.status || "", promoCode: data.promoCode || null, at: iso(data.createdAt) };
     });
+    const recentActivity = recentAudit.docs.map((doc) => ({ ...doc.data(), id: doc.id, at: iso(doc.data().at) }))
+      .sort((a, b) => new Date(b.at || 0).getTime() - new Date(a.at || 0).getTime()).slice(0, 10);
+    const events24h = recentAudit.docs.filter((doc) => doc.data().at?.toMillis?.() >= Date.now() - 86400_000).length;
     return res.json({
-      recentUsers, recentOrders,
-      counts: { users, banned, orders, paid, activeVip, promos, wipes },
+      recentUsers, recentOrders, recentActivity, siteId,
+      counts: { users, activeUsers: Math.max(0, users - banned), banned, orders, paid, activeVip, promos, wipes, pages, drafts, publishedPages: Math.max(0, pages - drafts), events24h },
       newsCount: news.data()?.news?.length || 0,
       status,
     });
