@@ -736,6 +736,7 @@ test("site registry supports domain editing, duplicate protection and disabling 
     assert.equal(disabled.body.site.status, "inactive");
     assert.equal((await t.call(ADMIN, "GET", "/cms/pages", undefined, siteId)).status, 404);
 
+    await t.call(OWNER, "GET", "/cms/sites"); // Provision the lazy default site before testing its protection.
     const primary = await t.call(OWNER, "PATCH", "/cms/sites/rusty-lub-online", { status: "inactive" });
     assert.equal(primary.status, 409);
   } finally {
