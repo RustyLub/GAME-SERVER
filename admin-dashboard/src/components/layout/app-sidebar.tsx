@@ -24,7 +24,7 @@ export function AppSidebar({ role }: { role: AdminRole }) {
         </h1>
         <div className="navbar-collapse rl-sidebar-nav" id="sidebar-menu">
           <ul className="navbar-nav pt-lg-3">
-            {groups.filter(group => role !== 'moderator' || group.title === 'ПОЛЬЗОВАТЕЛИ').map(group => (
+            {groups.filter(group => role !== 'moderator' || ['ОБЗОР', 'ПОЛЬЗОВАТЕЛИ'].includes(group.title)).map(group => (
               <li className="nav-item" key={group.title}>
                 <div className="rl-nav-group-title">{group.title}</div>
                 {group.items.map(item => {
