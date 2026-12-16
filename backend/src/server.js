@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import dgram from "node:dgram";
 import { readFileSync } from "node:fs";
 import express from "express";
 import { OAuth2Client } from "google-auth-library";
@@ -71,6 +72,7 @@ const MULTI_ACCOUNT_ALERT_THRESHOLD = 3;
 const DISCORD_STATE_COOKIE = "rustylub_discord_state";
 const RCON_HOST = process.env.RCON_HOST?.trim() || "";
 const RCON_PORT = Number(process.env.RCON_PORT || 0);
+const RUST_QUERY_PORT = Number(process.env.RUST_QUERY_PORT || (RCON_PORT > 1 ? RCON_PORT - 1 : 0));
 const RCON_PROTOCOL = process.env.RCON_PROTOCOL?.trim() || "wss";
 const RCON_PASSWORD = process.env.RCON_PASSWORD || "";
 const PLATEGA_API_BASE = process.env.PLATEGA_API_BASE?.trim() || "https://api.eu.payplatform.cc";
@@ -557,7 +559,74 @@ async function addDiscordUserToGuild(discordUserId, accessToken) {
   }
 }
 
+function readA2SString(buffer, offset) {
+  const end = buffer.indexOf(0, offset);
+  if (end < 0) throw new Error("Incomplete Rust query response");
+  return { value: buffer.toString("utf8", offset, end), next: end + 1 };
+}
+
+function parseA2SInfoPacket(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 6 ||
+      buffer.readUInt32LE(0) !== 0xffffffff || buffer[4] !== 0x49) {
+    throw new Error("Invalid Rust query response");
+  }
+  let offset = 5;
+  offset += 1; // protocol version
+  for (let i = 0; i < 4; i++) offset = readA2SString(buffer, offset).next;
+  if (offset + 5 > buffer.length) throw new Error("Incomplete Rust query player data");
+  offset += 2; // application ID
+  const players = buffer[offset++];
+  const maxPlayers = buffer[offset++];
+  if (!Number.isInteger(players) || !Number.isInteger(maxPlayers) ||
+      maxPlayers < 1 || players > maxPlayers) {
+    throw new Error("Invalid Rust query player counts");
+  }
+  return { players, maxPlayers };
+}
+
+async function queryRustServerInfo(timeoutMs = 4500) {
+  if (!RCON_HOST || !Number.isInteger(RUST_QUERY_PORT) || RUST_QUERY_PORT < 1 || RUST_QUERY_PORT > 65535) {
+    throw new Error("Rust query endpoint is not configured");
+  }
+  const query = Buffer.from([0xff, 0xff, 0xff, 0xff, 0x54, ...Buffer.from("Source Engine Query\0", "ascii")]);
+  return await new Promise((resolve, reject) => {
+    const socket = dgram.createSocket("udp4");
+    let settled = false;
+    const finish = (error, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { socket.close(); } catch {}
+      if (error) reject(error); else resolve(value);
+    };
+    const timer = setTimeout(() => finish(new Error("Rust query timed out")), timeoutMs);
+    socket.once("error", (error) => finish(new Error("Rust query failed: " + error.message)));
+    socket.on("message", (message) => {
+      if (message.length >= 9 && message.readUInt32LE(0) === 0xffffffff && message[4] === 0x41) {
+        const challenge = message.subarray(5, 9);
+        socket.send(Buffer.concat([query, challenge]), RUST_QUERY_PORT, RCON_HOST,
+          (error) => { if (error) finish(new Error("Rust query challenge failed: " + error.message)); });
+        return;
+      }
+      try {
+        finish(null, parseA2SInfoPacket(message));
+      } catch (error) {
+        finish(error);
+      }
+    });
+    socket.send(query, RUST_QUERY_PORT, RCON_HOST,
+      (error) => { if (error) finish(new Error("Rust query request failed: " + error.message)); });
+  });
+}
+
 async function sendRconCommand(command, timeoutMs = 5000) {
+  // Game availability is checked through the dedicated UDP query port, not RCON.
+  // Rust WebRCON is commonly plain ws://; requiring wss:// here falsely marks
+  // healthy game servers offline when no TLS-terminating proxy is configured.
+  if (command === "serverinfo") {
+    const info = await queryRustServerInfo(timeoutMs);
+    return JSON.stringify({ Players: info.players, MaxPlayers: info.maxPlayers });
+  }
   if (!RCON_HOST || !Number.isInteger(RCON_PORT) || RCON_PORT < 1 || !RCON_PASSWORD || !["ws", "wss"].includes(RCON_PROTOCOL)) {
     throw new Error("RCON is not configured");
   }
