@@ -43,11 +43,13 @@ export function AppSidebar({ role }: { role: AdminRole }) {
               </li>
             ))}
             <li className="nav-item mt-3">
-              <div className="rl-nav-group-title">ДОПОЛНИТЕЛЬНО</div>
-              <Link to="/server" className={`nav-link ${pathname.endsWith('/server') ? 'active' : ''}`}><span className="nav-link-icon"><IconActivity size={20} /></span><span className="nav-link-title">Сервер Rust</span></Link>
-              {role === 'owner' && <Link to="/wipes" className="nav-link"><span className="nav-link-icon"><IconChartBar size={20} /></span><span className="nav-link-title">Статистика вайпов</span></Link>}
-              {role === 'owner' && <Link to="/orders" className="nav-link"><span className="nav-link-icon"><IconDatabase size={20} /></span><span className="nav-link-title">Заказы</span></Link>}
-            </li>
+              <div className="rl-nav-group-title">ОПЕРАЦИИ</div>
+              <Link to="/server" className={\`nav-link \${pathname.endsWith('/server') ? 'active' : ''}\`}><span className="nav-link-icon"><IconActivity size={20} /></span><span className="nav-link-title">Сервер Rust</span></Link>
+              <Link to="/wipes" className={\`nav-link \${pathname.endsWith('/wipes') ? 'active' : ''}\`}><span className="nav-link-icon"><IconChartBar size={20} /></span><span className="nav-link-title">История вайпов</span></Link>
+              <Link to="/promos" className={\`nav-link \${pathname.endsWith('/promos') ? 'active' : ''}\`}><span className="nav-link-icon"><IconTicket size={20} /></span><span className="nav-link-title">Промокоды</span></Link>
+              {role === 'owner' && <Link to="/vip" className={\`nav-link \${pathname.endsWith('/vip') ? 'active' : ''}\`}><span className="nav-link-icon"><IconCrown size={20} /></span><span className="nav-link-title">VIP</span></Link>}
+              {role === 'owner' && <Link to="/orders" className={\`nav-link \${pathname.endsWith('/orders') ? 'active' : ''}\`}><span className="nav-link-icon"><IconDatabase size={20} /></span><span className="nav-link-title">Заказы</span></Link>}
+            </li>       </li>
           </ul>
         </div>
         <div className="rl-sidebar-footer"><IconWorld size={16} /> Мультитенантная CMS <span className="ms-auto badge bg-green-lt">ONLINE</span></div>
