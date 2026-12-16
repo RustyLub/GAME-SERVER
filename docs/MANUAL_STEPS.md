@@ -174,11 +174,11 @@ Payment code is already merged into `main` after a green build and payment test 
    global.removeskipqueue <SteamID64>
    server.writecfg
    ```
-   Keep the production `server.maxplayers` value unchanged (200); the Facepunch hidden-whitelist example that sets it to 0 is not part of this VIP setup. Check that the SteamID64 does not already have a manually assigned queue-skip permission; Rust stores this as a single permission and automatic expiry could remove an independently granted right. Test issue, reconnect, seven-day expiry and removal before sales. Facepunch references: https://wiki.facepunch.com/rust/Creating_a_hidden_whitelisted_server and https://commits.facepunch.com/Rohan/rust_reboot/main/general_qol/skipqueue.
+   Keep the production `server.maxplayers` value unchanged (200); the Facepunch hidden-whitelist example that sets it to 0 is not part of this VIP setup. Check that the SteamID64 does not already have a manually assigned queue-skip permission; Rust stores this as a single permission and automatic expiry could remove an independently granted right. Test issue, reconnect, ten-day expiry and removal before sales. Facepunch references: https://wiki.facepunch.com/rust/Creating_a_hidden_whitelisted_server and https://commits.facepunch.com/Rohan/rust_reboot/main/general_qol/skipqueue.
 9. Run the payment tests in CI. Use a provider test payment or a low-value approved live test only after the merchant has confirmed the callback configuration.
 10. For a refund request, verify the order and entitlement in Firestore, process the refund in the Platega merchant dashboard, then verify the provider callback changes the order status and revokes the native queue permission on full refund or chargeback. Partial refunds do not automatically revoke a pass unless the provider reports the full amount refunded.
 
-The game server stays strictly Vanilla. VIP uses only native Rust queue permissions through secure RCON; no Carbon, Oxide/uMod or other game plugin is installed. The pass lasts seven days after server-side issuance and does not guarantee an available slot.
+The game server stays strictly Vanilla. VIP uses only native Rust queue permissions through secure RCON; no Carbon, Oxide/uMod or other game plugin is installed. The pass lasts ten days after server-side issuance and does not guarantee an available slot.
 
 ## 7. Domain and HTTPS
 
@@ -224,7 +224,7 @@ The following instructions describe the current interim `.online` endpoint only.
 2. Have the Privacy Policy, Terms, cancellation and refund clauses reviewed for the actual operator jurisdiction and Platega merchant agreement.
 3. The project is explicitly unofficial and not affiliated with Facepunch Studios.
 4. No analytics or advertising cookies are currently installed. If analytics or other non-essential cookies are introduced, add a consent manager before enabling them and update the Privacy Policy.
-5. Verify the product description: one-time seven-day queue-skip entitlement only; no game items, boosted rates or guarantee of a free server slot.
+5. Verify the product description: one-time ten-day queue-skip entitlement only; no game items, boosted rates or guarantee of a free server slot.
 
 ## 9. SEO and social preview
 
@@ -246,7 +246,7 @@ The following instructions describe the current interim `.online` endpoint only.
 - [ ] Steam sign-in, repeat sign-in and logout pass against the real Firebase project.
 - [ ] Discord link/unlink and unique-account enforcement pass.
 - [ ] Firestore owner-only profile and order reads are verified against deployed rules.
-- [ ] Platega test payment, callback, duplicate callback, refund/chargeback and seven-day VIP issuance/revocation pass.
+- [ ] Platega test payment, callback, duplicate callback, refund/chargeback and ten-day VIP issuance/revocation pass.
 - [ ] Secure WSS RCON status and VIP issuance work without installing any game plugin.
 - [ ] Both apex domains serve the same app independently without cross-domain redirects; each domain has a valid TLS certificate, HTTPS and host-specific canonical/social metadata.
 - [ ] Firebase Hosting auth proxy health, CORS, cookies, Steam/Discord callbacks and Platega callbacks are tested from both website domains.
