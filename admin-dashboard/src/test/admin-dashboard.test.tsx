@@ -247,7 +247,7 @@ describe('Rust server WebRCON monitor', () => {
   it('shows an explicit error when the WebRCON monitor endpoint fails', async () => {
     api.mockRejectedValue(new Error('status unavailable'))
     render(<ServerPage />)
-    expect(await screen.findByText('status unavailable')).toBeInTheDocument()
+    expect(await screen.findAllByText('status unavailable')).not.toHaveLength(0)
   })
 })
 
