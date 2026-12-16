@@ -464,8 +464,8 @@ export function ServerPage() {
         body: action.kind === 'ban'
           ? { nickname: action.player.displayName, reason: reason.trim(), durationSeconds }
           : action.kind === 'mute'
-            ? { reason: reason.trim(), durationSeconds }
-            : { reason: reason.trim() },
+            ? { nickname: action.player.displayName, reason: reason.trim(), durationSeconds }
+            : { nickname: action.player.displayName, reason: reason.trim() },
       })
       toast.success(action.kind === 'kick' ? 'Игрок кикнут' : action.kind === 'ban' ? 'Игрок забанен' : 'Игрок заглушён')
       setAction(null)
@@ -529,7 +529,7 @@ export function ServerPage() {
     if (!window.confirm('Снять мут с игрока ' + player.displayName + '?')) return
     setSubmitting(true)
     try {
-      await apiFetch('/cms/rust/players/' + encodeURIComponent(player.steamId64) + '/unmute', { method: 'POST' })
+      await apiFetch('/cms/rust/players/' + encodeURIComponent(player.steamId64) + '/unmute', { method: 'POST', body: { nickname: player.displayName } })
       toast.success('Мут снят')
       await load()
     } catch (e) {
