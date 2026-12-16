@@ -350,9 +350,12 @@ test("public CMS only returns published pages and visible sections, with safe HT
       ],
     }, "rusty-lub-online");
     assert.equal(created.status, 201);
+    await t.call(ADMIN, "PATCH", "/cms/settings", { maintenanceMode: true, maintenanceMessage: "Обновляем сайт" }, "rusty-lub-online");
     const response = await fetch(t.base + "/public/pages/public-test?siteId=rusty-lub-online");
     assert.equal(response.status, 200);
     const result = await response.json();
+    assert.equal(result.settings.maintenanceMode, true);
+    assert.equal(result.settings.maintenanceMessage, "Обновляем сайт");
     assert.equal(result.page.sections.length, 2);
     assert.equal(result.page.sections.some((section) => section.id === "hidden"), false);
     assert.equal(result.page.sections.find((section) => section.id === "visible").content.buttonUrl, "");
