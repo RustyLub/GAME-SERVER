@@ -305,6 +305,7 @@ export function registerAdminRoutes({
     }
     let users = await userRows(docs);
     if (context.role === "moderator") users = users.filter((row) => row.role === "user");
+    if (context.role === "moderator") users = users.map((row) => ({ ...row, lastIp: null, lastIpAt: null }));
     if (roleFilter) users = users.filter((row) => row.role === roleFilter);
     if (statusFilter) users = users.filter((row) => statusFilter === "banned" ? row.banned : !row.banned);
     return res.json({ users, next });
@@ -323,7 +324,7 @@ export function registerAdminRoutes({
     ]);
     return res.json({
       user: row,
-      ips: (access.data()?.ips || []).map((item) => ({ ip: item.ip, firstAt: new Date(item.firstAt).toISOString(), lastAt: new Date(item.lastAt).toISOString(), count: item.count })),
+      ips: context.role === "moderator" ? [] : (doc.data()?.knownIps || access.data()?.ips || []).map((item) => ({ ip: item.ip, firstAt: item.firstAt?.toDate?.().toISOString?.() || (typeof item.firstAt === "number" ? new Date(item.firstAt).toISOString() : null), lastAt: item.lastAt?.toDate?.().toISOString?.() || (typeof item.lastAt === "number" ? new Date(item.lastAt).toISOString() : null), count: item.count })),
       orders: context.role === "moderator" ? [] : orders.docs.map((order) => ({ id: order.id, amount: order.data().amount, status: order.data().status, promoCode: order.data().promoCode || null, createdAt: iso(order.data().createdAt) })),
     });
   }));
