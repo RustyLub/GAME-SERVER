@@ -13,7 +13,7 @@ export function AuthenticatedLayout({ role, children }: AuthenticatedLayoutProps
         <header className="navbar navbar-expand-md d-print-none rl-topbar">
           <div className="container-fluid">
             <div className="navbar-nav flex-row order-md-last ms-auto align-items-center gap-3">
-              <SiteManager />
+              <SiteManager role={role} />
             </div>
             <div className="navbar-nav flex-row d-md-none">
               <button className="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#sidebar-menu" aria-label="Открыть меню"><span className="navbar-toggler-icon" /></button>
