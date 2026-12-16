@@ -1,14 +1,14 @@
 import { Link, useRouterState } from '@tanstack/react-router'
-import { IconActivity, IconArticle, IconChartBar, IconDatabase, IconHistory, IconLayoutDashboard, IconSettings, IconUsers, IconWorld, IconTicket, IconCrown } from '@tabler/icons-react'
+import { IconActivity, IconArticle, IconChartBar, IconDatabase, IconHistory, IconLayoutDashboard, IconSettings, IconUsers, IconWorld, IconTicket, IconCrown, IconShieldCheck } from '@tabler/icons-react'
 
 type AdminRole = 'owner' | 'admin' | 'moderator'
-type NavItem = { label: string; to: string; icon: React.ElementType; ownerOnly?: boolean }
+type NavItem = { label: string; to: string; icon: React.ElementType; ownerOnly?: boolean; adminOnly?: boolean }
 type NavGroup = { title: string; items: NavItem[] }
 const groups: NavGroup[] = [
   { title: 'ОБЗОР', items: [{ label: 'Дашборд и аналитика', to: '/', icon: IconLayoutDashboard }] },
   { title: 'УПРАВЛЕНИЕ САЙТОМ', items: [{ label: 'Страницы и секции', to: '/content', icon: IconArticle }] },
   { title: 'ПОЛЬЗОВАТЕЛИ', items: [{ label: 'Пользователи и RBAC', to: '/users', icon: IconUsers }] },
-  { title: 'СИСТЕМА', items: [{ label: 'Настройки сайта и SEO', to: '/settings', icon: IconSettings }, { label: 'Журнал аудита', to: '/audit', icon: IconHistory }] },
+  { title: 'СИСТЕМА', items: [{ label: 'Настройки сайта и SEO', to: '/settings', icon: IconSettings }, { label: 'Журнал аудита', to: '/audit', icon: IconHistory }, { label: 'Мониторинг и IP-логи', to: '/private-logs', icon: IconShieldCheck, adminOnly: true }] },
 ]
 
 export function AppSidebar({ role }: { role: AdminRole }) {
@@ -29,6 +29,7 @@ export function AppSidebar({ role }: { role: AdminRole }) {
                 <div className="rl-nav-group-title">{group.title}</div>
                 {group.items.map(item => {
                   if (item.ownerOnly && role !== 'owner') return null
+                  if (item.adminOnly && !['owner', 'admin'].includes(role)) return null
                   const Icon = item.icon
                   const active = item.to === '/' ? pathname === '/' || pathname === '/admin-v2/' || pathname === '/admin-v2' : pathname.endsWith(item.to)
                   return (
