@@ -25,6 +25,7 @@ export function RustModerationPanel() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [canMuteTemporary, setCanMuteTemporary] = useState(false)
   const [punish, setPunish] = useState<PunishAction|null>(null)
   const [reason, setReason] = useState('')
   const [durationSeconds, setDurationSeconds] = useState(0)
@@ -52,7 +53,8 @@ export function RustModerationPanel() {
     } catch (e) { setError(e instanceof Error ? e.message : 'Не удалось загрузить данные модерации') }
     finally { setLoading(false) }
   }, [tab, loadBans, loadHistory, loadReports])
-  useEffect(() => { void load() }, [load])\n  useEffect(() => { void apiFetch<{capabilities:{canMuteTemporary:boolean}}>('/cms/rust/monitor').then(result => setCanMuteTemporary(result.capabilities?.canMuteTemporary === true)).catch(() => setCanMuteTemporary(false)) }, [])
+  useEffect(() => { void load() }, [load])
+  useEffect(() => { void apiFetch<{capabilities:{canMuteTemporary:boolean}}>('/cms/rust/monitor').then(result => setCanMuteTemporary(result.capabilities?.canMuteTemporary === true)).catch(() => setCanMuteTemporary(false)) }, [])
 
   const filteredBans = useMemo(() => bans.filter(row => {
     const q = search.trim().toLocaleLowerCase()
