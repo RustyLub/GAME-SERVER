@@ -1,0 +1,3 @@
+export const PLAYTIME_REWARD_INTERVAL_SEC=3600;
+export function calculateActivityReward(unrewardedPlaytimeSec,deltaSec,baseRate=100,multiplier=1){const pending=Math.max(0,Number(unrewardedPlaytimeSec)||0),delta=Math.max(0,Number(deltaSec)||0),rate=Number.isFinite(Number(baseRate))?Math.max(0,Math.min(1000000,Number(baseRate))):100,factor=[1,1.5,2].includes(Number(multiplier))?Number(multiplier):1,total=pending+delta,hoursToReward=Math.floor(total/3600);return{hoursToReward,amount:Math.floor(hoursToReward*rate*factor),unrewardedPlaytimeSec:total%3600};}
+export function getPlaytimeDelta(previous,current){const p=Math.max(0,Number(previous)||0),c=Math.max(0,Number(current)||0);return c<p?c:c-p;}

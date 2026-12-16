@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import express from "express";
 import { registerAdminRoutes } from "./admin-routes.js";
+import { calculateActivityReward, getPlaytimeDelta } from "./activity-points.js";
 import { ensurePublicId, getActiveBan, recordAccess } from "./user-registry.js";
 import { isPublicId } from "./admin-tools.js";
 import { createPrivateAccessTools, visitorIp } from "./private-access.js";
@@ -692,3 +693,8 @@ test("IP block and unblock endpoints are owner/admin only and write audit events
     assert.ok(audit.docs.some((doc) => doc.data().action === "private_access_denied"));
   } finally { await t.close(); }
 });
+
+
+test("activity rewards preserve minute remainder and award 100 points at a full hour",()=>{let pending=0,total=0;for(const delta of [900,900,900,900]){const r=calculateActivityReward(pending,delta,100,1);pending=r.unrewardedPlaytimeSec;total+=r.amount;}assert.equal(total,100);assert.equal(pending,0);const part=calculateActivityReward(0,3500,100,1),cross=calculateActivityReward(part.unrewardedPlaytimeSec,200,100,1);assert.equal(part.amount,0);assert.equal(part.unrewardedPlaytimeSec,3500);assert.equal(cross.amount,100);assert.equal(cross.unrewardedPlaytimeSec,100);});
+test("duplicate zero-delta packets do not reward and a wiped counter restarts from current playtime",()=>{assert.equal(calculateActivityReward(0,3600,100,1).amount,100);assert.equal(calculateActivityReward(0,0,100,1).amount,0);assert.equal(getPlaytimeDelta(9000,1200),1200);assert.equal(getPlaytimeDelta(1200,1200),0);});
+test("season reset preserves lifetime playtime",async()=>{const t=await setup();try{await t.db.collection("rustStatsPlayers").doc(PLAYER).set({steamId64:PLAYER,activityPoints:350,playtimeSeconds:7200,unrewardedPlaytimeSec:900});const response=await t.call(OWNER,"POST","/cms/activity-points/season-reset",{},"rusty-lub-online");assert.equal(response.status,200);const d=(await t.db.collection("rustStatsPlayers").doc(PLAYER).get()).data();assert.equal(d.activityPoints,0);assert.equal(d.playtimeSeconds,7200);assert.equal(d.unrewardedPlaytimeSec,0);}finally{await t.close();}});

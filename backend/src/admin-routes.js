@@ -427,13 +427,14 @@ export function registerAdminRoutes({
     const profileRole = configuredOwnerIds.has(normalizeSteamId64(doc.data()?.steamId64)) ? "owner" : ["admin", "moderator"].includes(doc.data()?.role) ? doc.data().role : "user";
     if (context.role === "moderator" && profileRole !== "user") return res.status(403).json({ error: "moderator_user_only" });
     const [row] = await userRows([doc]);
+    const gameStats=await db.collection("rustStatsPlayers").doc(doc.data()?.steamId64||req.params.uid.slice(6)).get(),gameData=gameStats.data()||{};
     const [access, orders, privateSecurity] = await Promise.all([
       db.collection("userAccess").doc(req.params.uid).get(),
       db.collection("orders").where("userId", "==", req.params.uid).limit(10).get(),
       db.collection("users").doc(req.params.uid).collection("privateSecurity").doc("access").get(),
     ]);
     return res.json({
-      user: row,
+      user: { ...row, activityPoints:Math.max(0,Number(gameData.activityPoints)||0),playtimeSeconds:Math.max(0,Number(gameData.playtimeSeconds)||0),unrewardedPlaytimeSec:Math.max(0,Number(gameData.unrewardedPlaytimeSec)||0) },
       ips: context.role === "moderator" ? [] : (privateSecurity.data()?.knownIps || access.data()?.ips || []).map((item) => ({ ip: item.ip, firstAt: item.firstAt?.toDate?.().toISOString?.() || (typeof item.firstAt === "number" ? new Date(item.firstAt).toISOString() : null), lastAt: item.lastAt?.toDate?.().toISOString?.() || (typeof item.lastAt === "number" ? new Date(item.lastAt).toISOString() : null), count: item.count })),
       orders: context.role === "moderator" ? [] : orders.docs.map((order) => ({ id: order.id, amount: order.data().amount, status: order.data().status, promoCode: order.data().promoCode || null, createdAt: iso(order.data().createdAt) })),
     });
@@ -1000,6 +1001,7 @@ export function registerAdminRoutes({
     seo: { title: "", description: "", keywords: "", ogTitle: "", ogDescription: "", ogImage: "", favicon: "" },
     maintenanceMode: false, maintenanceMessage: "Сайт временно на техническом обслуживании.",
     webhooks: [],
+    activityPoints: { enabled: true, baseRate: 100, multiplier: 1 },
   });
   const cleanSettings = (value) => ({
     seo: {
@@ -1013,12 +1015,8 @@ export function registerAdminRoutes({
     },
     maintenanceMode: value?.maintenanceMode === true,
     maintenanceMessage: cleanText(value?.maintenanceMessage || "", 500) || "Сайт временно на техническом обслуживании.",
-    webhooks: Array.isArray(value?.webhooks) ? value.webhooks.slice(0, 20).map((item) => ({
-      id: cleanText(item?.id || "", 64),
-      name: cleanText(item?.name || "", 80),
-      url: cleanText(item?.url || "", 2048),
-      enabled: item?.enabled !== false,
-    })).filter((item) => item.id && item.name && /^https:\/\//i.test(item.url)) : [],
+    webhooks: Array.isArray(value?.webhooks)?value.webhooks.slice(0,20).map(item=>({id:cleanText(item?.id||"",64),name:cleanText(item?.name||"",80),url:cleanText(item?.url||"",2048),enabled:item?.enabled!==false})).filter(item=>item.id&&item.name&&/^https:\/\//i.test(item.url)):[],
+    activityPoints:{enabled:value?.activityPoints?.enabled!==false,baseRate:Number.isFinite(Number(value?.activityPoints?.baseRate))?Math.max(0,Math.min(100000,Number(value.activityPoints.baseRate))):100,multiplier:[1,1.5,2].includes(Number(value?.activityPoints?.multiplier))?Number(value.activityPoints.multiplier):1},
   });
   app.get("/cms/settings", guard("admin", async (_req, res, context) => {
     const siteId = context.siteId;
@@ -1041,6 +1039,9 @@ export function registerAdminRoutes({
     await auditSite(context, siteId, "settings_update", "settings", { maintenanceMode: merged.maintenanceMode, seo: true });
     return res.json({ settings: merged });
   }));
+  app.post("/cms/activity-points/season-reset",guard("admin",async(_req,res,context)=>{if(!context.siteId)return res.status(400).json({error:"site_context_required"});const players=await db.collection("rustStatsPlayers").get();for(const player of players.docs){const ref=player.ref;await db.runTransaction(async tx=>{const snap=await tx.get(ref);if(!snap.exists)return;const old=Math.max(0,Number(snap.data()?.activityPoints)||0);tx.set(ref,{activityPoints:0,unrewardedPlaytimeSec:0,activityPointsUpdatedAt:FieldValue.serverTimestamp()},{merge:true});const log=ref.collection("pointsHistory").doc(crypto.randomUUID());tx.set(log,{id:log.id,uid:"steam_"+player.id,steamId64:player.id,type:"season_reset",amount:-old,reason:"Сезонный сброс поинтов",createdAt:FieldValue.serverTimestamp()});});}await auditSite(context,context.siteId,"activity_points_season_reset","rustStatsPlayers",{players:players.size});return res.json({ok:true,players:players.size});}));
+  app.post("/cms/users/:uid/activity-points",guard("admin",async(req,res,context)=>{if(!STEAM_UID.test(req.params.uid))return res.status(400).json({error:"invalid_user"});const user=await db.collection("users").doc(req.params.uid).get();if(!user.exists)return res.status(404).json({error:"not_found"});const id=req.params.uid.slice(6),amount=Number(req.body?.amount),reason=cleanReason(req.body?.reason);if(!Number.isSafeInteger(amount)||!amount||Math.abs(amount)>1000000)return res.status(400).json({error:"invalid_amount"});if(reason.length<3)return res.status(400).json({error:"reason_required"});const ref=db.collection("rustStatsPlayers").doc(id);let balance=0;await db.runTransaction(async tx=>{const snap=await tx.get(ref),old=Math.max(0,Number(snap.data()?.activityPoints)||0);balance=old+amount;if(balance<0)throw new Error("insufficient_activity_points");tx.set(ref,{steamId64:id,activityPoints:balance,activityPointsUpdatedAt:FieldValue.serverTimestamp()},{merge:true});const log=ref.collection("pointsHistory").doc(crypto.randomUUID());tx.set(log,{id:log.id,uid:req.params.uid,steamId64:id,type:"admin_adjust",amount,reason,createdAt:FieldValue.serverTimestamp(),actor:context.uid});});await user.ref.set({activityPoints:balance},{merge:true});await auditSite(context,context.siteId||"rusty-lub-online","activity_points_adjust",req.params.uid,{amount,reason,balance});return res.json({ok:true,activityPoints:balance});}));
+
   app.post("/cms/settings/api-keys", guard("admin", async (req, res, context) => {
     const siteId = context.siteId;
     if (!siteId) return res.status(400).json({ error: "site_context_required" });

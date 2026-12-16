@@ -11,6 +11,7 @@ import { buildPlategaCreateRequest, constantTimeEqual, isFullyRefunded, paymentE
 import { createCachedServerStatusReader } from "./server-status.js";
 import { readPlayerStats, readPlayerRank } from "./my-stats.js";
 import { cleanPlayerStats } from "./stat-keys.js";
+import { calculateActivityReward } from "./activity-points.js";
 import { clientIp, createFirestoreRateLimiter, normalizePromoCode, parseOwnerIds, promoPrice, promoProblem, sanitizeSiteContent } from "./admin-tools.js";
 import { ensurePublicId, getActiveBan, recordAccess } from "./user-registry.js";
 import { registerAdminRoutes } from "./admin-routes.js";
@@ -1402,7 +1403,7 @@ function addPlayerStatsUpdate(transaction, playerId, displayName, wipeId, deltas
 }
 
 // One event carries up to 40 players, which keeps Firestore writes low.
-async function addStatsBatch(transaction, players, wipeId, publicStatsByPlayer) {
+async function addStatsBatch(transaction, players, wipeId, publicStatsByPlayer, eventKey) {
   if (!Array.isArray(players) || players.length < 1 || players.length > 40) throw new Error("invalid_batch");
   const rows = players.map((entry) => {
     if (!validSteamId64(entry?.playerId)) throw new Error("invalid_player_id");
@@ -1414,9 +1415,12 @@ async function addStatsBatch(transaction, players, wipeId, publicStatsByPlayer) 
   });
   if (new Set(rows.map((row) => row.id)).size !== rows.length) throw new Error("invalid_batch");
   // Records such as the longest kill need the old value, and all reads come before writes.
-  const maxRefs = rows.filter((row) => Object.keys(row.max).length).flatMap((row) => row.refs);
-  const previous = maxRefs.length ? await transaction.getAll(...maxRefs) : [];
-  const before = new Map(previous.map((doc) => [doc.ref.path, doc.data() || {}]));
+  const maxRefs=rows.filter(row=>Object.keys(row.max).length).flatMap(row=>row.refs);
+  const readRefs=[...new Map([...rows.map(row=>row.refs[0]),...maxRefs].map(ref=>[ref.path,ref])).values()];
+  const previous=readRefs.length?await transaction.getAll(...readRefs):[];
+  const before=new Map(previous.map(doc=>[doc.ref.path,doc.data()||{}]));
+  const settingsSnapshot=await transaction.get(db.collection("cmsSites").doc("rusty-lub-online").collection("private").doc("settings"));
+  const pointsSettings=settingsSnapshot.data()?.activityPoints||{},pointsEnabled=pointsSettings.enabled!==false,baseRate=Number.isFinite(Number(pointsSettings.baseRate))?Number(pointsSettings.baseRate):100,multiplier=[1,1.5,2].includes(Number(pointsSettings.multiplier))?Number(pointsSettings.multiplier):1;
   for (const row of rows) {
     for (const ref of row.refs) {
       const data = {
@@ -1432,6 +1436,7 @@ async function addStatsBatch(transaction, players, wipeId, publicStatsByPlayer) 
       for (const [key, value] of Object.entries(row.max)) data[key] = Math.max(value, Number(before.get(ref.path)?.[key] || 0));
       transaction.set(ref, data, { merge: true });
     }
+    if(pointsEnabled){const lifetimeRef=row.refs[0],old=before.get(lifetimeRef.path)||{},reward=calculateActivityReward(old.unrewardedPlaytimeSec,row.add.playtimeSeconds||0,baseRate,multiplier);transaction.set(lifetimeRef,{steamId:row.id,unrewardedPlaytimeSec:reward.unrewardedPlaytimeSec,activityPoints:FieldValue.increment(reward.amount),activityPointsUpdatedAt:FieldValue.serverTimestamp()},{merge:true});if(reward.amount>0){const history=lifetimeRef.collection("pointsHistory").doc(String(eventKey)+"-"+row.id);transaction.set(history,{id:history.id,uid:"steam_"+row.id,steamId64:row.id,type:"playtime",amount:reward.amount,reason:reward.hoursToReward+" ч. активной игры",createdAt:FieldValue.serverTimestamp()});}}
   }
 }
 
@@ -1492,7 +1497,7 @@ app.post("/internal/rust-stats/event", async (req, res) => {
         const playerId = body.playerId;
         const name = safePlayerName(body.displayName);
         if (type === "stats_batch") {
-          await addStatsBatch(transaction, batchPlayers, wipeId, publicStatsByPlayer);
+          await addStatsBatch(transaction, batchPlayers, wipeId, publicStatsByPlayer, eventRef.id);
         } else if (type === "session_end") {
           const seconds = Number(body.seconds);
           if (!Number.isInteger(seconds) || seconds < 0 || seconds > 604800) throw new Error("invalid_session_duration");
@@ -1528,6 +1533,9 @@ app.post("/internal/rust-stats/event", async (req, res) => {
     return res.status(503).json({ error: "stats_event_failed" });
   }
 });
+
+app.get("/public/leaderboard",async(_req,res)=>{try{const snap=await db.collection(RUST_STATS_COLLECTION).orderBy("activityPoints","desc").limit(20).get();const players=snap.docs.map(d=>({displayName:safePlayerName(d.data()?.displayName)||"Игрок",activityPoints:Math.max(0,Number(d.data()?.activityPoints)||0)}));res.setHeader("Cache-Control","public, max-age=30");return res.json({players});}catch{return res.status(503).json({error:"leaderboard_unavailable",players:[]});}});
+app.get("/me/activity-points",async(req,res)=>{try{const uid=await authenticatedSteamUid(req),id=uid.startsWith("steam_")?uid.slice(6):"";if(!validSteamId64(id))return res.status(401).json({error:"unauthorized"});const snap=await db.collection(RUST_STATS_COLLECTION).doc(id).get(),d=snap.data()||{},pending=Math.max(0,Number(d.unrewardedPlaytimeSec)||0),points=Math.max(0,Number(d.activityPoints)||0);await db.collection("users").doc(uid).set({activityPoints:points,unrewardedPlaytimeSec:pending},{merge:true});return res.json({activityPoints:points,unrewardedPlaytimeSec:pending,progress:Math.min(100,Math.floor(pending/36)),remainingMinutes:Math.ceil((3600-pending)/60),nextReward:100});}catch{return res.status(401).json({error:"unauthorized"});}});
 
 app.get("/public/player-stats", async (req, res) => {
   let requesterUid;
