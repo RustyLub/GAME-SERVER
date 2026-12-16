@@ -896,9 +896,11 @@ export function registerAdminRoutes({
     };
   };
 
-  app.get("/cms/promos", guard("admin", async (_req, res) => {
-    const snapshot = await db.collection("promoCodes").orderBy("createdAt", "desc").limit(200).get();
-    return res.json({ promos: snapshot.docs.map(promoRow) });
+  app.get("/cms/promos", guard("admin", async (_req, res, context) => {
+    const snapshot = await db.collection("promoCodes").orderBy("createdAt", "desc").limit(500).get();
+    const siteId = context.siteId || DEFAULT_SITE.id;
+    const promos = snapshot.docs.filter((doc) => (doc.data().siteId || DEFAULT_SITE.id) === siteId);
+    return res.json({ promos: promos.slice(0, 200).map(promoRow) });
   }));
 
   app.post("/cms/promos", guard("admin", async (req, res, context) => {
@@ -909,7 +911,7 @@ export function registerAdminRoutes({
       await ref.create({
         type: input.type, value: input.value, maxUses: input.maxUses, usedCount: 0, active: true, note: input.note,
         expiresAt: input.expiresAtMs ? Timestamp.fromMillis(input.expiresAtMs) : null,
-        createdBy: context.uid, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+        createdBy: context.uid, siteId: context.siteId || DEFAULT_SITE.id, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
       });
     } catch (error) {
       if (error?.code === 6 || /already exists/i.test(error?.message || "")) return res.status(409).json({ error: "code_exists" });
@@ -923,7 +925,8 @@ export function registerAdminRoutes({
     const code = normalizePromoCode(req.params.code);
     if (!code || typeof req.body?.active !== "boolean") return res.status(400).json({ error: "invalid_request" });
     const ref = db.collection("promoCodes").doc(code);
-    if (!(await ref.get()).exists) return res.status(404).json({ error: "not_found" });
+    const existing = await ref.get();
+    if (!existing.exists || (existing.data().siteId || DEFAULT_SITE.id) !== (context.siteId || DEFAULT_SITE.id)) return res.status(404).json({ error: "not_found" });
     await ref.update({ active: req.body.active, updatedAt: FieldValue.serverTimestamp() });
     await audit(context, "promo_toggle", code, { active: req.body.active });
     return res.json({ promo: promoRow(await ref.get()) });
@@ -934,7 +937,7 @@ export function registerAdminRoutes({
     if (!code) return res.status(400).json({ error: "invalid_request" });
     const ref = db.collection("promoCodes").doc(code);
     const snapshot = await ref.get();
-    if (!snapshot.exists) return res.status(404).json({ error: "not_found" });
+    if (!snapshot.exists || (snapshot.data().siteId || DEFAULT_SITE.id) !== (context.siteId || DEFAULT_SITE.id)) return res.status(404).json({ error: "not_found" });
     // Used codes stay in the history; they can only be switched off.
     if ((snapshot.data().usedCount || 0) > 0) return res.status(409).json({ error: "promo_was_used" });
     await ref.delete();
