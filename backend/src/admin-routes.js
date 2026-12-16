@@ -1106,8 +1106,11 @@ export function registerAdminRoutes({
 
   app.get("/cms/rust/punishments", guard("moderator", async (_req, res, context) => {
     if (!ensureRustSite(context, res)) return;
-    const snapshot = await db.collection("adminAudit").orderBy("at", "desc").limit(500).get();
-    const events = snapshot.docs
+    const [snapshot, punishmentSnapshot] = await Promise.all([
+      db.collection("adminAudit").orderBy("at", "desc").limit(500).get(),
+      db.collection("punishments").orderBy("at", "desc").limit(500).get(),
+    ]);
+    let events = snapshot.docs
       .map(doc => ({ id: doc.id, ...doc.data(), at: iso(doc.data().at) }))
       .filter(row => row.siteId === (context.siteId || "rusty-lub-online") &&
         ["rust_player_ban", "rust_player_kick", "rust_player_mute", "rust_player_unmute", "rust_player_unban"].includes(row.action))
@@ -1124,12 +1127,37 @@ export function registerAdminRoutes({
           administrator: row.actor || "—",
           status: kind === "unban" || kind === "unmute" ? "removed" : expired ? "expired" : "active" };
       });
+    const storedEvents = punishmentSnapshot.docs
+      .map(doc => {
+        const data = doc.data() || {};
+        const kind = data.type;
+        if (!["ban", "kick", "mute", "unban", "unmute"].includes(kind) ||
+            data.siteId !== (context.siteId || "rusty-lub-online")) return null;
+        const at = iso(data.at);
+        const durationSeconds = Number(data.durationSeconds || 0);
+        const expired = (kind === "ban" || kind === "mute") && !data.permanent && durationSeconds > 0 && at &&
+          Date.now() > new Date(at).getTime() + durationSeconds * 1000;
+        return {
+          id: doc.id, at, kind, steamId64: data.steamId64,
+          nickname: data.nickname || "—", reason: data.reason || "—",
+          durationSeconds, permanent: data.permanent === true,
+          administrator: data.administrator || data.actor || "—",
+          status: kind === "unban" || kind === "unmute" ? "removed" : expired ? "expired" : "active",
+        };
+      }).filter(Boolean);
+    events = [
+      ...storedEvents,
+      ...events.filter(legacy => !storedEvents.some(stored =>
+        stored.kind === legacy.kind && stored.steamId64 === legacy.steamId64 &&
+        stored.reason === legacy.reason && Math.abs(new Date(stored.at || 0).getTime() - new Date(legacy.at || 0).getTime()) < 60000
+      )),
+    ].sort((left, right) => new Date(right.at || 0).getTime() - new Date(left.at || 0).getTime());
     const removedAt = new Map();
     for (const event of events) if (event.kind === "unban" || event.kind === "unmute") {
       const previous = removedAt.get(event.steamId64);
       if (!previous || new Date(event.at || 0) > new Date(previous)) removedAt.set(event.steamId64, event.at);
     }
-    const actorIds = [...new Set(snapshot.docs.map(doc => doc.data().actor).filter(Boolean))];
+    const actorIds = [...new Set([...snapshot.docs, ...punishmentSnapshot.docs].map(doc => doc.data().actor || doc.data().administrator).filter(Boolean))];
     const actorNames = new Map(await Promise.all(actorIds.map(async uid => {
       const user = await db.collection("users").doc(uid).get().catch(() => null);
       return [uid, user?.data()?.displayName || uid.replace(/^steam_/, "")];
