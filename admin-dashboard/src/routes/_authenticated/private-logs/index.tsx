@@ -18,6 +18,7 @@ type Visitor = {
   createdAt?: string | null
   sessionHash?: string
   restrictedAttempt?: boolean
+  statusCode?: number
   ipMatchCount?: number
   matchingSteamIds?: string[]
 }
@@ -49,6 +50,7 @@ function PrivateLogsPage() {
   const [query, setQuery] = useState('')
   const [onlyMatches, setOnlyMatches] = useState(false)
   const [restrictedOnly, setRestrictedOnly] = useState(false)
+  const [statusCode, setStatusCode] = useState('')
   const [unblockIp, setUnblockIp] = useState('')
   const [page, setPage] = useState(1)
   const params = useMemo(() => {
@@ -56,8 +58,9 @@ function PrivateLogsPage() {
     if (query) value.set('q', query)
     if (onlyMatches) value.set('onlyMatches', 'true')
     if (restrictedOnly) value.set('restrictedOnly', 'true')
+    if (statusCode) value.set('statusCode', statusCode)
     return value.toString()
-  }, [query, onlyMatches, restrictedOnly, page])
+  }, [query, onlyMatches, restrictedOnly, statusCode, page])
 
   const online = useQuery({
     queryKey: ['private-logs-online'],
@@ -161,6 +164,7 @@ function PrivateLogsPage() {
             <div className="col-auto"><button className="btn btn-primary" type="submit">Найти</button></div>
             <div className="col-auto"><label className="form-check"><input className="form-check-input" type="checkbox" checked={onlyMatches} onChange={(event) => { setPage(1); setOnlyMatches(event.target.checked) }} /><span className="form-check-label">Совпадения IP / твинки</span></label></div>
             <div className="col-auto"><label className="form-check"><input className="form-check-input" type="checkbox" checked={restrictedOnly} onChange={(event) => { setPage(1); setRestrictedOnly(event.target.checked) }} /><span className="form-check-label">Попытки закрытого доступа</span></label></div>
+            <div className="col-12 col-md-2"><select className="form-select" aria-label="Фильтр HTTP-статуса" value={statusCode} onChange={(event) => { setPage(1); setStatusCode(event.target.value) }}><option value="">Любой HTTP-статус</option><option value="403">403 — Forbidden</option><option value="404">404 — Not Found</option></select></div>
           </form>
         </div>
         <div className="table-responsive">
@@ -172,7 +176,7 @@ function PrivateLogsPage() {
                   <td className="text-nowrap">{dateLabel(entry.lastSeenAt)}</td>
                   <td><div className="fw-semibold">{entry.nickname || 'Гость'}</div><div className="text-secondary small">{entry.steamId64 || 'Гость'}</div></td>
                   <td><button className="btn btn-link btn-sm p-0" onClick={() => copyIp(entry.ip)}>{entry.ip} <i className="ti ti-copy" /></button><div className="text-secondary small">{entry.country || '—'}</div>{(entry.ipMatchCount || 0) > 1 && <span className="badge bg-orange-lt mt-1">Совпадение: {entry.ipMatchCount} SteamID</span>}</td>
-                  <td><div className="text-break">{entry.path || '—'}</div>{entry.restrictedAttempt && <span className="badge bg-red-lt mt-1">Закрытый раздел</span>}</td>
+                  <td><div className="text-break">{entry.path || '—'}</div>{entry.restrictedAttempt && <span className="badge bg-red-lt mt-1">Закрытый раздел</span>}{entry.statusCode != null && <span className="badge bg-secondary-lt mt-1 ms-1">HTTP {entry.statusCode}</span>}</td>
                   <td>{[entry.device, entry.os, entry.browser].filter(Boolean).join(' · ') || '—'}</td>
                   <td><button className="btn btn-sm btn-outline-danger" onClick={() => { if (window.confirm('Заблокировать IP ' + entry.ip + '?')) block.mutate(entry.ip) }} disabled={block.isPending || unblock.isPending}>{block.isPending ? 'Блокировка…' : 'Заблокировать IP'}</button></td>
                 </tr>
