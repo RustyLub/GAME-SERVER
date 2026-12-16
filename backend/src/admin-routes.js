@@ -1204,6 +1204,7 @@ export function registerAdminRoutes({
     const pathFilter = String(req.query.path || "").trim().toLowerCase();
     const onlyMatches = req.query.onlyMatches === "true";
     const restrictedOnly = req.query.restrictedOnly === "true";
+    const statusCodeFilter = [403, 404].includes(Number(req.query.statusCode)) ? Number(req.query.statusCode) : null;
     const filtered = rows.map((row) => ({
       ...row,
       matchingSteamIds: [...(byIp.get(row.ip) || [])],
@@ -1215,6 +1216,7 @@ export function registerAdminRoutes({
       (!pathFilter || String(row.path || "").toLowerCase().includes(pathFilter)) &&
       (!onlyMatches || row.ipMatchCount > 1) &&
       (!restrictedOnly || row.restrictedAttempt === true) &&
+      (!statusCodeFilter || Number(row.statusCode) === statusCodeFilter) &&
       (!q || [row.ip, row.steamId64, row.nickname, row.path].some((value) => String(value || "").toLowerCase().includes(q)))
     );
     const start = (page - 1) * limit;
