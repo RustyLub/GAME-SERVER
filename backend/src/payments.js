@@ -116,8 +116,12 @@ export function isFullyRefunded(refundedAmount, originalAmount) {
 export function isSafePlategaRedirect(value) {
   try {
     const url = new URL(value);
+    const hostname = url.hostname.toLowerCase();
     return url.protocol === "https:" &&
-      url.hostname === "pay.platega.io" &&
+      Boolean(hostname) &&
+      hostname !== "localhost" &&
+      !hostname.endsWith(".localhost") &&
+      !hostname.endsWith(".local") &&
       !url.username && !url.password;
   } catch {
     return false;
