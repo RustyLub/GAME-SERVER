@@ -12,7 +12,7 @@ npx pnpm@12.23.0 --dir admin-dashboard run build
 node scripts/copy-admin-dashboard.mjs
 ```
 
-Сборка публикуется в `/control/`. Вход использует ту же Firebase Auth-сессию, которую создаёт Steam-авторизация сайта. Отдельной email/password-регистрации нет.
+Сборка публикуется в `/admin-v2/`. Вход использует ту же Firebase Auth-сессию, которую создаёт Steam-авторизация сайта. Отдельной email/password-регистрации нет.
 
 ## Разделы
 
