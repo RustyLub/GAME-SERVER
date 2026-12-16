@@ -84,8 +84,9 @@ export function Users() {
     setBusyUid(uid); setError(''); setOk('')
     try {
       const result = await apiFetch<{ game?: string }>('/cms/users/' + encodeURIComponent(uid) + '/' + action, { method: 'POST', body })
-      setOk(success + (result.game === 'failed' ? ' На игровом сервере действие не выполнено — проверьте RCON.' : result.game === 'done' ? ' Изменение также отправлено на игровой сервер.' : ''))
+      const notice = success + (result.game === 'failed' ? ' На игровом сервере действие не выполнено — проверьте RCON.' : result.game === 'done' ? ' Изменение также отправлено на игровой сервер.' : '')
       await Promise.all([load(appliedQuery), openDetails(uid)])
+      setOk(notice)
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Операция не выполнена') }
     finally { setBusyUid('') }
   }
@@ -175,7 +176,7 @@ export function Users() {
                 </div>
                 <p className='text-xs text-muted-foreground'>Срок в днях. 0 — без срока.</p>
                 <label className='flex items-center gap-2 text-sm'><input type='checkbox' checked={gameBan} onChange={e=>setGameBan(e.target.checked)} className='size-4 accent-primary'/> Заблокировать также на игровом сервере (RCON)</label>
-                <Button variant='destructive' disabled={!!busyUid||reason.trim().length<3||!Number.isInteger(Number(days))||Number(days)<0||Number(days)>3650} onClick={()=>window.confirm('Заблокировать '+(user.displayName||user.steamId64)+'?')&&void act('ban',{reason:reason.trim(),days:Number(days),gameBan},'Аккаунт заблокирован.') }><Ban/> Заблокировать</Button>
+                <Button variant='destructive' disabled={!!busyUid||reason.trim().length<3||days.trim()===''||!Number.isInteger(Number(days))||Number(days)<0||Number(days)>3650} onClick={()=>window.confirm('Заблокировать '+(user.displayName||user.steamId64)+'?')&&void act('ban',{reason:reason.trim(),days:Number(days),gameBan},'Аккаунт заблокирован.') }><Ban/> Заблокировать</Button>
               </>}
               {me?.role==='owner' && <Button variant='outline' disabled={!!busyUid} onClick={()=>window.confirm(user.role==='admin'?'Снять права администратора?':'Назначить этого игрока администратором?')&&void act('role',{role:user.role==='admin'?'user':'admin'},user.role==='admin'?'Права администратора сняты.':'Права администратора выданы.')}><ShieldCheck/> {user.role==='admin'?'Снять права администратора':'Назначить администратором'}</Button>}
             </CardContent></Card>}
