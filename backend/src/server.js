@@ -16,6 +16,7 @@ import { queueActivityReward, serializeActivityLeaderboard } from "./activity-po
 import { clientIp, createFirestoreRateLimiter, normalizePromoCode, parseOwnerIds, promoPrice, promoProblem, sanitizeSiteContent } from "./admin-tools.js";
 import { ensurePublicId, getActiveBan, recordAccess } from "./user-registry.js";
 import { registerAdminRoutes } from "./admin-routes.js";
+import { createWebRconEventStream } from "./web-rcon-events.js";
 import { createPrivateAccessTools } from "./private-access.js";
 import { purgeExpiredPrivateAccessLogs } from "./private-access-cleanup.js";
 import { persistCreatedVipOrder } from "./payment-order.js";
@@ -147,6 +148,7 @@ if (process.env.NODE_ENV === "production" && !DISCORD_REGISTER_WEBHOOK) console.
 app.use("/internal/rust-stats/event", express.json({ limit: "64kb", type: "application/json" }));
 app.use("/cms", express.json({ limit: "64kb", type: "application/json" }));
 app.use("/api/integrations/rust/f7-report", express.json({ limit: "16kb", type: "application/json" }));
+app.use("/api/server/reports", express.json({ limit: "16kb", type: "application/json" }));
 app.use(express.json({ limit: "2kb", type: "application/json" }));
 app.use(express.urlencoded({ extended: false, limit: "2kb", type: "application/x-www-form-urlencoded" }));
 app.use((req, res, next) => {
@@ -660,6 +662,8 @@ async function sendWebRconCommand(command, timeoutMs = 5000) {
     }, { once: true });
   });
 }
+
+const webRconEventStream = createWebRconEventStream({ host: RCON_HOST, port: RCON_PORT, password: RCON_PASSWORD, protocol: RCON_PROTOCOL });
 
 async function sendRconCommand(command, timeoutMs = 5000) {
   // Public availability checks use the dedicated UDP query port; management
@@ -2632,7 +2636,7 @@ app.post("/internal/vip/reconcile", async (req, res) => {
 
 registerAdminRoutes({
   app, db, auth, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
-  ownerIds: CMS_OWNER_IDS, sendRconCommand, sendWebRconCommand, f7ServerToken: RUST_F7_SERVER_TOKEN,
+  ownerIds: CMS_OWNER_IDS, sendRconCommand, sendWebRconCommand, webRconEventStream, f7ServerToken: RUST_F7_SERVER_TOKEN,
   muteCommandTemplate: RCON_MUTE_COMMAND_TEMPLATE, unmuteCommandTemplate: RCON_UNMUTE_COMMAND_TEMPLATE,
   ensurePublicId: (uid) => ensurePublicId(db, FieldValue, uid),
   status: {
