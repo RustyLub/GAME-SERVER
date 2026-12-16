@@ -22,7 +22,7 @@ export function AppSidebar({ role }: { role: AdminRole }) {
             <span><strong>Rusty.Lub</strong><small className="d-block text-secondary">CONTROL PANEL</small></span>
           </Link>
         </h1>
-        <div className="collapse navbar-collapse show" id="sidebar-menu">
+        <div className="navbar-collapse rl-sidebar-nav" id="sidebar-menu">
           <ul className="navbar-nav pt-lg-3">
             {groups.filter(group => role !== 'moderator' || group.title === 'ПОЛЬЗОВАТЕЛИ').map(group => (
               <li className="nav-item" key={group.title}>
