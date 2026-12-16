@@ -249,16 +249,44 @@ type ServerStatus = { online: boolean | null; available?: boolean; players?: num
 export function ServerPage() {
   const [status,setStatus]=useState<ServerStatus|null>(null)
   const [error,setError]=useState('')
-  const load=useCallback(async()=>{setError('');try{setStatus(await apiFetch<ServerStatus>('/public/server-status'))}catch(e){setError(e instanceof Error?e.message:'Статус сервера недоступен')}},[])
+  const load=useCallback(async()=>{setError('');try{setStatus(await apiFetch<ServerStatus>('/public/server-status'))}catch(e){setError(e instanceof Error?e.message:'Не удалось получить состояние сервера')}},[])
   useEffect(()=>{void load()},[load])
   const online=status?.online===true
-  return <PageFrame title='Сервер' description='Текущее состояние игрового сервера из backend status cache.' refresh={()=>void load()}>
+  const offline=status?.online===false
+  const hasPlayerCount=typeof status?.players==='number'&&typeof status?.maxPlayers==='number'
+  return <PageFrame title='Мониторинг сервера' description='Состояние игрового сервера и количество подключённых игроков.' refresh={()=>void load()}>
     <ErrorText value={error}/>
-    <div className='grid gap-4 sm:grid-cols-2'>
-      <Card><CardHeader><CardTitle>Состояние</CardTitle><CardDescription>Последнее доступное состояние сервера.</CardDescription></CardHeader><CardContent><div className='flex items-center gap-3'><span className={'size-3 rounded-full '+(online?'bg-emerald-500':status?.online===false?'bg-destructive':'bg-muted-foreground/40')}/><span className='text-xl font-semibold'>{online?'В сети':status?.online===false?'Не в сети':'Нет данных'}</span></div></CardContent></Card>
-      <Card><CardHeader><CardTitle>Игроки онлайн</CardTitle><CardDescription>Текущее количество подключённых игроков.</CardDescription></CardHeader><CardContent><div className='text-3xl font-bold tabular-nums'>{typeof status?.players==='number'&&typeof status?.maxPlayers==='number'?status.players+' / '+status.maxPlayers:'—'}</div></CardContent></Card>
+    <Card>
+      <CardHeader>
+        <CardTitle>Состояние игрового сервера</CardTitle>
+        <CardDescription>Последние данные, полученные системой мониторинга. Они могут обновляться с небольшой задержкой.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className='grid gap-4 lg:grid-cols-2'>
+          <section className='rounded-xl border p-5' aria-label='Доступность игрового сервера'>
+            <div className='text-sm font-medium text-secondary'>Доступность</div>
+            <div className='mt-3 flex items-center gap-3'>
+              <span aria-hidden='true' className={'size-3 shrink-0 rounded-full '+(online?'bg-emerald-500':offline?'bg-destructive':'bg-muted-foreground/40')}/>
+              <span className='text-2xl font-semibold'>{online?'В сети':offline?'Не в сети':'Нет данных'}</span>
+            </div>
+            <p className='mt-2 text-sm text-secondary'>{online?'Сервер доступен по данным последней проверки.':offline?'Последняя проверка не подтвердила доступность сервера.':'Система мониторинга ещё не получила статус сервера.'}</p>
+          </section>
+          <section className='rounded-xl border p-5' aria-label='Количество игроков на сервере'>
+            <div className='text-sm font-medium text-secondary'>Игроки на сервере</div>
+            {hasPlayerCount ? <>
+              <div className='mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1'>
+                <span className='text-4xl font-bold tabular-nums'>{status!.players}</span>
+                <span className='text-lg text-secondary'>из {status!.maxPlayers} мест</span>
+              </div>
+              <p className='mt-2 text-sm text-secondary'>Сейчас подключено игроков. Максимальная вместимость сервера — {status!.maxPlayers}.</p>
+            </> : <p className='mt-3 text-lg font-semibold'>Нет данных о количестве игроков</p>}
+          </section>
+        </div>
+      </CardContent>
+    </Card>
+    <div className='rounded-lg border border-dashed p-4 text-sm text-secondary'>
+      <strong className='font-semibold text-body'>Только просмотр.</strong> Здесь отображается состояние сервера. Перезапуск, отправка RCON-команд и изменение настроек через этот раздел недоступны.
     </div>
-    <p className='text-xs text-muted-foreground'>Это мониторинг статуса. Перезапуск, RCON-команды и изменение настроек сервера здесь не включены.</p>
   </PageFrame>
 }
 
