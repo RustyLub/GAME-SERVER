@@ -40,7 +40,7 @@ const trackAdminPath = () => {
     const path = window.location.pathname
     const screen = window.screen.width + 'x' + window.screen.height
     void (async () => {
-      const token = await auth.currentUser?.getIdToken().catch(() => '')
+      const token = await auth?.currentUser?.getIdToken().catch(() => '')
       void fetch(apiBase + '/public/track', {
         method: 'POST',
         keepalive: true,
