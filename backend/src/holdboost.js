@@ -2,7 +2,7 @@ const API_BASE = "https://api.holdboost.store";
 
 export function validateDiscordBoostAmount(value) {
   const amount = Number(value);
-  if (!Number.isInteger(amount) || amount < 2 || amount > 40 || amount % 2 !== 0) throw new Error("invalid_boost_amount");
+  if (!Number.isInteger(amount) || amount < 2 || amount > 12 || amount % 2 !== 0) throw new Error("invalid_boost_amount");
   return amount;
 }
 
