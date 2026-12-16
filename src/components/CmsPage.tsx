@@ -17,13 +17,15 @@ export function CmsPageFallback({path,existingPage,isEnglish}:{path:string;exist
  useEffect(()=>{
   let active=true
   const slug=path==='/'?'home':path.replace(/^\/en\/?/,'').replace(/^\//,'')
-  if(!slug||slug.includes('/')){setData(null);setChecked(true);return}
   setData(null);setChecked(false)
-  fetch(apiBase+'/public/pages/'+encodeURIComponent(slug),{cache:'no-store'})
-   .then(async response=>{if(!response.ok)throw new Error('not_found');return response.json() as Promise<CmsResult>})
-   .then(result=>{if(active)setData(result)})
-   .catch(()=>{if(active)setData(null)})
-   .finally(()=>{if(active)setChecked(true)})
+  const pageRequest=slug&&!slug.includes('/')?fetch(apiBase+'/public/pages/'+encodeURIComponent(slug),{cache:'no-store'}).then(async response=>response.ok?await response.json() as Promise<CmsResult>:null).catch(()=>null):Promise.resolve(null)
+  const siteRequest=fetch(apiBase+'/public/site',{cache:'no-store'}).then(async response=>response.ok?await response.json() as Promise<{settings:{maintenanceMode:boolean;maintenanceMessage:string}}> :null).catch(()=>null)
+  Promise.all([pageRequest,siteRequest]).then(([page,site])=>{
+   if(!active)return
+   if(page)setData(page)
+   else if(site?.settings.maintenanceMode)setData({page:{title:'',seo:{title:'',description:'',image:''},sections:[]},settings:site.settings})
+   else setData(null)
+  }).finally(()=>{if(active)setChecked(true)})
   return()=>{active=false}
  },[path])
  useEffect(()=>{
