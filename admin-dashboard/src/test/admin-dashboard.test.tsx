@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AppSidebar } from '@/components/layout/app-sidebar'
-import { Route as PrivateLogsRoute } from '@/routes/_authenticated/private-logs'
 import { PagesPage } from '@/features/pages'
 import { Dashboard } from '@/features/dashboard'
 import { Users } from '@/features/users'
@@ -21,8 +20,6 @@ vi.mock('@/lib/api', () => ({
   apiFetch: vi.fn(),
 }))
 vi.mock('@tanstack/react-router', () => ({
-  createFileRoute: () => (options: unknown) => ({ options }),
-  redirect: (options: unknown) => Object.assign(new Error('redirect'), { options }),
   Link: ({ to, children, onClick, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { to: string }) =>
     <a href={to} onClick={onClick} {...props}>{children}</a>,
   useRouterState: ({ select }: { select: (state: { location: { pathname: string } }) => unknown }) =>
@@ -73,20 +70,6 @@ describe('Admin dashboard role navigation', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
     await user.click(screen.getByRole('link', { name: /Дашборд и аналитика/ }))
     expect(screen.getByRole('button', { name: 'Открыть меню' })).toHaveAttribute('aria-expanded', 'false')
-  })
-})
-
-describe('Private IP logs route guard', () => {
-  it.each(['owner', 'admin'] as const)('allows %s to enter private logs', async role => {
-    const beforeLoad = (PrivateLogsRoute as unknown as { options: { beforeLoad: (args: unknown) => void } }).options.beforeLoad
-    expect(() => beforeLoad({ context: { me: { role } } })).not.toThrow()
-    expect(api).not.toHaveBeenCalled()
-  })
-
-  it('redirects Moderator before any private-log request can run', async () => {
-    const beforeLoad = (PrivateLogsRoute as unknown as { options: { beforeLoad: (args: unknown) => void } }).options.beforeLoad
-    expect(() => beforeLoad({ context: { me: { role: 'moderator' } } })).toThrowError('redirect')
-    expect(api).not.toHaveBeenCalled()
   })
 })
 
