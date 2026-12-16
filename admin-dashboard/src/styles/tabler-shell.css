@@ -19,7 +19,6 @@ body { min-height: 100vh; }
 .rl-header-actions .modal { background: rgb(0 0 0 / 55%); }
 .rl-header-actions .modal-dialog { pointer-events: auto; }
 @media (max-width: 991.98px) {
-  .rl-sidebar { position: fixed; transform: translateX(-100%); transition: transform .2s ease; }
-  .rl-sidebar.show { transform: translateX(0); }
+  .rl-sidebar { position: relative; width: 100%; min-height: auto; transform: none; }
   .rl-page-wrapper { margin-inline-start: 0; }
 }
