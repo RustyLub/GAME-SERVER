@@ -203,7 +203,7 @@ describe('Settings, integrations and backups', () => {
     Object.defineProperty(broken, 'text', { value: async () => '{invalid' })
     await user.upload(input, broken)
     await user.click(screen.getByRole('button', { name: /Восстановить бэкап/ }))
-    await waitFor(() => expect(document.querySelector('.alert-danger')).toHaveTextContent(/\\S/))
+    await waitFor(() => expect(document.querySelector('.alert-danger')).toHaveTextContent(/\S/))
     expect(api).not.toHaveBeenCalledWith('/cms/backup/restore', expect.anything())
 
     await user.click(screen.getByRole('button', { name: /Сезонный сброс поинтов/ }))
