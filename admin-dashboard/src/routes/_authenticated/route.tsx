@@ -9,7 +9,7 @@ export const Route = createFileRoute('/_authenticated')({
     if (!auth.currentUser) throw redirect({ to: '/404' })
 
     try {
-      const me = await apiFetch<{ role: 'owner' | 'admin'; steamId64: string }>('/cms/me')
+      const me = await apiFetch<{ role: 'owner' | 'admin' | 'moderator'; steamId64: string }>('/cms/me')
       return { me }
     } catch (error) {
       if (error instanceof ApiError && [401, 403].includes(error.status)) throw redirect({ to: '/404' })
