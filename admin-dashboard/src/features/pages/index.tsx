@@ -68,7 +68,6 @@ export function PagesPage() {
   const [pageForm, setPageForm] = useState({ title: '', slug: '', status: 'draft' as 'draft' | 'published' })
   const [dragId, setDragId] = useState('')
 
-  const selected = useMemo(() => pages.find(page => page.id === selectedId) || null, [pages, selectedId])
   const loadPages = useCallback(async () => {
     setLoading(true); setError('')
     try {
