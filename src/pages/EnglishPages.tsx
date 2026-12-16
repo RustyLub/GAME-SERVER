@@ -163,7 +163,7 @@ export function CookiesPageEn() {
 }
 export function TermsPageEn() {
  return <section className="content-section page-section">
-  {title("Terms of use","The site, your account, purchases and refunds.")}
+  {title("User Agreement","The site, your account, purchases and refunds.")}
   <Terms lang="en" />
  </section>;
 }
