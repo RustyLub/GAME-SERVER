@@ -198,9 +198,20 @@ export function registerAdminRoutes({
       if (!name) return res.status(400).json({ error: "invalid_site_name" });
       update.name = name;
     }
+    if (req.body?.domain !== undefined) {
+      const domain = normalizeSiteDomain(req.body.domain);
+      if (!domain) return res.status(400).json({ error: "invalid_site_domain" });
+      const duplicate = await db.collection("cmsSites").where("domain", "==", domain).limit(1).get();
+      if (duplicate.docs.some((doc) => doc.id !== id)) return res.status(409).json({ error: "site_domain_exists" });
+      update.domain = domain;
+    }
     if (Object.keys(update).length === 1) return res.status(400).json({ error: "empty_site_update" });
     await ref.update(update);
-    await audit(context, "site_update", id, update.status ? { status: update.status } : { name: update.name });
+    await audit(context, "site_update", id, {
+      ...(update.domain ? { domain: update.domain } : {}),
+      ...(update.name ? { name: update.name } : {}),
+      ...(update.status ? { status: update.status } : {}),
+    });
     return res.json({ site: siteRow(await ref.get()) });
   }));
 
