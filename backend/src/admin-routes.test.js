@@ -883,14 +883,16 @@ test("Rust WebRCON moderation validates targets, escapes quotes and audits succe
       nickname: 'Alice "A"', reason: 'Cheating "proof"', durationSeconds: 604800,
     });
     assert.equal(banned.status, 200);
-    assert.equal(t.calls.rconWeb.at(-2), 'banid ' + PLAYER + ' "Alice \\"A\\"" "Cheating \\"proof\\"" 604800');
+    assert.equal(t.calls.rconWeb.at(-3), 'banid ' + PLAYER + ' "Alice \\"A\\"" "Cheating \\"proof\\"" 604800');
+    assert.equal(t.calls.rconWeb.at(-2), "server.writecfg");
     assert.equal(t.calls.rconWeb.at(-1), 'kick ' + PLAYER + ' "Cheating \\"proof\\""');
 
     const permanent = await t.call(ADMIN, "POST", "/cms/rust/players/" + PLAYER + "/ban", {
       nickname: "Alice", reason: "Permanent ban", durationSeconds: 0,
     });
     assert.equal(permanent.status, 200);
-    assert.equal(t.calls.rconWeb.at(-2), 'banid ' + PLAYER + ' "Alice" "Permanent ban"');
+    assert.equal(t.calls.rconWeb.at(-3), 'banid ' + PLAYER + ' "Alice" "Permanent ban"');
+    assert.equal(t.calls.rconWeb.at(-2), "server.writecfg");
 
     const audit = await t.db.collection("adminAudit").get();
     const actions = audit.docs.map((doc) => doc.data().action);
