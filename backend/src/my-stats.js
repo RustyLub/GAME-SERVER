@@ -16,10 +16,18 @@ export async function readPlayerStats(db, steamId64, { wipeLimit = 24 } = {}) {
   const rows = wipes.docs.length
     ? await db.getAll(...wipes.docs.map((wipe) => wipesRef.doc(wipe.id).collection("players").doc(steamId64)))
     : [];
+  const currentInfo = wipes.docs[0]?.data() || {};
+  const current = {
+    wipeId: wipes.docs[0]?.id || null,
+    kind: currentInfo.kind || "map",
+    startedAt: currentInfo.startedAt?.toDate?.().toISOString() || null,
+    ...totals(rows[0]?.exists ? rows[0].data() : null),
+  };
   return {
     steamId64,
     lastSeenAt: lifetime.data()?.lastSeenAt?.toDate?.().toISOString() || null,
-    alltime: lifetime.exists ? totals(lifetime.data()) : null,
+    current,
+    alltime: totals(lifetime.exists ? lifetime.data() : null),
     wipes: wipes.docs.flatMap((wipe, index) => {
       if (!rows[index]?.exists) return [];
       const info = wipe.data();
