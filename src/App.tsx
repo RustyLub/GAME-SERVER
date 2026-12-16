@@ -87,7 +87,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
           "X-Visitor-Screen": screen,
           ...(token ? { Authorization: "Bearer " + token } : {}),
         },
-        body: JSON.stringify({ path, referrer: document.referrer, screen }),
+        body: JSON.stringify({ path, referrer: document.referrer, screen, statusCode: activePage ? 200 : 404 }),
       }).catch(() => {});
     };
     void sendVisit();
