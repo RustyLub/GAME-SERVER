@@ -944,8 +944,16 @@ export function registerAdminRoutes({
 
   // --- Live Rust WebRCON monitor and moderation ---------------------------
   const executeWebRcon = typeof sendWebRconCommand === "function" ? sendWebRconCommand : sendRconCommand;
+  const ensureRustSite = (context, res) => {
+    if (context.siteId && context.siteId !== "rusty-lub-online") {
+      res.status(404).json({ error: "rust_server_not_configured_for_site" });
+      return false;
+    }
+    return true;
+  };
 
   app.get("/cms/rust/monitor", guard("moderator", async (_req, res, context) => {
+    if (!ensureRustSite(context, res)) return;
     const [serverInfoRaw, playerListRaw] = await Promise.all([
       executeWebRcon("serverinfo", 7000),
       executeWebRcon("playerlist", 7000),
@@ -985,6 +993,7 @@ export function registerAdminRoutes({
   }
 
   app.post("/cms/rust/players/:steamId64/kick", guard("moderator", async (req, res, context) => {
+    if (!ensureRustSite(context, res)) return;
     const steamId64 = moderationTarget(req, res);
     if (!steamId64) return;
     const reason = moderationReason(req, res);
@@ -995,6 +1004,7 @@ export function registerAdminRoutes({
   }));
 
   app.post("/cms/rust/players/:steamId64/ban", guard("moderator", async (req, res, context) => {
+    if (!ensureRustSite(context, res)) return;
     const steamId64 = moderationTarget(req, res);
     if (!steamId64) return;
     const reason = moderationReason(req, res);
@@ -1007,14 +1017,15 @@ export function registerAdminRoutes({
     const banCommand = "banid " + steamId64 + ' "' + escapeRconArgument(nickname) +
       '" "' + escapeRconArgument(reason) + '"' + duration;
     await executeWebRcon(banCommand, 7000);
-    await executeWebRcon("kick " + steamId64 + ' "' + escapeRconArgument(reason) + '"', 7000);
     await auditSite(context, context.siteId || "rusty-lub-online", "rust_player_ban", steamId64, {
       nickname, reason, durationSeconds, permanent: durationSeconds === 0,
     });
+    await executeWebRcon("kick " + steamId64 + ' "' + escapeRconArgument(reason) + '"', 7000);
     return res.json({ ok: true, action: "ban", steamId64, durationSeconds });
   }));
 
   app.post("/cms/rust/players/:steamId64/mute", guard("moderator", async (req, res, context) => {
+    if (!ensureRustSite(context, res)) return;
     const steamId64 = moderationTarget(req, res);
     if (!steamId64) return;
     const reason = moderationReason(req, res);
@@ -1036,6 +1047,7 @@ export function registerAdminRoutes({
   }));
 
   app.post("/cms/rust/players/:steamId64/unmute", guard("moderator", async (req, res, context) => {
+    if (!ensureRustSite(context, res)) return;
     const steamId64 = moderationTarget(req, res);
     if (!steamId64) return;
     let command;
