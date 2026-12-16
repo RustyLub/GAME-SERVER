@@ -56,7 +56,7 @@ export function registerAdminRoutes({
       count(db.collection("entitlements").where("status", "==", "active").where("expiresAt", ">", now)),
       count(db.collection("promoCodes")),
       count(db.collection("rustStatsWipes")),
-      db.collection(...CONTENT_DOC).get(),
+      db.collection(CONTENT_DOC[0]).doc(CONTENT_DOC[1]).get(),
     ]);
     return res.json({
       counts: { users, banned, orders, paid, activeVip, promos, wipes },
@@ -251,13 +251,13 @@ export function registerAdminRoutes({
 
   // --- Site content ------------------------------------------------------
   app.get("/cms/content", guard("admin", async (_req, res) => {
-    const snapshot = await db.collection(...CONTENT_DOC).get();
+    const snapshot = await db.collection(CONTENT_DOC[0]).doc(CONTENT_DOC[1]).get();
     return res.json({ content: sanitizeSiteContent(snapshot.data()), updatedAt: iso(snapshot.data()?.updatedAt) });
   }));
 
   app.put("/cms/content", guard("admin", async (req, res, context) => {
     const content = sanitizeSiteContent(req.body);
-    await db.collection(...CONTENT_DOC).set({ ...content, updatedAt: FieldValue.serverTimestamp(), updatedBy: context.uid });
+    await db.collection(CONTENT_DOC[0]).doc(CONTENT_DOC[1]).set({ ...content, updatedAt: FieldValue.serverTimestamp(), updatedBy: context.uid });
     await audit(context, "content_update", "siteContent/main", { news: content.news.length, banner: content.banner.enabled });
     return res.json({ content });
   }));
