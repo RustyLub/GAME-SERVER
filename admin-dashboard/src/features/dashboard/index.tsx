@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { IconRefresh, IconFileText, IconUsers, IconBan, IconActivity, IconHistory } from '@tabler/icons-react'
+import { IconRefresh, IconFileText, IconUsers, IconBan, IconActivity } from '@tabler/icons-react'
 import { apiFetch } from '@/lib/api'
 import { useSite } from '@/context/site-provider'
 
