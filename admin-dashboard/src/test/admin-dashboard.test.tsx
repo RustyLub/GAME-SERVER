@@ -8,12 +8,12 @@ import { Dashboard } from '@/features/dashboard'
 import { Users } from '@/features/users'
 import { AuditPage } from '@/features/audit'
 import { SettingsPage } from '@/features/settings'
-import { PromosPage, WipesPage } from '@/features/rustylub'
+import { OrdersPage, PromosPage, VipPage, WipesPage } from '@/features/rustylub'
 import { apiFetch } from '@/lib/api'
 
 const mockUseSite = vi.fn(() => ({ activeSiteId: 'site-test', setActiveSiteId: vi.fn() }))
 vi.mock('@/context/site-provider', () => ({ useSite: () => mockUseSite() }))
-vi.mock('@/lib/firebase', () => ({ auth: { currentUser: null } }))
+vi.mock('@/lib/firebase', () => ({ auth: { currentUser: { getIdToken: async () => 'firebase-test-token' } } }))
 vi.mock('@/lib/api', () => ({
   apiBase: 'https://api.test',
   ApiError: class ApiError extends Error { constructor(message: string, public status: number) { super(message) } },
@@ -187,6 +187,83 @@ describe('Settings UI', () => {
       body: expect.objectContaining({ seo: expect.objectContaining({ title: 'Rusty.Lub rules' }) }),
     })))
     expect(await screen.findByText('Настройки сохранены.')).toBeInTheDocument()
+  })
+})
+
+describe('Orders and VIP UI', () => {
+  const order = {
+    id: 'order-1', steamId64: '76561198000000001', displayName: 'Player One', product: 'VIP 30 days',
+    amount: 100, currency: 'RUB', status: 'paid', fulfillmentStatus: null, paymentMode: 'manual',
+    isTest: false, paymentMethod: 'card', createdAt: null, paidAt: null, vipStatus: null,
+    vipExpiresAt: null, vipPermanent: false,
+  }
+  const detail = {
+    order: {
+      ...order,
+      customer: { uid: null, displayName: 'Player One', avatarUrl: null, steamId64: order.steamId64, profileUrl: null, adminUrl: null },
+      payment: { provider: 'test', method: 'card', methodId: null, transactionId: null, mode: 'test' },
+      entitlement: null,
+    },
+    messages: [], technicalLogs: [],
+    permissions: { canReply: true, canManage: true, role: 'owner' },
+  }
+
+  it('opens an order modal, changes its status and refreshes the list', async () => {
+    const user = userEvent.setup()
+    api.mockImplementation(async (path: string, init?: { method?: string; body?: unknown }) => {
+      if (path === '/cms/orders' && !init?.method) return { orders: [order] } as never
+      if (path === '/cms/orders/order-1') return detail as never
+      if (path === '/cms/orders/order-1' && init?.method === 'PATCH') return {} as never
+      return {} as never
+    })
+    render(<OrdersPage />)
+    await user.click(await screen.findByRole('button', { name: 'Подробнее' }))
+    const dialog = screen.getByRole('dialog', { name: 'Заказ order-1' })
+    expect(dialog).toBeInTheDocument()
+    await user.selectOptions(within(dialog).getByDisplayValue('paid'), 'cancelled')
+    await user.click(within(dialog).getByRole('button', { name: 'Сохранить статус' }))
+    await waitFor(() => expect(api).toHaveBeenCalledWith('/cms/orders/order-1', expect.objectContaining({
+      method: 'PATCH', body: { status: 'cancelled' },
+    })))
+    await user.click(await within(dialog).findByRole('button', { name: 'Закрыть' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('sends a manual VIP issue request from the order modal', async () => {
+    const user = userEvent.setup()
+    api.mockImplementation(async (path: string, init?: { method?: string; body?: unknown }) => {
+      if (path === '/cms/orders' && !init?.method) return { orders: [order] } as never
+      if (path === '/cms/orders/order-1') return detail as never
+      return {} as never
+    })
+    render(<OrdersPage />)
+    await user.click(await screen.findByRole('button', { name: 'Подробнее' }))
+    const dialog = screen.getByRole('dialog', { name: 'Заказ order-1' })
+    await user.click(within(dialog).getByRole('button', { name: 'Выдан вручную' }))
+    await waitFor(() => expect(api).toHaveBeenCalledWith('/cms/orders/order-1', expect.objectContaining({
+      method: 'PATCH', body: { fulfillmentStatus: 'issued_manual' },
+    })))
+  })
+
+  it('grants VIP through the authenticated Carbon bridge request', async () => {
+    const user = userEvent.setup()
+    const vipUser = { steamId64: '76561198000000001', nickname: 'Player One', registeredAt: null, lastAuthorizedAt: null, vipStatus: null, vipExpiresAt: null }
+    window.prompt = vi.fn(() => 'Manual grant reason')
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') return new Response(JSON.stringify({ ok: true }), { status: 200 })
+      return new Response(JSON.stringify({ users: [vipUser], nextCursor: null }), { status: 200 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    render(<VipPage />)
+    await user.click(await screen.findByRole('button', { name: '10 дней' }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.test/admin/users/76561198000000001/vip-grant',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ Authorization: 'Bearer firebase-test-token', 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ duration: '10d', reason: 'Manual grant reason' }),
+      }),
+    ))
   })
 })
 
