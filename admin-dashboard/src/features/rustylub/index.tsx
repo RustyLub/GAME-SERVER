@@ -480,7 +480,7 @@ export function ServerPage() {
   async function submitQuickBan(event: FormEvent) {
     event.preventDefault()
     const steamId64 = quickForm.steamId64.trim()
-    if (!/^7656119\\d{10}$/.test(steamId64) || quickForm.nickname.trim().length < 1 || quickForm.reason.trim().length < 3) {
+    if (!/^7656119\d{10}$/.test(steamId64) || quickForm.nickname.trim().length < 1 || quickForm.reason.trim().length < 3) {
       toast.error('Проверь SteamID64, ник и причину.')
       return
     }
@@ -499,7 +499,7 @@ export function ServerPage() {
 
   async function submitQuickUnban() {
     const steamId64 = quickForm.steamId64.trim()
-    if (!/^7656119\\d{10}$/.test(steamId64)) { toast.error('Укажи корректный SteamID64.'); return }
+    if (!/^7656119\d{10}$/.test(steamId64)) { toast.error('Укажи корректный SteamID64.'); return }
     if (!window.confirm('Разбанить SteamID64 ' + steamId64 + '?')) return
     setQuickBusy(true)
     try {
@@ -643,11 +643,11 @@ export function ServerPage() {
       <CardHeader><CardTitle>Быстрый бан / разбан по SteamID64</CardTitle><CardDescription>Работает и для игроков, которых сейчас нет на сервере. Бан выполняется через WebRCON и сохраняется в журнале наказаний.</CardDescription></CardHeader>
       <CardContent>
         <form onSubmit={submitQuickBan} className='row g-3'>
-          <div className='col-12 col-md-6'><label className='form-label' htmlFor='quick-steamid'>SteamID64</label><Input id='quick-steamid' inputMode='numeric' maxLength={17} value={quickForm.steamId64} onChange={event=>setQuickForm(current=>({...current,steamId64:event.target.value.replace(/\\D/g,'').slice(0,17)}))} placeholder='7656119…' required /></div>
+          <div className='col-12 col-md-6'><label className='form-label' htmlFor='quick-steamid'>SteamID64</label><Input id='quick-steamid' inputMode='numeric' maxLength={17} value={quickForm.steamId64} onChange={event=>setQuickForm(current=>({...current,steamId64:event.target.value.replace(/\D/g,'').slice(0,17)}))} placeholder='7656119…' required /></div>
           <div className='col-12 col-md-6'><label className='form-label' htmlFor='quick-nickname'>Ник</label><Input id='quick-nickname' maxLength={64} value={quickForm.nickname} onChange={event=>setQuickForm(current=>({...current,nickname:event.target.value}))} placeholder='Ник игрока' /></div>
           <div className='col-12 col-md-8'><label className='form-label' htmlFor='quick-reason'>Причина</label><Input id='quick-reason' maxLength={200} minLength={3} value={quickForm.reason} onChange={event=>setQuickForm(current=>({...current,reason:event.target.value}))} placeholder='Причина бана' required /></div>
           <div className='col-12 col-md-4'><label className='form-label' htmlFor='quick-duration'>Срок бана</label><select id='quick-duration' className='form-select' value={quickForm.durationSeconds} onChange={event=>setQuickForm(current=>({...current,durationSeconds:Number(event.target.value)}))}>{rustDurations.map(item=><option key={item.value} value={item.value}>{item.label}</option>)}</select></div>
-          <div className='col-12 d-flex flex-wrap gap-2'><Button type='submit' variant='destructive' disabled={quickBusy}>{quickBusy?'Выполнение…':'Забанить'}</Button><Button type='button' variant='outline' disabled={quickBusy||!/^7656119\\d{10}$/.test(quickForm.steamId64)} onClick={()=>void submitQuickUnban()}>Разбанить по SteamID64</Button></div>
+          <div className='col-12 d-flex flex-wrap gap-2'><Button type='submit' variant='destructive' disabled={quickBusy}>{quickBusy?'Выполнение…':'Забанить'}</Button><Button type='button' variant='outline' disabled={quickBusy||!/^7656119\d{10}$/.test(quickForm.steamId64)} onClick={()=>void submitQuickUnban()}>Разбанить по SteamID64</Button></div>
         </form>
       </CardContent>
     </Card>
