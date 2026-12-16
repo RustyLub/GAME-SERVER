@@ -306,9 +306,9 @@ export function registerAdminRoutes({
   }));
 
   app.post("/cms/users/:uid/role", guard("admin", async (req, res, context) => {
+    if (req.params.uid === context.uid) return res.status(409).json({ error: "cannot_change_own_role" });
     const target = await loadTarget(req, res, context);
     if (!target) return;
-    if (target.uid === context.uid) return res.status(409).json({ error: "cannot_change_own_role" });
     const role = req.body?.role;
     if (!["admin", "moderator", "user"].includes(role)) return res.status(400).json({ error: "invalid_role" });
     if (role === "admin" && context.role !== "owner") return res.status(403).json({ error: "owner_only" });
