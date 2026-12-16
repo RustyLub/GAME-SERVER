@@ -4,7 +4,7 @@ import { collection, getDocs, limit, orderBy, query, where } from "firebase/fire
 import { auth, db } from "../lib/firebase";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL?.trim() || "https://rustylub-auth.onrender.com").replace(/\/$/, "");
-const COUNTS = Array.from({ length: 20 }, (_, index) => (index + 1) * 2);
+const COUNTS = Array.from({ length: 6 }, (_, index) => (index + 1) * 2);
 type BoostConfig = { enabled: boolean; price: number; currency: string; min: number; max: number; step: number; available?: number | null };
 type BoostOrder = { id: string; amount?: number; boostAmount?: number; status?: string; boostStatus?: string; boostProgress?: number | null; createdAt?: { toDate?: () => Date } };
 
@@ -102,7 +102,7 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || typeof payload.redirectUrl !== "string") {
         const errors: Record<string, string> = {
-          invalid_boost_amount: t("Можно заказать только чётное количество от 2 до 40.", "Only even quantities from 2 to 40 are allowed."),
+          invalid_boost_amount: t("Сейчас доступны только чётные количества от 2 до 12.", "Only even quantities from 2 to 12 are currently available."),
           invalid_discord_invite: t("Укажи действительную ссылку-приглашение Discord.", "Enter a valid Discord invite link."),
           boost_stock_unavailable: t("У поставщика недостаточно бустов для выбранного количества.", "The supplier does not have enough boosts for this quantity."),
           payment_already_pending: t("У тебя уже есть незавершённый платёж.", "You already have a pending payment."),
@@ -138,7 +138,7 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
       <input value={invite} onChange={(event) => setInvite(event.target.value)} placeholder="https://discord.gg/..." maxLength={256} disabled={busy} />
     </label>
     <div className="discord-boost-total"><span>{t("К оплате", "Total")}</span><strong>{total} ₽</strong></div>
-    <p className="store-checkout-copy">{t("Можно заказать от 2 до 40 бустов, только чётное количество. Цена за один буст — 36 ₽.", "Even quantities only: 2 to 40. Duration: 1 month. Fixed price: 36 RUB per boost.")}</p>
+    <p className="store-checkout-copy">{t("Сейчас доступны заказы от 2 до 12 бустов, только чётное количество. Цена за один буст — 36 ₽.", "Currently available: even quantities from 2 to 12. Duration: 1 month. Fixed price: 36 RUB per boost.")}</p>
     {!authReady
       ? <p className="store-checkout-copy">{t("Проверяем аккаунт…", "Checking account…")}</p>
       : user
