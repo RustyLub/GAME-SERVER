@@ -204,49 +204,158 @@ export function registerAdminRoutes({
     return res.json({ site: siteRow(await ref.get()) });
   }));
 
-  app.get("/cms/overview", guard("admin", async (_req, res, context) => {
+  app.get("/cms/overview", guard("moderator", async (_req, res, context) => {
     const count = async (query) => (await query.count().get()).data().count;
-    const now = Timestamp.now();
-    const since24h = Timestamp.fromMillis(Date.now() - 86400_000);
+    const nowMs = Date.now();
+    const now = Timestamp.fromMillis(nowMs);
+    const since24h = Timestamp.fromMillis(nowMs - 86400_000);
+    const since5m = Timestamp.fromMillis(nowMs - 5 * 60_000);
+    const sinceHour = Timestamp.fromMillis(nowMs - 3600_000);
     const siteId = context.siteId || DEFAULT_SITE.id;
+    const privileged = ["owner", "admin"].includes(context.role);
     await ensureDefaultSite();
     await ensurePrimaryPages(siteId);
-    const auditQuery = db.collection("adminAudit").where("at", ">", since24h);
-    const [users, banned, orders, paid, activeVip, promos, wipes, news, pages, drafts, recentAudit] = await Promise.all([
+
+    // Commerce and game records are legacy top-level collections. Filter in memory
+    // so records explicitly assigned to another site never leak into this overview.
+    const [userCount, banned, pageCount, draftCount, news, auditSnapshot,
+      orderSnapshot, promoSnapshot, wipeSnapshot, entitlementSnapshot, settingsSnapshot] = await Promise.all([
       count(db.collection("users")),
       count(db.collection("bans")),
-      count(db.collection("orders")),
-      count(db.collection("orders").where("status", "==", "paid")),
-      count(db.collection("entitlements").where("status", "==", "active").where("expiresAt", ">", now)),
-      count(db.collection("promoCodes")),
-      count(db.collection("rustStatsWipes")),
-      db.collection(CONTENT_DOC[0]).doc(CONTENT_DOC[1]).get(),
       count(pageCollection(siteId)),
       count(pageCollection(siteId).where("status", "==", "draft")),
-      auditQuery.get(),
+      db.collection(CONTENT_DOC[0]).doc(CONTENT_DOC[1]).get(),
+      db.collection("adminAudit").where("at", ">", since24h).get(),
+      db.collection("orders").orderBy("createdAt", "desc").limit(500).get(),
+      db.collection("promoCodes").orderBy("createdAt", "desc").limit(200).get(),
+      db.collection("rustStatsWipes").orderBy("createdAt", "desc").limit(100).get().catch(() => ({ docs: [] })),
+      db.collection("entitlements").limit(500).get(),
+      settingsRef(siteId).get(),
     ]);
-    const [recentUserDocs, recentOrderDocs] = await Promise.all([
-      db.collection("users").orderBy("createdAt", "desc").limit(6).get(),
-      db.collection("orders").orderBy("createdAt", "desc").limit(6).get(),
-    ]);
-    const recentUsers = recentUserDocs.docs.map((doc) => {
+    const belongsToSite = (data) => !data.siteId ? siteId === DEFAULT_SITE.id : data.siteId === siteId;
+    const orders = orderSnapshot.docs.filter((doc) => belongsToSite(doc.data()));
+    const paidOrders = orders.filter((doc) => doc.data().status === "paid");
+    const promos = promoSnapshot.docs.filter((doc) => belongsToSite(doc.data()));
+    const wipes = wipeSnapshot.docs.filter((doc) => belongsToSite(doc.data()));
+    const entitlements = entitlementSnapshot.docs.filter((doc) => belongsToSite(doc.data()));
+    const toMillis = (value) => value?.toMillis?.() ?? (typeof value === "number" ? value : (value ? new Date(value).getTime() : 0));
+    const orderDate = (data) => toMillis(data.paidAt || data.createdAt);
+    const sumAmount = (rows) => rows.reduce((sum, doc) => sum + (Number(doc.data().amount) || 0), 0);
+    const todayStart = new Date(nowMs); todayStart.setHours(0, 0, 0, 0);
+    const inWindow = (days) => paidOrders.filter((doc) => orderDate(doc.data()) >= nowMs - days * 86400_000);
+    const paidToday = paidOrders.filter((doc) => orderDate(doc.data()) >= todayStart.getTime());
+    const paid7 = inWindow(7);
+    const paid30 = inWindow(30);
+    const paidInSelectedWindow = paid30;
+    const averageCheck = paidOrders.length ? sumAmount(paidOrders) / paidOrders.length : 0;
+
+    const recentUsersSnapshot = await db.collection("users").orderBy("createdAt", "desc").limit(6).get();
+    const recentUsers = recentUsersSnapshot.docs.map((doc) => {
       const data = doc.data();
       return { uid: doc.id, name: data.displayName || null, steamId64: data.steamId64 || null, at: iso(data.createdAt) };
     });
-    const recentOrders = recentOrderDocs.docs.map((doc) => {
+    const recentOrders = orders.slice(0, 6).map((doc) => {
       const data = doc.data();
       return { id: doc.id, amount: data.amount ?? null, status: data.status || "", promoCode: data.promoCode || null, at: iso(data.createdAt) };
     });
-    const siteAuditDocs = recentAudit.docs.filter((doc) => doc.data().siteId === siteId);
-    const events24h = siteAuditDocs.length;
+    const siteAuditDocs = auditSnapshot.docs.filter((doc) => doc.data().siteId === siteId);
     const recentActivity = siteAuditDocs.map((doc) => ({ ...doc.data(), id: doc.id, at: iso(doc.data().at) }))
       .sort((a, b) => new Date(b.at || 0).getTime() - new Date(a.at || 0).getTime()).slice(0, 10);
-    return res.json({
-      recentUsers, recentOrders, recentActivity, siteId,
-      counts: { users, activeUsers: Math.max(0, users - banned), banned, orders, paid, activeVip, promos, wipes, pages, drafts, publishedPages: Math.max(0, pages - drafts), events24h },
-      newsCount: news.data()?.news?.length || 0,
-      status,
+
+    const revenueByDay = Array.from({ length: 30 }, (_, index) => {
+      const day = new Date(nowMs); day.setHours(0, 0, 0, 0); day.setDate(day.getDate() - (29 - index));
+      const next = day.getTime() + 86400_000;
+      const rows = paidOrders.filter((doc) => orderDate(doc.data()) >= day.getTime() && orderDate(doc.data()) < next);
+      return { date: day.toISOString().slice(0, 10), revenue: sumAmount(rows), orders: rows.length };
     });
+    const productTotals = new Map();
+    for (const doc of paidOrders) {
+      const data = doc.data();
+      const product = String(data.product || data.productName || data.vipTitle || "Товар").slice(0, 100);
+      productTotals.set(product, (productTotals.get(product) || 0) + 1);
+    }
+    const topProducts = [...productTotals].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([name, count]) => ({ name, count }));
+    const deliveryQueue = orders.filter((doc) => {
+      const data = doc.data();
+      return ["retry_pending", "pending", "failed", "error"].includes(String(data.vipStatus || data.fulfillmentStatus || "").toLowerCase())
+        || Boolean(data.vipDeliveryError);
+    }).slice(0, 10).map((doc) => {
+      const data = doc.data();
+      return { id: doc.id, product: data.product || data.productName || "VIP", status: data.vipDeliveryError ? "error" : (data.vipStatus || data.fulfillmentStatus || "pending"), error: data.vipDeliveryError || null, amount: data.amount ?? null };
+    });
+    const activePromos = promos.map((doc) => ({ code: doc.id, usedCount: Number(doc.data().usedCount) || 0, maxUses: Number(doc.data().maxUses) || 0, active: doc.data().active !== false, expiresAt: iso(doc.data().expiresAt) }))
+      .filter((promo) => promo.active && (!promo.expiresAt || new Date(promo.expiresAt).getTime() > nowMs)).slice(0, 8);
+    const latestWipeDoc = wipes.slice().sort((a, b) => toMillis(b.data().createdAt || b.data().wipedAt) - toMillis(a.data().createdAt || a.data().wipedAt))[0];
+    const latestWipe = latestWipeDoc?.data() || null;
+    const rustStatus = status && typeof status === "object" ? status : {};
+    const settings = settingsSnapshot.data() || {};
+    const result = {
+      recentUsers, recentOrders, recentActivity, siteId,
+      counts: {
+        users: userCount, activeUsers: Math.max(0, userCount - banned), banned,
+        orders: orders.length, paid: paidOrders.length, activeVip: entitlements.filter((doc) => doc.data().status === "active" && toMillis(doc.data().expiresAt) > nowMs).length,
+        promos: promos.length, wipes: wipes.length, pages: pageCount, drafts: draftCount,
+        publishedPages: Math.max(0, pageCount - draftCount), events24h: siteAuditDocs.length,
+      },
+      finance: {
+        today: { revenue: sumAmount(paidToday), orders: paidToday.length },
+        days7: { revenue: sumAmount(paid7), orders: paid7.length },
+        days30: { revenue: sumAmount(paid30), orders: paid30.length },
+        averageCheck, paidOrders: paidOrders.length, topProducts, chart: revenueByDay,
+      },
+      deliveryQueue,
+      rust: {
+        available: Object.keys(rustStatus).length > 0,
+        online: rustStatus.online ?? rustStatus.players?.online ?? null,
+        players: rustStatus.players ?? null, slots: rustStatus.maxPlayers ?? rustStatus.slots ?? null,
+        fps: rustStatus.fps ?? null, status: rustStatus.status || null,
+        lastWipeAt: iso(latestWipe?.wipedAt || latestWipe?.createdAt),
+        nextWipeAt: iso(latestWipe?.nextWipeAt),
+      },
+      activePromos,
+      maintenanceMode: settings.maintenanceMode === true,
+      services: { backend: "online", firestore: "online", steamAuth: status?.steamAuth || "unknown", rust: rustStatus.status || "unknown" },
+    };
+
+    if (privileged) {
+      const logsRef = db.collection("cmsSites").doc(siteId).collection("privateAccessLogs");
+      const [liveSnapshot, recentLogsSnapshot] = await Promise.all([
+        logsRef.where("lastSeenAt", ">=", since5m).orderBy("lastSeenAt", "desc").limit(1000).get().catch(() => ({ docs: [] })),
+        logsRef.orderBy("lastSeenAt", "desc").limit(2000).get().catch(() => ({ docs: [] })),
+      ]);
+      const uniqueLive = new Map();
+      for (const doc of liveSnapshot.docs) {
+        const row = doc.data();
+        const key = row.sessionHash || doc.id;
+        const previous = uniqueLive.get(key);
+        if (!previous || toMillis(row.lastSeenAt) > toMillis(previous.lastSeenAt)) uniqueLive.set(key, row);
+      }
+      const liveRows = [...uniqueLive.values()];
+      const popular = new Map();
+      for (const doc of recentLogsSnapshot.docs) {
+        const row = doc.data();
+        if (toMillis(row.lastSeenAt || row.createdAt) < nowMs - 86400_000) continue;
+        const path = String(row.path || "/").slice(0, 200);
+        popular.set(path, (popular.get(path) || 0) + 1);
+      }
+      const byIp = new Map();
+      for (const doc of recentLogsSnapshot.docs) {
+        const row = doc.data();
+        if (!row.ip || !row.steamId64 || toMillis(row.lastSeenAt || row.createdAt) < nowMs - 30 * 86400_000) continue;
+        const ids = byIp.get(row.ip) || new Set(); ids.add(row.steamId64); byIp.set(row.ip, ids);
+      }
+      const anomalies = recentLogsSnapshot.docs.filter((doc) => {
+        const row = doc.data();
+        return toMillis(row.lastSeenAt || row.createdAt) >= nowMs - 3600_000 && [403, 404].includes(Number(row.statusCode || row.httpStatus));
+      });
+      result.privateMetrics = {
+        live: { total: liveRows.length, steam: liveRows.filter((row) => Boolean(row.steamId64)).length, guests: liveRows.filter((row) => !row.steamId64).length },
+        popularPages: [...popular].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([path, views]) => ({ path, views })),
+        newIpMatches: [...byIp].filter(([, ids]) => ids.size > 1).length,
+        anomalies1h: anomalies.length,
+      };
+    }
+    return res.json({ ...result, newsCount: news.data()?.news?.length || 0, status });
   }));
 
   async function userRows(docs) {
