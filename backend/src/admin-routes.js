@@ -1015,7 +1015,7 @@ export function registerAdminRoutes({
     const ref = f7Reports.doc();
     await ref.create({
       reporterName, reporterSteamId, targetName, targetSteamId, subject, message, reportType,
-      sourceTimestamp: parsedTimestamp && !Number.isNaN(parsedTimestamp.getTime()) ? Timestamp.fromDate(parsedTimestamp) : null,
+      sourceTimestamp: parsedTimestamp && !Number.isNaN(parsedTimestamp.getTime()) ? Timestamp.fromMillis(parsedTimestamp.getTime()) : null,
       status: "new", createdAt: FieldValue.serverTimestamp(), handledBy: null,
     });
     return res.status(201).json({ ok: true, id: ref.id });
