@@ -1,6 +1,6 @@
 import { Outlet } from '@tanstack/react-router'
 import { AppSidebar } from '@/components/layout/app-sidebar'
-import { SiteManager } from '@/components/layout/site-manager'
+import { SiteManager } from '@/components/layout/site-manager'\nimport { SiteProvider } from '@/context/site-provider'
 
 type AdminRole = 'owner' | 'admin'
 type AuthenticatedLayoutProps = { role: AdminRole; children?: React.ReactNode }
