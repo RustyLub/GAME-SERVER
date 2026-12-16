@@ -12,6 +12,7 @@ const OWNER = "76561199180387602";
 const ADMIN = "76561198000000001";
 const PLAYER = "76561198000000002";
 const OTHER_ADMIN = "76561198000000003";
+const MODERATOR = "76561198000000004";
 
 async function setup() {
   const db = createFakeDb();
@@ -28,6 +29,7 @@ async function setup() {
   await seed(ADMIN, { role: "admin", displayName: "Moder" }, 2000);
   await seed(OTHER_ADMIN, { role: "admin", displayName: "Moder2" }, 2500);
   await seed(PLAYER, { displayName: "Alice" }, 3000);
+  await seed(MODERATOR, { role: "moderator", displayName: "Mod" }, 3500);
 
   const app = express();
   app.set("trust proxy", 1);
@@ -401,5 +403,24 @@ test("public site resolver maps the secondary Rusty.Lub domain to the primary CM
     assert.equal(response.status, 200);
     const result = await response.json();
     assert.equal(result.site.id, "rusty-lub-online");
+  } finally { await t.close(); }
+});
+
+
+test("moderator RBAC is limited to viewing and moderating regular users", async () => {
+  const t = await setup();
+  try {
+    assert.equal((await t.call(MODERATOR, "GET", "/cms/me")).body.role, "moderator");
+    assert.equal((await t.call(MODERATOR, "GET", "/cms/sites")).status, 200);
+    const users = await t.call(MODERATOR, "GET", "/cms/users");
+    assert.equal(users.status, 200);
+    assert.deepEqual(users.body.users.map((user) => user.uid), ["steam_" + PLAYER]);
+    assert.equal((await t.call(MODERATOR, "GET", "/cms/users/steam_" + PLAYER)).status, 200);
+    assert.equal((await t.call(MODERATOR, "GET", "/cms/users/steam_" + ADMIN)).status, 403);
+    assert.equal((await t.call(MODERATOR, "GET", "/cms/overview")).status, 403);
+    assert.equal((await t.call(MODERATOR, "GET", "/cms/settings")).status, 403);
+    assert.equal((await t.call(MODERATOR, "POST", "/cms/users/steam_" + PLAYER + "/role", { role: "admin" })).status, 403);
+    assert.equal((await t.call(MODERATOR, "POST", "/cms/users/steam_" + PLAYER + "/ban", { reason: "Rule violation", days: 1 })).status, 200);
+    assert.equal((await t.call(MODERATOR, "POST", "/cms/users/steam_" + ADMIN + "/ban", { reason: "Rule violation", days: 1 })).status, 403);
   } finally { await t.close(); }
 });
