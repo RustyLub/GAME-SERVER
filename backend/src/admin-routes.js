@@ -1066,8 +1066,9 @@ export function registerAdminRoutes({
         targetName: data.targetName, targetSteamId: data.targetSteamId, subject: data.subject,
         message: data.message, reportType: data.reportType, status: data.status || "new",
         createdAt: iso(data.createdAt), handledBy: data.handledBy || null };
-    }).filter(row => !filter || row.status === filter);
-    return res.json({ reports, newCount: reports.filter(row => row.status === "new").length });
+    });
+    const reports = allReports.filter(row => !filter || row.status === filter);
+    return res.json({ reports, newCount: allReports.filter(row => row.status === "new").length });
   }));
 
   app.patch("/cms/rust/f7-reports/:reportId", guard("moderator", async (req, res, context) => {
