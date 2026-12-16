@@ -257,8 +257,8 @@ export function registerAdminRoutes({
     if (!STEAM_UID.test(req.params.uid)) return res.status(400).json({ error: "invalid_user" });
     const doc = await db.collection("users").doc(req.params.uid).get();
     if (!doc.exists) return res.status(404).json({ error: "not_found" });
-    if (context.role === "moderator" && doc.data()?.role !== "user" && !ownerIds.has(String(doc.data()?.steamId64 || ""))) return res.status(403).json({ error: "moderator_user_only" });
-    if (context.role === "moderator" && ownerIds.has(String(doc.data()?.steamId64 || ""))) return res.status(403).json({ error: "moderator_user_only" });
+    const profileRole = ownerIds.has(String(doc.data()?.steamId64 || "")) ? "owner" : ["admin", "moderator"].includes(doc.data()?.role) ? doc.data().role : "user";
+    if (context.role === "moderator" && profileRole !== "user") return res.status(403).json({ error: "moderator_user_only" });
     const [row] = await userRows([doc]);
     const [access, orders] = await Promise.all([
       db.collection("userAccess").doc(req.params.uid).get(),
@@ -278,7 +278,8 @@ export function registerAdminRoutes({
     if (ownerIds.has(steamId)) { res.status(400).json({ error: "cannot_touch_owner" }); return null; }
     const snapshot = await db.collection("users").doc(uid).get();
     if (!snapshot.exists) { res.status(404).json({ error: "not_found" }); return null; }
-    if (context.role === "moderator" && snapshot.data()?.role !== "user") { res.status(403).json({ error: "moderator_user_only" }); return null; }
+    const targetRole = ownerIds.has(steamId) ? "owner" : ["admin", "moderator"].includes(snapshot.data()?.role) ? snapshot.data().role : "user";
+    if (context.role === "moderator" && targetRole !== "user") { res.status(403).json({ error: "moderator_user_only" }); return null; }
     if (snapshot.data()?.role === "admin" && context.role !== "owner") { res.status(403).json({ error: "owner_only" }); return null; }
     return { uid, steamId, data: snapshot.data() };
   }
