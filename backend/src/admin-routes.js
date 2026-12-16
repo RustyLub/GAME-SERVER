@@ -1074,6 +1074,7 @@ export function registerAdminRoutes({
       players,
       capabilities: {
         canViewIp,
+        canUseConsole: ["owner", "admin"].includes(context.role),
         canModerate: true,
         canMuteTemporary: typeof muteCommandTemplate === "string" &&
           (muteCommandTemplate.includes("{durationSeconds}") || muteCommandTemplate.includes("{duration}")),
