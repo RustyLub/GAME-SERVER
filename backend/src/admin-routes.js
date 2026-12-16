@@ -46,7 +46,7 @@ export function registerAdminRoutes({
     if (minimum === "admin" && !["owner", "admin"].includes(context.role)) return res.status(403).json({ error: "admin_only" });
     if (minimum === "moderator" && !["owner", "admin", "moderator"].includes(context.role)) return res.status(403).json({ error: "moderator_only" });
     const requestedSiteId = String(req.headers["x-site-id"] || "").trim();
-    if (requestedSiteId && !req.path.startsWith("/cms/sites")) {
+    if (requestedSiteId && !req.path.startsWith("/cms/sites") && req.path !== "/cms/me") {
       try {
         if (requestedSiteId === "rusty-lub-online") await ensureDefaultSite();
         const site = await db.collection("cmsSites").doc(requestedSiteId).get();
@@ -128,7 +128,7 @@ export function registerAdminRoutes({
 
 
   app.get("/cms/me", guard("moderator", async (_req, res, context) => {
-    const publicId = await ensurePublicId(context.uid).catch(() => null);
+    const publicId = context.role === "owner" ? null : await ensurePublicId(context.uid).catch(() => null);
     return res.json({ role: context.role, steamId64: context.steamId, publicId });
   }));
 
