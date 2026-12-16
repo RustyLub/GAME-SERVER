@@ -39,6 +39,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
   const [signedIn, setSignedIn] = useState(false);
   const isEnglish = path === "/en" || path.startsWith("/en/");
   const routePath = isEnglish ? path.slice(3) || "/" : path;
+  const isKnownPublicPath = new Set(["/", "/servers", "/community", "/wipes", "/rules", "/support", "/privacy", "/cookies", "/terms", "/account", "/link", "/leaderboards", "/store"]).has(routePath) || /^\/servers\/[a-z0-9-]+$/.test(routePath);
   const nav = isEnglish ? enNav : ruNav;
   const localize = (route: string) => isEnglish
     ? (route === "/" ? "/en" : "/en" + route)
@@ -87,7 +88,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
           "X-Visitor-Screen": screen,
           ...(token ? { Authorization: "Bearer " + token } : {}),
         },
-        body: JSON.stringify({ path, referrer: document.referrer, screen, statusCode: activePage ? 200 : 404 }),
+        body: JSON.stringify({ path, referrer: document.referrer, screen, statusCode: isKnownPublicPath ? 200 : 404 }),
       }).catch(() => {});
     };
     void sendVisit();
