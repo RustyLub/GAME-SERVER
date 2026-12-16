@@ -719,7 +719,9 @@ test("site registry supports domain editing, duplicate protection and disabling 
     assert.equal(renamed.body.site.domain, "renamed-example.org");
     assert.equal(renamed.body.site.name, "Renamed");
 
-    const duplicate = await t.call(ADMIN, "PATCH", "/cms/sites/" + siteId, { domain: "rusty-lub.online" });
+    const second = await t.call(OWNER, "POST", "/cms/sites", { domain: "another-example.org", name: "Another" });
+    assert.equal(second.status, 201);
+    const duplicate = await t.call(ADMIN, "PATCH", "/cms/sites/" + second.body.site.id, { domain: "renamed-example.org" });
     assert.equal(duplicate.status, 409);
     assert.equal(duplicate.body.error, "site_domain_exists");
 
