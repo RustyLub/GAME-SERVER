@@ -9,7 +9,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiFetch<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+export async function apiFetch<T>(path: string, init: { method?: string; body?: unknown; timeoutMs?: number } = {}): Promise<T> {
   await auth.authStateReady()
   const user = auth.currentUser
   if (!user) throw new ApiError('unauthorized', 401)
@@ -26,6 +26,7 @@ export async function apiFetch<T>(path: string, init: { method?: string; body?: 
       ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
     },
     ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+    ...(init.timeoutMs ? { signal: AbortSignal.timeout(init.timeoutMs) } : {}),
   })
   const data = await response.json().catch(() => ({}))
   if (!response.ok) throw new ApiError(typeof data.error === 'string' ? data.error : 'request_failed', response.status)
