@@ -88,6 +88,20 @@ test("access: anonymous 401, player 403, admin and owner allowed", async () => {
   } finally { await t.close(); }
 });
 
+test("first overview request provisions the default site pages and counts them immediately", async () => {
+  const t = await setup();
+  try {
+    const overview = await t.call(OWNER, "GET", "/cms/overview");
+    assert.equal(overview.status, 200);
+    assert.equal(overview.body.siteId, "rusty-lub-online");
+    assert.equal(overview.body.counts.pages, 5);
+    assert.equal(overview.body.counts.drafts, 5);
+    const pages = await t.call(OWNER, "GET", "/cms/pages", undefined, "rusty-lub-online");
+    assert.deepEqual(pages.body.pages.map((page) => page.title), ["Главная", "Сервер", "Правила", "Вайпы", "Новости"]);
+    assert.equal((await t.db.collection("cmsSites").doc("rusty-lub-online").get()).exists, true);
+  } finally { await t.close(); }
+});
+
 test("overview counts users and bans", async () => {
   const t = await setup();
   try {
