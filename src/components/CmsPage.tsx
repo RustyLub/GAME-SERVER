@@ -15,30 +15,17 @@ export function CmsPageFallback({path,existingPage,isEnglish}:{path:string;exist
  const [data,setData]=useState<CmsResult|null>(null)
  const [siteSettings,setSiteSettings]=useState<CmsResult['settings']|null>(null)
  useEffect(()=>{
-  let active=true
-  const slug=path==='/'?'home':path.replace(/^\/en\/?/,'').replace(/^\//,'')
-  const pageRequest=slug&&!slug.includes('/')?fetch(apiBase+'/public/pages/'+encodeURIComponent(slug),{cache:'no-store'}).then(async response=>response.ok?await response.json() as Promise<CmsResult>:null).catch(()=>null):Promise.resolve(null)
-  const siteRequest=fetch(apiBase+'/public/site',{cache:'no-store'}).then(async response=>response.ok?await response.json() as Promise<{settings:{maintenanceMode:boolean;maintenanceMessage:string;seo?:CmsResult['settings']['seo']}}> :null).catch(()=>null)
-  Promise.all([pageRequest,siteRequest]).then(([page,site])=>{
-   if(!active)return
-   setSiteSettings(site?.settings||null)
-   if(page)setData({...page,settings:{...page.settings,seo:page.settings.seo||site?.settings.seo}})
-   else if(site?.settings.maintenanceMode)setData({page:{title:'',seo:{title:'',description:'',image:''},sections:[]},settings:site.settings})
-   else setData(null)
-  })
-  return()=>{active=false}
- },[path])
- useEffect(()=>{
-  if(!data)return
-  const seo=data.page.seo
-  const globalSeo=data.settings.seo||siteSettings?.seo
-  document.title=seo?.title||globalSeo?.title||data.page.title
+  const seo=data?.page.seo
+  const globalSeo=data?.settings.seo||siteSettings?.seo
+  if(!data&&!globalSeo)return
+  if(data)document.title=seo?.title||globalSeo?.title||data.page.title
+  else if(globalSeo?.title&&!document.title.endsWith(' | '+globalSeo.title))document.title=(document.title?document.title+' | ':'')+globalSeo.title
   const description=document.querySelector('meta[name="description"]')
   if(description&&(seo?.description||globalSeo?.description))description.setAttribute('content',seo?.description||globalSeo?.description||'')
   const keywords=document.querySelector('meta[name="keywords"]')
   if(keywords&&globalSeo?.keywords)keywords.setAttribute('content',globalSeo.keywords)
   const ogTitle=document.querySelector('meta[property="og:title"]')
-  if(ogTitle)ogTitle.setAttribute('content',globalSeo?.ogTitle||seo?.title||globalSeo?.title||data.page.title)
+  if(ogTitle)ogTitle.setAttribute('content',globalSeo?.ogTitle||seo?.title||globalSeo?.title||data?.page.title||document.title)
   const ogDescription=document.querySelector('meta[property="og:description"]')
   if(ogDescription&&(globalSeo?.ogDescription||seo?.description))ogDescription.setAttribute('content',globalSeo?.ogDescription||seo?.description||'')
   const ogImage=document.querySelector('meta[property="og:image"]')
