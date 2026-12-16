@@ -14,7 +14,10 @@ export function CommandMenu({ role }: { role: 'owner' | 'admin' }) {
   const { open, setOpen } = useSearch()
   const groups = sidebarData.navGroups.map(group => ({
     ...group,
-    items: group.items.filter(item => role === 'owner' || !ownerOnly.includes(item.url)),
+    items: group.items.filter(item => {
+      if (!item.url) return true
+      return role === 'owner' || !ownerOnly.includes(item.url)
+    }),
   }))
 
   const runCommand = React.useCallback((command: () => unknown) => {

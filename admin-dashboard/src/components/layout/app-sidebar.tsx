@@ -10,7 +10,10 @@ export function AppSidebar({ role }: { role: 'owner' | 'admin' }) {
   const { collapsible, variant } = useLayout()
   const groups = sidebarData.navGroups.map(group => ({
     ...group,
-    items: group.items.filter(item => role === 'owner' || !ownerOnly.includes(item.url)),
+    items: group.items.filter(item => {
+      if (!item.url) return true
+      return role === 'owner' || !ownerOnly.includes(item.url)
+    }),
   }))
   return (
     <Sidebar collapsible={collapsible} variant={variant}>
