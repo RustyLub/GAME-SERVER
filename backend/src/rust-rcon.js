@@ -114,3 +114,53 @@ export function renderMuteCommand(template, { steamId64, reason, durationSeconds
 export function isValidSteamId64(value) {
   return typeof value === "string" && VALID_STEAM_ID64.test(value);
 }
+
+
+export function normalizeRustBanList(value) {
+  const raw = typeof value === "string" ? value : JSON.stringify(value ?? "");
+  if (!raw.trim()) return [];
+  let parsed = null;
+  try { parsed = JSON.parse(raw); } catch {}
+  const rows = Array.isArray(parsed) ? parsed : parsed && Array.isArray(parsed.bans) ? parsed.bans : null;
+  if (rows) return rows.map((row, index) => {
+    if (!row || typeof row !== "object") return null;
+    const steamId64 = String(row.SteamID ?? row.SteamId ?? row.steamId64 ?? row.steamId ?? "");
+    if (!isValidSteamId64(steamId64)) return null;
+    const rawExpiry = row.Expiry ?? row.Expires ?? row.expiry ?? row.expiresAt ?? row.time;
+    const number = Number(rawExpiry);
+    const parsedDate = Number.isFinite(number) && number > 0
+      ? new Date(number < 1e12 ? number * 1000 : number)
+      : (typeof rawExpiry === "string" && !/permanent|never|никогда/i.test(rawExpiry) ? new Date(rawExpiry) : null);
+    const permanent = row.Permanent === true || row.permanent === true || rawExpiry == null ||
+      /permanent|never|никогда/i.test(String(rawExpiry));
+    const expiresAt = !permanent && parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate.toISOString() : null;
+    return { index: finiteNumber(row.Index ?? row.index) ?? index + 1, steamId64,
+      nickname: safeString(row.Username ?? row.Name ?? row.nickname ?? row.name, 64) || "Unknown player",
+      reason: safeString(row.Reason ?? row.reason, 200) || "—", expiresAt, permanent: permanent || !expiresAt };
+  }).filter(Boolean);
+
+  const bans = [];
+  for (const line of raw.split(/\\r?\\n/).map(item => item.trim()).filter(Boolean)) {
+    const idMatch = /(?:^|\\D)(7656119\\d{10})(?:\\D|$)/.exec(line);
+    if (!idMatch) continue;
+    const steamId64 = idMatch[1];
+    const indexMatch = /^\\s*(\\d+)\\s*[.)]/.exec(line);
+    let rest = line.slice(line.indexOf(steamId64) + steamId64.length).replace(/^[:|,;\\-]+\\s*/, "");
+    let nickname = "Unknown player";
+    const quoted = /^"([^"]{1,64})"/.exec(rest);
+    const parenthesized = /^\\(([^)]{1,64})\\)/.exec(rest);
+    if (quoted) { nickname = safeString(quoted[1], 64); rest = rest.slice(quoted[0].length).trim(); }
+    else if (parenthesized) { nickname = safeString(parenthesized[1], 64); rest = rest.slice(parenthesized[0].length).trim(); }
+    const expiryMatch = /(?:expires?|until|истекает|до)\\s*[:=]?\\s*(\\d{9,13}|\\d{4}-\\d{2}-\\d{2}(?:[ T]\\d{2}:\\d{2}(?::\\d{2})?Z?)?|permanent|never)/i.exec(rest);
+    let expiresAt = null;
+    let permanent = !expiryMatch || /permanent|never/i.test(expiryMatch[1]);
+    if (expiryMatch && !permanent) {
+      const n = Number(expiryMatch[1]);
+      const d = Number.isFinite(n) ? new Date(n < 1e12 ? n * 1000 : n) : new Date(expiryMatch[1]);
+      if (!Number.isNaN(d.getTime())) expiresAt = d.toISOString(); else permanent = true;
+    }
+    const reason = safeString(expiryMatch ? rest.slice(0, expiryMatch.index) : rest, 200).replace(/^[-:|\\s]+|[-:|\\s]+$/g, "") || "—";
+    bans.push({ index: Number(indexMatch?.[1] || bans.length + 1), steamId64, nickname, reason, expiresAt, permanent });
+  }
+  return bans.filter((row, index, all) => all.findIndex(item => item.steamId64 === row.steamId64) === index);
+}
