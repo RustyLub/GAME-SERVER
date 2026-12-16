@@ -253,10 +253,12 @@ export function registerAdminRoutes({
     return res.json({ users, next });
   }));
 
-  app.get("/cms/users/:uid", guard("moderator", async (req, res) => {
+  app.get("/cms/users/:uid", guard("moderator", async (req, res, context) => {
     if (!STEAM_UID.test(req.params.uid)) return res.status(400).json({ error: "invalid_user" });
     const doc = await db.collection("users").doc(req.params.uid).get();
     if (!doc.exists) return res.status(404).json({ error: "not_found" });
+    if (context.role === "moderator" && doc.data()?.role !== "user" && !ownerIds.has(String(doc.data()?.steamId64 || ""))) return res.status(403).json({ error: "moderator_user_only" });
+    if (context.role === "moderator" && ownerIds.has(String(doc.data()?.steamId64 || ""))) return res.status(403).json({ error: "moderator_user_only" });
     const [row] = await userRows([doc]);
     const [access, orders] = await Promise.all([
       db.collection("userAccess").doc(req.params.uid).get(),
