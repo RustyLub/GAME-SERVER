@@ -10,7 +10,7 @@ import { buildPlategaCreateRequest, constantTimeEqual, isFullyRefunded, paymentE
 import { createCachedServerStatusReader } from "./server-status.js";
 import { readPlayerStats, readPlayerRank } from "./my-stats.js";
 import { cleanPlayerStats } from "./stat-keys.js";
-import { clientIp, createRateLimiter, normalizePromoCode, parseOwnerIds, promoPrice, promoProblem, sanitizeSiteContent } from "./admin-tools.js";
+import { clientIp, createRateLimiter, createFirestoreRateLimiter, normalizePromoCode, parseOwnerIds, promoPrice, promoProblem, sanitizeSiteContent } from "./admin-tools.js";
 import { ensurePublicId, getActiveBan, recordAccess } from "./user-registry.js";
 import { registerAdminRoutes } from "./admin-routes.js";
 import { persistCreatedVipOrder } from "./payment-order.js";
@@ -108,6 +108,12 @@ const OPENID_NS = "http://specs.openid.net/auth/2.0";
 const IDENTIFIER_SELECT = OPENID_NS + "/identifier_select";
 const STATE_COOKIE = "rustylub_steam_state";
 const EXCHANGE_COLLECTION = "steamAuthExchanges";
+const steamAuthStartAllowed = createFirestoreRateLimiter({
+  db,
+  collection: "steamAuthRateLimits",
+  windowMs: 10 * 60 * 1000,
+  max: 10,
+});
 
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
@@ -605,6 +611,18 @@ app.get("/auth/steam", async (req, res) => {
     ? FRONTEND_ORIGIN
     : resolveFrontendOrigin(req.query.origin, FRONTEND_ORIGINS);
   if (!frontendOrigin) return res.sendStatus(400);
+
+  // One shared limit across all backend instances, keyed by the proxy-verified client IP.
+  try {
+    if (!await steamAuthStartAllowed(clientIp(req))) {
+      res.setHeader("Retry-After", "600");
+      return res.status(429).json({ error: "too_many_login_attempts" });
+    }
+  } catch (error) {
+    console.error("Steam auth rate limit failed:", error?.message || "unknown error");
+    return res.status(503).json({ error: "login_temporarily_unavailable" });
+  }
+
   const state = crypto.randomBytes(32).toString("base64url");
   try {
     await db.collection("steamAuthStates").doc(sha256(state)).create({
