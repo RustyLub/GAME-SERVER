@@ -17,7 +17,7 @@ const OTHER_ADMIN = "76561198000000003";
 const MODERATOR = "76561198000000004";
 const ENV_OWNER = "76561198000000005";
 
-async function setup({ extraOwnerIds = [] } = {}) {
+async function setup({ extraOwnerIds = [], f7ServerToken = "" } = {}) {
   const db = createFakeDb();
   const calls = { updateUser: [], revoke: [], rcon: [], rconWeb: [] };
   const auth = {
@@ -25,6 +25,11 @@ async function setup({ extraOwnerIds = [] } = {}) {
     revokeRefreshTokens: async (uid) => { calls.revoke.push(uid); },
   };
   const now = Date.now();
+  const eventStream = {
+    started: false,
+    start() { this.started = true; },
+    list() { return [{ id: "event-1", type: "chat", message: "test event", at: new Date().toISOString() }]; },
+  };
   const seed = async (steamId, extra = {}, offset = 0) => db.collection("users").doc("steam_" + steamId).set({
     steamId64: steamId, displayName: "Player " + steamId.slice(-2), createdAt: Timestamp.fromMillis(now - offset), ...extra,
   });
@@ -58,6 +63,8 @@ async function setup({ extraOwnerIds = [] } = {}) {
     },
     muteCommandTemplate: 'mute {steamId64} "{reason}" {durationSeconds}',
     unmuteCommandTemplate: "unmute {steamId64}",
+    f7ServerToken,
+    webRconEventStream: eventStream,
     status: { vipCheckout: false },
     ensurePublicId: (uid) => ensurePublicId(db, FieldValue, uid),
   });
@@ -72,7 +79,7 @@ async function setup({ extraOwnerIds = [] } = {}) {
     });
     return { status: response.status, body: await response.json().catch(() => ({})) };
   };
-  return { db, calls, call, base, close: () => new Promise((resolve) => server.close(resolve)) };
+  return { db, calls, call, base, eventStream, close: () => new Promise((resolve) => server.close(resolve)) };
 }
 
 test("visitor IP resolution prefers verified Cloudflare, then forwarded and real IP headers", () => {
@@ -898,6 +905,53 @@ test("Rust WebRCON moderation validates targets, escapes quotes and audits succe
     const actions = audit.docs.map((doc) => doc.data().action);
     assert.ok(actions.includes("rust_player_kick"));
     assert.ok(actions.filter((action) => action === "rust_player_ban").length >= 2);
+  } finally { await t.close(); }
+});
+
+test("Rust server reports API requires a Bearer key and accepts snake_case report payloads", async () => {
+  const token = "test-rust-server-report-api-key-0123456789";
+  const t = await setup({ f7ServerToken: token });
+  try {
+    const payload = {
+      reporter_name: "Reporter",
+      reporter_steamid: PLAYER,
+      target_name: "Suspect",
+      target_steamid: ADMIN,
+      reason: "Cheating",
+      message: "Player is using suspicious aim.",
+      timestamp: "2026-12-16T12:00:00.000Z",
+    };
+    const denied = await fetch(t.base + "/api/server/reports", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+    });
+    assert.equal(denied.status, 401);
+    const accepted = await fetch(t.base + "/api/server/reports", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify(payload),
+    });
+    assert.equal(accepted.status, 201);
+    const reports = await t.db.collection("rustF7Reports").get();
+    assert.equal(reports.size, 1);
+    assert.equal(reports.docs[0].data().reporterSteamId, PLAYER);
+    assert.equal(reports.docs[0].data().targetSteamId, ADMIN);
+    assert.equal(reports.docs[0].data().subject, "Cheating");
+  } finally { await t.close(); }
+});
+
+test("Rust live console is admin-only and sends commands through WebRCON", async () => {
+  const t = await setup();
+  try {
+    assert.equal((await t.call(MODERATOR, "GET", "/cms/rust/console/events")).status, 403);
+    const events = await t.call(ADMIN, "GET", "/cms/rust/console/events");
+    assert.equal(events.status, 200);
+    assert.equal(t.eventStream.started, true);
+    assert.equal(events.body.events[0].message, "test event");
+    const command = await t.call(ADMIN, "POST", "/cms/rust/console", { command: "status" });
+    assert.equal(command.status, 200);
+    assert.equal(command.body.output, "ok");
+    assert.equal(t.calls.rconWeb.at(-1), "status");
+    assert.equal((await t.call(ADMIN, "POST", "/cms/rust/console", { command: "status\\nquit" })).status, 400);
   } finally { await t.close(); }
 });
 
