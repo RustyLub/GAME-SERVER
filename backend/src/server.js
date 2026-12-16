@@ -6,7 +6,7 @@ import { isExpectedSchedulerIdentity, normalizeCloudRunAudience } from "./schedu
 import { applicationDefault, cert, getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { FieldPath, FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
-import { buildPlategaCreateRequest, constantTimeEqual, isFullyRefunded, paymentEventKey, validatePlategaTransaction, VIP_DURATION_MS, isSafePlategaRedirect, isCheckoutLockActive, isValidVipRuntimeConfig, calculateVipPeriod } from "./payments.js";
+import { buildPlategaCreateRequest, constantTimeEqual, isFullyRefunded, paymentEventKey, validatePlategaTransaction, VIP_DURATION_MS, isSafePlategaRedirect, isCheckoutLockActive, isValidVipRuntimeConfig, calculateVipPeriod, restoreVipPeriod } from "./payments.js";
 import { createCachedServerStatusReader } from "./server-status.js";
 import { readPlayerStats, readPlayerRank } from "./my-stats.js";
 import { cleanPlayerStats } from "./stat-keys.js";
@@ -2375,8 +2375,9 @@ app.post("/payments/platega/callback", async (req, res) => {
 
       if (status === "CONFIRMED") {
         const currentEntitlement = entitlementSnapshot.exists ? entitlementSnapshot.data() : {};
-        const disputeResolved = currentEntitlement.status === "suspended" &&
-          currentOrder.data()?.lastProviderStatus === "DISPUTED";
+        const disputeResolved = currentOrder.data()?.lastProviderStatus === "DISPUTED" &&
+          (currentEntitlement.status === "suspended" ||
+            (currentEntitlement.status === "revoke_pending" && currentEntitlement.revokeToStatus === "suspended"));
         const blocked = !disputeResolved && (currentEntitlement.status === "suspended" ||
           (currentEntitlement.status === "revoke_pending" && ["suspended", "revoked"].includes(currentEntitlement.revokeToStatus)));
         if (!blocked) {
@@ -2386,24 +2387,35 @@ app.post("/payments/platega/callback", async (req, res) => {
             orderUpdate.deliveryReviewRequired = true;
             orderUpdate.vipStatus = "delivery_review_required";
           } else {
-            const period = calculateVipPeriod(currentExpiry, Date.now(), VIP_DURATION_MS);
-            const periodStartsAt = Timestamp.fromMillis(period.startsAtMs);
-            const periodEndsAt = Timestamp.fromMillis(period.endsAtMs);
-            orderUpdate.vipPeriodStartsAt = periodStartsAt;
-            orderUpdate.vipPeriodEndsAt = periodEndsAt;
-            orderUpdate.vipExpiresAt = periodEndsAt;
-            const entitlementData = {
-              userId: order.userId, orderId: currentEntitlement.orderId || order.id,
-              lastOrderId: order.id, steamId64: order.steamId64, displayName: order.displayName,
-              status: "grant_pending", expiresAt: periodEndsAt, permanent: false,
-              source: "payment", actionType: "grant", actionReason: "Оплата VIP-заказа",
-              actionActor: "payment", actionId: order.id, actionDurationDays: 10,
-              revokeToStatus: FieldValue.delete(), processingToken: FieldValue.delete(),
-              processingUntil: FieldValue.delete(), lastDeliveryError: FieldValue.delete(),
-              updatedAt: FieldValue.serverTimestamp(),
-            };
-            if (entitlementSnapshot.exists) transaction.update(entitlementRef, entitlementData);
-            else transaction.create(entitlementRef, { ...entitlementData, createdAt: FieldValue.serverTimestamp() });
+            const period = disputeResolved
+              ? restoreVipPeriod(currentExpiry, currentOrder.data()?.vipPeriodStartsAt?.toMillis?.(), Date.now())
+              : calculateVipPeriod(currentExpiry, Date.now(), VIP_DURATION_MS);
+            if (!period) {
+              orderUpdate.vipStatus = "expired";
+              if (entitlementSnapshot.exists) transaction.update(entitlementRef, {
+                status: "revoke_pending", revokeToStatus: "expired",
+                processingToken: FieldValue.delete(), processingUntil: FieldValue.delete(),
+                updatedAt: FieldValue.serverTimestamp(),
+              });
+            } else {
+              const periodStartsAt = Timestamp.fromMillis(period.startsAtMs);
+              const periodEndsAt = Timestamp.fromMillis(period.endsAtMs);
+              orderUpdate.vipPeriodStartsAt = periodStartsAt;
+              orderUpdate.vipPeriodEndsAt = periodEndsAt;
+              orderUpdate.vipExpiresAt = periodEndsAt;
+              const entitlementData = {
+                userId: order.userId, orderId: currentEntitlement.orderId || order.id,
+                lastOrderId: order.id, steamId64: order.steamId64, displayName: order.displayName,
+                status: "grant_pending", expiresAt: periodEndsAt, permanent: false,
+                source: "payment", actionType: "grant", actionReason: "Оплата VIP-заказа",
+                actionActor: "payment", actionId: order.id, actionDurationDays: 10,
+                revokeToStatus: FieldValue.delete(), processingToken: FieldValue.delete(),
+                processingUntil: FieldValue.delete(), lastDeliveryError: FieldValue.delete(),
+                updatedAt: FieldValue.serverTimestamp(),
+              };
+              if (entitlementSnapshot.exists) transaction.update(entitlementRef, entitlementData);
+              else transaction.create(entitlementRef, { ...entitlementData, createdAt: FieldValue.serverTimestamp() });
+            }
           }
         } else {
           orderUpdate.deliveryReviewRequired = true;
