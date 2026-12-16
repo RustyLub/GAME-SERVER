@@ -19,7 +19,7 @@ const ENV_OWNER = "76561198000000005";
 
 async function setup({ extraOwnerIds = [] } = {}) {
   const db = createFakeDb();
-  const calls = { updateUser: [], revoke: [], rcon: [] };
+  const calls = { updateUser: [], revoke: [], rcon: [], rconWeb: [] };
   const auth = {
     updateUser: async (uid, data) => { calls.updateUser.push([uid, data]); },
     revokeRefreshTokens: async (uid) => { calls.revoke.push(uid); },
@@ -43,6 +43,21 @@ async function setup({ extraOwnerIds = [] } = {}) {
     requestFrontendOrigin: () => "https://rusty-lub.online",
     ownerIds: new Set([OWNER, ...extraOwnerIds]),
     sendRconCommand: async (command) => { calls.rcon.push(command); },
+    sendWebRconCommand: async (command) => {
+      calls.rconWeb.push(command);
+      if (command === "serverinfo") return JSON.stringify({
+        Hostname: "Rusty.Lub EU Medium", Framerate: 120, Players: 1, MaxPlayers: 200,
+        Queued: 2, Joining: 1, Map: "Procedural Map", WorldSize: 4000, WorldSeed: 12345,
+        SaveCreatedTime: "2026-12-16T00:00:00.000Z", EntityCount: 79575,
+      });
+      if (command === "playerlist") return JSON.stringify([{
+        SteamID: PLAYER, DisplayName: 'Alice "A"', Address: "203.0.113.12:28015",
+        Ping: 42, ConnectedSeconds: 3661,
+      }]);
+      return "ok";
+    },
+    muteCommandTemplate: 'mute {steamId64} "{reason}" {durationSeconds}',
+    unmuteCommandTemplate: "unmute {steamId64}",
     status: { vipCheckout: false },
     ensurePublicId: (uid) => ensurePublicId(db, FieldValue, uid),
   });
@@ -827,5 +842,79 @@ test("blocked visitor IP is rejected by backend middleware with HTTP 403", async
     await tools.blockMiddleware(makeRequest("203.0.113.92"), allowedResponse, () => { allowedNext = true; });
     assert.equal(allowedNext, true);
     assert.equal(allowedResponse.statusCode, 200);
+  } finally { await t.close(); }
+});
+
+test("Rust WebRCON monitor returns server metrics and hides player IPs from moderators", async () => {
+  const t = await setup();
+  try {
+    const moderator = await t.call(MODERATOR, "GET", "/cms/rust/monitor");
+    assert.equal(moderator.status, 200);
+    assert.equal(moderator.body.server.fps, 120);
+    assert.equal(moderator.body.server.players, 1);
+    assert.equal(moderator.body.server.maxPlayers, 200);
+    assert.equal(moderator.body.server.queued, 2);
+    assert.equal(moderator.body.server.joining, 1);
+    assert.equal(moderator.body.server.map, "Procedural Map");
+    assert.equal(moderator.body.server.entityCount, 79575);
+    assert.equal(moderator.body.players[0].steamId64, PLAYER);
+    assert.equal(Object.hasOwn(moderator.body.players[0], "address"), false);
+    assert.equal(moderator.body.capabilities.canViewIp, false);
+
+    const admin = await t.call(ADMIN, "GET", "/cms/rust/monitor");
+    assert.equal(admin.status, 200);
+    assert.equal(admin.body.players[0].address, "203.0.113.12");
+    assert.equal(admin.body.capabilities.canViewIp, true);
+    assert.deepEqual(t.calls.rconWeb.slice(0, 4), ["serverinfo", "playerlist", "serverinfo", "playerlist"]);
+  } finally { await t.close(); }
+});
+
+test("Rust WebRCON moderation validates targets, escapes quotes and audits successful actions", async () => {
+  const t = await setup();
+  try {
+    assert.equal((await t.call(PLAYER, "POST", "/cms/rust/players/" + PLAYER + "/kick", { reason: "Spam" })).status, 403);
+    assert.equal((await t.call(ADMIN, "POST", "/cms/rust/players/not-a-steamid/kick", { reason: "Spam" })).status, 400);
+
+    const kicked = await t.call(MODERATOR, "POST", "/cms/rust/players/" + PLAYER + "/kick", { reason: 'Abuse "quote"' });
+    assert.equal(kicked.status, 200);
+    assert.equal(t.calls.rconWeb.at(-1), 'kick ' + PLAYER + ' "Abuse \\"quote\\""');
+
+    const banned = await t.call(ADMIN, "POST", "/cms/rust/players/" + PLAYER + "/ban", {
+      nickname: 'Alice "A"', reason: 'Cheating "proof"', durationSeconds: 604800,
+    });
+    assert.equal(banned.status, 200);
+    assert.equal(t.calls.rconWeb.at(-2), 'banid ' + PLAYER + ' "Alice \\"A\\"" "Cheating \\"proof\\"" 604800');
+    assert.equal(t.calls.rconWeb.at(-1), 'kick ' + PLAYER + ' "Cheating \\"proof\\""');
+
+    const permanent = await t.call(ADMIN, "POST", "/cms/rust/players/" + PLAYER + "/ban", {
+      nickname: "Alice", reason: "Permanent ban", durationSeconds: 0,
+    });
+    assert.equal(permanent.status, 200);
+    assert.equal(t.calls.rconWeb.at(-2), 'banid ' + PLAYER + ' "Alice" "Permanent ban"');
+
+    const audit = await t.db.collection("adminAudit").get();
+    const actions = audit.docs.map((doc) => doc.data().action);
+    assert.ok(actions.includes("rust_player_kick"));
+    assert.ok(actions.filter((action) => action === "rust_player_ban").length >= 2);
+  } finally { await t.close(); }
+});
+
+test("Rust WebRCON mute supports configured duration templates and unmute", async () => {
+  const t = await setup();
+  try {
+    const muted = await t.call(MODERATOR, "POST", "/cms/rust/players/" + PLAYER + "/mute", {
+      reason: "Voice abuse", durationSeconds: 3600,
+    });
+    assert.equal(muted.status, 200);
+    assert.equal(t.calls.rconWeb.at(-1), 'mute ' + PLAYER + ' "Voice abuse" 3600');
+
+    const unmuted = await t.call(MODERATOR, "POST", "/cms/rust/players/" + PLAYER + "/unmute", {});
+    assert.equal(unmuted.status, 200);
+    assert.equal(t.calls.rconWeb.at(-1), "unmute " + PLAYER);
+
+    const audit = await t.db.collection("adminAudit").get();
+    const actions = audit.docs.map((doc) => doc.data().action);
+    assert.ok(actions.includes("rust_player_mute"));
+    assert.ok(actions.includes("rust_player_unmute"));
   } finally { await t.close(); }
 });
