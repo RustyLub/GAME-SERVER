@@ -58,7 +58,21 @@ export function registerAdminRoutes({
       count(db.collection("rustStatsWipes")),
       db.collection(CONTENT_DOC[0]).doc(CONTENT_DOC[1]).get(),
     ]);
+    const iso = (value) => value?.toDate?.()?.toISOString?.() || null;
+    const [recentUserDocs, recentOrderDocs] = await Promise.all([
+      db.collection("users").orderBy("createdAt", "desc").limit(6).get(),
+      db.collection("orders").orderBy("createdAt", "desc").limit(6).get(),
+    ]);
+    const recentUsers = recentUserDocs.docs.map((doc) => {
+      const data = doc.data();
+      return { uid: doc.id, name: data.displayName || null, steamId64: data.steamId64 || null, at: iso(data.createdAt) };
+    });
+    const recentOrders = recentOrderDocs.docs.map((doc) => {
+      const data = doc.data();
+      return { id: doc.id, amount: data.amount ?? null, status: data.status || "", promoCode: data.promoCode || null, at: iso(data.createdAt) };
+    });
     return res.json({
+      recentUsers, recentOrders,
       counts: { users, banned, orders, paid, activeVip, promos, wipes },
       newsCount: news.data()?.news?.length || 0,
       status,

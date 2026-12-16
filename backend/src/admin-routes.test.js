@@ -74,6 +74,9 @@ test("overview counts users and bans", async () => {
     const result = await t.call(OWNER, "GET", "/cms/overview");
     assert.equal(result.body.counts.users, 4);
     assert.equal(result.body.counts.banned, 0);
+    assert.equal(result.body.recentUsers.length, 4);
+    assert.equal(result.body.recentUsers[0].steamId64, OWNER);
+    assert.deepEqual(result.body.recentOrders, []);
   } finally { await t.close(); }
 });
 

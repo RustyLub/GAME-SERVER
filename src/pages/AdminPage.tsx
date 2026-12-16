@@ -14,7 +14,7 @@ type Row = {
 };
 type Detail = { user: Row; ips: { ip: string; firstAt: string; lastAt: string; count: number }[]; orders: { id: string; amount: number; status: string; promoCode: string | null; createdAt: string | null }[] };
 type Promo = { code: string; type: "percent" | "fixed_price"; value: number; maxUses: number; usedCount: number; active: boolean; expiresAt: string | null; note: string };
-type Overview = { counts: Record<string, number>; newsCount: number; status: Record<string, boolean | number> };
+type Overview = { recentUsers: { uid: string; name: string | null; steamId64: string | null; at: string | null }[]; recentOrders: { id: string; amount: number | null; status: string; promoCode: string | null; at: string | null }[]; counts: Record<string, number>; newsCount: number; status: Record<string, boolean | number> };
 type Tab = "overview" | "users" | "vip" | "orders" | "promos" | "content" | "audit";
 
 const errors: Record<string, string> = {
@@ -45,6 +45,10 @@ function Overview() {
   ];
   return <>
     <div className="admin-cards">{cards.map(([label, value]) => <div key={label}><strong>{value}</strong><span>{label}</span></div>)}</div>
+    <div className="admin-grid2">
+      <div><h3>Новые участники</h3>{data.recentUsers.length ? <table className="admin-table"><tbody>{data.recentUsers.map((u) => <tr key={u.uid}><td>{u.name || "Без имени"}</td><td><code>{u.steamId64}</code></td><td>{when(u.at)}</td></tr>)}</tbody></table> : <p className="admin-note">Пока никого.</p>}</div>
+      <div><h3>Последние заказы</h3>{data.recentOrders.length ? <table className="admin-table"><tbody>{data.recentOrders.map((o) => <tr key={o.id}><td>#{o.id.slice(0, 8)}</td><td>{o.amount} ₽</td><td>{o.status}</td><td>{o.promoCode || ""}</td><td>{when(o.at)}</td></tr>)}</tbody></table> : <p className="admin-note">Заказов пока нет.</p>}</div>
+    </div>
     <h3>Состояние сайта</h3>
     <ul className="admin-flags">{flags.map(([label, ok]) => <li key={label} className={ok ? "is-ok" : "is-off"}><b>{ok ? "Да" : "Нет"}</b> {label}</li>)}</ul>
   </>;
@@ -116,9 +120,9 @@ function Users({ me }: { me: Me }) {
           <input value={days} onChange={(event) => setDays(event.target.value.replace(/\D/g, ""))} inputMode="numeric" aria-label="Дней бана" className="admin-days" />
           <span className="admin-hint">дней (0 — навсегда)</span>
           <label className="admin-check"><input type="checkbox" checked={gameBan} onChange={(event) => setGameBan(event.target.checked)} /> забанить и на игровом сервере (RCON)</label>
-          <button className="btn btn-red" type="button" onClick={() => void act("/cms/users/" + user.uid + "/ban", { reason, days: Number(days || 0), gameBan }, "Участник забанен.")}>Забанить</button>
+          <button className="btn btn-red" type="button" onClick={() => window.confirm("Забанить " + (user.displayName || user.steamId64) + (days === "0" ? " навсегда?" : " на " + days + " дн.?")) && void act("/cms/users/" + user.uid + "/ban", { reason, days: Number(days || 0), gameBan }, "Участник забанен.")}>Забанить</button>
         </>}
-        {me.role === "owner" && <button className="btn btn-ghost" type="button" onClick={() => void act("/cms/users/" + user.uid + "/role", { role: user.role === "admin" ? "user" : "admin" }, user.role === "admin" ? "Права админа сняты." : "Права админа выданы.")}>{user.role === "admin" ? "Снять права админа" : "Сделать админом"}</button>}
+        {me.role === "owner" && <button className="btn btn-ghost" type="button" onClick={() => window.confirm(user.role === "admin" ? "Снять права админа?" : "Дать права админа? Он сможет банить и менять сайт.") && void act("/cms/users/" + user.uid + "/role", { role: user.role === "admin" ? "user" : "admin" }, user.role === "admin" ? "Права админа сняты." : "Права админа выданы.")}>{user.role === "admin" ? "Снять права админа" : "Сделать админом"}</button>}
       </div>}
     </section>}
     <div className="admin-table-wrap"><table className="admin-table">
