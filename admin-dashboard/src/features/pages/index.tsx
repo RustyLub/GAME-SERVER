@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { IconArrowDown, IconArrowUp, IconDeviceFloppy, IconEye, IconHistory, IconPlus, IconRefresh, IconTrash } from '@tabler/icons-react'
 import { apiFetch } from '@/lib/api'
 import { useSite } from '@/context/site-provider'
