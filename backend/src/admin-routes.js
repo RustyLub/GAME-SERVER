@@ -4,6 +4,7 @@ import {
   cleanReason, cleanText, normalizePromoCode, sanitizeSiteContent, validatePromoInput,
 } from "./admin-tools.js";
 import { getActiveBan } from "./user-registry.js";
+import { escapeRconArgument, isValidBanDuration, isValidSteamId64, normalizeModerationReason, normalizeRustPlayerList, normalizeRustServerInfo, renderMuteCommand } from "./rust-rcon.js";
 
 const STEAM_UID = /^steam_\d{17}$/;
 const CONTENT_DOC = ["siteContent", "main"];
@@ -15,7 +16,7 @@ const normalizeSteamId64 = (value) => {
 // Admin panel API. Every route needs a verified Steam session of an owner or admin.
 export function registerAdminRoutes({
   app, db, auth, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
-  ownerIds, sendRconCommand, status, ensurePublicId,
+  ownerIds, sendRconCommand, sendWebRconCommand, muteCommandTemplate = "mute {steamId64}", unmuteCommandTemplate = "unmute {steamId64}", status, ensurePublicId,
 }) {
   const configuredOwnerIds = new Set([...ownerIds].map(normalizeSteamId64).filter(Boolean));
 
@@ -939,6 +940,113 @@ export function registerAdminRoutes({
     });
     await auditSite(context, siteId, "page_rollback", page.snapshot.id, { versionId: versionRef.id });
     return res.json({ page: pageRow(await page.ref.get()) });
+  }));
+
+  // --- Live Rust WebRCON monitor and moderation ---------------------------
+  const executeWebRcon = typeof sendWebRconCommand === "function" ? sendWebRconCommand : sendRconCommand;
+
+  app.get("/cms/rust/monitor", guard("moderator", async (_req, res, context) => {
+    const [serverInfoRaw, playerListRaw] = await Promise.all([
+      executeWebRcon("serverinfo", 7000),
+      executeWebRcon("playerlist", 7000),
+    ]);
+    const server = normalizeRustServerInfo(serverInfoRaw);
+    const canViewIp = ["owner", "admin"].includes(context.role);
+    const players = normalizeRustPlayerList(playerListRaw, { includeAddress: canViewIp });
+    return res.json({
+      server,
+      players,
+      capabilities: {
+        canViewIp,
+        canModerate: true,
+        canMuteTemporary: typeof muteCommandTemplate === "string" &&
+          (muteCommandTemplate.includes("{durationSeconds}") || muteCommandTemplate.includes("{duration}")),
+      },
+      updatedAt: new Date().toISOString(),
+    });
+  }));
+
+  function moderationReason(req, res) {
+    const reason = normalizeModerationReason(req.body?.reason);
+    if (reason.length < 3) {
+      res.status(400).json({ error: "reason_required" });
+      return null;
+    }
+    return reason;
+  }
+
+  function moderationTarget(req, res) {
+    const steamId64 = String(req.params.steamId64 || "");
+    if (!isValidSteamId64(steamId64)) {
+      res.status(400).json({ error: "invalid_steam_id" });
+      return null;
+    }
+    return steamId64;
+  }
+
+  app.post("/cms/rust/players/:steamId64/kick", guard("moderator", async (req, res, context) => {
+    const steamId64 = moderationTarget(req, res);
+    if (!steamId64) return;
+    const reason = moderationReason(req, res);
+    if (!reason) return;
+    await executeWebRcon("kick " + steamId64 + ' "' + escapeRconArgument(reason) + '"', 7000);
+    await auditSite(context, context.siteId || "rusty-lub-online", "rust_player_kick", steamId64, { reason });
+    return res.json({ ok: true, action: "kick", steamId64 });
+  }));
+
+  app.post("/cms/rust/players/:steamId64/ban", guard("moderator", async (req, res, context) => {
+    const steamId64 = moderationTarget(req, res);
+    if (!steamId64) return;
+    const reason = moderationReason(req, res);
+    if (!reason) return;
+    const nickname = cleanText(req.body?.nickname, 64);
+    if (!nickname) return res.status(400).json({ error: "nickname_required" });
+    const durationSeconds = Number(req.body?.durationSeconds);
+    if (!isValidBanDuration(durationSeconds)) return res.status(400).json({ error: "invalid_ban_duration" });
+    const duration = durationSeconds > 0 ? " " + durationSeconds : "";
+    const banCommand = "banid " + steamId64 + ' "' + escapeRconArgument(nickname) +
+      '" "' + escapeRconArgument(reason) + '"' + duration;
+    await executeWebRcon(banCommand, 7000);
+    await executeWebRcon("kick " + steamId64 + ' "' + escapeRconArgument(reason) + '"', 7000);
+    await auditSite(context, context.siteId || "rusty-lub-online", "rust_player_ban", steamId64, {
+      nickname, reason, durationSeconds, permanent: durationSeconds === 0,
+    });
+    return res.json({ ok: true, action: "ban", steamId64, durationSeconds });
+  }));
+
+  app.post("/cms/rust/players/:steamId64/mute", guard("moderator", async (req, res, context) => {
+    const steamId64 = moderationTarget(req, res);
+    if (!steamId64) return;
+    const reason = moderationReason(req, res);
+    if (!reason) return;
+    const durationSeconds = Number(req.body?.durationSeconds);
+    if (!isValidBanDuration(durationSeconds)) return res.status(400).json({ error: "invalid_mute_duration" });
+    let command;
+    try {
+      command = renderMuteCommand(muteCommandTemplate, { steamId64, reason, durationSeconds });
+    } catch (error) {
+      return res.status(409).json({ error: error.message === "Temporary mute is not supported by the configured mute command template"
+        ? "temporary_mute_not_configured" : "mute_command_not_configured" });
+    }
+    await executeWebRcon(command, 7000);
+    await auditSite(context, context.siteId || "rusty-lub-online", "rust_player_mute", steamId64, {
+      reason, durationSeconds, permanent: durationSeconds === 0,
+    });
+    return res.json({ ok: true, action: "mute", steamId64, durationSeconds });
+  }));
+
+  app.post("/cms/rust/players/:steamId64/unmute", guard("moderator", async (req, res, context) => {
+    const steamId64 = moderationTarget(req, res);
+    if (!steamId64) return;
+    let command;
+    try {
+      command = renderMuteCommand(unmuteCommandTemplate, { steamId64, reason: "", durationSeconds: 0 });
+    } catch {
+      return res.status(409).json({ error: "unmute_command_not_configured" });
+    }
+    await executeWebRcon(command, 7000);
+    await auditSite(context, context.siteId || "rusty-lub-online", "rust_player_unmute", steamId64);
+    return res.json({ ok: true, action: "unmute", steamId64 });
   }));
 
   // --- Wipe history administration ---------------------------------------
