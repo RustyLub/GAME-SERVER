@@ -8,7 +8,7 @@ import { useSite } from '@/context/site-provider'
 
 type CmsSite = { id: string; domain: string; name: string; status: 'active' | 'inactive'; createdAt: string | null }
 
-export function SiteManager({ role }: { role: 'owner' | 'admin' }) {
+export function SiteManager({ role }: { role: 'owner' | 'admin' | 'moderator' }) {
   const [sites, setSites] = useState<CmsSite[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -81,7 +81,7 @@ export function SiteManager({ role }: { role: 'owner' | 'admin' }) {
             </button>
           ))}
           <div className="dropdown-divider" />
-          <button type="button" className="dropdown-item" onClick={() => setShowAdd(true)}><IconPlus size={16} className="me-2" />Подключить сайт</button>
+          {role !== 'moderator' && <button type="button" className="dropdown-item" onClick={() => setShowAdd(true)}><IconPlus size={16} className="me-2" />Подключить сайт</button>}
         </div>
       </div>
       <button className="btn btn-icon btn-outline-secondary" type="button" title={theme === 'dark' ? 'Светлая тема' : 'Тёмная тема'} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
@@ -90,7 +90,7 @@ export function SiteManager({ role }: { role: 'owner' | 'admin' }) {
       <div className="dropdown">
         <button className="btn btn-ghost-secondary d-flex align-items-center gap-2" type="button" data-bs-toggle="dropdown" aria-expanded="false">
           <span className="avatar avatar-sm" style={{ backgroundImage: user?.photoURL ? `url(${user.photoURL})` : undefined }}>{!user?.photoURL && 'RL'}</span>
-          <span className="d-none d-lg-inline text-start"><strong className="d-block">{displayName}</strong><small className="text-secondary">Steam · {role === 'owner' ? 'Владелец' : 'Администратор'}</small></span>
+          <span className="d-none d-lg-inline text-start"><strong className="d-block">{displayName}</strong><small className="text-secondary">Steam · {role === 'owner' ? 'Владелец' : role === 'admin' ? 'Администратор' : 'Модератор'}</small></span>
           <IconChevronDown size={16} />
         </button>
         <div className="dropdown-menu dropdown-menu-end">
