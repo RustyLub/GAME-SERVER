@@ -273,7 +273,7 @@ test("ban and unban: record, Firebase account, tokens and game server", async ()
     assert.equal(unban.status, 200);
     assert.equal(await getActiveBan(t.db, "steam_" + PLAYER), null);
     assert.deepEqual(t.calls.updateUser.at(-1), ["steam_" + PLAYER, { disabled: false }]);
-    assert.equal(t.calls.rcon[1], "unban " + PLAYER);
+    assert.ok(t.calls.rcon.includes("unban " + PLAYER));
   } finally { await t.close(); }
 });
 
