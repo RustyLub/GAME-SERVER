@@ -11,9 +11,13 @@ const cleanIp = (value) => {
 export function visitorIp(req) {
   const cfIp = cleanIp(req.headers["cf-connecting-ip"]);
   if (cfIp && req.headers["cf-ray"]) return cfIp;
-  const trustedExpressIp = cleanIp(req.ip);
-  if (trustedExpressIp) return trustedExpressIp;
-  return cleanIp(req.headers["x-real-ip"]) || cleanIp(req.socket?.remoteAddress);
+  // Render is the trusted reverse proxy (app.set("trust proxy", 1)).
+  // Prefer the first forwarded address, then X-Real-IP, then Express' resolved address.
+  const forwardedIp = cleanIp(String(req.headers["x-forwarded-for"] || "").split(",")[0]);
+  if (forwardedIp) return forwardedIp;
+  const realIp = cleanIp(req.headers["x-real-ip"]);
+  if (realIp) return realIp;
+  return cleanIp(req.ip) || cleanIp(req.socket?.remoteAddress);
 }
 
 function parseAgent(ua = "") {
@@ -82,8 +86,10 @@ export function createPrivateAccessTools({ db, FieldValue, Timestamp, secret, au
     const data = {
       siteId, ip,
       country: String(req.headers["cf-ipcountry"] || "").slice(0, 8) || null,
+      cfRay: String(req.headers["cf-ray"] || "").slice(0, 100) || null,
+      colo: /-([A-Z]{3})$/.exec(String(req.headers["cf-ray"] || ""))?.[1] || null,
       asn: String(req.headers["cf-asn"] || "").slice(0, 40) || null,
-      provider: String(req.headers["cf-asn"] || "").slice(0, 80) || null,
+      provider: String(req.headers["cf-asn"] || (req.headers["cf-ray"] ? "Cloudflare" : "" )).slice(0, 80) || null,
       uid: uid || null,
       steamId64: profile.steamId64 || (uid ? uid.slice(6) : null),
       nickname: profile.displayName || (uid ? "Steam Player" : "Гость"),
