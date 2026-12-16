@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { apiBase } from "./api";
 
 export type NewsItem = { id: string; date: string; titleRu: string; titleEn: string; bodyRu: string; bodyEn: string };
+export type TextOverride = { from: string; to: string };
 export type SiteContent = {
+  texts?: TextOverride[];
   banner: { enabled: boolean; ru: string; en: string; url: string };
   home: { titleRu: string; titleEn: string; taglineRu: string; taglineEn: string };
   news: NewsItem[];

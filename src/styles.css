@@ -1661,3 +1661,14 @@ body { background:#f4f6f8; color:#252c35; }
   .admin-users-table td[data-label]::before { content: attr(data-label); color: #707b89; text-align: left; flex: 0 0 auto; }
   .admin-table td:empty { display: none; }
 }
+
+/* In-page text editor (admins only) */
+.text-editor { position: fixed; right: 16px; bottom: 16px; z-index: 9999; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-width: min(380px, calc(100vw - 32px)); }
+.text-editor-toggle { box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+.text-editor-hint, .text-editor-box { margin: 0; padding: 10px 12px; border: 1px solid #cfd5dd; border-radius: 8px; background: #fff; color: #252c35; font-size: 14px; box-shadow: 0 6px 22px rgba(0,0,0,.2); }
+.text-editor-box { width: 100%; }
+.text-editor-box textarea { width: 100%; padding: 8px; border: 1px solid #cfd5dd; border-radius: 6px; font: inherit; font-size: 15px; resize: vertical; box-sizing: border-box; }
+.text-editor-box p { margin: 6px 0; color: #707b89; font-size: 13px; }
+.text-editor-box div { display: flex; flex-wrap: wrap; gap: 6px; }
+.text-editor-box .btn { min-height: 34px; padding: 3px 12px; font-size: 14px; }
+body.is-text-editing main :hover { outline: 1px dashed #c6402e; outline-offset: 2px; cursor: text; }

@@ -226,6 +226,10 @@ function Content() {
       </div>)}
       {content.news.length < 20 && <button className="btn btn-ghost" type="button" onClick={() => patch({ news: [{ id: "n" + Date.now().toString(36), date: new Date().toISOString().slice(0, 10), titleRu: "", titleEn: "", bodyRu: "", bodyEn: "" }, ...content.news] })}>Добавить новость</button>}
     </section>
+    <section className="admin-block"><h3>Изменённые тексты на страницах</h3>
+      <p className="admin-note">Чтобы поправить любую надпись, откройте нужную страницу сайта и нажмите «Править тексты» внизу справа, затем кликните по тексту. Здесь можно вернуть исходные.</p>
+      {(content.texts ?? []).length ? <table className="admin-table"><tbody>{(content.texts ?? []).map((item) => <tr key={item.from}><td>{item.from.slice(0, 70)}</td><td>→ {item.to.slice(0, 70)}</td><td><button className="btn btn-ghost" type="button" onClick={() => patch({ texts: (content.texts ?? []).filter((other) => other.from !== item.from) })}>Вернуть</button></td></tr>)}</tbody></table> : <p className="admin-note">Правок пока нет.</p>}
+    </section>
     <Notice error={error} ok={ok} />
     <button className="btn btn-red" type="button" onClick={() => void save()}>Сохранить изменения</button>
   </>;
@@ -250,8 +254,8 @@ export default function AdminPage({ language = "ru", api }: { language?: "ru" | 
   useEffect(() => {
     if (!user) { setMe(null); return; }
     setState("loading");
-    authedFetch<Me>("/cms/me").then((data) => { setMe(data); setState("ready"); })
-      .catch((cause) => setState(cause instanceof ApiError && (cause.status === 403 || cause.status === 401) ? "denied" : "error"));
+    authedFetch<Me>("/cms/me").then((data) => { setMe(data); setState("ready"); try { localStorage.setItem("rl_cms", "1"); } catch { /* ignore */ } })
+      .catch((cause) => setState(cause instanceof ApiError && (cause.status === 403 || cause.status === 401) ? (() => { try { localStorage.removeItem("rl_cms"); } catch { /* ignore */ } return "denied" as const; })() : "error"));
   }, [user]);
 
   if (user === undefined) return <section className="admin-page"><p className="admin-note">Проверяем вход…</p></section>;

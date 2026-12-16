@@ -150,7 +150,12 @@ export function sanitizeSiteContent(input, now = Date.now()) {
   const banner = input?.banner || {};
   const home = input?.home || {};
   const news = Array.isArray(input?.news) ? input.news.slice(0, 20) : [];
+  const seen = new Set();
+  const texts = (Array.isArray(input?.texts) ? input.texts : []).slice(0, 400).map((item) => ({
+    from: cleanText(item?.from, 600), to: cleanText(item?.to, 2000),
+  })).filter((item) => item.from && item.to && item.from !== item.to && !seen.has(item.from) && seen.add(item.from));
   return {
+    texts,
     banner: {
       enabled: banner.enabled === true,
       ru: cleanText(banner.ru, 300), en: cleanText(banner.en, 300), url: cleanUrl(banner.url),

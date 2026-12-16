@@ -377,6 +377,9 @@ test("site content is sanitized, saved and read back", async () => {
     const read = await t.call(ADMIN, "GET", "/cms/content");
     assert.equal(read.body.content.banner.ru, "Вайп завтра");
     assert.equal(read.body.content.news.length, 1);
+    const withTexts = await t.call(ADMIN, "PUT", "/cms/content", { texts: [{ from: "Старый", to: "Новый" }, { from: "Старый", to: "Дубль" }, { from: "Тот же", to: "Тот же" }, { from: "", to: "x" }] });
+    assert.deepEqual(withTexts.body.content.texts, [{ from: "Старый", to: "Новый" }]);
+    assert.deepEqual((await t.call(ADMIN, "GET", "/cms/content")).body.content.texts, [{ from: "Старый", to: "Новый" }]);
     assert.equal((await t.call(PLAYER, "PUT", "/cms/content", {})).status, 403);
   } finally { await t.close(); }
 });

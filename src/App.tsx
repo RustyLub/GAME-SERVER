@@ -5,6 +5,7 @@ import { SITE_CONFIG, isNoindexRoute } from "./config/site";
 import { WipeBanner } from "./components/Server";
 import { SiteBanner } from "./components/SiteNews";
 import { CmsPageFallback } from "./components/CmsPage";
+import TextOverrides from "./components/TextOverrides";
 import {
   HomePage, ServersPage, CommunityPage, ServerDetailsPage, WipesPage, RulesPage, SupportPage, PrivacyPage, CookiesPage, TermsPage,
   AccountPage, LinkPage, LeaderboardsPage, StorePage, NotFoundPage, pageMeta,
@@ -154,6 +155,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
 
   return <div className="app-shell">
     <SiteBanner lang={isEnglish ? "en" : "ru"} />
+    <TextOverrides />
     <a className="skip-link" href="#main-content">{isEnglish ? "Skip to content" : "Перейти к содержимому"}</a>
     <svg aria-hidden="true" focusable="false" width="0" height="0" style={{ position: "absolute", overflow: "hidden" }}>
       <filter id="rustylub-logo-cutout" colorInterpolationFilters="sRGB">
