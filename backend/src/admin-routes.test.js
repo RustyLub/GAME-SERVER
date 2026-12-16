@@ -308,6 +308,9 @@ test("site settings, maintenance mode, API keys and backups are site-isolated", 
     assert.equal(patch.body.settings.maintenanceMode, true);
     assert.equal(patch.body.settings.seo.title, "Rusty title");
     assert.equal(patch.body.settings.webhooks.length, 1);
+    const publicSettings = await fetch(t.base + "/public/site?siteId=rusty-lub-online").then((response) => response.json());
+    assert.equal(publicSettings.settings.maintenanceMode, true);
+    assert.equal("webhooks" in publicSettings.settings, false);
 
     const key = await t.call(OWNER, "POST", "/cms/settings/api-keys", { name: "Deploy key" }, "rusty-lub-online");
     assert.equal(key.status, 201);
