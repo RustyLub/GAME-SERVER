@@ -2112,6 +2112,9 @@ app.post("/payments/orders", async (req, res) => {
       return item.status === "suspended" || (item.status === "revoke_pending" && ["suspended", "revoked"].includes(item.revokeToStatus));
     });
     if (active) return res.status(409).json({ error: "vip_suspended" });
+    if (entitlements.docs.some((doc) => doc.data()?.status === "grant_pending")) {
+      return res.status(409).json({ error: "vip_delivery_pending" });
+    }
     if (entitlements.docs.some((doc) => doc.data()?.permanent === true && ["active", "grant_pending"].includes(doc.data()?.status))) {
       return res.status(409).json({ error: "vip_permanent" });
     }
@@ -2143,6 +2146,7 @@ app.post("/payments/orders", async (req, res) => {
         return item.status === "suspended" || (item.status === "revoke_pending" && ["suspended", "revoked"].includes(item.revokeToStatus));
       });
       if (hasActiveEntitlement) return { suspended: true };
+      if (currentEntitlements.docs.some((doc) => doc.data()?.status === "grant_pending")) return { deliveryPending: true };
       if (currentEntitlements.docs.some((doc) => doc.data()?.permanent === true && ["active", "grant_pending"].includes(doc.data()?.status))) {
         return { permanent: true };
       }
@@ -2175,6 +2179,7 @@ app.post("/payments/orders", async (req, res) => {
     });
     if (reservation.promoError) return res.status(400).json({ error: reservation.promoError });
     if (reservation.suspended) return res.status(409).json({ error: "vip_suspended" });
+    if (reservation.deliveryPending) return res.status(409).json({ error: "vip_delivery_pending" });
     if (reservation.permanent) return res.status(409).json({ error: "vip_permanent" });
     if (reservation.locked) return res.status(409).json({ error: "payment_already_pending" });
     if (reservation.existing) {
