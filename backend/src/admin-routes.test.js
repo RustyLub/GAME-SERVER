@@ -703,3 +703,33 @@ test("stats_batch transaction queues the earned points and carries leftover seco
 test("public activity leaderboard returns only safe top-20 fields",()=>{const docs=Array.from({length:25},(_,i)=>({id:String(i),data:()=>({displayName:"Player "+i,activityPoints:1000-i,email:"private@example.test",ip:"203.0.113.1",steamId64:PLAYER})}));const rows=serializeActivityLeaderboard(docs,(name)=>name);assert.equal(rows.length,20);assert.deepEqual(Object.keys(rows[0]),["displayName","activityPoints"]);assert.equal(rows[0].activityPoints,1000);assert.equal(Object.hasOwn(rows[0],"email"),false);assert.equal(Object.hasOwn(rows[0],"ip"),false);assert.equal(Object.hasOwn(rows[0],"steamId64"),false);});
 
 test("replayed stats_batch event id is ignored before a second activity reward",async()=>{const db=createFakeDb(),ref=db.collection("rustStatsPlayers").doc(PLAYER),eventRef=db.collection("rustStatsEvents").doc("same-stats-batch-event");const apply=async()=>db.runTransaction(async tx=>{const event=await tx.get(eventRef);if(event.exists)return;const player=await tx.get(ref);queueActivityReward(tx,ref,player.data()||{},3600,{baseRate:100,multiplier:1},eventRef.id,PLAYER,FieldValue);tx.set(eventRef,{type:"stats_batch"});});await apply();await apply();const player=(await ref.get()).data();assert.equal(player.activityPoints,100);assert.equal(player.unrewardedPlaytimeSec,0);assert.equal((await ref.collection("pointsHistory").get()).size,1);});
+
+test("site registry supports domain editing, duplicate protection and disabling secondary sites", async () => {
+  const t = await setup();
+  try {
+    const created = await t.call(OWNER, "POST", "/cms/sites", { domain: "editable-example.org", name: "Editable" });
+    assert.equal(created.status, 201);
+    const siteId = created.body.site.id;
+
+    const renamed = await t.call(ADMIN, "PATCH", "/cms/sites/" + siteId, {
+      domain: "renamed-example.org", name: "Renamed",
+    });
+    assert.equal(renamed.status, 200);
+    assert.equal(renamed.body.site.domain, "renamed-example.org");
+    assert.equal(renamed.body.site.name, "Renamed");
+
+    const duplicate = await t.call(ADMIN, "PATCH", "/cms/sites/" + siteId, { domain: "rusty-lub.online" });
+    assert.equal(duplicate.status, 409);
+    assert.equal(duplicate.body.error, "site_domain_exists");
+
+    const disabled = await t.call(ADMIN, "PATCH", "/cms/sites/" + siteId, { status: "inactive" });
+    assert.equal(disabled.status, 200);
+    assert.equal(disabled.body.site.status, "inactive");
+    assert.equal((await t.call(ADMIN, "GET", "/cms/pages", undefined, siteId)).status, 404);
+
+    const primary = await t.call(OWNER, "PATCH", "/cms/sites/rusty-lub-online", { status: "inactive" });
+    assert.equal(primary.status, 409);
+  } finally {
+    await t.close();
+  }
+});
