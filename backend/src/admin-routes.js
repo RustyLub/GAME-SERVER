@@ -77,7 +77,7 @@ export function registerAdminRoutes({
       type,
       reason: normalizeModerationReason(reason) || "—",
       durationSeconds: Number(durationSeconds) || 0,
-      permanent: type === "ban" && Number(durationSeconds) === 0,
+      permanent: ["ban", "mute"].includes(type) && Number(durationSeconds) === 0,
       at: FieldValue.serverTimestamp(),
     });
 
@@ -1057,6 +1057,7 @@ export function registerAdminRoutes({
       return res.status(400).json({ error: "invalid_rcon_command" });
     }
     const output = await executeWebRcon(command, 10000);
+    await auditSite(context, context.siteId || "rusty-lub-online", "rust_console_command", "server", { command: command.slice(0, 500) });
     return res.json({ ok: true, command, output: String(output || ""), executedAt: new Date().toISOString() });
   }));
 
