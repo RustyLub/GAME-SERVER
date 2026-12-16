@@ -26,7 +26,7 @@ function TableCell({ children, className = '', colSpan }: NativeProps & { colSpa
 function PageFrame({ title, description, children, refresh }: { title: string; description: string; children: React.ReactNode; refresh?: () => void }) {
   return <div className="rl-operations-module">
     <div className="page-header mb-3"><div className="row align-items-center"><div className="col"><div className="page-pretitle">Операции</div><h2 className="page-title">{title}</h2><div className="text-secondary">{description}</div></div>{refresh && <div className="col-auto"><Button variant="outline" onClick={refresh}><RefreshCw size={16}/> Обновить</Button></div>}</div></div>
-    <div className="row row-cards">{children}</div>
+    <div className="d-flex flex-column gap-3">{children}</div>
   </div>
 }
 function ErrorText({ value }: { value: string }) {
