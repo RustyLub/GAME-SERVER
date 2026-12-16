@@ -21,7 +21,7 @@ const queryClient = new QueryClient({
 
 const router = createRouter({
   routeTree,
-  basepath: '/control',
+  basepath: '/admin-v2',
   context: { queryClient },
   defaultPreload: 'intent',
   defaultPreloadStaleTime: 0,
