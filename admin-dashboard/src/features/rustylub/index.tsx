@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { IconRefresh as RefreshCw, IconDeviceFloppy as Save, IconPlus as Plus, IconTrash as Trash2, IconPower as Power } from '@tabler/icons-react'
 import { ApiError, apiBase, apiFetch } from '@/lib/api'
 import { auth } from '@/lib/firebase'
@@ -355,7 +355,7 @@ type RustPlayer = {
 type RustMonitor = {
   server: RustServerInfo
   players: RustPlayer[]
-  capabilities: { canViewIp: boolean; canModerate: boolean; canMuteTemporary: boolean }
+  capabilities: { canViewIp: boolean; canUseConsole: boolean; canModerate: boolean; canMuteTemporary: boolean }
   updatedAt: string
 }
 type RustAction = { player: RustPlayer; kind: 'kick' | 'ban' | 'mute' }
@@ -389,6 +389,13 @@ export function ServerPage() {
   const [reason, setReason] = useState('')
   const [durationSeconds, setDurationSeconds] = useState(0)
   const [submitting, setSubmitting] = useState(false)
+  const [quickForm, setQuickForm] = useState({ steamId64: '', nickname: '', reason: '', durationSeconds: 0 })
+  const [quickBusy, setQuickBusy] = useState(false)
+  const [consoleEvents, setConsoleEvents] = useState<{id:string;type:string;message:string;at:string}[]>([])
+  const [consoleOutput, setConsoleOutput] = useState<{command:string;output:string;at:string}[]>([])
+  const [consoleCommand, setConsoleCommand] = useState('')
+  const [consoleBusy, setConsoleBusy] = useState(false)
+  const consoleCursor = useRef(0)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -404,9 +411,24 @@ export function ServerPage() {
 
   useEffect(() => { void load() }, [load])
   useEffect(() => {
-    const timer = window.setInterval(() => { void load() }, 15000)
+    const timer = window.setInterval(() => { void load() }, 8000)
     return () => window.clearInterval(timer)
   }, [load])
+
+  const canUseConsole = monitor?.capabilities.canUseConsole === true
+  const loadConsoleEvents = useCallback(async () => {
+    const result = await apiFetch<{events:{id:string;type:string;message:string;at:string}[]}>('/cms/rust/console/events?after=' + consoleCursor.current)
+    if (result.events?.length) {
+      setConsoleEvents(current => [...current, ...result.events].slice(-100))
+      consoleCursor.current = Math.max(consoleCursor.current, ...result.events.map(event => Date.parse(event.at) || 0))
+    }
+  }, [])
+  useEffect(() => {
+    if (!canUseConsole) return
+    void loadConsoleEvents().catch(() => {})
+    const timer = window.setInterval(() => { void loadConsoleEvents().catch(() => {}) }, 5000)
+    return () => window.clearInterval(timer)
+  }, [canUseConsole, loadConsoleEvents])
 
   const server = monitor?.server
   const canViewIp = monitor?.capabilities.canViewIp === true
@@ -453,6 +475,54 @@ export function ServerPage() {
     } finally {
       setSubmitting(false)
     }
+  }
+
+  async function submitQuickBan(event: FormEvent) {
+    event.preventDefault()
+    const steamId64 = quickForm.steamId64.trim()
+    if (!/^7656119\\d{10}$/.test(steamId64) || quickForm.nickname.trim().length < 1 || quickForm.reason.trim().length < 3) {
+      toast.error('Проверь SteamID64, ник и причину.')
+      return
+    }
+    setQuickBusy(true)
+    try {
+      await apiFetch('/cms/rust/players/' + encodeURIComponent(steamId64) + '/ban', {
+        method: 'POST',
+        body: { nickname: quickForm.nickname.trim(), reason: quickForm.reason.trim(), durationSeconds: quickForm.durationSeconds },
+      })
+      toast.success('Игрок забанен')
+      setQuickForm({ steamId64: '', nickname: '', reason: '', durationSeconds: 0 })
+      await load()
+    } catch (e) { toast.error(e instanceof Error ? e.message : 'Не удалось забанить игрока') }
+    finally { setQuickBusy(false) }
+  }
+
+  async function submitQuickUnban() {
+    const steamId64 = quickForm.steamId64.trim()
+    if (!/^7656119\\d{10}$/.test(steamId64)) { toast.error('Укажи корректный SteamID64.'); return }
+    if (!window.confirm('Разбанить SteamID64 ' + steamId64 + '?')) return
+    setQuickBusy(true)
+    try {
+      await apiFetch('/cms/rust/bans/' + encodeURIComponent(steamId64) + '/unban', {
+        method: 'POST', body: { nickname: quickForm.nickname.trim() },
+      })
+      toast.success('Бан снят')
+      await load()
+    } catch (e) { toast.error(e instanceof Error ? e.message : 'Не удалось снять бан') }
+    finally { setQuickBusy(false) }
+  }
+
+  async function sendConsoleCommand(event: FormEvent) {
+    event.preventDefault()
+    const command = consoleCommand.trim()
+    if (!command) return
+    setConsoleBusy(true)
+    try {
+      const result = await apiFetch<{output:string;executedAt:string}>('/cms/rust/console', { method: 'POST', body: { command } })
+      setConsoleOutput(current => [...current, { command, output: result.output || '(пустой ответ)', at: result.executedAt }].slice(-50))
+      setConsoleCommand('')
+    } catch (e) { toast.error(e instanceof Error ? e.message : 'Команда RCON не выполнена') }
+    finally { setConsoleBusy(false) }
   }
 
   async function unmute(player: RustPlayer) {
@@ -530,26 +600,24 @@ export function ServerPage() {
             <thead><tr><th>Игрок</th><th>IP-адрес</th><th>Пинг / Сессия</th><th className='w-1'>Действия</th></tr></thead>
             <tbody>
               {filteredPlayers.map(player => <tr key={player.steamId64}>
+                <td><div className='fw-semibold text-break'>{player.displayName}</div></td>
                 <td>
-                  <div className='fw-semibold text-break'>{player.displayName}</div>
-                  <div className='d-flex flex-wrap align-items-center gap-2 small'>
+                  <div className='d-flex flex-wrap align-items-center gap-1 small'>
                     <span className='font-monospace text-secondary'>{player.steamId64}</span>
                     <button type='button' className='btn btn-sm btn-ghost-secondary p-1' aria-label={'Копировать SteamID ' + player.steamId64} onClick={() => void copyValue(player.steamId64, 'SteamID')}><span aria-hidden='true'>⧉</span></button>
                     <a href={'https://steamcommunity.com/profiles/' + encodeURIComponent(player.steamId64)} target='_blank' rel='noreferrer' className='link-secondary'>Steam</a>
                   </div>
                 </td>
+                <td className='text-nowrap'>{player.ping == null ? '—' : player.ping + ' мс'}</td>
+                <td className='text-nowrap'>{formatSession(player.connectedSeconds)}</td>
                 <td>
                   {canViewIp && player.address
                     ? <div className='d-flex flex-wrap align-items-center gap-1'>
                         {revealedIps[player.steamId64] ? <span className='font-monospace text-nowrap'>{player.address}</span> : <span className='text-secondary small'>Скрыт</span>}
-                        <Button size='sm' variant='outline' onClick={() => setRevealedIps(current => ({ ...current, [player.steamId64]: !current[player.steamId64] }))}>{revealedIps[player.steamId64] ? 'Скрыть IP' : 'Показать IP'}</Button>
+                        <Button size='sm' variant='outline' onClick={() => setRevealedIps(current => ({ ...current, [player.steamId64]: !current[player.steamId64] }))}>{revealedIps[player.steamId64] ? 'Скрыть' : 'Показать'}</Button>
                         {revealedIps[player.steamId64] && <Button size='sm' variant='outline' onClick={() => void copyValue(player.address!, 'IP')} aria-label={'Копировать IP ' + player.steamId64}>Копировать</Button>}
                       </div>
                     : <span className='text-secondary small'>{canViewIp ? '—' : 'Только администраторы'}</span>}
-                </td>
-                <td className='text-nowrap'>
-                  <div>{player.ping == null ? '—' : player.ping + ' мс'}</div>
-                  <div className='text-secondary small'>{formatSession(player.connectedSeconds)}</div>
                 </td>
                 <td>
                   <div className='d-flex flex-wrap gap-1'>
@@ -560,18 +628,46 @@ export function ServerPage() {
                   </div>
                 </td>
               </tr>)}
-              {!filteredPlayers.length && <tr><td colSpan={4} className='py-5 text-center text-secondary'>{loading ? 'Загрузка списка игроков…' : search ? 'Игроки не найдены.' : 'Сейчас на сервере нет игроков.'}</td></tr>}
+              {!filteredPlayers.length && <tr><td colSpan={6} className='py-5 text-center text-secondary'>{loading ? 'Загрузка списка игроков…' : search ? 'Игроки не найдены.' : 'Сейчас на сервере нет игроков.'}</td></tr>}
             </tbody>
           </table>
         </div>
       </CardContent>
       <div className='card-footer text-secondary small d-flex flex-wrap justify-content-between gap-2'>
         <span>Игроков: {monitor?.players.length ?? 0}</span>
-        <span>Обновлено: {monitor?.updatedAt ? new Date(monitor.updatedAt).toLocaleTimeString('ru-RU') : '—'} · Автообновление 15 сек.</span>
+        <span>Обновлено: {monitor?.updatedAt ? new Date(monitor.updatedAt).toLocaleTimeString('ru-RU') : '—'} · Автообновление 8 сек.</span>
       </div>
     </Card>
 
+    <Card>
+      <CardHeader><CardTitle>Быстрый бан / разбан по SteamID64</CardTitle><CardDescription>Работает и для игроков, которых сейчас нет на сервере. Бан выполняется через WebRCON и сохраняется в журнале наказаний.</CardDescription></CardHeader>
+      <CardContent>
+        <form onSubmit={submitQuickBan} className='row g-3'>
+          <div className='col-12 col-md-6'><label className='form-label' htmlFor='quick-steamid'>SteamID64</label><Input id='quick-steamid' inputMode='numeric' maxLength={17} value={quickForm.steamId64} onChange={event=>setQuickForm(current=>({...current,steamId64:event.target.value.replace(/\\D/g,'').slice(0,17)}))} placeholder='7656119…' required /></div>
+          <div className='col-12 col-md-6'><label className='form-label' htmlFor='quick-nickname'>Ник</label><Input id='quick-nickname' maxLength={64} value={quickForm.nickname} onChange={event=>setQuickForm(current=>({...current,nickname:event.target.value}))} placeholder='Ник игрока' /></div>
+          <div className='col-12 col-md-8'><label className='form-label' htmlFor='quick-reason'>Причина</label><Input id='quick-reason' maxLength={200} minLength={3} value={quickForm.reason} onChange={event=>setQuickForm(current=>({...current,reason:event.target.value}))} placeholder='Причина бана' required /></div>
+          <div className='col-12 col-md-4'><label className='form-label' htmlFor='quick-duration'>Срок бана</label><select id='quick-duration' className='form-select' value={quickForm.durationSeconds} onChange={event=>setQuickForm(current=>({...current,durationSeconds:Number(event.target.value)}))}>{rustDurations.map(item=><option key={item.value} value={item.value}>{item.label}</option>)}</select></div>
+          <div className='col-12 d-flex flex-wrap gap-2'><Button type='submit' variant='destructive' disabled={quickBusy}>{quickBusy?'Выполнение…':'Забанить'}</Button><Button type='button' variant='outline' disabled={quickBusy||!/^7656119\\d{10}$/.test(quickForm.steamId64)} onClick={()=>void submitQuickUnban()}>Разбанить по SteamID64</Button></div>
+        </form>
+      </CardContent>
+    </Card>
+
     <RustModerationPanel canMuteTemporary={canMuteTemporary} />
+
+    {canUseConsole && <Card>
+      <CardHeader><CardTitle>Live RCON-консоль</CardTitle><CardDescription>События, которые сервер передаёт через WebRCON, и выполнение команд от имени администратора.</CardDescription></CardHeader>
+      <CardContent>
+        <div className='rounded border bg-dark text-light p-3 mb-3' style={{minHeight:'150px',maxHeight:'280px',overflowY:'auto',fontFamily:'monospace',fontSize:'.82rem'}}>
+          {consoleEvents.map(event=><div key={event.id} className='mb-1'><span className='text-secondary'>{new Date(event.at).toLocaleTimeString('ru-RU')} [{event.type}]</span> {event.message}</div>)}
+          {consoleOutput.map((item,index)=><div key={'cmd-'+index} className='mb-2'><div className='text-info'>{'>'} {item.command}</div><div className='text-light' style={{whiteSpace:'pre-wrap'}}>{item.output}</div></div>)}
+          {!consoleEvents.length&&!consoleOutput.length&&<div className='text-secondary'>Ожидание событий WebRCON…</div>}
+        </div>
+        <form onSubmit={sendConsoleCommand} className='d-flex flex-wrap gap-2'>
+          <Input aria-label='RCON-команда' value={consoleCommand} onChange={event=>setConsoleCommand(event.target.value)} placeholder='Введите RCON-команду…' className='flex-fill font-monospace' maxLength={500} required />
+          <Button type='submit' disabled={consoleBusy||!consoleCommand.trim()}>{consoleBusy?'Отправка…':'Отправить'}</Button>
+        </form>
+      </CardContent>
+    </Card>}
 
     {action && <div className='modal modal-blur show d-block' role='presentation' onMouseDown={event => { if (event.target === event.currentTarget && !submitting) setAction(null) }}>
       <div className='modal-dialog modal-dialog-centered' role='dialog' aria-modal='true' aria-labelledby='rust-action-title'>
