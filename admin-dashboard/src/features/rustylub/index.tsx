@@ -597,7 +597,7 @@ export function ServerPage() {
       <CardContent className='p-0'>
         <div className='table-responsive'>
           <table className='table table-vcenter card-table'>
-            <thead><tr><th>Игрок</th><th>IP-адрес</th><th>Пинг / Сессия</th><th className='w-1'>Действия</th></tr></thead>
+            <thead><tr><th>Ник</th><th>SteamID64</th><th>Пинг</th><th>Время в сети</th><th>IP</th><th className='w-1'>Действия</th></tr></thead>
             <tbody>
               {filteredPlayers.map(player => <tr key={player.steamId64}>
                 <td><div className='fw-semibold text-break'>{player.displayName}</div></td>
