@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiFetch } from '@/lib/api'
@@ -46,13 +46,14 @@ function PrivateLogsPage() {
   const [onlyMatches, setOnlyMatches] = useState(false)
   const [restrictedOnly, setRestrictedOnly] = useState(false)
   const [unblockIp, setUnblockIp] = useState('')
+  const [page, setPage] = useState(1)
   const params = useMemo(() => {
-    const value = new URLSearchParams({ page: '1', limit: '100' })
+    const value = new URLSearchParams({ page: String(page), limit: '100' })
     if (query) value.set('q', query)
     if (onlyMatches) value.set('onlyMatches', 'true')
     if (restrictedOnly) value.set('restrictedOnly', 'true')
     return value.toString()
-  }, [query, onlyMatches, restrictedOnly])
+  }, [query, onlyMatches, restrictedOnly, page])
 
   const online = useQuery({
     queryKey: ['private-logs-online'],
@@ -76,7 +77,7 @@ function PrivateLogsPage() {
     onSuccess: async () => { setUnblockIp(''); await refresh() },
   })
   const copyIp = (ip: string) => { void navigator.clipboard?.writeText(ip) }
-  const runSearch = (event: React.FormEvent) => { event.preventDefault(); setQuery(search.trim()) }
+  const runSearch = (event: FormEvent) => { event.preventDefault(); setPage(1); setQuery(search.trim()) }
 
   return (
     <div className="container-xl">
@@ -130,8 +131,8 @@ function PrivateLogsPage() {
           <form className="row g-2 align-items-center" onSubmit={runSearch}>
             <div className="col-12 col-md-5"><input className="form-control" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="IP, SteamID64, никнейм или URL" /></div>
             <div className="col-auto"><button className="btn btn-primary" type="submit">Найти</button></div>
-            <div className="col-auto"><label className="form-check"><input className="form-check-input" type="checkbox" checked={onlyMatches} onChange={(event) => setOnlyMatches(event.target.checked)} /><span className="form-check-label">Совпадения IP / твинки</span></label></div>
-            <div className="col-auto"><label className="form-check"><input className="form-check-input" type="checkbox" checked={restrictedOnly} onChange={(event) => setRestrictedOnly(event.target.checked)} /><span className="form-check-label">Попытки закрытого доступа</span></label></div>
+            <div className="col-auto"><label className="form-check"><input className="form-check-input" type="checkbox" checked={onlyMatches} onChange={(event) => { setPage(1); setOnlyMatches(event.target.checked) }} /><span className="form-check-label">Совпадения IP / твинки</span></label></div>
+            <div className="col-auto"><label className="form-check"><input className="form-check-input" type="checkbox" checked={restrictedOnly} onChange={(event) => { setPage(1); setRestrictedOnly(event.target.checked) }} /><span className="form-check-label">Попытки закрытого доступа</span></label></div>
           </form>
         </div>
         <div className="table-responsive">
@@ -153,8 +154,8 @@ function PrivateLogsPage() {
           </table>
         </div>
         <div className="card-footer d-flex justify-content-between">
-          <span className="text-secondary small">Показано {logs.data?.entries.length || 0} из {logs.data?.total || 0}</span>
-          {logs.data?.hasMore && <span className="text-secondary small">Для следующей страницы увеличьте параметр page в запросе.</span>}
+          <span className="text-secondary small">Страница {page} · показано {logs.data?.entries.length || 0} из {logs.data?.total || 0}</span>
+          <div className="btn-list"><button className="btn btn-sm btn-outline-secondary" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>Назад</button><button className="btn btn-sm btn-outline-secondary" disabled={!logs.data?.hasMore} onClick={() => setPage((value) => value + 1)}>Далее</button></div>
         </div>
         {logs.error && <div className="card-body text-danger">Не удалось загрузить журнал.</div>}
       </section>
