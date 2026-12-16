@@ -1110,7 +1110,7 @@ export function registerAdminRoutes({
     const reason = moderationReason(req, res);
     if (!reason) return;
     await executeWebRcon("kick " + steamId64 + ' "' + escapeRconArgument(reason) + '"', 7000);
-    await auditSite(context, context.siteId || "rusty-lub-online", "rust_player_kick", steamId64, { reason });
+    await auditSite(context, context.siteId || "rusty-lub-online", "rust_player_kick", steamId64, { reason, nickname: cleanText(req.body?.nickname, 64) || null });
     return res.json({ ok: true, action: "kick", steamId64 });
   }));
 
