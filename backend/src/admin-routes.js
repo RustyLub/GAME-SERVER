@@ -1060,7 +1060,7 @@ export function registerAdminRoutes({
     const filter = String(req.query.status || "");
     if (filter && !validF7Statuses.has(filter)) return res.status(400).json({ error: "invalid_report_status" });
     const snapshot = await f7Reports.orderBy("createdAt", "desc").limit(300).get();
-    const reports = snapshot.docs.map(doc => {
+    const allReports = snapshot.docs.map(doc => {
       const data = doc.data();
       return { id: doc.id, reporterName: data.reporterName, reporterSteamId: data.reporterSteamId,
         targetName: data.targetName, targetSteamId: data.targetSteamId, subject: data.subject,
