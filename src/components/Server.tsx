@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { SITE_CONFIG, formatNextWipe, getNextWipe, getUpcomingWipes } from "../config/site";
 import ServerStatus from "./ServerStatus";
 import OnlineCount from "./OnlineCount";
+import { NewsSection } from "./SiteNews";
+import { useSiteContent } from "../lib/siteContent";
 
 export type Lang = "ru" | "en";
 type Server = (typeof SITE_CONFIG.servers)[number];
@@ -197,15 +199,19 @@ export function Home({ lang }: { lang: Lang }) {
   const en = lang === "en";
   const prefix = en ? "/en" : "";
   const server = SITE_CONFIG.server;
+  const edited = useSiteContent()?.home;
+  const title = (en ? edited?.titleEn : edited?.titleRu) || (en ? "Welcome to Rusty.Lub" : "Добро пожаловать на Rusty.Lub");
+  const edtag = en ? edited?.taglineEn : edited?.taglineRu;
   return <>
     <section className="hero">
-      <h1>{en ? "Welcome to Rusty.Lub" : "Добро пожаловать на Rusty.Lub"}</h1>
-      <p>{en ? "Classic Vanilla with no gameplay-altering plugins. X1 rates, teams of up to 12, alliances allowed." : "Классический Vanilla без плагинов и упрощений. Рейты X1, команды до 12 игроков, союзы разрешены."}</p>
+      <h1>{title}</h1>
+      <p>{edtag || (en ? "Classic Vanilla with no gameplay-altering plugins. X1 rates, teams of up to 12, alliances allowed." : "Классический Vanilla без плагинов и упрощений. Рейты X1, команды до 12 игроков, союзы разрешены.")}</p>
       <div className="hero-actions">
         <a className="btn btn-red" href={"steam://connect/" + server.address}>{en ? "Play" : "Играть"}</a>
         <a className="btn btn-ghost" href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">{en ? "Join Discord" : "Зайти в Discord"}</a>
       </div>
     </section>
+    <NewsSection lang={lang} />
     <section className="content-section">
       <ServerOverview server={server} lang={lang} />
     </section>

@@ -363,3 +363,20 @@ test("reads a Steam community profile without an API key", () => {
   assert.equal(parseSteamCommunityXml(xml, "76561198000000001"), null);
   assert.equal(parseSteamCommunityXml("<profile><steamID64>76561198000000000</steamID64><steamID>X</steamID><avatarFull>http://insecure/x.jpg</avatarFull></profile>", "76561198000000000").avatarUrl, null);
 });
+
+test("cms and promo routes refuse anonymous and foreign-origin requests", async () => {
+  const server = createServer(app);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const origin = { Origin: "https://rusty-lub.online" };
+    assert.equal((await fetch(base + "/cms/overview")).status, 403);
+    assert.equal((await fetch(base + "/cms/overview", { headers: origin })).status, 401);
+    assert.equal((await fetch(base + "/cms/users", { headers: { ...origin, Authorization: "Bearer fake" } })).status, 401);
+    assert.equal((await fetch(base + "/cms/promos", { method: "POST", headers: { ...origin, "Content-Type": "application/json" }, body: "{}" })).status, 401);
+    assert.equal((await fetch(base + "/promo/check?code=ABC")).status, 403);
+  } finally {
+    if (server.listening) await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});

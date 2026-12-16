@@ -10,6 +10,9 @@ import { buildPlategaCreateRequest, constantTimeEqual, isFullyRefunded, paymentE
 import { createCachedServerStatusReader } from "./server-status.js";
 import { readPlayerStats, readPlayerRank } from "./my-stats.js";
 import { cleanPlayerStats } from "./stat-keys.js";
+import { clientIp, createRateLimiter, normalizePromoCode, parseOwnerIds, promoPrice, promoProblem, sanitizeSiteContent } from "./admin-tools.js";
+import { ensurePublicId, getActiveBan, recordAccess } from "./user-registry.js";
+import { registerAdminRoutes } from "./admin-routes.js";
 import { persistCreatedVipOrder } from "./payment-order.js";
 import { createCarbonVipBridge, isValidCarbonAck } from "./carbon-vip.js";
 import { parseFrontendOrigins, resolveFrontendOrigin, resolveDiscordFrontendOrigin } from "./frontend-origin.js";
@@ -49,6 +52,8 @@ const FIREBASE_PROJECT_ID = requiredEnv("FIREBASE_PROJECT_ID");
 const STEAM_API_KEY = process.env.STEAM_API_KEY?.trim() || "";
 const OWNER_STEAM_ID64 = "76561199180387602";
 const isOwnerUid = (uid) => uid === "steam_" + OWNER_STEAM_ID64;
+// The owner above plus any extra owners from OWNER_STEAM_IDS (comma separated SteamID64).
+const CMS_OWNER_IDS = new Set([OWNER_STEAM_ID64, ...parseOwnerIds(process.env.OWNER_STEAM_IDS)]);
 
 const DISCORD_CLIENT_ID = process.env.DISCORD_CLIENT_ID?.trim() || "";
 const DISCORD_CLIENT_SECRET = process.env.DISCORD_CLIENT_SECRET?.trim() || "";
@@ -109,6 +114,7 @@ if (process.env.NODE_ENV === "production" && !IP_HASH_SECRET) console.warn("IP_H
 if (process.env.NODE_ENV === "production" && !DISCORD_REGISTER_WEBHOOK) console.warn("DISCORD_REGISTER_WEBHOOK is not configured; registration notifications are disabled.");
 // Game statistics arrive in batches, so this one route accepts a larger body.
 app.use("/internal/rust-stats/event", express.json({ limit: "64kb", type: "application/json" }));
+app.use("/cms", express.json({ limit: "64kb", type: "application/json" }));
 app.use(express.json({ limit: "2kb", type: "application/json" }));
 app.use(express.urlencoded({ extended: false, limit: "2kb", type: "application/x-www-form-urlencoded" }));
 app.use((req, res, next) => {
@@ -122,7 +128,7 @@ app.use((req, res, next) => {
   const allowedOrigin = requestFrontendOrigin(req);
   if (allowedOrigin) {
     res.setHeader("Access-Control-Allow-Origin", allowedOrigin);
-    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
     res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
     res.setHeader("Access-Control-Allow-Credentials", "true");
   }
@@ -433,9 +439,10 @@ async function authenticatedSteamUid(req, allowFormToken = false) {
     if (!token) throw new Error("unauthorized");
     const decoded = await auth.verifyIdToken(token);
     if (!/^steam_\d{17}$/.test(decoded.uid)) throw new Error("unauthorized");
+    if (await getActiveBan(db, decoded.uid)) throw new Error("banned");
     return decoded.uid;
-  } catch {
-    throw new Error("unauthorized");
+  } catch (error) {
+    throw new Error(error?.message === "banned" ? "banned" : "unauthorized");
   }
 }
 
@@ -634,6 +641,10 @@ app.get("/auth/steam/callback", async (req, res) => {
 
     const params = new URL(req.originalUrl, BACKEND_PUBLIC_URL).searchParams;
     const steamId64 = await verifySteamAssertion(params, state);
+    if (await getActiveBan(db, "steam_" + steamId64)) {
+      clearStateCookie(res);
+      return res.redirect(303, frontendOrigin + "/account?steamError=banned");
+    }
     const registration = await createOrUpdateSteamUser(steamId64);
     const { uid, isNewUser, displayName, avatarUrl } = registration;
     if (isNewUser) {
@@ -646,6 +657,11 @@ app.get("/auth/steam/callback", async (req, res) => {
       }
       await sendRegistrationWebhook({ steamId64, displayName, avatarUrl, accountCount });
     }
+    await ensurePublicId(db, FieldValue, uid).catch((error) => console.error("Public ID assignment failed:", error?.message));
+    await recordAccess(db, FieldValue, uid, clientIp(req)).catch((error) => console.error("Access record failed:", error?.message));
+    // A finished temporary ban leaves the Firebase user disabled until the next sign-in.
+    await db.collection("bans").doc(uid).delete().catch(() => {});
+    await auth.updateUser(uid, { disabled: false }).catch(() => {});
     const customToken = await auth.createCustomToken(uid, { provider: "steam", steamId64, ...(isOwnerUid(uid) ? { role: "owner" } : {}) });
     const code = crypto.randomBytes(32).toString("base64url");
 
@@ -667,6 +683,8 @@ app.get("/auth/steam/profile", async (req, res) => {
   try {
     const uid = await authenticatedSteamUid(req);
     const profileRef = db.collection("users").doc(uid);
+    await ensurePublicId(db, FieldValue, uid).catch(() => {});
+    await recordAccess(db, FieldValue, uid, clientIp(req)).catch(() => {});
     let snapshot = await profileRef.get();
     if (!snapshot.exists) return res.status(404).json({ error: "profile_not_found" });
     // Retry incomplete profiles after a cooldown; failed Steam requests must not
@@ -699,8 +717,8 @@ app.get("/auth/steam/profile", async (req, res) => {
       snapshot = await profileRef.get();
     }
     return res.status(200).json({ ...snapshot.data(), role: isOwnerUid(uid) ? "owner" : "player", isOwner: isOwnerUid(uid) });
-  } catch {
-    return res.status(401).json({ error: "unauthorized" });
+  } catch (error) {
+    return res.status(error?.message === "banned" ? 403 : 401).json({ error: error?.message === "banned" ? "banned" : "unauthorized" });
   }
 });
 
@@ -1731,10 +1749,14 @@ async function processVipQueueWorker() {
   for (const orderDoc of staleOrders.docs) {
     const orderLockRef = db.collection("paymentLocks").doc(orderDoc.data()?.userId || "");
     await db.runTransaction(async (transaction) => {
-      const [currentOrder, lock] = await Promise.all([transaction.get(orderDoc.ref), transaction.get(orderLockRef)]);
+      const stalePromo = orderDoc.data()?.promoCode ? db.collection("promoCodes").doc(orderDoc.data().promoCode) : null;
+      const [currentOrder, lock, promoSnapshot] = await Promise.all([
+        transaction.get(orderDoc.ref), transaction.get(orderLockRef), stalePromo ? transaction.get(stalePromo) : Promise.resolve(null),
+      ]);
       if (!currentOrder.exists || !["creating", "pending"].includes(currentOrder.data()?.status) ||
           currentOrder.data()?.expiresAt?.toMillis?.() > Date.now()) return;
       transaction.update(orderDoc.ref, { status: "expired", updatedAt: FieldValue.serverTimestamp() });
+      if (promoSnapshot?.exists) transaction.update(stalePromo, { usedCount: FieldValue.increment(-1), updatedAt: FieldValue.serverTimestamp() });
       if (lock.exists && lock.data()?.orderId === orderDoc.id) transaction.update(orderLockRef, {
         status: "expired", expiresAt: Timestamp.fromMillis(Date.now()), updatedAt: FieldValue.serverTimestamp(),
       });
@@ -1915,6 +1937,34 @@ app.get("/discord-boosts/orders/:orderId", async (req, res) => {
   }
 });
 
+const promoCheckAllowed = createRateLimiter({ windowMs: 60_000, max: 15 });
+
+// Shows the discounted price for a code. It does not use the code up.
+app.get("/promo/check", async (req, res) => {
+  if (!requestFrontendOrigin(req)) return res.sendStatus(403);
+  if (!promoCheckAllowed(clientIp(req) || "unknown")) return res.status(429).json({ error: "too_many_requests" });
+  const code = normalizePromoCode(String(req.query.code || ""));
+  if (!code) return res.status(400).json({ error: "promo_not_found" });
+  try {
+    const snapshot = await db.collection("promoCodes").doc(code).get();
+    const problem = promoProblem(snapshot.exists ? snapshot.data() : null);
+    if (problem) return res.status(200).json({ valid: false, error: problem });
+    return res.status(200).json({ valid: true, code, price: promoPrice(VIP_PRICE_RUB, snapshot.data()), listPrice: VIP_PRICE_RUB });
+  } catch {
+    return res.status(503).json({ error: "promo_unavailable" });
+  }
+});
+
+app.get("/public/site-content", async (_req, res) => {
+  try {
+    const snapshot = await db.collection("siteContent").doc("main").get();
+    res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
+    return res.status(200).json(sanitizeSiteContent(snapshot.data()));
+  } catch {
+    return res.status(503).json({ error: "content_unavailable" });
+  }
+});
+
 app.get("/vip/config", async (_req, res) => res.status(200).json({
   enabled: isVipCheckoutEnabled() && await carbonVipBridge.isOnline(),
   price: Number.isInteger(VIP_PRICE_RUB) && VIP_PRICE_RUB > 0 ? VIP_PRICE_RUB : null,
@@ -2044,6 +2094,10 @@ app.post("/payments/orders", async (req, res) => {
   try {
     const uid = await authenticatedSteamUid(req);
     const steamId64 = uid.slice("steam_".length);
+    const rawPromo = typeof req.body?.promoCode === "string" ? req.body.promoCode.trim() : "";
+    const promoCode = rawPromo ? normalizePromoCode(rawPromo) : "";
+    if (rawPromo && !promoCode) return res.status(400).json({ error: "promo_not_found" });
+    if (promoCode && !promoCheckAllowed(clientIp(req) || uid)) return res.status(429).json({ error: "too_many_requests" });
     const requestId = req.body?.requestId;
     if (typeof requestId !== "string" || !/^[0-9a-f-]{36}$/i.test(requestId)) return res.status(400).json({ error: "invalid_request_id" });
 
@@ -2071,10 +2125,12 @@ app.post("/payments/orders", async (req, res) => {
     const orderLockRef = db.collection("paymentLocks").doc(uid);
     const reservation = await db.runTransaction(async (transaction) => {
       const activeEntitlementsQuery = db.collection("entitlements").where("userId", "==", uid).limit(20);
-      const [existing, lock, currentEntitlements] = await Promise.all([
+      const promoRef = promoCode ? db.collection("promoCodes").doc(promoCode) : null;
+      const [existing, lock, currentEntitlements, promoSnapshot] = await Promise.all([
         transaction.get(idempotencyRef),
         transaction.get(orderLockRef),
         transaction.get(activeEntitlementsQuery),
+        promoRef ? transaction.get(promoRef) : Promise.resolve(null),
       ]);
       if (existing.exists) return { existing: true, ...existing.data() };
       const hasActiveEntitlement = currentEntitlements.docs.some((doc) => {
@@ -2088,20 +2144,30 @@ app.post("/payments/orders", async (req, res) => {
       if (lock.exists && isCheckoutLockActive(lock.data())) {
         return { locked: true };
       }
+      let amount = VIP_PRICE_RUB;
+      if (promoRef) {
+        const problem = promoProblem(promoSnapshot.exists ? promoSnapshot.data() : null);
+        if (problem) return { promoError: problem };
+        amount = promoPrice(VIP_PRICE_RUB, promoSnapshot.data());
+        // The use is reserved with the order and given back if the order expires or fails.
+        transaction.update(promoRef, { usedCount: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp() });
+      }
 
       const expiresAt = Timestamp.fromMillis(Date.now() + 60 * 60 * 1000);
       transaction.create(idempotencyRef, { userId: uid, orderId, status: "creating", createdAt: FieldValue.serverTimestamp() });
       transaction.create(orderRef, {
         userId: uid, steamId64, displayName, product: "vip_queue_pass_10d",
-        amount: VIP_PRICE_RUB, currency: "RUB", status: "creating",
+        amount, currency: "RUB", status: "creating",
+        ...(promoCode ? { promoCode, listAmount: VIP_PRICE_RUB } : {}),
         createdAt: FieldValue.serverTimestamp(), expiresAt,
       });
       transaction.set(orderLockRef, {
         userId: uid, orderId, status: "creating", expiresAt,
         updatedAt: FieldValue.serverTimestamp(),
       });
-      return { existing: false, orderId, status: "creating" };
+      return { existing: false, orderId, status: "creating", amount };
     });
+    if (reservation.promoError) return res.status(400).json({ error: reservation.promoError });
     if (reservation.suspended) return res.status(409).json({ error: "vip_suspended" });
     if (reservation.permanent) return res.status(409).json({ error: "vip_permanent" });
     if (reservation.locked) return res.status(409).json({ error: "payment_already_pending" });
@@ -2111,7 +2177,7 @@ app.post("/payments/orders", async (req, res) => {
     }
 
     const createRequest = buildPlategaCreateRequest({
-      amount: VIP_PRICE_RUB, orderId, steamId64, displayName,
+      amount: reservation.amount, orderId, steamId64, displayName,
       paymentMethod: PLATEGA_PAYMENT_METHOD, frontendOrigin,
     });
     try {
@@ -2131,14 +2197,17 @@ app.post("/payments/orders", async (req, res) => {
         paymentMethod: PLATEGA_PAYMENT_METHOD,
         FieldValue,
       });
-      return res.status(201).json({ orderId, redirectUrl: redirectUrl.toString(), amount: VIP_PRICE_RUB, currency: "RUB" });
+      return res.status(201).json({ orderId, redirectUrl: redirectUrl.toString(), amount: reservation.amount, currency: "RUB" });
     } catch (error) {
       await db.runTransaction(async (transaction) => {
-        const [currentOrder, currentRequest, lock] = await Promise.all([
+        const failedPromoRef = promoCode ? db.collection("promoCodes").doc(promoCode) : null;
+        const [currentOrder, currentRequest, lock, promoSnapshot] = await Promise.all([
           transaction.get(orderRef), transaction.get(idempotencyRef), transaction.get(orderLockRef),
+          failedPromoRef ? transaction.get(failedPromoRef) : Promise.resolve(null),
         ]);
         if (currentOrder.exists && currentOrder.data()?.status === "creating") {
           transaction.update(orderRef, { status: "creation_failed", updatedAt: FieldValue.serverTimestamp() });
+          if (promoSnapshot?.exists) transaction.update(failedPromoRef, { usedCount: FieldValue.increment(-1), updatedAt: FieldValue.serverTimestamp() });
         }
         if (currentRequest.exists) {
           transaction.update(idempotencyRef, { status: "failed", updatedAt: FieldValue.serverTimestamp() });
@@ -2154,7 +2223,7 @@ app.post("/payments/orders", async (req, res) => {
       return res.status(502).json({ error: "payment_creation_failed" });
     }
   } catch (error) {
-    return res.status(error?.message === "unauthorized" ? 401 : 500).json({ error: "order_creation_failed" });
+    return res.status(error?.message === "unauthorized" ? 401 : error?.message === "banned" ? 403 : 500).json({ error: "order_creation_failed" });
   }
 });
 
@@ -2363,6 +2432,16 @@ app.post("/internal/vip/reconcile", async (req, res) => {
     console.error("VIP queue worker failed:", error?.message || "unknown error");
     return res.status(503).json({ ok: false, error: "vip_worker_failed" });
   }
+});
+
+registerAdminRoutes({
+  app, db, auth, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
+  ownerIds: CMS_OWNER_IDS, sendRconCommand,
+  ensurePublicId: (uid) => ensurePublicId(db, FieldValue, uid),
+  status: {
+    vipCheckout: isVipCheckoutEnabled(), rcon: !!(RCON_HOST && RCON_PASSWORD), steamApiKey: !!STEAM_API_KEY,
+    statsIngest: !!RUST_STATS_INGEST_SECRET, discord: !!DISCORD_CLIENT_ID, owners: CMS_OWNER_IDS.size,
+  },
 });
 
 if (process.env.NODE_ENV !== "test") {

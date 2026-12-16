@@ -5,7 +5,7 @@ import { collection, getDocs, limit, orderBy, query, where } from "firebase/fire
 import { auth, db } from "./lib/firebase";
 import RustoriaProfile from "./components/RustoriaProfile";
 
-type SteamProfile = { displayName?: string; steamId?: string; avatarUrl?: string; discordId?: string; discordUsername?: string; discordAvatarUrl?: string; discordGuildJoinStatus?: string };
+type SteamProfile = { displayName?: string; steamId?: string; publicId?: string; avatarUrl?: string; discordId?: string; discordUsername?: string; discordAvatarUrl?: string; discordGuildJoinStatus?: string };
 type OrderRow = {
   id: string; status?: string; amount?: number; currency?: string; product?: string; boostAmount?: number; boostStatus?: string; boostProgress?: number | null;
   createdAt?: { toDate?: () => Date };
@@ -47,6 +47,8 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [promoInput, setPromoInput] = useState("");
+  const [promo, setPromo] = useState<{ code: string; price: number } | null>(null);
   const [publicStatsConsent, setPublicStatsConsent] = useState<boolean | null>(null);
   const [publicStatsCategories, setPublicStatsCategories] = useState<string[]>([]);
   const [publicStatsCategoriesDirty, setPublicStatsCategoriesDirty] = useState(false);
@@ -126,7 +128,9 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
       window.location.pathname + (query ? "?" + query : "") + window.location.hash);
 
     if (steamError) {
-      setError(steamError === "verification_failed"
+      setError(steamError === "banned"
+        ? t("Этот аккаунт заблокирован. Если это ошибка, напиши в Discord.", "This account is blocked. If this is a mistake, contact us on Discord.")
+        : steamError === "verification_failed"
         ? t("Steam не подтвердил вход. Попробуй авторизоваться ещё раз.", "Steam did not verify the sign-in. Please try again.")
         : t("Не удалось завершить вход через Steam.", "Could not complete Steam sign-in."));
       return;
@@ -166,6 +170,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
       headers: { Authorization: "Bearer " + token },
       cache: "no-store",
     })).then(async (response) => {
+      if (response.status === 403) throw new Error("banned");
       if (!response.ok) throw new Error("profile_request_failed");
       return response.json();
     }).then((data: SteamProfile & { steamId64?: string }) => {
@@ -173,13 +178,15 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
       setProfile({
         displayName: typeof data.displayName === "string" && data.displayName !== "Steam Player" ? data.displayName : (user.displayName && user.displayName !== "Steam Player" ? user.displayName : t("Игрок Steam", "Steam player")),
         steamId: typeof data.steamId64 === "string" ? data.steamId64 : data.steamId,
+        publicId: typeof (data as { publicId?: unknown }).publicId === "string" ? (data as { publicId: string }).publicId : undefined,
         avatarUrl: typeof data.avatarUrl === "string" ? data.avatarUrl : undefined,
         discordId: typeof data.discordId === "string" ? data.discordId : undefined,
         discordUsername: typeof data.discordUsername === "string" ? data.discordUsername : undefined,
         discordAvatarUrl: typeof data.discordAvatarUrl === "string" ? data.discordAvatarUrl : undefined,
         discordGuildJoinStatus: typeof data.discordGuildJoinStatus === "string" ? data.discordGuildJoinStatus : undefined,
       });
-    }).catch(() => {
+    }).catch((cause: unknown) => {
+      if (active && cause instanceof Error && cause.message === "banned") { setError(t("Этот аккаунт заблокирован. Если это ошибка, напиши в Discord.", "This account is blocked. If this is a mistake, contact us on Discord.")); return; }
       if (active) setError(t("Не удалось загрузить Steam-профиль с сервера.", "Could not load the Steam profile from the server."));
     });
     getDocs(query(collection(db, "orders"), where("userId", "==", user.uid), orderBy("createdAt", "desc"), limit(10)))
@@ -335,6 +342,29 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     }
   }
 
+  async function applyPromo() {
+    setMessage(""); setError(""); setPromo(null);
+    const code = promoInput.trim();
+    if (!code) return;
+    try {
+      const response = await fetch(apiBase + "/promo/check?code=" + encodeURIComponent(code), { cache: "no-store" });
+      const data = await response.json().catch(() => ({}));
+      if (response.status === 429) throw new Error(t("Слишком много попыток. Подожди минуту.", "Too many attempts. Wait a minute."));
+      if (!data.valid) {
+        const reasons: Record<string, string> = {
+          promo_expired: t("Срок действия промокода истёк.", "This promo code has expired."),
+          promo_used_up: t("Промокод уже использован максимальное число раз.", "This promo code has been used up."),
+          promo_inactive: t("Промокод отключён.", "This promo code is switched off."),
+        };
+        throw new Error(reasons[data.error] || t("Такого промокода нет.", "No such promo code."));
+      }
+      setPromo({ code: data.code, price: data.price });
+      setMessage(t("Промокод применён: цена ", "Promo code applied: price ") + data.price + " ₽.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("Не удалось проверить промокод.", "Could not check the promo code."));
+    }
+  }
+
   async function purchaseVip() {
     setMessage(""); setError("");
     if (!vipConfig?.enabled) {
@@ -351,11 +381,15 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
       const response = await fetch(apiBase + "/payments/orders", {
         method: "POST", credentials: "include",
         headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-        body: JSON.stringify({ requestId: window.crypto.randomUUID() }),
+        body: JSON.stringify({ requestId: window.crypto.randomUUID(), ...(promo ? { promoCode: promo.code } : {}) }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || typeof payload.redirectUrl !== "string") {
         const errors: Record<string, string> = {
+          promo_not_found: t("Такого промокода нет.", "No such promo code."),
+          promo_expired: t("Срок действия промокода истёк.", "This promo code has expired."),
+          promo_used_up: t("Промокод уже использован максимальное число раз.", "This promo code has been used up."),
+          promo_inactive: t("Промокод отключён.", "This promo code is switched off."),
           vip_checkout_not_configured: t("Магазин ещё не настроен.", "Store is not configured yet."),
           vip_suspended: t("Покупка временно недоступна для этого аккаунта. Обратись в поддержку.", "Purchases are temporarily unavailable for this account. Contact support."),
           carbon_bridge_offline: t("Серверная синхронизация VIP временно недоступна. Попробуй позже.", "VIP server sync is temporarily unavailable. Please try again later."),
@@ -404,11 +438,13 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
           : vipEntitlement
             ? <p className="store-checkout-status">{t("Статус VIP Queue Pass:", "VIP Queue Pass status:")} {statusLabel(vipEntitlement.status, en)}{vipEntitlement.expiresAt ? " · " + new Date(vipEntitlement.expiresAt).toLocaleString(en ? "en-GB" : "ru-RU") : ""}</p>
             : <p className="store-checkout-copy">{t("Для оформления покупки войди через Steam.", "Sign in through Steam to complete your purchase.")}</p>}
-      {!vipEntitlement?.permanent && <button className="btn btn-red store-buy-button" type="button" onClick={purchaseVip} disabled={busy}>{vipEntitlement?.status === "active" ? t("ПРОДЛИТЬ НА 10 ДНЕЙ · ", "RENEW FOR 10 DAYS · ") : t("КУПИТЬ ЗА ", "BUY FOR ")}{vipConfig?.price ?? VIP_PRICE_RUB} ₽</button>}
+      <div className="store-promo"><input type="text" value={promoInput} onChange={(event) => { setPromoInput(event.target.value); setPromo(null); }} placeholder={t("Промокод", "Promo code")} maxLength={32} aria-label={t("Промокод", "Promo code")} /><button className="btn btn-ghost" type="button" onClick={applyPromo}>{t("Применить", "Apply")}</button></div>
+      {!vipEntitlement?.permanent && <button className="btn btn-red store-buy-button" type="button" onClick={purchaseVip} disabled={busy}>{vipEntitlement?.status === "active" ? t("ПРОДЛИТЬ НА 10 ДНЕЙ · ", "RENEW FOR 10 DAYS · ") : t("КУПИТЬ ЗА ", "BUY FOR ")}{promo?.price ?? vipConfig?.price ?? VIP_PRICE_RUB} ₽</button>}
       {orders.length > 0 && <div className="store-order-history"><small>{t("ПОСЛЕДНИЕ ЗАКАЗЫ", "RECENT ORDERS")}</small>{orders.slice(0,3).map((order) => <div className="account-order" key={order.id}><span>#{order.id.slice(0,10)}</span><b>{order.amount != null ? order.amount + " " + (order.currency || "RUB") : "—"}</b><em>{statusLabel(order.status,en)}</em></div>)}</div>}
     </> : <>
       <p className="store-checkout-copy">{t("Войди через Steam, чтобы оформить VIP Queue Pass.", "Sign in through Steam to purchase the VIP Queue Pass.")}</p>
-      <button className="btn btn-red store-buy-button" type="button" onClick={purchaseVip}>{t("КУПИТЬ ЗА ", "BUY FOR ")}{vipConfig?.price ?? VIP_PRICE_RUB} ₽</button>
+      <div className="store-promo"><input type="text" value={promoInput} onChange={(event) => { setPromoInput(event.target.value); setPromo(null); }} placeholder={t("Промокод", "Promo code")} maxLength={32} aria-label={t("Промокод", "Promo code")} /><button className="btn btn-ghost" type="button" onClick={applyPromo}>{t("Применить", "Apply")}</button></div>
+      <button className="btn btn-red store-buy-button" type="button" onClick={purchaseVip}>{t("КУПИТЬ ЗА ", "BUY FOR ")}{promo?.price ?? vipConfig?.price ?? VIP_PRICE_RUB} ₽</button>
       <button className="btn btn-steam store-buy-button" type="button" onClick={loginWithSteam}>{t("ВОЙТИ ЧЕРЕЗ STEAM", "SIGN IN WITH STEAM")}</button>
     </>}
     {error && <p className="form-message form-error" role="alert">{error}</p>}

@@ -1,8 +1,9 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "./lib/firebase";
 import { SITE_CONFIG, isNoindexRoute } from "./config/site";
 import { WipeBanner } from "./components/Server";
+import { SiteBanner } from "./components/SiteNews";
 import {
   HomePage, ServersPage, CommunityPage, ServerDetailsPage, WipesPage, RulesPage, SupportPage, PrivacyPage, CookiesPage, TermsPage,
   AccountPage, LinkPage, LeaderboardsPage, StorePage, NotFoundPage, pageMeta,
@@ -30,6 +31,8 @@ const enNav: readonly NavEntry[] = [
   { label: "Players", items: [["/rules", "Rules"], ["/link", "Link Accounts"]] },
   { label: "Support", items: [["/support", "Support"]] },
 ];
+const AdminPage = lazy(() => import("./pages/AdminPage"));
+
 function App({ initialPath }: { initialPath?: string } = {}) {
   const getPath = () => initialPath ?? (typeof window !== "undefined" ? window.location.pathname.replace(/\/$/, "") || "/" : "/");
   const [path, setPath] = useState(getPath);
@@ -103,6 +106,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
     "/rules": <RulesPage />, "/support": <SupportPage />, "/privacy": <PrivacyPage />, "/cookies": <CookiesPage />,
     "/terms": <TermsPage />, "/account": <AccountPage />, "/link": <LinkPage />,
     "/leaderboards": <LeaderboardsPage />, "/store": <StorePage />,
+    "/admin": <Suspense fallback={<section className="admin-page"><h1>Админ-панель</h1><p className="admin-note">Загрузка…</p></section>}><AdminPage /></Suspense>,
   };
   const enPages: Record<string, ReactNode> = {
     "/": <HomePageEn />, "/servers": <ServersPageEn />, "/community": <CommunityPageEn />, "/wipes": <WipesPageEn />,
@@ -121,6 +125,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
   const navLink = ([url, label]: NavItem) => <a key={url} href={localize(url)} aria-current={routePath === url ? "page" : undefined} onClick={() => setMenuOpen(false)}>{label}</a>;
 
   return <div className="app-shell">
+    <SiteBanner lang={isEnglish ? "en" : "ru"} />
     <a className="skip-link" href="#main-content">{isEnglish ? "Skip to content" : "Перейти к содержимому"}</a>
     <svg aria-hidden="true" focusable="false" width="0" height="0" style={{ position: "absolute", overflow: "hidden" }}>
       <filter id="rustylub-logo-cutout" colorInterpolationFilters="sRGB">

@@ -7,6 +7,7 @@ import AdminOrdersPanel from "./AdminOrdersPanel";
 type Profile = {
   displayName?: string;
   steamId?: string;
+  publicId?: string;
   avatarUrl?: string;
   discordUsername?: string;
 };
@@ -30,7 +31,8 @@ export default function RustoriaProfile({
   const t = (ru: string, english: string) => en ? english : ru;
   const [tab, setTab] = useState<Tab>("stats");
   const [copied, setCopied] = useState(false);
-  const steamId = profile.steamId || user.uid.replace(/^steam_/, "");
+  // The public ID is shown instead of the SteamID.
+  const steamId = profile.publicId || "";
   const displayName = profile.displayName || user.displayName || t("Игрок Rusty.Lub", "Rusty.Lub player");
   const avatarUrl = profile.avatarUrl || user.photoURL || "";
   const isOwner = user.uid === "steam_76561199180387602";
@@ -56,7 +58,7 @@ export default function RustoriaProfile({
             <div className="rustoria-eyebrow">{t("ПРОФИЛЬ ИГРОКА", "PLAYER PROFILE")}</div>
             <h1 className="rustoria-full-player-name" title={displayName}>{displayName}</h1>
             <div className="rustoria-user-id">
-              Steam ID: {steamId}
+              ID: {steamId || t("выдаётся…", "being issued…")}
               <button type="button" onClick={copyId} aria-label={t("Скопировать Steam ID", "Copy Steam ID")}>▣</button>
               {copied && <span className="rustoria-copied">{t("Скопировано", "Copied")}</span>}
             </div>

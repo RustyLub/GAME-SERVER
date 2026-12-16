@@ -127,3 +127,7 @@ The backend test suite includes Firestore Emulator rules tests. A real Steam cal
 
 Configure Firestore TTL on `expiresAt` for `steamAuthExchanges`, `steamOpenIdNonces`, `discordAuthStates` and `paymentLocks`. Application code independently checks expiration; TTL is cleanup only. The scheduler also marks abandoned creating/pending orders expired and releases their per-user payment lock.
 
+
+## Admin panel (CMS)
+
+`/admin` on the website; the API lives under `/cms/*`. Access: the owner SteamID built into `server.js`, extra owners from `OWNER_STEAM_IDS` (comma separated SteamID64), and users the owner promotes to admin. Owners cannot be banned or demoted. Bans, promo codes and content edits are written to `adminAudit`. IP addresses are kept in the server-only `userAccess` collection (last 20 per user).

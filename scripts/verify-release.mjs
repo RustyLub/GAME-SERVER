@@ -43,6 +43,7 @@ const routes = [
   ["/link", "link/index.html", "ru"],
   ["/leaderboards", "leaderboards/index.html", "ru"],
   ["/store", "store/index.html", "ru"],
+  ["/admin", "admin/index.html", "ru"],
   ["/en", "en/index.html", "en"],
   ["/en/servers", "en/servers/index.html", "en"],
   ["/en/wipes", "en/wipes/index.html", "en"],
