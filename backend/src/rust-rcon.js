@@ -60,8 +60,9 @@ export function normalizeRustPlayerList(value, { includeAddress = false } = {}) 
   const rows = Array.isArray(parsed) ? parsed : Array.isArray(parsed.players) ? parsed.players : null;
   if (!rows) throw new Error("Rust playerlist response did not contain a player array");
   return rows.map((row) => {
-    const steamId64 = String(row.SteamID ?? row.SteamId ?? row.steamId ?? "");
-    if (!VALID_STEAM_ID64.test(steamId64)) return null;
+    const rawSteamId = row.SteamID ?? row.SteamId ?? row.steamId;
+    if (typeof rawSteamId !== "string" || !VALID_STEAM_ID64.test(rawSteamId)) return null;
+    const steamId64 = rawSteamId;
     const player = {
       steamId64,
       displayName: safeString(row.DisplayName ?? row.displayName ?? row.Name, 64) || "Unknown player",
