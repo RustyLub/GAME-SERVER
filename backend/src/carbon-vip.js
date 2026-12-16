@@ -230,6 +230,7 @@ export function createCarbonVipBridge({
         transaction.set(db.collection("adminAudit").doc(auditId), {
           actor: "system:vip-expiry-worker",
           role: "system",
+          siteId: "rusty-lub-online",
           action: "vip_auto_expired",
           target: data.steamId64 || payload.id,
           details: {
