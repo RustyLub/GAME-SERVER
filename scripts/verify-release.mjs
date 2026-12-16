@@ -23,12 +23,18 @@ const dist = path.resolve("dist");
 const pagesRoutes = JSON.parse(await fs.readFile(path.join(dist, "_routes.json"), "utf8"));
 assert.equal(pagesRoutes.version, 1, "Cloudflare Pages routes config must use version 1");
 assert.ok(pagesRoutes.include.includes("/*"), "Cloudflare middleware must cover document and SEO routes");
-for (const assetRoute of ["/assets/*", "/*.svg", "/*.png", "/*.webp", "/*.css", "/*.js", "/CNAME", "/_routes.json"]) {
+for (const assetRoute of ["/assets/*", "/control/assets/*", "/*.svg", "/*.png", "/*.webp", "/*.css", "/*.js", "/CNAME", "/_routes.json"]) {
   assert.ok(pagesRoutes.exclude.includes(assetRoute), "Cloudflare middleware should skip static asset route " + assetRoute);
 }
 assert.ok(!pagesRoutes.exclude.includes("/robots.txt"), "robots.txt must pass through host metadata middleware");
 assert.ok(!pagesRoutes.exclude.includes("/sitemap.xml"), "sitemap.xml must pass through host metadata middleware");
 await fs.access(path.resolve("functions/_middleware.js"));
+const adminIndex = await fs.readFile(path.join(dist, "control", "index.html"), "utf8");
+assert.match(adminIndex, /Rusty\\.Lub — Панель управления/, "admin dashboard must use Rusty.Lub branding");
+assert.match(adminIndex, /name="robots" content="noindex,nofollow"/, "admin dashboard must not be indexed");
+const adminAssets = [...adminIndex.matchAll(/(?:src|href)="([^"]*\\/control\\/assets\\/[^"]+)"/g)].map((match) => match[1]);
+assert.ok(adminAssets.length > 0, "admin dashboard must include built assets");
+for (const asset of adminAssets) await fs.access(path.join(dist, asset.replace(/^\\//, "")));
 const { serverRoutes, noindexRoutes } = await import(pathToFileURL(path.join(process.cwd(), "dist-ssr", "entry-server.js")).href);
 const routes = [
   ["/", "index.html", "ru"],

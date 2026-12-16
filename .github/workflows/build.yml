@@ -19,6 +19,11 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run test:config
       - run: npm run build
+      - name: Build isolated Rusty.Lub admin dashboard
+        run: |
+          npx --yes pnpm@12.23.0 --dir admin-dashboard install --no-frozen-lockfile --no-audit --no-fund
+          npx --yes pnpm@12.23.0 --dir admin-dashboard run build
+          node scripts/copy-admin-dashboard.mjs
       - name: Test Firebase variable setup helper
         run: node --test scripts/configure-github-variables.test.mjs
       - name: Test Steam auth backend
