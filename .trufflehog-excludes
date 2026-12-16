@@ -10,3 +10,5 @@
 ^scripts/check-public-config\.mjs$
 # Historical copy of the public Firebase Web App config was moved to the site's allowlisted module.
 ^admin-dashboard/src/lib/firebase\\.ts$
+
+^admin-dashboard/src/lib/firebase.ts$
