@@ -13,6 +13,9 @@ export function SiteManager({ role }: { role: 'owner' | 'admin' | 'moderator' })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [showAdd, setShowAdd] = useState(false)
+  const [editingSite, setEditingSite] = useState<CmsSite | null>(null)
+  const [editDomain, setEditDomain] = useState('')
+  const [editName, setEditName] = useState('')
   const [domain, setDomain] = useState('')
   const [name, setName] = useState('')
   const [saving, setSaving] = useState(false)
@@ -61,9 +64,50 @@ export function SiteManager({ role }: { role: 'owner' | 'admin' | 'moderator' })
     }
   }
 
+  async function saveSite(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!editingSite) return
+    setSaving(true)
+    setError('')
+    try {
+      const result = await apiFetch<{ site: CmsSite }>('/cms/sites/' + encodeURIComponent(editingSite.id), {
+        method: 'PATCH', body: { domain: editDomain, name: editName },
+      })
+      setSites(current => current.map(site => site.id === result.site.id ? result.site : site))
+      setEditingSite(null)
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Не удалось изменить сайт')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function toggleSite(site: CmsSite) {
+    const nextStatus = site.status === 'active' ? 'inactive' : 'active'
+    if (site.id === 'rusty-lub-online' && nextStatus === 'inactive') return
+    if (!window.confirm((nextStatus === 'inactive' ? 'Отключить ' : 'Включить ') + site.domain + '?')) return
+    setSaving(true)
+    setError('')
+    try {
+      const result = await apiFetch<{ site: CmsSite }>('/cms/sites/' + encodeURIComponent(site.id), {
+        method: 'PATCH', body: { status: nextStatus },
+      })
+      setSites(current => current.map(item => item.id === result.site.id ? result.site : item))
+      if (nextStatus === 'inactive' && activeSiteId === site.id) setActiveSiteId('rusty-lub-online')
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Не удалось изменить статус сайта')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   async function signOut() {
-    await auth.signOut()
-    await navigate({ to: '/sign-in', replace: true })
+    try {
+      await auth.signOut()
+      await navigate({ to: '/sign-in', replace: true })
+    } catch {
+      setError('Не удалось завершить сессию. Повторите попытку.')
+    }
   }
 
   return (
@@ -76,10 +120,16 @@ export function SiteManager({ role }: { role: 'owner' | 'admin' | 'moderator' })
         </button>
         <div className="dropdown-menu dropdown-menu-end">
           {sites.map(site => (
-            <button key={site.id} type="button" className={`dropdown-item d-flex align-items-center justify-content-between ${site.id === activeId ? 'active' : ''}`} disabled={site.status !== 'active'} onClick={() => selectSite(site.id)}>
-              <span><span className="d-block">{site.name}</span><small className="text-secondary">{site.domain}</small></span>
+            <div key={site.id} className="dropdown-item d-flex align-items-center gap-2">
+              <button type="button" className={`btn btn-link p-0 text-start flex-fill text-reset text-decoration-none ${site.id === activeId ? 'fw-bold' : ''}`} disabled={site.status !== 'active'} onClick={() => selectSite(site.id)}>
+                <span className="d-block">{site.name}</span><small className="text-secondary">{site.domain}</small>
+              </button>
               {site.status !== 'active' && <span className="badge bg-secondary">Отключён</span>}
-            </button>
+              {role !== 'moderator' && <div className="btn-group btn-group-sm">
+                <button type="button" className="btn btn-ghost-secondary" title="Редактировать домен" disabled={saving} onClick={() => { setEditingSite(site); setEditDomain(site.domain); setEditName(site.name) }}>Изменить</button>
+                {site.id !== 'rusty-lub-online' && <button type="button" className="btn btn-ghost-secondary" title={site.status === 'active' ? 'Отключить сайт' : 'Включить сайт'} disabled={saving} onClick={() => void toggleSite(site)}>{site.status === 'active' ? 'Откл.' : 'Вкл.'}</button>}
+              </div>}
+            </div>
           ))}
           <div className="dropdown-divider" />
           {role !== 'moderator' && <button type="button" className="dropdown-item" onClick={() => setShowAdd(true)}><IconPlus size={16} className="me-2" />Подключить сайт</button>}
@@ -113,6 +163,23 @@ export function SiteManager({ role }: { role: 'owner' | 'admin' | 'moderator' })
                 <p className="form-hint mt-2">Подключение регистрирует сайт в CMS. Сам домен и его DNS/деплой настраиваются отдельно.</p>
               </div>
               <div className="modal-footer"><button type="button" className="btn btn-link" onClick={() => setShowAdd(false)}>Отмена</button><button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Сохранение…' : 'Добавить сайт'}</button></div>
+            </form>
+          </div>
+        </div>
+      )}
+      {editingSite && role !== 'moderator' && (
+        <div className="modal modal-blur show d-block" role="dialog" aria-modal="true" aria-labelledby="edit-site-title">
+          <div className="modal-dialog modal-dialog-centered">
+            <form className="modal-content" onSubmit={saveSite}>
+              <div className="modal-header"><h3 className="modal-title" id="edit-site-title">Настройки сайта</h3><button type="button" className="btn-close" aria-label="Закрыть" onClick={() => setEditingSite(null)} /></div>
+              <div className="modal-body">
+                <label className="form-label" htmlFor="edit-site-domain">Домен</label>
+                <input id="edit-site-domain" className="form-control mb-3" value={editDomain} onChange={event => setEditDomain(event.target.value)} required />
+                <label className="form-label" htmlFor="edit-site-name">Название</label>
+                <input id="edit-site-name" className="form-control" value={editName} onChange={event => setEditName(event.target.value)} required />
+                {editingSite.id === 'rusty-lub-online' && <p className="form-hint mt-2">Основной сайт нельзя отключить. Для смены основного домена дополнительно потребуется обновить DNS и настройки Cloudflare.</p>}
+              </div>
+              <div className="modal-footer"><button type="button" className="btn btn-link" onClick={() => setEditingSite(null)}>Отмена</button><button type="submit" className="btn btn-primary" disabled={saving || !editDomain.trim() || !editName.trim()}>{saving ? 'Сохранение…' : 'Сохранить'}</button></div>
             </form>
           </div>
         </div>
