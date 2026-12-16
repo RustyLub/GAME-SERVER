@@ -202,7 +202,7 @@ test("preserves the RCON timeout error when closing the timed-out socket", async
   process.env.RCON_PASSWORD = "test-password";
   globalThis.WebSocket = SilentWebSocket;
   try {
-    await assert.rejects(sendRconCommand("serverinfo", 5), /RCON command timed out/);
+    await assert.rejects(sendRconCommand("say timeout-test", 100), /RCON command timed out/);
   } finally {
     for (const [key, value] of Object.entries({
       RCON_HOST: previous.host,
