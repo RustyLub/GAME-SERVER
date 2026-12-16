@@ -151,8 +151,10 @@ test("Carbon bridge leases a paid grant, acknowledges it, syncs active records a
   });
   assert.deepEqual(expired, { ok: true, status: "expired" });
   assert.equal(store.get("entitlements/steam_" + steamId64).status, "expired");
-  assert.equal(store.has("adminAudit/vip-expiry-" + expire.id), true);
-  assert.equal(store.get("adminAudit/vip-expiry-" + expire.id).action, "vip_auto_expired");
+  const actionId = store.get("entitlements/steam_" + steamId64).actionId;
+  const auditId = "vip-expiry-" + actionId;
+  assert.equal(store.has("adminAudit/" + auditId), true);
+  assert.equal(store.get("adminAudit/" + auditId).action, "vip_auto_expired");
   assert.equal((await bridge.listActive()).length, 0);
 });
 
