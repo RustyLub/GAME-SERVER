@@ -461,6 +461,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
           vip_checkout_not_configured: t("Магазин ещё не настроен.", "Store is not configured yet."),
           vip_suspended: t("Покупка временно недоступна для этого аккаунта. Обратись в поддержку.", "Purchases are temporarily unavailable for this account. Contact support."),
           carbon_bridge_offline: t("Серверная синхронизация VIP временно недоступна. Попробуй позже.", "VIP server sync is temporarily unavailable. Please try again later."),
+          vip_delivery_pending: t("Предыдущая оплата уже подтверждена. Дождись выдачи VIP — повторно оплачивать не нужно.", "Your previous payment is confirmed. Wait for VIP delivery; do not pay again."),
           payment_already_pending: t("У тебя уже есть незавершённый платёж.", "You already have a pending payment."),
           vip_permanent: t("У тебя уже оформлен постоянный VIP. Продление не требуется.", "You already have permanent VIP. No renewal is needed."),
         };
@@ -508,7 +509,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
             : <p className="store-checkout-copy">{t("Для оформления покупки войди через Steam.", "Sign in through Steam to complete your purchase.")}</p>}
       <div className="store-promo"><input type="text" value={promoInput} onChange={(event) => { setPromoInput(event.target.value); setPromo(null); }} placeholder={t("Промокод", "Promo code")} maxLength={32} aria-label={t("Промокод", "Promo code")} /><button className="btn btn-ghost" type="button" onClick={applyPromo}>{t("Применить", "Apply")}</button></div>
       {!vipEntitlement?.permanent && <label className="store-terms-acceptance"><input type="checkbox" checked={vipTermsAccepted} onChange={(event) => setVipTermsAccepted(event.target.checked)} /><span>{t("Принимаю", "I accept")} <a href="/terms#store" target="_blank" rel="noreferrer">{t("условия покупки VIP Queue Pass", "the VIP Queue Pass purchase terms")}</a>.</span></label>}
-      {!vipEntitlement?.permanent && <button className="btn btn-red store-buy-button" type="button" onClick={purchaseVip} disabled={busy || !vipTermsAccepted}>{vipEntitlement?.status === "active" ? t("ПРОДЛИТЬ НА 10 ДНЕЙ · ", "RENEW FOR 10 DAYS · ") : t("КУПИТЬ ЗА ", "BUY FOR ")}{promo?.price ?? vipConfig?.price ?? VIP_PRICE_RUB} ₽</button>}
+      {!vipEntitlement?.permanent && <button className="btn btn-red store-buy-button" type="button" onClick={purchaseVip} disabled={busy || !vipTermsAccepted || ["grant_pending", "revoke_pending"].includes(String(vipEntitlement?.status || ""))}>{vipEntitlement?.status === "active" ? t("ПРОДЛИТЬ НА 10 ДНЕЙ · ", "RENEW FOR 10 DAYS · ") : t("КУПИТЬ ЗА ", "BUY FOR ")}{promo?.price ?? vipConfig?.price ?? VIP_PRICE_RUB} ₽</button>}
       {orders.length > 0 && <div className="store-order-history"><small>{t("ПОСЛЕДНИЕ ЗАКАЗЫ", "RECENT ORDERS")}</small>{orders.slice(0,3).map((order) => <div className="account-order" key={order.id}><span>#{order.id.slice(0,10)}</span><b>{order.amount != null ? order.amount + " " + (order.currency || "RUB") : "—"}</b><em>{statusLabel(order.status,en)}</em></div>)}</div>}
     </> : <>
       <p className="store-checkout-copy">{t("Войди через Steam, чтобы оформить VIP Queue Pass.", "Sign in through Steam to purchase the VIP Queue Pass.")}</p>
