@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import net from "node:net";
 import {
   cleanReason, cleanText, normalizePromoCode, sanitizeSiteContent, validatePromoInput,
 } from "./admin-tools.js";
@@ -65,7 +66,50 @@ export function registerAdminRoutes({
   const auditSite = (context, siteId, action, target, details = {}) =>
     db.collection("adminAudit").add({ actor: context.uid, role: context.role, siteId, action, target, details, at: FieldValue.serverTimestamp() });
 
+
   const iso = (value) => value?.toDate?.().toISOString() || null;
+
+  // This guard is intentionally stricter than the general CMS guard:
+  // visitor IPs and session trails are visible only to owner/admin.
+  const privateGuard = (handler) => async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const denied = async (actor, role, reason) => {
+      await db.collection("adminAudit").add({
+        actor: actor || null, role: role || "guest",
+        action: "private_access_denied", target: req.path,
+        details: { method: req.method, reason }, at: FieldValue.serverTimestamp(),
+      }).catch(() => {});
+    };
+    if (!requestFrontendOrigin(req)) {
+      await denied(null, "guest", "origin_rejected");
+      return res.sendStatus(403);
+    }
+    let context;
+    try {
+      context = await contextFor(req);
+    } catch (error) {
+      let uid = null;
+      try { uid = await authenticatedSteamUid(req); } catch {}
+      await denied(uid, uid ? "user" : "guest", error?.message || "unauthorized");
+      return res.status(403).json({ error: "forbidden" });
+    }
+    if (!["owner", "admin"].includes(context.role)) {
+      await denied(context.uid, context.role, "role_not_allowed");
+      return res.status(403).json({ error: "forbidden" });
+    }
+    const requestedSiteId = String(req.headers["x-site-id"] || "rusty-lub-online").trim();
+    try {
+      if (requestedSiteId === "rusty-lub-online") await ensureDefaultSite();
+      const site = await db.collection("cmsSites").doc(requestedSiteId).get();
+      if (!site.exists || site.data()?.status !== "active") return res.status(404).json({ error: "site_not_available" });
+      context.siteId = requestedSiteId;
+      return await handler(req, res, context);
+    } catch (error) {
+      console.error("Private log request failed:", req.method, req.path, error?.message || "unknown error");
+      return res.status(500).json({ error: "private_logs_unavailable" });
+    }
+  };
+
 
   app.get("/cms/me", guard("moderator", async (_req, res, context) => {
     const publicId = await ensurePublicId(context.uid).catch(() => null);
@@ -986,6 +1030,79 @@ export function registerAdminRoutes({
   });
 
   const contextSiteFilter = (value) => cleanText(value || "", 80);
+
+
+  app.get("/cms/private-logs/online", privateGuard(async (_req, res, context) => {
+    const since = Timestamp.fromMillis(Date.now() - 5 * 60 * 1000);
+    const snapshot = await db.collection("cmsSites").doc(context.siteId)
+      .collection("privateAccessLogs").where("lastSeenAt", ">=", since)
+      .orderBy("lastSeenAt", "desc").limit(1000).get();
+    const sessions = new Map();
+    for (const doc of snapshot.docs) {
+      const row = { id: doc.id, ...doc.data(), createdAt: iso(doc.data().createdAt), lastSeenAt: iso(doc.data().lastSeenAt) };
+      const previous = sessions.get(row.sessionHash);
+      if (!previous || new Date(row.lastSeenAt || 0) > new Date(previous.lastSeenAt || 0)) sessions.set(row.sessionHash, row);
+    }
+    const visitors = [...sessions.values()].sort((a, b) => new Date(b.lastSeenAt || 0) - new Date(a.lastSeenAt || 0));
+    return res.json({ visitors, total: visitors.length, windowMinutes: 5 });
+  }));
+
+  app.get("/cms/private-logs", privateGuard(async (req, res, context) => {
+    const page = Math.max(1, Math.min(10000, Number.parseInt(String(req.query.page || "1"), 10) || 1));
+    const limit = Math.max(1, Math.min(100, Number.parseInt(String(req.query.limit || "50"), 10) || 50));
+    const snapshot = await db.collection("cmsSites").doc(context.siteId)
+      .collection("privateAccessLogs").orderBy("lastSeenAt", "desc").limit(2000).get();
+    const rows = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data(), createdAt: iso(doc.data().createdAt), lastSeenAt: iso(doc.data().lastSeenAt) }));
+    const byIp = new Map();
+    for (const row of rows) {
+      if (!row.ip || !row.steamId64) continue;
+      const ids = byIp.get(row.ip) || new Set();
+      ids.add(row.steamId64);
+      byIp.set(row.ip, ids);
+    }
+    const q = String(req.query.q || "").trim().toLowerCase().slice(0, 120);
+    const ipFilter = String(req.query.ip || "").trim();
+    const steamFilter = String(req.query.steamId64 || "").trim();
+    const nicknameFilter = String(req.query.nickname || "").trim().toLowerCase();
+    const pathFilter = String(req.query.path || "").trim().toLowerCase();
+    const onlyMatches = req.query.onlyMatches === "true";
+    const restrictedOnly = req.query.restrictedOnly === "true";
+    const filtered = rows.map((row) => ({
+      ...row,
+      matchingSteamIds: [...(byIp.get(row.ip) || [])],
+      ipMatchCount: (byIp.get(row.ip) || new Set()).size,
+    })).filter((row) =>
+      (!ipFilter || row.ip === ipFilter) &&
+      (!steamFilter || row.steamId64 === steamFilter) &&
+      (!nicknameFilter || String(row.nickname || "").toLowerCase().includes(nicknameFilter)) &&
+      (!pathFilter || String(row.path || "").toLowerCase().includes(pathFilter)) &&
+      (!onlyMatches || row.ipMatchCount > 1) &&
+      (!restrictedOnly || row.restrictedAttempt === true) &&
+      (!q || [row.ip, row.steamId64, row.nickname, row.path].some((value) => String(value || "").toLowerCase().includes(q)))
+    );
+    const start = (page - 1) * limit;
+    return res.json({ entries: filtered.slice(start, start + limit), total: filtered.length, page, limit, hasMore: start + limit < filtered.length });
+  }));
+
+  app.post("/cms/security/block-ip", privateGuard(async (req, res, context) => {
+    const ip = String(req.body?.ip || "").trim();
+    if (!net.isIP(ip)) return res.status(400).json({ error: "invalid_ip" });
+    const reason = cleanText(req.body?.reason || "Blocked from private access monitor", 200);
+    await db.collection("securityBlockedIps").doc(ip).set({
+      ip, active: true, reason, blockedBy: context.uid,
+      blockedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+    await audit(context, "security_block_ip", ip, { reason });
+    return res.status(201).json({ ok: true, ip, active: true });
+  }));
+
+  app.delete("/cms/security/block-ip/:ip", privateGuard(async (req, res, context) => {
+    const ip = String(req.params.ip || "").trim();
+    if (!net.isIP(ip)) return res.status(400).json({ error: "invalid_ip" });
+    await db.collection("securityBlockedIps").doc(ip).delete();
+    await audit(context, "security_unblock_ip", ip);
+    return res.json({ ok: true, ip, active: false });
+  }));
 
   app.get("/cms/audit", guard("admin", async (req, res) => {
     let query = db.collection("adminAudit").orderBy("at", "desc");
