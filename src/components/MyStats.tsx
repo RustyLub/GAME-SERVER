@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { User } from "firebase/auth";
 
 type StatRow = { [key: string]: number | string | null | undefined; wipeId?: string; kind?: string; startedAt?: string | null };
-type MyStatsData = { alltime: StatRow | null; wipes: StatRow[] };
+type MyStatsData = { current?: StatRow; alltime: StatRow; wipes: StatRow[] };
 type Props = { user: User; apiBase: string; language: "ru" | "en"; view?: "overview" | "wipes" };
 type Category = "pvp" | "pvp_plus" | "resources" | "building" | "raiding" | "loot" | "farming" | "vending" | "scrap" | "misc";
 type Metric = { key: string; label: string; labelEn: string; time?: boolean; max?: boolean };
@@ -46,12 +46,12 @@ export default function MyStats({ user, apiBase, language, view = "wipes" }: Pro
  const [category,setCategory] = useState<Category>("pvp"), [server,setServer] = useState("rustylub-eu-medium"), [scope,setScope] = useState<"current"|"alltime">("current");
  useEffect(() => { if (!apiBase) return; let active=true; setData(null); setFailed(false);
   user.getIdToken().then(token => fetch(apiBase+"/me/player-stats",{headers:{Authorization:"Bearer "+token},cache:"no-store"}))
-   .then(async response => { if(!response.ok) throw new Error("unavailable"); const body=await response.json() as MyStatsData; if(active) setData({alltime:body.alltime||null,wipes:Array.isArray(body.wipes)?body.wipes:[]}); })
+   .then(async response => { if(!response.ok) throw new Error("unavailable"); const body=await response.json() as MyStatsData; if(active) setData({current:body.current||body.wipes?.[0]||{},alltime:body.alltime||{},wipes:Array.isArray(body.wipes)?body.wipes:[]}); })
    .catch(()=>{if(active)setFailed(true);}); return ()=>{active=false;};
  },[user,apiBase]);
  const locale=en?"en-GB":"ru-RU", playtime=(s:number)=>Math.floor(Math.max(0,s)/3600)+t("ч, ","h, ")+Math.floor(Math.max(0,s)/60)%60+t("м","m");
  const wipeName=(w:StatRow)=>{const date=w.startedAt?new Intl.DateTimeFormat(locale,{day:"numeric",month:"long"}).format(new Date(w.startedAt)):"";const kind=w.kind==="global"?t("Глобальный вайп","Global wipe"):w.kind==="map"?t("Карта","Map"):t("С начала учёта","Since tracking began");return date?kind+", "+date:kind;};
- const current=useMemo(()=>data?.wipes?.[0]??null,[data]);
+ const current=useMemo(()=>data?.current??data?.wipes?.[0]??null,[data]);
  const selectedStats=scope==="alltime"?data?.alltime:current;
  const activeSection=SECTIONS.find(section=>section.id===category) || SECTIONS[0];
  const format=(metric:Metric)=>{const value=Number(selectedStats?.[metric.key]||0);return metric.time?playtime(value):value.toLocaleString(locale);};
