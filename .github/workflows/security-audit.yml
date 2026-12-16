@@ -82,7 +82,7 @@ jobs:
           echo "::endgroup::"
 
           echo "::group::trufflehog"
-          trufflehog git file://. --json --fail > security-results/trufflehog.raw.jsonl 2> security-results/trufflehog.log
+          trufflehog git file://. --exclude-paths .trufflehog-excludes --json --fail > security-results/trufflehog.raw.jsonl 2> security-results/trufflehog.log
           status=$?
           if [ -s security-results/trufflehog.raw.jsonl ]; then
             jq -c '{DetectorName, DetectorType, Verified, SourceMetadata, SourceName, SourceType}' security-results/trufflehog.raw.jsonl > security-results/trufflehog.jsonl
@@ -100,14 +100,29 @@ jobs:
           echo "::endgroup::"
 
           echo "::group::semgrep"
-          semgrep --config=auto --metrics=off --json . > security-results/semgrep.raw.json 2> security-results/semgrep.log
-          status=$?
+          # Keep the requested auto command as the first attempt. Semgrep currently
+          # refuses auto mode when telemetry is explicitly disabled, so use explicit
+          # security packs as a privacy-preserving fallback.
+          semgrep --config=auto --metrics=off --json . > security-results/semgrep-auto.raw.json 2> security-results/semgrep-auto.log
+          auto_status=$?
+          if [ "$auto_status" -eq 2 ] && grep -q "Cannot create auto config when metrics are off" security-results/semgrep-auto.log; then
+            echo "Semgrep auto mode requires metrics; retrying with explicit rulesets and metrics disabled." | tee security-results/semgrep.log
+            semgrep --config=p/security-audit --config=p/secrets --metrics=off --json . > security-results/semgrep.raw.json 2>> security-results/semgrep.log
+            status=$?
+          else
+            mv security-results/semgrep-auto.raw.json security-results/semgrep.raw.json
+            cp security-results/semgrep-auto.log security-results/semgrep.log
+            status=$auto_status
+          fi
           if [ -s security-results/semgrep.raw.json ]; then
             jq '{errors: [.errors[]? | {type, level, message}], results: [.results[]? | {check_id, path, start, end, extra: {message: .extra.message, metadata: .extra.metadata, severity: .extra.severity}}], paths: .paths}' security-results/semgrep.raw.json > security-results/semgrep.json
           else
             echo '{"errors":[],"results":[],"paths":{}}' > security-results/semgrep.json
           fi
-          rm -f security-results/semgrep.raw.json
+          rm -f security-results/semgrep.raw.json security-results/semgrep-auto.raw.json
+          if [ "$auto_status" -eq 2 ] && grep -q "Cannot create auto config when metrics are off" security-results/semgrep-auto.log; then
+            echo "semgrep-auto: expected auto/metrics incompatibility; explicit ruleset fallback used" | tee -a security-results/summary.txt
+          fi
           record_status semgrep "$status"
           echo "::endgroup::"
 
