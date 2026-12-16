@@ -42,7 +42,7 @@ export function SettingsPage(){
   try{
    const r=await apiFetch<{backup:unknown}>('/cms/backup/export',{method:'POST',body:{}})
    const blob=new Blob([JSON.stringify(r.backup,null,2)],{type:'application/json'})
-   const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='rustylub-cms-'+activeSiteId+'-'+new Date().toISOString().slice(0,10)+'.json';a.click();URL.revokeObjectURL(url);setNotice('Резервная копия подготовлена.')
+   const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='rustylub-cms-'+activeSiteId+'-'+new Date().toISOString().slice(0,10)+'.json';a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);setNotice('Резервная копия подготовлена.')
   }catch(e){setError(e instanceof Error?e.message:'Не удалось создать резервную копию')}finally{setBusy(false)}
  }
  async function restoreBackup(){
