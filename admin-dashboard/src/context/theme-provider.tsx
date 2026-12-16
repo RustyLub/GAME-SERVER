@@ -20,7 +20,9 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
 
   useEffect(() => {
     const root = document.documentElement
+    const body = document.body
     root.setAttribute('data-bs-theme', theme)
+    body?.setAttribute('data-bs-theme', theme)
     root.classList.toggle('dark', theme === 'dark')
     root.classList.toggle('light', theme === 'light')
     root.style.colorScheme = theme
