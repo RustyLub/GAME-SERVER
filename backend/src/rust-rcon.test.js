@@ -81,7 +81,7 @@ test("parses structured banlistex output", () => {
 });
 
 test("parses text banlistex output", () => {
-  const bans = normalizeRustBanList("1. " + PLAYER + " (Alice) Cheating - Permanent\\n");
+  const bans = normalizeRustBanList("1. " + PLAYER + " (Alice) Cheating - Permanent\n");
   assert.equal(bans.length, 1);
   assert.equal(bans[0].nickname, "Alice");
   assert.equal(bans[0].permanent, true);
