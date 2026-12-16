@@ -3,6 +3,7 @@ import { IconRefresh as RefreshCw, IconDeviceFloppy as Save, IconPlus as Plus, I
 import { ApiError, apiBase, apiFetch } from '@/lib/api'
 import { auth } from '@/lib/firebase'
 import { toast } from 'sonner'
+import { RustModerationPanel } from './moderation'
 
 type NativeProps = { children?: React.ReactNode; className?: string }
 function Button({ children, className = '', variant = 'default', size, ...props }: NativeProps & React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'default'|'outline'|'destructive'; size?: 'sm'|'default' }) {
@@ -485,6 +486,8 @@ export function ServerPage() {
         <span>Обновлено: {monitor?.updatedAt ? new Date(monitor.updatedAt).toLocaleTimeString('ru-RU') : '—'} · Автообновление 15 сек.</span>
       </div>
     </Card>
+
+    <RustModerationPanel />
 
     {action && <div className='modal modal-blur show d-block' role='presentation' onMouseDown={event => { if (event.target === event.currentTarget && !submitting) setAction(null) }}>
       <div className='modal-dialog modal-dialog-centered' role='dialog' aria-modal='true' aria-labelledby='rust-action-title'>
