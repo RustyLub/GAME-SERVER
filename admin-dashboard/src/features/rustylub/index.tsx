@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { IconRefresh as RefreshCw, IconDeviceFloppy as Save, IconPlus as Plus, IconTrash as Trash2, IconPower as Power } from '@tabler/icons-react'
 import { ApiError, apiBase, apiFetch } from '@/lib/api'
 import { auth } from '@/lib/firebase'
+import { toast } from 'sonner'
 
 type NativeProps = { children?: React.ReactNode; className?: string }
 function Button({ children, className = '', variant = 'default', size, ...props }: NativeProps & React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'default'|'outline'|'destructive'; size?: 'sm'|'default' }) {
@@ -245,46 +246,273 @@ export function OrdersPage() {
   </PageFrame>
 }
 
-type ServerStatus = { online: boolean | null; available?: boolean; players?: number; maxPlayers?: number }
+type RustServerInfo = {
+  online: boolean
+  hostname: string
+  fps: number | null
+  players: number
+  maxPlayers: number
+  queued: number
+  joining: number
+  map: string
+  worldSize: number | null
+  worldSeed: number | null
+  saveCreatedTime: string | number | null
+  entityCount: number | null
+}
+type RustPlayer = {
+  steamId64: string
+  displayName: string
+  ping: number | null
+  connectedSeconds: number
+  address?: string
+}
+type RustMonitor = {
+  server: RustServerInfo
+  players: RustPlayer[]
+  capabilities: { canViewIp: boolean; canModerate: boolean; canMuteTemporary: boolean }
+  updatedAt: string
+}
+type RustAction = { player: RustPlayer; kind: 'kick' | 'ban' | 'mute' }
+
+const rustDurations = [
+  { value: 0, label: 'Навсегда' },
+  { value: 3600, label: '1 час' },
+  { value: 86400, label: '1 день' },
+  { value: 604800, label: '7 дней' },
+  { value: 2592000, label: '30 дней' },
+]
+const formatSession = (seconds: number) => {
+  const total = Math.max(0, Math.floor(seconds || 0))
+  return String(Math.floor(total / 3600)).padStart(2, '0') + ':' + String(Math.floor((total % 3600) / 60)).padStart(2, '0')
+}
+const formatWipeTime = (value: string | number | null) => {
+  if (value == null || value === '') return '—'
+  const numeric = typeof value === 'number' ? value : /^\\d+(?:\\.\\d+)?$/.test(value) ? Number(value) : NaN
+  const parsed = Number.isFinite(numeric) ? new Date(numeric < 10_000_000_000 ? numeric * 1000 : numeric) : new Date(value)
+  return Number.isNaN(parsed.getTime()) ? '—' : parsed.toLocaleString('ru-RU')
+}
+const displayMetric = (value: number | null, suffix = '') => value == null ? '—' : value.toLocaleString('ru-RU') + suffix
+
 export function ServerPage() {
-  const [status,setStatus]=useState<ServerStatus|null>(null)
-  const [error,setError]=useState('')
-  const load=useCallback(async()=>{setError('');try{setStatus(await apiFetch<ServerStatus>('/public/server-status'))}catch(e){setError(e instanceof Error?e.message:'Не удалось получить состояние сервера')}},[])
-  useEffect(()=>{void load()},[load])
-  const online=status?.online===true
-  const offline=status?.online===false
-  const hasPlayerCount=typeof status?.players==='number'&&typeof status?.maxPlayers==='number'
-  return <PageFrame title='Сервер' description='Текущее состояние игрового сервера.' refresh={()=>void load()}>
+  const [monitor, setMonitor] = useState<RustMonitor | null>(null)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [search, setSearch] = useState('')
+  const [revealedIps, setRevealedIps] = useState<Record<string, boolean>>({})
+  const [action, setAction] = useState<RustAction | null>(null)
+  const [reason, setReason] = useState('')
+  const [durationSeconds, setDurationSeconds] = useState(0)
+  const [submitting, setSubmitting] = useState(false)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      setMonitor(await apiFetch<RustMonitor>('/cms/rust/monitor'))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Не удалось получить данные Rust-сервера')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    const timer = window.setInterval(() => { void load() }, 15000)
+    return () => window.clearInterval(timer)
+  }, [load])
+
+  const server = monitor?.server
+  const canViewIp = monitor?.capabilities.canViewIp === true
+  const canMuteTemporary = monitor?.capabilities.canMuteTemporary === true
+  const filteredPlayers = (monitor?.players || []).filter(player => {
+    const needle = search.trim().toLocaleLowerCase()
+    return !needle || player.displayName.toLocaleLowerCase().includes(needle) || player.steamId64.includes(needle)
+  })
+
+  async function copyValue(value: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(value)
+      toast.success(label + ' скопирован')
+    } catch {
+      toast.error('Не удалось скопировать ' + label.toLocaleLowerCase())
+    }
+  }
+
+  function openAction(player: RustPlayer, kind: RustAction['kind']) {
+    setAction({ player, kind })
+    setReason('')
+    setDurationSeconds(0)
+  }
+
+  async function submitAction(event: FormEvent) {
+    event.preventDefault()
+    if (!action || reason.trim().length < 3) return
+    setSubmitting(true)
+    try {
+      const suffix = action.kind === 'kick' ? 'kick' : action.kind === 'ban' ? 'ban' : 'mute'
+      await apiFetch('/cms/rust/players/' + encodeURIComponent(action.player.steamId64) + '/' + suffix, {
+        method: 'POST',
+        body: action.kind === 'ban'
+          ? { nickname: action.player.displayName, reason: reason.trim(), durationSeconds }
+          : action.kind === 'mute'
+            ? { reason: reason.trim(), durationSeconds }
+            : { reason: reason.trim() },
+      })
+      toast.success(action.kind === 'kick' ? 'Игрок кикнут' : action.kind === 'ban' ? 'Игрок забанен' : 'Игрок заглушён')
+      setAction(null)
+      await load()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Не удалось выполнить команду RCON')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function unmute(player: RustPlayer) {
+    if (!window.confirm('Снять мут с игрока ' + player.displayName + '?')) return
+    setSubmitting(true)
+    try {
+      await apiFetch('/cms/rust/players/' + encodeURIComponent(player.steamId64) + '/unmute', { method: 'POST' })
+      toast.success('Мут снят')
+      await load()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Не удалось снять мут')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const modalTitle = action?.kind === 'kick' ? 'Кик игрока' : action?.kind === 'ban' ? 'Бан игрока' : 'Мут игрока'
+
+  return <PageFrame title='Мониторинг Rust' description='Состояние сервера и управление игроками через WebRCON.' refresh={() => void load()}>
     <ErrorText value={error}/>
     <div className='row row-cards'>
-      <div className='col-12 col-md-6'>
+      <div className='col-12 col-sm-6 col-lg-3'>
         <Card className='h-100'>
-          <CardHeader className='d-block'>
-            <CardTitle>Состояние</CardTitle>
-            <CardDescription>Доступность игрового сервера по данным последней проверки.</CardDescription>
-          </CardHeader>
+          <CardHeader className='d-block'><CardTitle>Статус и FPS</CardTitle><CardDescription>Доступность игрового сервера</CardDescription></CardHeader>
           <CardContent>
-            <div className='d-flex align-items-center gap-3'>
-              <span aria-hidden='true' className={'status-dot '+(online?'bg-success':offline?'bg-danger':'bg-secondary')}/>
-              <span className='h2 mb-0 text-nowrap'>{online?'В сети':offline?'Не в сети':'Нет данных'}</span>
+            <div className='d-flex align-items-center gap-2 flex-wrap'>
+              <span className={'status-dot '+(server?.online ? 'bg-success' : 'bg-danger')}/>
+              <span className='h2 mb-0 text-nowrap'>{server?.online ? 'В сети' : 'Офлайн'}</span>
             </div>
+            <div className='text-secondary small mt-2'>FPS: <span className='fw-semibold text-body text-nowrap'>{displayMetric(server?.fps ?? null)}</span></div>
           </CardContent>
         </Card>
       </div>
-      <div className='col-12 col-md-6'>
+      <div className='col-12 col-sm-6 col-lg-3'>
         <Card className='h-100'>
-          <CardHeader className='d-block'>
-            <CardTitle>Игроки онлайн</CardTitle>
-            <CardDescription>Текущее количество подключённых игроков и максимальная вместимость сервера.</CardDescription>
-          </CardHeader>
+          <CardHeader className='d-block'><CardTitle>Онлайн</CardTitle><CardDescription>Игроки и очередь подключения</CardDescription></CardHeader>
           <CardContent>
-            {hasPlayerCount
-              ? <div className='h2 mb-0 text-nowrap tabular-nums'>{status!.players} / {status!.maxPlayers}</div>
-              : <div className='text-secondary'>Нет данных о количестве игроков</div>}
+            <div className='h2 mb-1 text-nowrap tabular-nums'>{server ? server.players + ' / ' + server.maxPlayers : '—'}</div>
+            <div className='text-secondary small'>Очередь: {server?.queued ?? '—'} · Подключаются: {server?.joining ?? '—'}</div>
+          </CardContent>
+        </Card>
+      </div>
+      <div className='col-12 col-sm-6 col-lg-3'>
+        <Card className='h-100'>
+          <CardHeader className='d-block'><CardTitle>Карта и вайп</CardTitle><CardDescription>Параметры текущего мира</CardDescription></CardHeader>
+          <CardContent>
+            <div className='fw-semibold text-break'>{server?.map || '—'}</div>
+            <div className='text-secondary small mt-1'>Размер: {server?.worldSize ?? '—'} · Сид: {server?.worldSeed ?? '—'}</div>
+            <div className='text-secondary small mt-1'>Вайп: {formatWipeTime(server?.saveCreatedTime ?? null)}</div>
+          </CardContent>
+        </Card>
+      </div>
+      <div className='col-12 col-sm-6 col-lg-3'>
+        <Card className='h-100'>
+          <CardHeader className='d-block'><CardTitle>Нагрузка</CardTitle><CardDescription>Количество сущностей в мире</CardDescription></CardHeader>
+          <CardContent>
+            <div className='h2 mb-0 text-nowrap tabular-nums'>{displayMetric(server?.entityCount ?? null)}</div>
+            <div className='text-secondary small mt-1'>Entities</div>
           </CardContent>
         </Card>
       </div>
     </div>
+
+    <Card>
+      <CardHeader className='d-flex flex-wrap align-items-center justify-content-between gap-2'>
+        <div><CardTitle>Игроки онлайн</CardTitle><CardDescription>Список подключённых игроков, поиск и действия модерации.</CardDescription></div>
+        <div className='d-flex flex-wrap align-items-center gap-2'>
+          <Input aria-label='Поиск игроков' placeholder='Ник или SteamID64' value={search} onChange={event => setSearch(event.target.value)} className='w-auto'/>
+          <Button variant='outline' onClick={() => void load()} disabled={loading}><RefreshCw size={16}/> Обновить</Button>
+        </div>
+      </CardHeader>
+      <CardContent className='p-0'>
+        <div className='table-responsive'>
+          <table className='table table-vcenter card-table'>
+            <thead><tr><th>Игрок</th><th>IP-адрес</th><th>Пинг / Сессия</th><th className='w-1'>Действия</th></tr></thead>
+            <tbody>
+              {filteredPlayers.map(player => <tr key={player.steamId64}>
+                <td>
+                  <div className='fw-semibold text-break'>{player.displayName}</div>
+                  <div className='d-flex flex-wrap align-items-center gap-2 small'>
+                    <span className='font-monospace text-secondary'>{player.steamId64}</span>
+                    <button type='button' className='btn btn-sm btn-ghost-secondary p-1' aria-label={'Копировать SteamID ' + player.steamId64} onClick={() => void copyValue(player.steamId64, 'SteamID')}><icon className='d-none'/><span aria-hidden='true'>⧉</span></button>
+                    <a href={'https://steamcommunity.com/profiles/' + encodeURIComponent(player.steamId64)} target='_blank' rel='noreferrer' className='link-secondary'>Steam</a>
+                  </div>
+                </td>
+                <td>
+                  {canViewIp && player.address
+                    ? <div className='d-flex flex-wrap align-items-center gap-1'>
+                        {revealedIps[player.steamId64] ? <span className='font-monospace text-nowrap'>{player.address}</span> : <span className='text-secondary small'>Скрыт</span>}
+                        <Button size='sm' variant='outline' onClick={() => setRevealedIps(current => ({ ...current, [player.steamId64]: !current[player.steamId64] }))}>{revealedIps[player.steamId64] ? 'Скрыть IP' : 'Показать IP'}</Button>
+                        {revealedIps[player.steamId64] && <Button size='sm' variant='outline' onClick={() => void copyValue(player.address!, 'IP')} aria-label={'Копировать IP ' + player.steamId64}>Копировать</Button>}
+                      </div>
+                    : <span className='text-secondary small'>{canViewIp ? '—' : 'Только администраторы'}</span>}
+                </td>
+                <td className='text-nowrap'>
+                  <div>{player.ping == null ? '—' : player.ping + ' мс'}</div>
+                  <div className='text-secondary small'>{formatSession(player.connectedSeconds)}</div>
+                </td>
+                <td>
+                  <div className='d-flex flex-wrap gap-1'>
+                    <Button size='sm' variant='outline' disabled={submitting} onClick={() => openAction(player, 'kick')}>Кик</Button>
+                    <Button size='sm' variant='outline' disabled={submitting} onClick={() => openAction(player, 'ban')}>Бан</Button>
+                    <Button size='sm' variant='outline' disabled={submitting} onClick={() => openAction(player, 'mute')}>Мут</Button>
+                    <Button size='sm' variant='outline' disabled={submitting} onClick={() => void unmute(player)}>Размут</Button>
+                  </div>
+                </td>
+              </tr>)}
+              {!filteredPlayers.length && <tr><td colSpan={4} className='py-5 text-center text-secondary'>{loading ? 'Загрузка списка игроков…' : search ? 'Игроки не найдены.' : 'Сейчас на сервере нет игроков.'}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </CardContent>
+      <div className='card-footer text-secondary small d-flex flex-wrap justify-content-between gap-2'>
+        <span>Игроков: {monitor?.players.length ?? 0}</span>
+        <span>Обновлено: {monitor?.updatedAt ? new Date(monitor.updatedAt).toLocaleTimeString('ru-RU') : '—'} · Автообновление 15 сек.</span>
+      </div>
+    </Card>
+
+    {action && <div className='modal modal-blur show d-block' role='presentation' onMouseDown={event => { if (event.target === event.currentTarget && !submitting) setAction(null) }}>
+      <div className='modal-dialog modal-dialog-centered' role='dialog' aria-modal='true' aria-labelledby='rust-action-title'>
+        <form className='modal-content' onSubmit={submitAction}>
+          <div className='modal-header'>
+            <h3 id='rust-action-title' className='modal-title'>{modalTitle}</h3>
+            <button type='button' className='btn-close' aria-label='Закрыть' disabled={submitting} onClick={() => setAction(null)}/>
+          </div>
+          <div className='modal-body'>
+            <div className='mb-3'><div className='fw-semibold'>{action.player.displayName}</div><div className='text-secondary small font-monospace'>{action.player.steamId64}</div></div>
+            <label className='form-label' htmlFor='rust-action-reason'>Причина</label>
+            <Textarea id='rust-action-reason' value={reason} onChange={event => setReason(event.target.value)} required minLength={3} maxLength={200} rows={3} placeholder='Укажите причину…'/>
+            {(action.kind === 'ban' || action.kind === 'mute') && <>
+              <label className='form-label mt-3' htmlFor='rust-action-duration'>Срок</label>
+              <select id='rust-action-duration' className='form-select' value={durationSeconds} onChange={event => setDurationSeconds(Number(event.target.value))}>
+                {rustDurations.filter(item => action.kind === 'ban' || canMuteTemporary || item.value === 0).map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
+              </select>
+              {action.kind === 'mute' && !canMuteTemporary && <div className='form-hint'>Для временного мута настрой шаблон RCON_MUTE_COMMAND_TEMPLATE с параметром {'{durationSeconds}'}.</div>}
+            </>}
+            <div className='alert alert-warning mt-3 mb-0'>Действие будет отправлено на игровой сервер через WebRCON и записано в журнал модерации.</div>
+          </div>
+          <div className='modal-footer'>
+            <Button type='button' variant='outline' disabled={submitting} onClick={() => setAction(null)}>Отмена</Button>
+            <Button type='submit' variant={action.kind === 'ban' ? 'destructive' : 'default'} disabled={submitting || reason.trim().length < 3}>{submitting ? 'Отправка…' : 'Подтвердить'}</Button>
+          </div>
+        </form>
+      </div>
+    </div>}
   </PageFrame>
 }
 
