@@ -4,7 +4,7 @@ import {
   cleanReason, cleanText, normalizePromoCode, sanitizeSiteContent, validatePromoInput,
 } from "./admin-tools.js";
 import { getActiveBan } from "./user-registry.js";
-import { escapeRconArgument, isValidBanDuration, isValidSteamId64, normalizeModerationReason, normalizeRustPlayerList, normalizeRustServerInfo, renderMuteCommand } from "./rust-rcon.js";
+import { escapeRconArgument, isValidBanDuration, isValidSteamId64, normalizeModerationReason, normalizeRustBanList, normalizeRustPlayerList, normalizeRustServerInfo, renderMuteCommand } from "./rust-rcon.js";
 
 const STEAM_UID = /^steam_\d{17}$/;
 const CONTENT_DOC = ["siteContent", "main"];
@@ -16,7 +16,7 @@ const normalizeSteamId64 = (value) => {
 // Admin panel API. Every route needs a verified Steam session of an owner or admin.
 export function registerAdminRoutes({
   app, db, auth, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
-  ownerIds, sendRconCommand, sendWebRconCommand, muteCommandTemplate = "mute {steamId64}", unmuteCommandTemplate = "unmute {steamId64}", status, ensurePublicId,
+  ownerIds, sendRconCommand, sendWebRconCommand, muteCommandTemplate = "mute {steamId64}", unmuteCommandTemplate = "unmute {steamId64}", f7ServerToken = "", status, ensurePublicId,
 }) {
   const configuredOwnerIds = new Set([...ownerIds].map(normalizeSteamId64).filter(Boolean));
 
@@ -942,6 +942,35 @@ export function registerAdminRoutes({
     return res.json({ page: pageRow(await page.ref.get()) });
   }));
 
+
+  // --- Server-to-server F7 report webhook ----------------------------------
+  const f7Reports = db.collection("rustF7Reports");
+  const validF7Statuses = new Set(["new", "in_progress", "resolved", "rejected"]);
+  const constantTokenEqual = (left, right) => {
+    const a = Buffer.from(String(left || ""));
+    const b = Buffer.from(String(right || ""));
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  };
+  app.post("/api/integrations/rust/f7-report", async (req, res) => {
+    if (!f7ServerToken || !constantTokenEqual(req.headers["x-server-token"], f7ServerToken)) return res.sendStatus(401);
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const reporterSteamId = String(body.reporterSteamId || "").trim();
+    const targetSteamId = String(body.targetSteamId || "").trim();
+    const reporterName = cleanText(body.reporterName, 64);
+    const targetName = cleanText(body.targetName, 64);
+    const subject = cleanText(body.subject, 120);
+    const message = cleanText(body.message, 2000);
+    const reportType = cleanText(body.reportType, 80);
+    if (!isValidSteamId64(reporterSteamId) || !isValidSteamId64(targetSteamId) ||
+        !reporterName || !targetName || !subject || !message || !reportType) {
+      return res.status(400).json({ error: "invalid_report" });
+    }
+    const ref = f7Reports.doc();
+    await ref.create({ reporterName, reporterSteamId, targetName, targetSteamId, subject, message,
+      reportType, status: "new", createdAt: FieldValue.serverTimestamp(), handledBy: null });
+    return res.status(201).json({ ok: true, id: ref.id });
+  });
+
   // --- Live Rust WebRCON monitor and moderation ---------------------------
   const executeWebRcon = typeof sendWebRconCommand === "function" ? sendWebRconCommand : sendRconCommand;
   const ensureRustSite = (context, res) => {
@@ -972,6 +1001,88 @@ export function registerAdminRoutes({
       },
       updatedAt: new Date().toISOString(),
     });
+  }));
+
+
+  app.get("/cms/rust/bans", guard("moderator", async (_req, res, context) => {
+    if (!ensureRustSite(context, res)) return;
+    const output = await executeWebRcon("banlistex", 7000);
+    return res.json({ bans: normalizeRustBanList(output), updatedAt: new Date().toISOString() });
+  }));
+
+  app.post("/cms/rust/bans/:steamId64/unban", guard("moderator", async (req, res, context) => {
+    if (!ensureRustSite(context, res)) return;
+    const steamId64 = String(req.params.steamId64 || "");
+    if (!isValidSteamId64(steamId64)) return res.status(400).json({ error: "invalid_steam_id" });
+    await executeWebRcon("unban " + steamId64, 7000);
+    await auditSite(context, context.siteId || "rusty-lub-online", "rust_player_unban", steamId64, {
+      nickname: cleanText(req.body?.nickname, 64) || null,
+      reason: normalizeModerationReason(req.body?.reason) || "Разбан через админ-панель",
+    });
+    return res.json({ ok: true, action: "unban", steamId64 });
+  }));
+
+  app.get("/cms/rust/punishments", guard("moderator", async (_req, res, context) => {
+    if (!ensureRustSite(context, res)) return;
+    const snapshot = await db.collection("adminAudit").orderBy("at", "desc").limit(500).get();
+    const events = snapshot.docs
+      .map(doc => ({ id: doc.id, ...doc.data(), at: iso(doc.data().at) }))
+      .filter(row => row.siteId === (context.siteId || "rusty-lub-online") &&
+        ["rust_player_ban", "rust_player_kick", "rust_player_mute", "rust_player_unmute", "rust_player_unban"].includes(row.action))
+      .map(row => {
+        const details = row.details || {};
+        const kind = row.action === "rust_player_ban" ? "ban" : row.action === "rust_player_kick" ? "kick" :
+          row.action === "rust_player_mute" ? "mute" : row.action === "rust_player_unban" ? "unban" : "unmute";
+        const durationSeconds = Number(details.durationSeconds || 0);
+        const expired = kind === "ban" && !details.permanent && durationSeconds > 0 && row.at &&
+          Date.now() > new Date(row.at).getTime() + durationSeconds * 1000;
+        return { id: row.id, at: row.at, kind, steamId64: row.target,
+          nickname: details.nickname || "—", reason: details.reason || "—",
+          durationSeconds, permanent: details.permanent === true,
+          administrator: row.actor || "—",
+          status: kind === "unban" || kind === "unmute" ? "removed" : expired ? "expired" : "active" };
+      });
+    const removedAt = new Map();
+    for (const event of events) if (event.kind === "unban" || event.kind === "unmute") {
+      const previous = removedAt.get(event.steamId64);
+      if (!previous || new Date(event.at || 0) > new Date(previous)) removedAt.set(event.steamId64, event.at);
+    }
+    for (const event of events) {
+      const removed = removedAt.get(event.steamId64);
+      if ((event.kind === "ban" || event.kind === "mute") && removed &&
+          new Date(removed) > new Date(event.at || 0)) event.status = "removed";
+    }
+    return res.json({ entries: events });
+  }));
+
+  app.get("/cms/rust/f7-reports", guard("moderator", async (req, res, context) => {
+    if (!ensureRustSite(context, res)) return;
+    const filter = String(req.query.status || "");
+    if (filter && !validF7Statuses.has(filter)) return res.status(400).json({ error: "invalid_report_status" });
+    const snapshot = await f7Reports.orderBy("createdAt", "desc").limit(300).get();
+    const reports = snapshot.docs.map(doc => {
+      const data = doc.data();
+      return { id: doc.id, reporterName: data.reporterName, reporterSteamId: data.reporterSteamId,
+        targetName: data.targetName, targetSteamId: data.targetSteamId, subject: data.subject,
+        message: data.message, reportType: data.reportType, status: data.status || "new",
+        createdAt: iso(data.createdAt), handledBy: data.handledBy || null };
+    }).filter(row => !filter || row.status === filter);
+    return res.json({ reports, newCount: reports.filter(row => row.status === "new").length });
+  }));
+
+  app.patch("/cms/rust/f7-reports/:reportId", guard("moderator", async (req, res, context) => {
+    if (!ensureRustSite(context, res)) return;
+    const reportId = String(req.params.reportId || "");
+    if (!/^[A-Za-z0-9_-]{10,40}$/.test(reportId)) return res.status(400).json({ error: "invalid_report_id" });
+    const nextStatus = req.body?.status;
+    if (!validF7Statuses.has(nextStatus)) return res.status(400).json({ error: "invalid_report_status" });
+    const ref = f7Reports.doc(reportId);
+    const snapshot = await ref.get();
+    if (!snapshot.exists) return res.status(404).json({ error: "report_not_found" });
+    await ref.update({ status: nextStatus, handledBy: context.uid, handledAt: FieldValue.serverTimestamp() });
+    await auditSite(context, context.siteId || "rusty-lub-online", "rust_f7_report_status", reportId,
+      { status: nextStatus, targetSteamId: snapshot.data()?.targetSteamId });
+    return res.json({ ok: true, id: reportId, status: nextStatus });
   }));
 
   function moderationReason(req, res) {
