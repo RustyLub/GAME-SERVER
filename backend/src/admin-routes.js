@@ -911,6 +911,80 @@ export function registerAdminRoutes({
     return res.json({ page: pageRow(await page.ref.get()) });
   }));
 
+  // --- Wipe history administration ---------------------------------------
+  const wipeCollection = db.collection("rustStatsWipes");
+  const currentWipeRef = db.collection("rustStatsMeta").doc("current");
+  const wipeRow = (doc, currentWipeId) => {
+    const data = doc.data() || {};
+    return {
+      wipeId: doc.id, kind: data.kind || "map", label: cleanText(data.label || doc.id, 120),
+      startedAt: iso(data.startedAt), isCurrent: doc.id === currentWipeId,
+    };
+  };
+
+  app.get("/cms/wipes", guard("owner", async (_req, res) => {
+    const [snapshot, meta] = await Promise.all([
+      wipeCollection.orderBy("startedAt", "desc").limit(100).get(), currentWipeRef.get(),
+    ]);
+    const currentWipeId = meta.data()?.currentWipeId || null;
+    return res.json({ wipes: snapshot.docs.map((doc) => wipeRow(doc, currentWipeId)), currentWipeId });
+  }));
+
+  app.post("/cms/wipes", guard("owner", async (req, res, context) => {
+    const label = cleanText(req.body?.label || "", 120);
+    const kind = req.body?.kind;
+    if (!label || !["global", "map"].includes(kind)) return res.status(400).json({ error: "invalid_wipe" });
+    const wipeId = crypto.randomBytes(12).toString("hex");
+    const ref = wipeCollection.doc(wipeId);
+    const startedAt = Timestamp.fromMillis(Date.now());
+    await db.runTransaction(async (tx) => {
+      tx.create(ref, { wipeId, kind, label, startedAt, createdAt: FieldValue.serverTimestamp(), createdBy: context.uid });
+      tx.set(currentWipeRef, { currentWipeId: wipeId, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    });
+    await audit(context, "wipe_create", wipeId, { kind, label });
+    return res.status(201).json({ wipe: wipeRow(await ref.get(), wipeId), currentWipeId: wipeId });
+  }));
+
+  app.patch("/cms/wipes/:wipeId", guard("owner", async (req, res, context) => {
+    const wipeId = cleanText(req.params.wipeId, 48);
+    if (!/^[A-Za-z0-9_-]{6,48}$/.test(wipeId)) return res.status(400).json({ error: "invalid_wipe_id" });
+    const ref = wipeCollection.doc(wipeId);
+    const snapshot = await ref.get();
+    if (!snapshot.exists) return res.status(404).json({ error: "wipe_not_found" });
+    const update = { updatedAt: FieldValue.serverTimestamp(), updatedBy: context.uid };
+    if (req.body?.label !== undefined) {
+      const label = cleanText(req.body.label, 120);
+      if (!label) return res.status(400).json({ error: "invalid_wipe_label" });
+      update.label = label;
+    }
+    if (req.body?.kind !== undefined) {
+      if (!["global", "map"].includes(req.body.kind)) return res.status(400).json({ error: "invalid_wipe_kind" });
+      update.kind = req.body.kind;
+    }
+    if (Object.keys(update).length === 2) return res.status(400).json({ error: "empty_wipe_update" });
+    await ref.update(update);
+    const meta = await currentWipeRef.get();
+    await audit(context, "wipe_update", wipeId, { label: update.label || null, kind: update.kind || null });
+    return res.json({ wipe: wipeRow(await ref.get(), meta.data()?.currentWipeId || null) });
+  }));
+
+  app.delete("/cms/wipes/:wipeId", guard("owner", async (req, res, context) => {
+    const wipeId = cleanText(req.params.wipeId, 48);
+    if (!/^[A-Za-z0-9_-]{6,48}$/.test(wipeId)) return res.status(400).json({ error: "invalid_wipe_id" });
+    const meta = await currentWipeRef.get();
+    if (meta.data()?.currentWipeId === wipeId) return res.status(409).json({ error: "cannot_delete_current_wipe" });
+    const ref = wipeCollection.doc(wipeId);
+    const snapshot = await ref.get();
+    if (!snapshot.exists) return res.status(404).json({ error: "wipe_not_found" });
+    const players = await ref.collection("players").get();
+    for (let offset = 0; offset < players.docs.length; offset += 100) {
+      await Promise.all(players.docs.slice(offset, offset + 100).map((doc) => doc.ref.delete()));
+    }
+    await ref.delete();
+    await audit(context, "wipe_delete", wipeId, { playerRecordsDeleted: players.size });
+    return res.json({ ok: true, wipeId, playerRecordsDeleted: players.size });
+  }));
+
   // --- Promo codes -------------------------------------------------------
   const promoRow = (doc) => {
     const data = doc.data();
