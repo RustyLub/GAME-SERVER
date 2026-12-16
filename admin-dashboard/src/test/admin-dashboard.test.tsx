@@ -1,0 +1,219 @@
+import React from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { AppSidebar } from '@/components/layout/app-sidebar'
+import { PagesPage } from '@/features/pages'
+import { Users } from '@/features/users'
+import { SettingsPage } from '@/features/settings'
+import { PromosPage, WipesPage } from '@/features/rustylub'
+import { apiFetch } from '@/lib/api'
+
+const mockUseSite = vi.fn(() => ({ activeSiteId: 'site-test', setActiveSiteId: vi.fn() }))
+vi.mock('@/context/site-provider', () => ({ useSite: () => mockUseSite() }))
+vi.mock('@/lib/firebase', () => ({ auth: { currentUser: null } }))
+vi.mock('@/lib/api', () => ({
+  apiBase: 'https://api.test',
+  ApiError: class ApiError extends Error { constructor(message: string, public status: number) { super(message) } },
+  apiFetch: vi.fn(),
+}))
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ to, children, onClick, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { to: string }) =>
+    <a href={to} onClick={onClick} {...props}>{children}</a>,
+  useRouterState: ({ select }: { select: (state: { location: { pathname: string } }) => unknown }) =>
+    select({ location: { pathname: '/' } }),
+}))
+
+const api = vi.mocked(apiFetch)
+const promoSeed = { code: 'WELCOME', type: 'percent' as const, value: 10, maxUses: 100, usedCount: 1, active: true, expiresAt: null, note: 'launch' }
+const wipeSeed = [
+  { wipeId: 'current-1', label: 'Текущий вайп', kind: 'global', startedAt: '2026-12-01T00:00:00.000Z', isCurrent: true },
+  { wipeId: 'archive-1', label: 'Архивный вайп', kind: 'map', startedAt: '2026-11-15T00:00:00.000Z', isCurrent: false },
+]
+const userSeed = { uid: 'user-admin', steamId64: '76561198000000001', displayName: 'Admin target', avatarUrl: null, profileUrl: 'https://steamcommunity.com', role: 'admin', createdAt: null, lastIp: null, lastIpAt: null, banned: false, activityPoints: 100, playtimeSeconds: 3600, unrewardedPlaytimeSec: 0, ban: null }
+
+beforeEach(() => {
+  window.history.replaceState({}, '', '/admin-v2/?siteId=site-test')
+  mockUseSite.mockReturnValue({ activeSiteId: 'site-test', setActiveSiteId: vi.fn() })
+  api.mockReset()
+  window.confirm = vi.fn(() => true)
+})
+afterEach(() => cleanup())
+
+describe('Admin dashboard role navigation', () => {
+  it.each([
+    ['owner', ['Мониторинг и IP-логи', 'История вайпов', 'VIP', 'Заказы']],
+    ['admin', ['Мониторинг и IP-логи', 'Промокоды']],
+    ['moderator', ['Дашборд и аналитика', 'Пользователи и RBAC']],
+  ] as const)('shows only permitted navigation for %s', (role, visible) => {
+    render(<AppSidebar role={role} />)
+    for (const label of visible) expect(screen.getByText(label)).toBeInTheDocument()
+    if (role === 'moderator') {
+      expect(screen.queryByText('Мониторинг и IP-логи')).not.toBeInTheDocument()
+      expect(screen.queryByText('Настройки сайта и SEO')).not.toBeInTheDocument()
+      expect(screen.queryByText('История вайпов')).not.toBeInTheDocument()
+    }
+    if (role === 'admin') {
+      expect(screen.queryByText('История вайпов')).not.toBeInTheDocument()
+      expect(screen.queryByText('VIP')).not.toBeInTheDocument()
+      expect(screen.queryByText('Заказы')).not.toBeInTheDocument()
+    }
+  })
+
+  it('opens and closes the mobile navigation after selecting a route', async () => {
+    const user = userEvent.setup()
+    render(<AppSidebar role="owner" />)
+    const toggle = screen.getByRole('button', { name: 'Открыть меню' })
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await user.click(screen.getByRole('link', { name: /Мониторинг и IP-логи/ }))
+    expect(screen.getByRole('button', { name: 'Открыть меню' })).toHaveAttribute('aria-expanded', 'false')
+  })
+})
+
+describe('Pages UI', () => {
+  it('opens and closes the create-page modal and sends the expected payload', async () => {
+    const user = userEvent.setup()
+    api.mockImplementation(async (path: string, init?: { method?: string; body?: unknown }) => {
+      if (path === '/cms/pages' && init?.method === 'POST') return { page: { id: 'page-1', title: 'Rules', slug: 'rules', status: 'draft', seo: {}, sections: [], updatedAt: null } } as never
+      if (path === '/cms/pages') return { pages: [] } as never
+      return {} as never
+    })
+    render(<PagesPage />)
+    await user.click(await screen.findByRole('button', { name: /Новая страница/ }))
+    const dialog = screen.getByRole('dialog', { name: 'Создать страницу' })
+    expect(dialog).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Отмена' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Новая страница/ }))
+    await user.type(within(screen.getByRole('dialog')).getByLabelText('Название'), 'Rules')
+    await user.type(within(screen.getByRole('dialog')).getByLabelText('Slug'), 'rules')
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Создать' }))
+    await waitFor(() => expect(api).toHaveBeenCalledWith('/cms/pages', expect.objectContaining({
+      method: 'POST',
+      body: expect.objectContaining({ title: 'Rules', slug: 'rules', status: 'draft' }),
+    })))
+    expect(await screen.findByText('Rules')).toBeInTheDocument()
+  })
+})
+
+describe('Users and RBAC', () => {
+  it('prevents an Admin from changing another Admin role in the UI', async () => {
+    const user = userEvent.setup()
+    api.mockImplementation(async (path: string) => {
+      if (path.startsWith('/cms/users?')) return { users: [userSeed] } as never
+      if (path === '/cms/me') return { role: 'admin', steamId64: '76561198000000002' } as never
+      if (path === '/cms/users/user-admin') return { user: userSeed, ips: [], orders: [] } as never
+      return {} as never
+    })
+    render(<Users />)
+    await user.click(await screen.findByRole('button', { name: /Профиль/ }))
+    const roleButton = await screen.findByRole('button', { name: /Роль/ })
+    expect(roleButton).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Сохранить роль' })).not.toBeInTheDocument()
+    expect(api).not.toHaveBeenCalledWith('/cms/users/user-admin/role', expect.anything())
+  })
+})
+
+describe('Settings UI', () => {
+  it('saves changed settings and reports success', async () => {
+    const user = userEvent.setup()
+    const settings = {
+      seo: { title: 'Old title', description: '', keywords: '', ogTitle: '', ogDescription: '', ogImage: '', favicon: '' },
+      maintenanceMode: false, maintenanceMessage: 'Maintenance', webhooks: [],
+      activityPoints: { enabled: true, baseRate: 100, multiplier: 1 },
+    }
+    api.mockImplementation(async (path: string, init?: { method?: string; body?: unknown }) => {
+      if (path === '/cms/settings' && init?.method === 'PATCH') return { settings: init.body } as never
+      if (path === '/cms/settings') return { settings, apiKeys: [] } as never
+      return {} as never
+    })
+    render(<SettingsPage />)
+    const title = await screen.findByDisplayValue('Old title')
+    await user.clear(title)
+    await user.type(title, 'Rusty.Lub rules')
+    await user.click(screen.getAllByRole('button', { name: /Сохранить настройки/ })[0])
+    await waitFor(() => expect(api).toHaveBeenCalledWith('/cms/settings', expect.objectContaining({
+      method: 'PATCH',
+      body: expect.objectContaining({ seo: expect.objectContaining({ title: 'Rusty.Lub rules' }) }),
+    })))
+    expect(await screen.findByText('Настройки сохранены.')).toBeInTheDocument()
+  })
+})
+
+describe('Rusty.Lub operations', () => {
+  it('edits a promo in a modal, blocks duplicate submission, updates the list and shows success', async () => {
+    const user = userEvent.setup()
+    let currentPromo = { ...promoSeed }
+    let releasePatch!: () => void
+    const patchGate = new Promise<void>(resolve => { releasePatch = resolve })
+    api.mockImplementation(async (path: string, init?: { method?: string; body?: unknown }) => {
+      if (path === '/cms/promos' && !init?.method) return { promos: [currentPromo] } as never
+      if (path === '/cms/promos/WELCOME' && init?.method === 'PATCH') {
+        await patchGate
+        currentPromo = { ...currentPromo, ...(init.body as object), code: 'WELCOME2', value: 25, maxUses: 200 }
+        return {} as never
+      }
+      return {} as never
+    })
+    render(<PromosPage />)
+    await user.click(await screen.findByRole('button', { name: 'Изменить' }))
+    const dialog = screen.getByRole('dialog', { name: 'Редактирование промокода' })
+    await user.clear(within(dialog).getByLabelText('Код'))
+    await user.type(within(dialog).getByLabelText('Код'), 'WELCOME2')
+    await user.clear(within(dialog).getByLabelText('Размер скидки / цена'))
+    await user.type(within(dialog).getByLabelText('Размер скидки / цена'), '25')
+    await user.clear(within(dialog).getByLabelText('Лимит активаций'))
+    await user.type(within(dialog).getByLabelText('Лимит активаций'), '200')
+    const save = within(dialog).getByRole('button', { name: 'Сохранить изменения' })
+    await user.click(save)
+    expect(save).toBeDisabled()
+    releasePatch()
+    await waitFor(() => expect(api).toHaveBeenCalledWith('/cms/promos/WELCOME', expect.objectContaining({
+      method: 'PATCH',
+      body: expect.objectContaining({ code: 'WELCOME2', value: 25, maxUses: 200 }),
+    })))
+    expect(await screen.findByRole('status')).toHaveTextContent('Промокод обновлён.')
+    expect(await screen.findByText('WELCOME2')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('creates a wipe, edits an archived wipe and keeps current wipe undeletable', async () => {
+    const user = userEvent.setup()
+    let rows = [...wipeSeed]
+    api.mockImplementation(async (path: string, init?: { method?: string; body?: unknown }) => {
+      if (path === '/cms/wipes' && init?.method === 'POST') {
+        rows = [{ wipeId: 'new-1', label: (init.body as {label:string}).label, kind: 'map', startedAt: null, isCurrent: true }, ...rows.map(row => ({ ...row, isCurrent: false }))]
+        return {} as never
+      }
+      if (path === '/cms/wipes/archive-1' && init?.method === 'PATCH') {
+        rows = rows.map(row => row.wipeId === 'archive-1' ? { ...row, ...(init.body as object), label: 'Edited archive' } : row)
+        return {} as never
+      }
+      if (path === '/cms/wipes') return { wipes: rows } as never
+      return {} as never
+    })
+    render(<WipesPage />)
+    await screen.findByText('Текущий вайп')
+    await user.type(screen.getByLabelText('Название вайпа'), 'Январская карта')
+    await user.selectOptions(screen.getByLabelText('Тип вайпа'), 'map')
+    await user.click(screen.getByRole('button', { name: /Создать вайп/ }))
+    await waitFor(() => expect(api).toHaveBeenCalledWith('/cms/wipes', expect.objectContaining({
+      method: 'POST', body: { label: 'Январская карта', kind: 'map' },
+    })))
+    expect(await screen.findByText('Январская карта')).toBeInTheDocument()
+    const archiveRow = screen.getByText('Архивный вайп').closest('tr')!
+    await user.click(within(archiveRow).getByRole('button', { name: 'Изменить' }))
+    const dialog = screen.getByRole('dialog', { name: 'Изменить запись вайпа' })
+    await user.clear(within(dialog).getByLabelText('Название'))
+    await user.type(within(dialog).getByLabelText('Название'), 'Edited archive')
+    await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => expect(api).toHaveBeenCalledWith('/cms/wipes/archive-1', expect.objectContaining({
+      method: 'PATCH', body: expect.objectContaining({ label: 'Edited archive' }),
+    })))
+    expect(await screen.findByText('Edited archive')).toBeInTheDocument()
+    const currentRow = screen.getByText('Текущий вайп').closest('tr')
+    expect(within(currentRow!).getByRole('button', { name: 'Изменить' })).toBeEnabled()
+    expect(within(currentRow!).getByRole('button', { name: /trash/i })).toBeDisabled()
+  })
+})
