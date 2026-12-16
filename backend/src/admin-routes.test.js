@@ -13,8 +13,9 @@ const ADMIN = "76561198000000001";
 const PLAYER = "76561198000000002";
 const OTHER_ADMIN = "76561198000000003";
 const MODERATOR = "76561198000000004";
+const ENV_OWNER = "76561198000000005";
 
-async function setup() {
+async function setup({ extraOwnerIds = [] } = {}) {
   const db = createFakeDb();
   const calls = { updateUser: [], revoke: [], rcon: [] };
   const auth = {
@@ -38,7 +39,7 @@ async function setup() {
     app, db, auth, FieldValue, Timestamp,
     authenticatedSteamUid: async (req) => { const uid = req.headers["x-uid"]; if (!uid) throw new Error("unauthorized"); return String(uid); },
     requestFrontendOrigin: () => "https://rusty-lub.online",
-    ownerIds: new Set([OWNER]),
+    ownerIds: new Set([OWNER, ...extraOwnerIds]),
     sendRconCommand: async (command) => { calls.rcon.push(command); },
     status: { vipCheckout: false },
     ensurePublicId: (uid) => ensurePublicId(db, FieldValue, uid),
@@ -56,6 +57,22 @@ async function setup() {
   };
   return { db, calls, call, base, close: () => new Promise((resolve) => server.close(resolve)) };
 }
+
+test("configured owner SteamID64 is normalized, forced to owner and synchronized to Firestore", async () => {
+  const t = await setup({ extraOwnerIds: [` ${ENV_OWNER} `] });
+  try {
+    const response = await t.call(ENV_OWNER, "GET", "/cms/me");
+    assert.equal(response.status, 200);
+    assert.equal(response.body.role, "owner");
+    assert.equal(response.body.steamId64, ENV_OWNER);
+    const stored = (await t.db.collection("users").doc("steam_" + ENV_OWNER).get()).data();
+    assert.equal(stored.role, "owner");
+    assert.equal(stored.steamId64, ENV_OWNER);
+    const primary = await t.call(OWNER, "GET", "/cms/me");
+    assert.equal(primary.body.role, "owner");
+    assert.equal((await t.db.collection("users").doc("steam_" + OWNER).get()).data().role, "owner");
+  } finally { await t.close(); }
+});
 
 test("access: anonymous 401, player 403, admin and owner allowed", async () => {
   const t = await setup();
