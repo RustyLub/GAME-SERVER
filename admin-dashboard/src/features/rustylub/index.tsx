@@ -6,16 +6,16 @@ import { auth } from '@/lib/firebase'
 type NativeProps = { children?: React.ReactNode; className?: string }
 function Button({ children, className = '', variant = 'default', size, ...props }: NativeProps & React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'default'|'outline'|'destructive'; size?: 'sm'|'default' }) {
   const color = variant === 'outline' ? 'btn-outline-secondary' : variant === 'destructive' ? 'btn-danger' : 'btn-primary'
-  return <button className={\`btn \${color} \${size === 'sm' ? 'btn-sm' : ''} \${className}\`} {...props}>{children}</button>
+  return <button className={`btn ${color} ${size === 'sm' ? 'btn-sm' : ''} ${className}`} {...props}>{children}</button>
 }
-function Input(props: React.InputHTMLAttributes<HTMLInputElement>) { return <input {...props} className={\`form-control \${props.className || ''}\`} /> }
-function Textarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) { return <textarea {...props} className={\`form-control \${props.className || ''}\`} /> }
-function Badge({ children, variant = 'default' }: NativeProps & { variant?: 'default'|'secondary' }) { return <span className={\`badge \${variant === 'default' ? 'bg-success-lt' : 'bg-secondary-lt'}\`}>{children}</span> }
-function Card({ children, className = '' }: NativeProps) { return <div className={\`card \${className}\`}>{children}</div> }
-function CardHeader({ children, className = '' }: NativeProps) { return <div className={\`card-header \${className}\`}>{children}</div> }
+function Input(props: React.InputHTMLAttributes<HTMLInputElement>) { return <input {...props} className={`form-control ${props.className || ''}`} /> }
+function Textarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) { return <textarea {...props} className={`form-control ${props.className || ''}`} /> }
+function Badge({ children, variant = 'default' }: NativeProps & { variant?: 'default'|'secondary' }) { return <span className={`badge ${variant === 'default' ? 'bg-success-lt' : 'bg-secondary-lt'}`}>{children}</span> }
+function Card({ children, className = '' }: NativeProps) { return <div className={`card ${className}`}>{children}</div> }
+function CardHeader({ children, className = '' }: NativeProps) { return <div className={`card-header ${className}`}>{children}</div> }
 function CardTitle({ children }: NativeProps) { return <h3 className="card-title">{children}</h3> }
 function CardDescription({ children }: NativeProps) { return <div className="text-secondary small">{children}</div> }
-function CardContent({ children, className = '' }: NativeProps) { return <div className={\`card-body \${className}\`}>{children}</div> }
+function CardContent({ children, className = '' }: NativeProps) { return <div className={`card-body ${className}`}>{children}</div> }
 function Table({ children }: NativeProps) { return <div className="table-responsive"><table className="table table-vcenter card-table">{children}</table></div> }
 function TableHeader({ children }: NativeProps) { return <thead>{children}</thead> }
 function TableBody({ children }: NativeProps) { return <tbody>{children}</tbody> }
