@@ -194,5 +194,5 @@ export function normalizeRustBanList(value) {
     bans.push({ index: Number(indexMatch?.[1] || bans.length + 1), steamId64, nickname, reason,
       expiresAt, permanent: permanent || !expiresAt });
   }
-  return bans.filter((row, index, all) => all.findIndex(item => item.steamId64 === row.steamId64) === index);
+  return bans.filter((row, index, all) => all.findIndex(item => item.steamId64 === row.steamId64) === index)\n    .filter(row => row.permanent || !row.expiresAt || Date.parse(row.expiresAt) > Date.now());
 }
