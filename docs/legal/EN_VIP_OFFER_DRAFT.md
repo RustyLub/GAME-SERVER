@@ -3,7 +3,7 @@
 **STATUS: DRAFT ONLY. DO NOT PUBLISH OR ACCEPT PAYMENTS UNTIL SELLER DETAILS, ACCEPTANCE FLOW, RECEIPT DELIVERY AND LEGAL REVIEW ARE COMPLETE.**
 
 Draft date: 15 December 2026  
-Version: 0.2
+Version: 0.3
 
 ## 1. Provider
 
@@ -17,14 +17,14 @@ Rusty.Lub is a project name and does not identify the legal provider. Do not pub
 
 ## 2. Service
 
-The provider offers a one-time digital service: a 7-day VIP Queue Pass for the Rusty.Lub EU Medium Rust server. The pass enables the standard Rust queue-skip permission for the relevant Steam account. It does not include in-game items, resources, increased gathering rates, administrator privileges, immunity from moderation or a guaranteed free server slot.
+The provider offers a one-time digital service: a 10-day VIP Queue Pass for the Rusty.Lub EU Medium Rust server. The pass enables the standard Rust queue-skip permission for the relevant Steam account. It does not include in-game items, resources, increased gathering rates, administrator privileges, immunity from moderation or a guaranteed free server slot.
 
 Server: Rusty.Lub EU Medium  
 Connection address: 202.36.95.233:26536
 
 ## 3. Duration and start
 
-The pass lasts 7 calendar days. The period starts after the payment provider confirms payment and the server permission is actually granted. The grant and expiry times are recorded by the server system. If the permission is not granted due to a technical issue, the customer may contact support; remedies and refunds are determined by applicable law and this offer.
+The pass lasts 10 calendar days. The period starts after the payment provider confirms payment and the server permission is actually granted. The grant and expiry times are recorded by the server system. If the permission is not granted due to a technical issue, the customer may contact support; remedies and refunds are determined by applicable law and this offer.
 
 ## 4. Price and payment
 
@@ -36,7 +36,7 @@ Before publication, confirm the actual payment route, the party receiving funds,
 
 ## 5. Contract formation and acceptance
 
-**[Not implemented: specify the exact acceptance moment and add a separate, initially unchecked checkbox: “I accept the VIP Queue Pass Public Offer, version X”. The backend must record the offer version, timestamp, Steam account identifier and order ID when the order is created.]**
+The current checkout has a separate, initially unchecked checkbox linking to the store section of the website terms. When an order is created, the backend records version `store-terms-2026-12-16-v1`, server-side acceptance time, acceptance method, Steam UID and order ID. This is technical evidence of acceptance of the current store terms; it **does not replace publication and acceptance of a complete separate public offer**. Checkout remains disabled until provider details are verified and the approved offer is published.
 
 The customer must be able to open and save the offer before accepting it. Acceptance of this offer must not be combined with consent to personal-data processing or public dissemination.
 
@@ -68,7 +68,7 @@ Disputes are handled under applicable Russian law. Contract terms do not limit m
 
 ## 11. Version and effective date
 
-Version: 0.2 — draft only.  
+Version: 0.3 — draft only.  
 Effective date: **[after approval]**.  
 Permanent URL: **[URL after publication]**.
 
