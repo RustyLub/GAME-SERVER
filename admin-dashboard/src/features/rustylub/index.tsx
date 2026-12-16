@@ -162,3 +162,38 @@ export function OrdersPage() {
     </Card>
   </PageFrame>
 }
+
+
+type ServerStatus = { online: boolean | null; available?: boolean; players?: number; maxPlayers?: number }
+export function ServerPage() {
+  const [status,setStatus]=useState<ServerStatus|null>(null)
+  const [error,setError]=useState('')
+  const load=useCallback(async()=>{setError('');try{setStatus(await apiFetch<ServerStatus>('/public/server-status'))}catch(e){setError(e instanceof Error?e.message:'Статус сервера недоступен')}},[])
+  useEffect(()=>{void load()},[load])
+  const online=status?.online===true
+  return <PageFrame title='Сервер' description='Текущее состояние игрового сервера из backend status cache.' refresh={()=>void load()}>
+    <ErrorText value={error}/>
+    <div className='grid gap-4 sm:grid-cols-2'>
+      <Card><CardHeader><CardTitle>Состояние</CardTitle><CardDescription>Последнее доступное состояние сервера.</CardDescription></CardHeader><CardContent><div className='flex items-center gap-3'><span className={'size-3 rounded-full '+(online?'bg-emerald-500':status?.online===false?'bg-destructive':'bg-muted-foreground/40')}/><span className='text-xl font-semibold'>{online?'В сети':status?.online===false?'Не в сети':'Нет данных'}</span></div></CardContent></Card>
+      <Card><CardHeader><CardTitle>Игроки онлайн</CardTitle><CardDescription>Текущее количество подключённых игроков.</CardDescription></CardHeader><CardContent><div className='text-3xl font-bold tabular-nums'>{typeof status?.players==='number'&&typeof status?.maxPlayers==='number'?status.players+' / '+status.maxPlayers:'—'}</div></CardContent></Card>
+    </div>
+    <p className='text-xs text-muted-foreground'>Это мониторинг статуса. Перезапуск, RCON-команды и изменение настроек сервера здесь не включены.</p>
+  </PageFrame>
+}
+
+type WipeRow={wipeId:string;kind:'global'|'map'|string;label:string;startedAt:string|null}
+export function WipesPage() {
+  const [rows,setRows]=useState<WipeRow[]>([])
+  const [error,setError]=useState('')
+  const load=useCallback(async()=>{setError('');try{setRows((await apiFetch<{wipes:WipeRow[]}>('/public/player-stats/wipes')).wipes)}catch(e){setError(e instanceof ApiError&&e.status===403?'История вайпов доступна только владельцу проекта.':e instanceof Error?e.message:'Не удалось загрузить историю вайпов')}},[])
+  useEffect(()=>{void load()},[load])
+  return <PageFrame title='История вайпов' description='История глобальных и обычных вайпов из статистики Rust.' refresh={()=>void load()}>
+    <ErrorText value={error}/>
+    <Card><CardHeader><CardTitle>Последние вайпы</CardTitle><CardDescription>Сохранённые периоды статистики. Текущий период не показывается в архиве.</CardDescription></CardHeader>
+      <CardContent><div className='overflow-x-auto'><Table><TableHeader><TableRow><TableHead>Название</TableHead><TableHead>Тип</TableHead><TableHead>Дата начала</TableHead><TableHead>ID</TableHead></TableRow></TableHeader>
+        <TableBody>{rows.map(row=><TableRow key={row.wipeId}><TableCell className='font-medium'>{row.label}</TableCell><TableCell><Badge variant={row.kind==='global'?'default':'secondary'}>{row.kind==='global'?'Глобальный':'Карта'}</Badge></TableCell><TableCell>{date(row.startedAt)}</TableCell><TableCell className='font-mono text-xs'>{row.wipeId}</TableCell></TableRow>)}
+        {!rows.length&&<TableRow><TableCell colSpan={4} className='py-8 text-center text-muted-foreground'>Архив вайпов пуст.</TableCell></TableRow>}</TableBody></Table></div>
+      </CardContent>
+    </Card>
+  </PageFrame>
+}
