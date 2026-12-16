@@ -43,6 +43,8 @@ function dateLabel(value?: string | null) {
 
 function PrivateLogsPage() {
   const [autoRefresh, setAutoRefresh] = useState(true)
+  const [notice, setNotice] = useState('')
+  const [actionError, setActionError] = useState('')
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
   const [onlyMatches, setOnlyMatches] = useState(false)
@@ -72,13 +74,34 @@ function PrivateLogsPage() {
   }
   const block = useMutation({
     mutationFn: (ip: string) => apiFetch('/cms/security/block-ip', { method: 'POST', body: { ip, reason: 'Blocked from visitor monitoring' } }),
-    onSuccess: refresh,
+    onSuccess: async () => {
+      setActionError('')
+      setNotice('IP-адрес заблокирован. Следующие запросы с него будут получать HTTP 403.')
+      await refresh()
+    },
+    onError: (error) => { setNotice(''); setActionError(error instanceof Error ? error.message : 'Не удалось заблокировать IP') },
   })
   const unblock = useMutation({
     mutationFn: (ip: string) => apiFetch('/cms/security/block-ip/' + encodeURIComponent(ip), { method: 'DELETE' }),
-    onSuccess: async () => { setUnblockIp(''); await refresh() },
+    onSuccess: async () => {
+      setActionError('')
+      setNotice('Блокировка IP снята.')
+      setUnblockIp('')
+      await refresh()
+    },
+    onError: (error) => { setNotice(''); setActionError(error instanceof Error ? error.message : 'Не удалось разблокировать IP') },
   })
-  const copyIp = (ip: string) => { void navigator.clipboard?.writeText(ip) }
+  const copyIp = async (ip: string) => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Буфер обмена недоступен в этом браузере')
+      await navigator.clipboard.writeText(ip)
+      setActionError('')
+      setNotice('IP-адрес скопирован.')
+    } catch (error) {
+      setNotice('')
+      setActionError(error instanceof Error ? error.message : 'Не удалось скопировать IP')
+    }
+  }
   const runSearch = (event: FormEvent) => { event.preventDefault(); setPage(1); setQuery(search.trim()) }
 
   return (
@@ -101,6 +124,9 @@ function PrivateLogsPage() {
           </div>
         </div>
       </div>
+
+      {actionError && <div className="alert alert-danger" role="alert">{actionError}</div>}
+      {notice && <div className="alert alert-success" role="status">{notice}</div>}
 
       <section className="card mb-4">
         <div className="card-header">
@@ -148,7 +174,7 @@ function PrivateLogsPage() {
                   <td><button className="btn btn-link btn-sm p-0" onClick={() => copyIp(entry.ip)}>{entry.ip} <i className="ti ti-copy" /></button><div className="text-secondary small">{entry.country || '—'}</div>{(entry.ipMatchCount || 0) > 1 && <span className="badge bg-orange-lt mt-1">Совпадение: {entry.ipMatchCount} SteamID</span>}</td>
                   <td><div className="text-break">{entry.path || '—'}</div>{entry.restrictedAttempt && <span className="badge bg-red-lt mt-1">Закрытый раздел</span>}</td>
                   <td>{[entry.device, entry.os, entry.browser].filter(Boolean).join(' · ') || '—'}</td>
-                  <td><button className="btn btn-sm btn-outline-danger" onClick={() => { if (window.confirm('Заблокировать IP ' + entry.ip + '?')) block.mutate(entry.ip) }} disabled={block.isPending}>Заблокировать IP</button></td>
+                  <td><button className="btn btn-sm btn-outline-danger" onClick={() => { if (window.confirm('Заблокировать IP ' + entry.ip + '?')) block.mutate(entry.ip) }} disabled={block.isPending || unblock.isPending}>{block.isPending ? 'Блокировка…' : 'Заблокировать IP'}</button></td>
                 </tr>
               ))}
               {!logs.isLoading && !logs.data?.entries?.length && <tr><td colSpan={6} className="text-center text-secondary py-4">Записи не найдены</td></tr>}
@@ -167,7 +193,7 @@ function PrivateLogsPage() {
         <div className="card-body">
           <form className="d-flex gap-2" onSubmit={(event) => { event.preventDefault(); if (unblockIp.trim()) unblock.mutate(unblockIp.trim()) }}>
             <input className="form-control" value={unblockIp} onChange={(event) => setUnblockIp(event.target.value)} placeholder="IPv4 или IPv6" />
-            <button className="btn btn-outline-warning" type="submit" disabled={unblock.isPending || !unblockIp.trim()}>Разблокировать</button>
+            <button className="btn btn-outline-warning" type="submit" disabled={unblock.isPending || block.isPending || !unblockIp.trim()}>{unblock.isPending ? 'Разблокировка…' : 'Разблокировать'}</button>
           </form>
         </div>
       </section>
