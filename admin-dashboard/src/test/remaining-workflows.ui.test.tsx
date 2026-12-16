@@ -101,7 +101,7 @@ describe('Page builder remaining workflows', () => {
     const history = screen.getByRole('dialog', { name: 'История версий' })
     await user.click(within(history).getByRole('button', { name: 'Откатить' }))
     await waitFor(() => expect(api).toHaveBeenCalledWith('/cms/pages/page-1/rollback/v1', { method: 'POST', body: {} }))
-    expect(await screen.findByText('Restored Rules')).toBeInTheDocument()
+    expect(await screen.findAllByText('Restored Rules')).toHaveLength(2)
 
     window.confirm = vi.fn(() => true)
     const safeRow = screen.getByText('Safe HTML').closest<HTMLElement>('.card-sm')!
@@ -244,7 +244,7 @@ const { container } = render(<SiteManager role="owner" />)
     await user.click(dropdown)
     await user.click(within(screen.getByText('Secondary').closest<HTMLElement>('.dropdown-item')!).getByRole('button', { name: /Secondary/ }))
     expect(state.setActiveSiteId).toHaveBeenCalledWith('site-b')
-    await user.click(screen.getByRole('button', { name: /Main/ }))
+    await user.click(dropdown)
     const updatedItem = screen.getByText('Secondary').closest<HTMLElement>('.dropdown-item')!
     await user.click(within(updatedItem).getByRole('button', { name: 'Откл.' }))
     await waitFor(() => expect(api).toHaveBeenCalledWith('/cms/sites/site-b', { method: 'PATCH', body: { status: 'inactive' } }))
