@@ -374,6 +374,8 @@ export function registerAdminRoutes({
       customerReplies: Array.isArray(data.customerReplies) ? data.customerReplies.slice(-50) : [],
     };
   };
+  const auditOrder = (context, action, orderId, details = {}) =>
+    context.siteId ? auditSite(context, context.siteId, action, orderId, details) : audit(context, action, orderId, details);
   app.get("/cms/orders", guard("moderator", async (req, res) => {
     const limit = Math.max(1, Math.min(100, Number.parseInt(String(req.query.limit || "100"), 10) || 100));
     const snapshot = await db.collection("orders").orderBy("createdAt", "desc").limit(limit).get();
@@ -442,7 +444,7 @@ export function registerAdminRoutes({
       const current = Array.isArray(snapshot.data()?.customerReplies) ? snapshot.data().customerReplies : [];
       await orderRef.update({ customerReplies: [...current.slice(-49), item], updatedAt: FieldValue.serverTimestamp() });
     }
-    await audit(context, type === "public" ? "order_public_reply" : "order_internal_note", req.params.orderId, { type });
+    await auditOrder(context, type === "public" ? "order_public_reply" : "order_internal_note", req.params.orderId, { type });
     return res.status(201).json({ ok: true, type });
   }));
   app.patch("/cms/orders/:orderId", guard("admin", async (req, res, context) => {
@@ -453,7 +455,7 @@ export function registerAdminRoutes({
     const body = req.body || {};
     const update = { updatedAt: FieldValue.serverTimestamp() };
     if (body.status !== undefined) {
-      if (!["pending", "paid", "cancelled", "refunded", "expired"].includes(body.status)) return res.status(400).json({ error: "invalid_order_status" });
+      if (!["pending", "paid", "canceled", "cancelled", "refunded", "expired"].includes(body.status)) return res.status(400).json({ error: "invalid_order_status" });
       if (body.status === "refunded" && snapshot.data()?.status !== "paid") return res.status(409).json({ error: "only_paid_orders_can_be_marked_refunded" });
       update.status = body.status;
       update.statusUpdatedBy = context.uid;
@@ -487,7 +489,7 @@ export function registerAdminRoutes({
     if (Object.keys(update).length === 1) return res.status(400).json({ error: "empty_order_update" });
     await orderRef.update(update);
     const actions = Object.keys(body).filter((key) => ["status", "fulfillmentStatus", "retryDelivery"].includes(key));
-    await audit(context, body.retryDelivery === true ? "order_delivery_retry" : "order_update", req.params.orderId, { actions, status: body.status || null, fulfillmentStatus: body.fulfillmentStatus || null });
+    await auditOrder(context, body.retryDelivery === true ? "order_delivery_retry" : "order_update", req.params.orderId, { actions, status: body.status || null, fulfillmentStatus: body.fulfillmentStatus || null });
     return res.json({ ok: true, order: orderRow(await orderRef.get()), retryQueued: body.retryDelivery === true });
   }));
 
