@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const getIdToken = vi.fn(async () => 'firebase-test-token')
-const authStateReady = vi.fn(async () => undefined)
+const { getIdToken, authStateReady } = vi.hoisted(() => ({
+  getIdToken: vi.fn(async () => 'firebase-test-token'),
+  authStateReady: vi.fn(async () => undefined),
+}))
 vi.mock('@/lib/firebase', () => ({
   auth: { authStateReady, currentUser: { getIdToken } },
 }))
