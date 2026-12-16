@@ -984,9 +984,11 @@ app.get("/admin/users", async (req, res) => {
       const entitlement = entitlementDoc.data() || {};
       const current = entitlementByUser.get(entitlement.userId);
       const expiry = entitlement.permanent === true ? Number.MAX_SAFE_INTEGER : (entitlement.expiresAt?.toMillis?.() || 0);
-      if (!current || expiry > current.expiry) {
+      const priority = ({ active: 5, grant_pending: 4, revoke_pending: 3, expired: 2, revoked: 1 })[entitlement.status] || 0;
+      if (!current || priority > current.priority || (priority === current.priority && expiry > current.expiry)) {
         entitlementByUser.set(entitlement.userId, {
           status: entitlement.status || "unknown",
+          priority,
           expiresAt: entitlement.expiresAt?.toDate?.()?.toISOString?.() || null,
           permanent: entitlement.permanent === true,
           vipActive: entitlement.status === "active" && (entitlement.permanent === true || (entitlement.expiresAt?.toMillis?.() || 0) > Date.now()),
