@@ -1047,7 +1047,13 @@ export function registerAdminRoutes({
       const previous = removedAt.get(event.steamId64);
       if (!previous || new Date(event.at || 0) > new Date(previous)) removedAt.set(event.steamId64, event.at);
     }
+    const actorIds = [...new Set(snapshot.docs.map(doc => doc.data().actor).filter(Boolean))];
+    const actorNames = new Map(await Promise.all(actorIds.map(async uid => {
+      const user = await db.collection("users").doc(uid).get().catch(() => null);
+      return [uid, user?.data()?.displayName || uid.replace(/^steam_/, "")];
+    })));
     for (const event of events) {
+      event.administrator = actorNames.get(event.administrator) || event.administrator;
       const removed = removedAt.get(event.steamId64);
       if ((event.kind === "ban" || event.kind === "mute") && removed &&
           new Date(removed) > new Date(event.at || 0)) event.status = "removed";
