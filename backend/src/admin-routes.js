@@ -437,6 +437,7 @@ export function registerAdminRoutes({
   app.post("/cms/pages", guard("admin", async (req, res, context) => {
     const siteId = requirePageSite(context, res);
     if (!siteId) return;
+    await ensurePrimaryPages(siteId);
     const slug = pageSlug(req.body?.slug);
     const title = cleanText(req.body?.title || "", 160);
     const pageStatus = req.body?.status === "published" ? "published" : req.body?.status === "draft" || req.body?.status === undefined ? "draft" : null;
@@ -776,6 +777,7 @@ export function registerAdminRoutes({
     if (!siteId) return res.status(404).json({ error: "site_not_found" });
     const site = await db.collection("cmsSites").doc(siteId).get();
     if (!site.exists || site.data()?.status !== "active") return res.status(404).json({ error: "site_not_found" });
+    await ensurePrimaryPages(siteId);
     const slug = req.params.slug === "home" ? "/" : pageSlug(decodeURIComponent(req.params.slug));
     const match = await pageCollection(siteId).where("slug", "==", slug).where("status", "==", "published").limit(1).get();
     if (match.empty) return res.status(404).json({ error: "published_page_not_found" });
