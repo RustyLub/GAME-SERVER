@@ -19,7 +19,7 @@ export const pageMeta: Record<string, { title: string; description: string }> = 
   "/support": { title: "Поддержка — Rusty.Lub", description: "Ответы на вопросы и способы связаться с командой Rusty.Lub." },
   "/privacy": { title: "Политика конфиденциальности — Rusty.Lub", description: "Информация об обработке данных на сайте Rusty.Lub." },
   "/cookies": { title: "Политика cookies — Rusty.Lub", description: "Какие технические cookies использует сайт Rusty.Lub и зачем." },
-  "/terms": { title: "Условия использования — Rusty.Lub", description: "Условия использования сайта и сервисов Rusty.Lub." },
+  "/terms": { title: "Пользовательское соглашение — Rusty.Lub", description: "Пользовательское соглашение сайта Rusty.Lub, условия покупок и возвратов." },
   "/account": { title: "Личный кабинет — Rusty.Lub", description: "Вход через Steam и профиль игрока Rusty.Lub." },
   "/link": { title: "Привязка аккаунтов — Rusty.Lub", description: "Связь игровых и community-аккаунтов Rusty.Lub." },
   "/leaderboards": { title: "Статистика игроков — Rusty.Lub", description: "Рейтинг игроков Rusty.Lub EU Medium за текущий вайп, прошлые вайпы и всё время." },
@@ -197,7 +197,7 @@ export function CookiesPage() {
 }
 export function TermsPage() {
  return <section className="content-section page-section">
-  <PageTitle title={"Условия использования"} subtitle="Сайт, учётная запись, покупки и возврат." />
+  <PageTitle title={"Пользовательское соглашение"} subtitle="Сайт, учётная запись, покупки и возврат." />
   <Terms lang="ru" />
  </section>;
 }
