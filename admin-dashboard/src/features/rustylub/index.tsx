@@ -288,7 +288,7 @@ const formatSession = (seconds: number) => {
 }
 const formatWipeTime = (value: string | number | null) => {
   if (value == null || value === '') return '—'
-  const numeric = typeof value === 'number' ? value : /^\\d+(?:\\.\\d+)?$/.test(value) ? Number(value) : NaN
+  const numeric = typeof value === 'number' ? value : /^\d+(?:\\.\d+)?$/.test(value) ? Number(value) : NaN
   const parsed = Number.isFinite(numeric) ? new Date(numeric < 10_000_000_000 ? numeric * 1000 : numeric) : new Date(value)
   return Number.isNaN(parsed.getTime()) ? '—' : parsed.toLocaleString('ru-RU')
 }
@@ -449,7 +449,7 @@ export function ServerPage() {
                   <div className='fw-semibold text-break'>{player.displayName}</div>
                   <div className='d-flex flex-wrap align-items-center gap-2 small'>
                     <span className='font-monospace text-secondary'>{player.steamId64}</span>
-                    <button type='button' className='btn btn-sm btn-ghost-secondary p-1' aria-label={'Копировать SteamID ' + player.steamId64} onClick={() => void copyValue(player.steamId64, 'SteamID')}><icon className='d-none'/><span aria-hidden='true'>⧉</span></button>
+                    <button type='button' className='btn btn-sm btn-ghost-secondary p-1' aria-label={'Копировать SteamID ' + player.steamId64} onClick={() => void copyValue(player.steamId64, 'SteamID')}><span aria-hidden='true'>⧉</span></button>
                     <a href={'https://steamcommunity.com/profiles/' + encodeURIComponent(player.steamId64)} target='_blank' rel='noreferrer' className='link-secondary'>Steam</a>
                   </div>
                 </td>
