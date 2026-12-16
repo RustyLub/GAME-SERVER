@@ -135,11 +135,24 @@ test("Carbon bridge leases a paid grant, acknowledges it, syncs active records a
   clock = expiry + 1;
   const [expire] = await bridge.claimJobs();
   assert.equal(expire.type, "expire");
+  const failed = await bridge.acknowledgeJob({
+    type: "expire", id: expire.id, leaseToken: expire.leaseToken, success: false,
+    message: "Rust server unavailable",
+  });
+  assert.deepEqual(failed, { ok: true, status: "retry_pending" });
+  assert.equal(store.get("entitlements/steam_" + steamId64).status, "revoke_pending");
+  assert.equal(store.has("adminAudit/vip-expiry-" + expire.id), false);
+
+  clock += 5 * 60 * 1000;
+  const [retry] = await bridge.claimJobs();
+  assert.equal(retry.type, "expire");
   const expired = await bridge.acknowledgeJob({
-    type: "expire", id: expire.id, leaseToken: expire.leaseToken, success: true,
+    type: "expire", id: retry.id, leaseToken: retry.leaseToken, success: true,
   });
   assert.deepEqual(expired, { ok: true, status: "expired" });
   assert.equal(store.get("entitlements/steam_" + steamId64).status, "expired");
+  assert.equal(store.has("adminAudit/vip-expiry-" + expire.id), true);
+  assert.equal(store.get("adminAudit/vip-expiry-" + expire.id).action, "vip_auto_expired");
   assert.equal((await bridge.listActive()).length, 0);
 });
 
