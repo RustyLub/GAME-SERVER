@@ -4,6 +4,7 @@ import { auth } from "./lib/firebase";
 import { SITE_CONFIG, isNoindexRoute } from "./config/site";
 import { WipeBanner } from "./components/Server";
 import { SiteBanner } from "./components/SiteNews";
+import { CmsPageFallback } from "./components/CmsPage";
 import {
   HomePage, ServersPage, CommunityPage, ServerDetailsPage, WipesPage, RulesPage, SupportPage, PrivacyPage, CookiesPage, TermsPage,
   AccountPage, LinkPage, LeaderboardsPage, StorePage, NotFoundPage, pageMeta,
@@ -149,7 +150,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
       </div>
       <button className="mobile-menu" type="button" onClick={() => setMenuOpen(!menuOpen)} aria-label={menuOpen ? (isEnglish ? "Close menu" : "Закрыть меню") : (isEnglish ? "Open menu" : "Открыть меню")} aria-expanded={menuOpen} aria-controls="primary-navigation">{menuOpen ? "✕" : "☰"}</button>
     </header>
-    <main id="main-content">{activePage || (isEnglish ? <NotFoundPageEn /> : <NotFoundPage />)}</main>
+    <main id="main-content"><CmsPageFallback path={routePath} existingPage={activePage || (isEnglish ? <NotFoundPageEn /> : <NotFoundPage />)} isEnglish={isEnglish} /></main>
     <footer className="footer">
       <p>© 2026 Rusty.Lub. {isEnglish ? "An unofficial project, not affiliated with Facepunch Studios." : "Неофициальный проект, не связан с Facepunch Studios."}</p>
       <nav aria-label={isEnglish ? "Footer" : "Нижнее меню"}>
