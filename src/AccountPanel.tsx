@@ -5,7 +5,7 @@ import { collection, getDocs, limit, orderBy, query, where } from "firebase/fire
 import { auth, db } from "./lib/firebase";
 import RustoriaProfile from "./components/RustoriaProfile";
 
-type SteamProfile = { displayName?: string; steamId?: string; publicId?: string; avatarUrl?: string; discordId?: string; discordUsername?: string; discordAvatarUrl?: string; discordGuildJoinStatus?: string };
+type SteamProfile = { displayName?: string; steamId?: string; publicId?: string; cmsAccess?: boolean; avatarUrl?: string; discordId?: string; discordUsername?: string; discordAvatarUrl?: string; discordGuildJoinStatus?: string };
 type OrderRow = {
   id: string; status?: string; amount?: number; currency?: string; product?: string; boostAmount?: number; boostStatus?: string; boostProgress?: number | null;
   createdAt?: { toDate?: () => Date };
@@ -178,6 +178,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
       setProfile({
         displayName: typeof data.displayName === "string" && data.displayName !== "Steam Player" ? data.displayName : (user.displayName && user.displayName !== "Steam Player" ? user.displayName : t("Игрок Steam", "Steam player")),
         steamId: typeof data.steamId64 === "string" ? data.steamId64 : data.steamId,
+        cmsAccess: (data as { cmsAccess?: unknown }).cmsAccess === true,
         publicId: typeof (data as { publicId?: unknown }).publicId === "string" ? (data as { publicId: string }).publicId : undefined,
         avatarUrl: typeof data.avatarUrl === "string" ? data.avatarUrl : undefined,
         discordId: typeof data.discordId === "string" ? data.discordId : undefined,

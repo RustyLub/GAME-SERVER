@@ -3,7 +3,7 @@ const servers = [
 ] as const;
 
 export const NOINDEX_ROUTES = [
-  "/account", "/link", "/leaderboards", "/store", "/admin",
+  "/account", "/link", "/leaderboards", "/store",
   "/en/account", "/en/link", "/en/leaderboards", "/en/store",
 ] as const;
 

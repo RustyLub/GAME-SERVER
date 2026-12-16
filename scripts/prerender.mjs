@@ -20,7 +20,7 @@ const serverEntry = pathToFileURL(path.join(root, "dist-ssr", "entry-server.js")
 const { render, serverRoutes } = await import(serverEntry);
 const routes = [
   "/", "/servers", "/wipes", "/rules", "/support", "/privacy", "/cookies", "/terms",
-  "/account", "/link", "/leaderboards", "/store", "/admin",
+  "/account", "/link", "/leaderboards", "/store",
   "/en", "/en/servers", "/en/wipes", "/en/rules", "/en/support", "/en/privacy", "/en/cookies",
   "/en/terms", "/en/account", "/en/link", "/en/leaderboards", "/en/store",
   ...serverRoutes,

@@ -716,7 +716,10 @@ app.get("/auth/steam/profile", async (req, res) => {
       }
       snapshot = await profileRef.get();
     }
-    return res.status(200).json({ ...snapshot.data(), role: isOwnerUid(uid) ? "owner" : "player", isOwner: isOwnerUid(uid) });
+    const steamIdOfUser = uid.slice("steam_".length);
+    const cmsAccess = CMS_OWNER_IDS.has(steamIdOfUser) || snapshot.data()?.role === "admin";
+    const { role: _storedRole, ...profileData } = snapshot.data();
+    return res.status(200).json({ ...profileData, role: isOwnerUid(uid) ? "owner" : "player", isOwner: isOwnerUid(uid), cmsAccess });
   } catch (error) {
     return res.status(error?.message === "banned" ? 403 : 401).json({ error: error?.message === "banned" ? "banned" : "unauthorized" });
   }

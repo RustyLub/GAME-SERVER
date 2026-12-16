@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "./lib/firebase";
 import { SITE_CONFIG, isNoindexRoute } from "./config/site";
@@ -31,8 +31,6 @@ const enNav: readonly NavEntry[] = [
   { label: "Players", items: [["/rules", "Rules"], ["/link", "Link Accounts"]] },
   { label: "Support", items: [["/support", "Support"]] },
 ];
-const AdminPage = lazy(() => import("./pages/AdminPage"));
-
 function App({ initialPath }: { initialPath?: string } = {}) {
   const getPath = () => initialPath ?? (typeof window !== "undefined" ? window.location.pathname.replace(/\/$/, "") || "/" : "/");
   const [path, setPath] = useState(getPath);
@@ -106,7 +104,6 @@ function App({ initialPath }: { initialPath?: string } = {}) {
     "/rules": <RulesPage />, "/support": <SupportPage />, "/privacy": <PrivacyPage />, "/cookies": <CookiesPage />,
     "/terms": <TermsPage />, "/account": <AccountPage />, "/link": <LinkPage />,
     "/leaderboards": <LeaderboardsPage />, "/store": <StorePage />,
-    "/admin": <Suspense fallback={<section className="admin-page"><h1>Админ-панель</h1><p className="admin-note">Загрузка…</p></section>}><AdminPage /></Suspense>,
   };
   const enPages: Record<string, ReactNode> = {
     "/": <HomePageEn />, "/servers": <ServersPageEn />, "/community": <CommunityPageEn />, "/wipes": <WipesPageEn />,
