@@ -49,6 +49,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   const [message, setMessage] = useState("");
   const [promoInput, setPromoInput] = useState("");
   const [promo, setPromo] = useState<{ code: string; price: number } | null>(null);
+  const [vipTermsAccepted, setVipTermsAccepted] = useState(false);
   const [publicStatsConsent, setPublicStatsConsent] = useState<boolean | null>(null);
   const [publicStatsCategories, setPublicStatsCategories] = useState<string[]>([]);
   const [publicStatsCategoriesDirty, setPublicStatsCategoriesDirty] = useState(false);
@@ -368,6 +369,10 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
 
   async function purchaseVip() {
     setMessage(""); setError("");
+    if (!vipTermsAccepted) {
+      setError(t("Перед оформлением нужно принять условия покупки VIP Queue Pass.", "Please accept the VIP Queue Pass purchase terms before checkout."));
+      return;
+    }
     if (!vipConfig?.enabled) {
       setMessage(t("Оплата пока недоступна: мы подключаем платёжную систему. Покупка откроется в ближайшее время, деньги сейчас не списываются.", "Payment is not available yet: we are connecting the payment system. Purchases will open soon, and nothing is charged now."));
       return;
@@ -382,7 +387,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
       const response = await fetch(apiBase + "/payments/orders", {
         method: "POST", credentials: "include",
         headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-        body: JSON.stringify({ requestId: window.crypto.randomUUID(), ...(promo ? { promoCode: promo.code } : {}) }),
+        body: JSON.stringify({ requestId: window.crypto.randomUUID(), termsVersion: "store-terms-2026-12-16-v1", ...(promo ? { promoCode: promo.code } : {}) }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || typeof payload.redirectUrl !== "string") {
@@ -440,12 +445,14 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
             ? <p className="store-checkout-status">{t("Статус VIP Queue Pass:", "VIP Queue Pass status:")} {statusLabel(vipEntitlement.status, en)}{vipEntitlement.expiresAt ? " · " + new Date(vipEntitlement.expiresAt).toLocaleString(en ? "en-GB" : "ru-RU") : ""}</p>
             : <p className="store-checkout-copy">{t("Для оформления покупки войди через Steam.", "Sign in through Steam to complete your purchase.")}</p>}
       <div className="store-promo"><input type="text" value={promoInput} onChange={(event) => { setPromoInput(event.target.value); setPromo(null); }} placeholder={t("Промокод", "Promo code")} maxLength={32} aria-label={t("Промокод", "Promo code")} /><button className="btn btn-ghost" type="button" onClick={applyPromo}>{t("Применить", "Apply")}</button></div>
-      {!vipEntitlement?.permanent && <button className="btn btn-red store-buy-button" type="button" onClick={purchaseVip} disabled={busy}>{vipEntitlement?.status === "active" ? t("ПРОДЛИТЬ НА 10 ДНЕЙ · ", "RENEW FOR 10 DAYS · ") : t("КУПИТЬ ЗА ", "BUY FOR ")}{promo?.price ?? vipConfig?.price ?? VIP_PRICE_RUB} ₽</button>}
+      {!vipEntitlement?.permanent && <label className="store-terms-acceptance"><input type="checkbox" checked={vipTermsAccepted} onChange={(event) => setVipTermsAccepted(event.target.checked)} /><span>{t("Принимаю", "I accept")} <a href="/terms#store" target="_blank" rel="noreferrer">{t("условия покупки VIP Queue Pass", "the VIP Queue Pass purchase terms")}</a>.</span></label>}
+      {!vipEntitlement?.permanent && <button className="btn btn-red store-buy-button" type="button" onClick={purchaseVip} disabled={busy || !vipTermsAccepted}>{vipEntitlement?.status === "active" ? t("ПРОДЛИТЬ НА 10 ДНЕЙ · ", "RENEW FOR 10 DAYS · ") : t("КУПИТЬ ЗА ", "BUY FOR ")}{promo?.price ?? vipConfig?.price ?? VIP_PRICE_RUB} ₽</button>}
       {orders.length > 0 && <div className="store-order-history"><small>{t("ПОСЛЕДНИЕ ЗАКАЗЫ", "RECENT ORDERS")}</small>{orders.slice(0,3).map((order) => <div className="account-order" key={order.id}><span>#{order.id.slice(0,10)}</span><b>{order.amount != null ? order.amount + " " + (order.currency || "RUB") : "—"}</b><em>{statusLabel(order.status,en)}</em></div>)}</div>}
     </> : <>
       <p className="store-checkout-copy">{t("Войди через Steam, чтобы оформить VIP Queue Pass.", "Sign in through Steam to purchase the VIP Queue Pass.")}</p>
       <div className="store-promo"><input type="text" value={promoInput} onChange={(event) => { setPromoInput(event.target.value); setPromo(null); }} placeholder={t("Промокод", "Promo code")} maxLength={32} aria-label={t("Промокод", "Promo code")} /><button className="btn btn-ghost" type="button" onClick={applyPromo}>{t("Применить", "Apply")}</button></div>
-      <button className="btn btn-red store-buy-button" type="button" onClick={purchaseVip}>{t("КУПИТЬ ЗА ", "BUY FOR ")}{promo?.price ?? vipConfig?.price ?? VIP_PRICE_RUB} ₽</button>
+      <label className="store-terms-acceptance"><input type="checkbox" checked={vipTermsAccepted} onChange={(event) => setVipTermsAccepted(event.target.checked)} /><span>{t("Принимаю", "I accept")} <a href="/terms#store" target="_blank" rel="noreferrer">{t("условия покупки VIP Queue Pass", "the VIP Queue Pass purchase terms")}</a>.</span></label>
+      <button className="btn btn-red store-buy-button" type="button" onClick={purchaseVip} disabled={!vipTermsAccepted}>{t("КУПИТЬ ЗА ", "BUY FOR ")}{promo?.price ?? vipConfig?.price ?? VIP_PRICE_RUB} ₽</button>
       <button className="btn btn-steam store-buy-button" type="button" onClick={loginWithSteam}>{t("ВОЙТИ ЧЕРЕЗ STEAM", "SIGN IN WITH STEAM")}</button>
     </>}
     {error && <p className="form-message form-error" role="alert">{error}</p>}
