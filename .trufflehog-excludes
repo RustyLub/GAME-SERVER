@@ -1,0 +1,10 @@
+# Deliberate dummy URLs and tokens in tests; Gitleaks continues to scan these files.
+^backend/src/carbon-vip\.test\.js$
+^backend/src/payments\.test\.js$
+^scripts/configure-github-variables\.test\.mjs$
+^backend/src/scheduler-auth\.test\.js$
+^backend/src/frontend-origin\.test\.js$
+# Firebase Web App API key is public client configuration, not a server credential.
+^\.env\.example$
+^src/lib/firebase\.ts$
+^scripts/check-public-config\.mjs$
