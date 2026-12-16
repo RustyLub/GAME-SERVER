@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { IconChevronDown, IconLogout, IconMoon, IconPlus, IconSun, IconWorld } from '@tabler/icons-react'
 import { apiFetch } from '@/lib/api'
 import { auth } from '@/lib/firebase'
-import { useTheme } from '@/context/theme-provider'
+import { useTheme } from '@/context/theme-provider'\nimport { useSite } from '@/context/site-provider'
 
 type CmsSite = { id: string; domain: string; name: string; status: 'active' | 'inactive'; createdAt: string | null }
 
