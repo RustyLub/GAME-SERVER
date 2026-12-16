@@ -154,7 +154,7 @@ export function registerAdminRoutes({
     const now = Timestamp.now();
     const since24h = Timestamp.fromMillis(Date.now() - 86400_000);
     const siteId = context.siteId || "rusty-lub-online";
-    const auditQuery = db.collection("adminAudit").where("at", ">=", since24h);
+    const auditQuery = db.collection("adminAudit").where("at", ">", since24h);
     const [users, banned, orders, paid, activeVip, promos, wipes, news, pages, drafts, recentAudit] = await Promise.all([
       count(db.collection("users")),
       count(db.collection("bans")),
