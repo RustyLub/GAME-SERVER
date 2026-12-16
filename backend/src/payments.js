@@ -12,6 +12,14 @@ export function calculateVipPeriod(currentExpiryMs, nowMs = Date.now(), duration
   return { startsAtMs, endsAtMs: startsAtMs + durationMs };
 }
 
+export function restoreVipPeriod(currentExpiryMs, originalStartsAtMs, nowMs = Date.now()) {
+  if (!Number.isFinite(currentExpiryMs) || currentExpiryMs <= nowMs || !Number.isFinite(nowMs)) return null;
+  const startsAtMs = Number.isFinite(originalStartsAtMs) && originalStartsAtMs < currentExpiryMs
+    ? originalStartsAtMs
+    : Math.max(0, currentExpiryMs - VIP_DURATION_MS);
+  return { startsAtMs, endsAtMs: currentExpiryMs };
+}
+
 export const PLATEGA_STATUSES = new Set([
   "CONFIRMED",
   "CANCELED",
