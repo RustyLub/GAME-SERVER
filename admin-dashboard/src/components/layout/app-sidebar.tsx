@@ -6,7 +6,7 @@ const groups = [
   { title: 'ОБЗОР', items: [{ label: 'Дашборд и аналитика', to: '/', icon: IconLayoutDashboard }] },
   { title: 'УПРАВЛЕНИЕ САЙТОМ', items: [{ label: 'Страницы и секции', to: '/content', icon: IconArticle }] },
   { title: 'ПОЛЬЗОВАТЕЛИ', items: [{ label: 'Пользователи и RBAC', to: '/users', icon: IconUsers }] },
-  { title: 'СИСТЕМА', items: [{ label: 'Настройки сайта и SEO', to: '/settings', icon: IconSettings }, { label: 'Аудит и бэкапы', to: '/audit', icon: IconHistory }] },
+  { title: 'СИСТЕМА', items: [{ label: 'Настройки сайта и SEO', to: '/settings', icon: IconSettings, disabled: true }, { label: 'Аудит и бэкапы', to: '/audit', icon: IconHistory, ownerOnly: true }] },
 ]
 
 export function AppSidebar({ role }: { role: AdminRole }) {
@@ -26,14 +26,23 @@ export function AppSidebar({ role }: { role: AdminRole }) {
               <li className="nav-item" key={group.title}>
                 <div className="rl-nav-group-title">{group.title}</div>
                 {group.items.map(item => {
+                  if (item.ownerOnly && role !== 'owner') return null
                   const Icon = item.icon
                   const active = item.to === '/' ? pathname === '/' || pathname === '/admin-v2/' || pathname === '/admin-v2' : pathname.endsWith(item.to)
                   return (
                     <div className="nav-item" key={item.to}>
-                      <Link to={item.to} className={`nav-link ${active ? 'active' : ''}`}>
-                        <span className="nav-link-icon"><Icon size={20} stroke={1.7} /></span>
-                        <span className="nav-link-title">{item.label}</span>
-                      </Link>
+                      {item.disabled ? (
+                        <span className="nav-link disabled" aria-disabled="true" title="Модуль будет реализован на следующем этапе">
+                          <span className="nav-link-icon"><Icon size={20} stroke={1.7} /></span>
+                          <span className="nav-link-title">{item.label}</span>
+                          <span className="badge bg-secondary-lt ms-auto">Этап 4</span>
+                        </span>
+                      ) : (
+                        <Link to={item.to} className={`nav-link ${active ? 'active' : ''}`}>
+                          <span className="nav-link-icon"><Icon size={20} stroke={1.7} /></span>
+                          <span className="nav-link-title">{item.label}</span>
+                        </Link>
+                      )}
                     </div>
                   )
                 })}
