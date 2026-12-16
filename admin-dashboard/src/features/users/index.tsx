@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
 import { Search } from '@/components/search'
-import { ApiError, apiFetch } from '@/lib/api'
+import { apiFetch } from '@/lib/api'
 
 type Player = {
   uid: string; steamId64: string; displayName: string | null; avatarUrl: string | null
@@ -64,7 +64,9 @@ export function Users() {
   async function toggleBan(player: Player) {
     const reason = player.banned ? '' : window.prompt('Причина блокировки (обязательно):')?.trim() || ''
     if (!player.banned && reason.length < 3) return
-    const days = player.banned ? 0 : Number(window.prompt('Срок бана в днях. 0 — навсегда:', '0') ?? '0')
+    const rawDays = player.banned ? '0' : window.prompt('Срок бана в днях. 0 — навсегда:', '0')
+    if (!player.banned && rawDays === null) return
+    const days = Number(rawDays)
     if (!player.banned && (!Number.isInteger(days) || days < 0 || days > 3650)) return
     if (!window.confirm(player.banned ? 'Снять блокировку с этого аккаунта?' : 'Заблокировать аккаунт?')) return
     setBusyUid(player.uid); setError('')

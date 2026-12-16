@@ -1,131 +1,27 @@
-# Shadcn Admin Dashboard
+# Rusty.Lub Admin Dashboard
 
-Admin Dashboard UI crafted with Shadcn and Vite. Built with responsiveness and accessibility in mind.
+Отдельная панель управления проекта Rusty.Lub. UI построен на исходном коде [satnaing/shadcn-admin](https://github.com/satnaing/shadcn-admin), сохранены MIT license и upstream notices.
 
-![alt text](public/images/shadcn-admin.png)
+## Сборка
 
-I've been creating dashboard UIs at work and for my personal projects. I always wanted to make a reusable collection of dashboard UI for future projects; and here it is now. While I've created a few custom components, some of the code is directly adapted from ShadcnUI examples.
-
-> This is not a starter project (template) though. I'll probably make one in the future.
-
-## Features
-
-- Light/dark mode
-- Responsive
-- Accessible
-- With built-in Sidebar component
-- Global search command
-- 10+ pages
-- Extra custom components
-- RTL support
-
-<details>
-<summary>Customized Components (click to expand)</summary>
-
-This project uses Shadcn UI components, but some have been slightly modified for better RTL (Right-to-Left) support and other improvements. These customized components differ from the original Shadcn UI versions.
-
-If you want to update components using the Shadcn CLI (e.g., `npx shadcn@latest add <component>`), it's generally safe for non-customized components. For the listed customized ones, you may need to manually merge changes to preserve the project's modifications and avoid overwriting RTL support or other updates.
-
-> If you don't require RTL support, you can safely update the 'RTL Updated Components' via the Shadcn CLI, as these changes are primarily for RTL compatibility. The 'Modified Components' may have other customizations to consider.
-
-### Modified Components
-
-- scroll-area
-- sonner
-- separator
-
-### RTL Updated Components
-
-- alert-dialog
-- calendar
-- command
-- dialog
-- dropdown-menu
-- select
-- table
-- sheet
-- sidebar
-- switch
-
-**Notes:**
-
-- **Modified Components**: These have general updates, potentially including RTL adjustments.
-- **RTL Updated Components**: These have specific changes for RTL language support (e.g., layout, positioning).
-- For implementation details, check the source files in `src/components/ui/`.
-- All other Shadcn UI components in the project are standard and can be safely updated via the CLI.
-
-</details>
-
-## Tech Stack
-
-**UI:** [ShadcnUI](https://ui.shadcn.com) (TailwindCSS + RadixUI)
-
-**Build Tool:** [Vite](https://vitejs.dev/)
-
-**Routing:** [TanStack Router](https://tanstack.com/router/latest)
-
-**Type Checking:** [TypeScript](https://www.typescriptlang.org/)
-
-**Linting/Formatting:** [ESLint](https://eslint.org/) & [Prettier](https://prettier.io/)
-
-**Icons:** [Lucide Icons](https://lucide.dev/icons/), [Tabler Icons](https://tabler.io/icons) (Brand icons only)
-
-## Run Locally
-
-Clone the project
+Из корня репозитория:
 
 ```bash
-  git clone https://github.com/satnaing/shadcn-admin.git
+npx pnpm@12.23.0 --dir admin-dashboard install --no-frozen-lockfile
+npx pnpm@12.23.0 --dir admin-dashboard run build
+node scripts/copy-admin-dashboard.mjs
 ```
 
-Go to the project directory
+Сборка публикуется в `/control/`. Вход использует ту же Firebase Auth-сессию, которую создаёт Steam-авторизация сайта. Отдельной email/password-регистрации нет.
 
-```bash
-  cd shadcn-admin
-```
+## Разделы
 
-Install dependencies (pnpm 10 or newer)
+- Обзор: реальные агрегаты из `GET /cms/overview`.
+- Игроки: `/cms/users`, блокировки и роли.
+- VIP: владелец проекта, существующий Carbon bridge.
+- Заказы: read-only список `/admin/orders`.
+- Промокоды: создание, отключение и удаление через `/cms/promos`.
+- Контент: `/cms/content`.
+- Журнал: `/cms/audit`, только владелец.
 
-```bash
-  pnpm install
-```
-
-Start the server
-
-```bash
-  pnpm run dev
-```
-
-## Sponsoring this project ❤️
-
-If you find this project helpful or use this in your own work, consider [sponsoring me](https://github.com/sponsors/satnaing) to support development and maintenance. You can [buy me a coffee](https://buymeacoffee.com/satnaing) as well. Don’t worry, every penny helps. Thank you! 🙏
-
-For questions or sponsorship inquiries, feel free to reach out at [satnaingdev@gmail.com](mailto:satnaingdev@gmail.com).
-
-### Current Sponsors
-
-<table>
-  <tr>
-    <td align="center" width="140">
-      <a href="https://www.shadcnblocks.com/admin-dashboard">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset=".github/assets/sponsors/shadcnblocks-white.svg">
-          <img src=".github/assets/sponsors/shadcnblocks.svg" alt="" height="64">
-        </picture>
-        <br>
-        <b>Shadcnblocks</b>
-      </a>
-    </td>
-    <td align="center" width="140">
-      <a href="mailto:satnaingdev@gmail.com?subject=shadcn-admin%20sponsorship">Your logo here</a>
-    </td>
-  </tr>
-</table>
-
-## Author
-
-Crafted with 🤍 by [@satnaing](https://github.com/satnaing)
-
-## License
-
-Licensed under the [MIT License](https://choosealicense.com/licenses/mit/)
+Все права повторно проверяются backend. Скрытие разделов в интерфейсе не является контролем доступа. Платёжные операции в этой панели не запускаются; подключение Platega не считается завершённым.

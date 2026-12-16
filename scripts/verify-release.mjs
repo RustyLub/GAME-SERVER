@@ -35,6 +35,12 @@ assert.match(adminIndex, /name="robots" content="noindex,nofollow"/, "admin dash
 const adminAssets = [...adminIndex.matchAll(/(?:src|href)="([^"]*\\/control\\/assets\\/[^"]+)"/g)].map((match) => match[1]);
 assert.ok(adminAssets.length > 0, "admin dashboard must include built assets");
 for (const asset of adminAssets) await fs.access(path.join(dist, asset.replace(/^\\//, "")));
+const adminIndex = await fs.readFile(path.join(dist, "control", "index.html"), "utf8");
+assert.match(adminIndex, /Rusty\\.Lub — Панель управления/, "admin dashboard must use Rusty.Lub branding");
+assert.match(adminIndex, /name="robots" content="noindex,nofollow"/, "admin dashboard must not be indexed");
+const adminAssets = [...adminIndex.matchAll(/(?:src|href)="([^"]*\\/control\\/assets\\/[^"]+)"/g)].map((match) => match[1]);
+assert.ok(adminAssets.length > 0, "admin dashboard must include built assets");
+for (const asset of adminAssets) await fs.access(path.join(dist, asset.replace(/^\\//, "")));
 const { serverRoutes, noindexRoutes } = await import(pathToFileURL(path.join(process.cwd(), "dist-ssr", "entry-server.js")).href);
 const routes = [
   ["/", "index.html", "ru"],

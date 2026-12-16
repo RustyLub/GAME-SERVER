@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { RefreshCw, Save, Plus, Trash2, Power, Crown, ShoppingCart, TicketPercent, FileText, ClipboardList } from 'lucide-react'
+import { RefreshCw, Save, Plus, Trash2, Power } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
