@@ -394,7 +394,7 @@ export function ServerPage() {
           <CardHeader className='d-block'><CardTitle>Статус и FPS</CardTitle><CardDescription>Доступность игрового сервера</CardDescription></CardHeader>
           <CardContent>
             <div className='d-flex align-items-center gap-2 flex-wrap'>
-              <span className={'status-dot '+(server?.online ? 'bg-success' : 'bg-danger')}/>
+              <span aria-hidden='true' className={'d-inline-block rounded-circle '+(server?.online ? 'bg-success' : 'bg-danger')} style={{ width: '.65rem', height: '.65rem' }}/>
               <span className='h2 mb-0 text-nowrap'>{server?.online ? 'В сети' : 'Офлайн'}</span>
             </div>
             <div className='text-secondary small mt-2'>FPS: <span className='fw-semibold text-body text-nowrap'>{displayMetric(server?.fps ?? null)}</span></div>
