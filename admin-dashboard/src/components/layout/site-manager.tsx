@@ -7,7 +7,7 @@ import { useTheme } from '@/context/theme-provider'
 
 type CmsSite = { id: string; domain: string; name: string; status: 'active' | 'inactive'; createdAt: string | null }
 
-export function SiteManager() {
+export function SiteManager({ role }: { role: 'owner' | 'admin' }) {
   const [sites, setSites] = useState<CmsSite[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -92,7 +92,7 @@ export function SiteManager() {
       <div className="dropdown">
         <button className="btn btn-ghost-secondary d-flex align-items-center gap-2" type="button" data-bs-toggle="dropdown" aria-expanded="false">
           <span className="avatar avatar-sm" style={{ backgroundImage: user?.photoURL ? `url(${user.photoURL})` : undefined }}>{!user?.photoURL && 'RL'}</span>
-          <span className="d-none d-lg-inline text-start"><strong className="d-block">{displayName}</strong><small className="text-secondary">Steam · Администратор</small></span>
+          <span className="d-none d-lg-inline text-start"><strong className="d-block">{displayName}</strong><small className="text-secondary">Steam · {role === 'owner' ? 'Владелец' : 'Администратор'}</small></span>
           <IconChevronDown size={16} />
         </button>
         <div className="dropdown-menu dropdown-menu-end">
