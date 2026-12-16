@@ -65,7 +65,7 @@ export function Users() {
   }catch(e){setError(e instanceof Error?e.message:'Операция не выполнена')}
   finally{setBusy(false)}
  }
- const canEditRole=!!detail&&detail.user.role!=='owner'&&detail.user.steamId64!==me?.steamId64&&(me?.role==='owner'||me?.role==='admin')
+ const canEditRole=!!detail&&detail.user.role!=='owner'&&detail.user.steamId64!==me?.steamId64&&(me?.role==='owner'||(me?.role==='admin'&&detail.user.role!=='admin'))
  return <div className="rl-users-module">
   <div className="page-header mb-3"><div className="row align-items-center"><div className="col"><div className="page-pretitle">Управление / {activeSiteId}</div><h2 className="page-title">Пользователи и роли</h2><div className="text-secondary">Глобальные Steam-аккаунты и модерация. Ролевые действия проверяются сервером.</div></div><div className="col-auto"><button className="btn btn-outline-secondary" onClick={()=>void load()} disabled={loading}><IconRefresh size={18}/> Обновить</button></div></div></div>
   {error&&<div className="alert alert-danger">{error}</div>}{notice&&<div className="alert alert-success">{notice}</div>}
@@ -73,7 +73,7 @@ export function Users() {
    <div className="col-12 col-lg-6"><label className="form-label">Поиск по нику или SteamID64</label><div className="input-group"><span className="input-group-text"><IconSearch size={18}/></span><input className="form-control" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Ник, SteamID64, Public ID"/></div></div>
    <div className="col-6 col-lg-2"><label className="form-label">Роль</label><select className="form-select" value={role} onChange={e=>setRole(e.target.value)}><option value="">Все роли</option>{roles.map(r=><option key={r} value={r}>{roleName[r]}</option>)}</select></div>
    <div className="col-6 col-lg-2"><label className="form-label">Статус</label><select className="form-select" value={status} onChange={e=>setStatus(e.target.value)}><option value="">Все</option><option value="active">Активные</option><option value="banned">Заблокированные</option></select></div>
-   <div className="col-12 col-lg-2 d-grid"><button className="btn btn-primary" type="submit"><IconSearch size={18}/> Найти</button></div>
+   <div className="col-12 col-lg-2 d-grid gap-2"><button className="btn btn-primary" type="submit" disabled={loading}><IconSearch size={18}/> Найти</button><button className="btn btn-outline-secondary" type="button" disabled={loading||(!query&&!role&&!status)} onClick={()=>{setQuery("");setRole("");setStatus("");}}>Сбросить фильтры</button></div>
   </form></div></div>
   <div className="card"><div className="card-header"><h3 className="card-title">Аккаунты</h3><div className="card-actions"><span className="badge bg-secondary-lt">{rows.length} найдено</span></div></div>
    <div className="table-responsive"><table className="table table-vcenter card-table"><thead><tr><th>Игрок</th><th>SteamID64</th><th>Роль</th><th>Статус</th><th>Регистрация</th><th>Последняя активность</th><th/></tr></thead><tbody>
