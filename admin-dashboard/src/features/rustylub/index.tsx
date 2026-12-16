@@ -254,38 +254,36 @@ export function ServerPage() {
   const online=status?.online===true
   const offline=status?.online===false
   const hasPlayerCount=typeof status?.players==='number'&&typeof status?.maxPlayers==='number'
-  return <PageFrame title='Мониторинг сервера' description='Состояние игрового сервера и количество подключённых игроков.' refresh={()=>void load()}>
+  return <PageFrame title='Сервер' description='Текущее состояние игрового сервера.' refresh={()=>void load()}>
     <ErrorText value={error}/>
-    <Card>
-      <CardHeader>
-        <CardTitle>Состояние игрового сервера</CardTitle>
-        <CardDescription>Последние данные, полученные системой мониторинга. Они могут обновляться с небольшой задержкой.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <div className='grid gap-4 lg:grid-cols-2'>
-          <section className='rounded-xl border p-5' aria-label='Доступность игрового сервера'>
-            <div className='text-sm font-medium text-secondary'>Доступность</div>
-            <div className='mt-3 flex items-center gap-3'>
-              <span aria-hidden='true' className={'size-3 shrink-0 rounded-full '+(online?'bg-emerald-500':offline?'bg-destructive':'bg-muted-foreground/40')}/>
-              <span className='text-2xl font-semibold'>{online?'В сети':offline?'Не в сети':'Нет данных'}</span>
+    <div className='row row-cards'>
+      <div className='col-12 col-md-6'>
+        <Card className='h-100'>
+          <CardHeader className='d-block'>
+            <CardTitle>Состояние</CardTitle>
+            <CardDescription>Доступность игрового сервера по данным последней проверки.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className='d-flex align-items-center gap-3'>
+              <span aria-hidden='true' className={'status-dot '+(online?'bg-success':offline?'bg-danger':'bg-secondary')}/>
+              <span className='h2 mb-0 text-nowrap'>{online?'В сети':offline?'Не в сети':'Нет данных'}</span>
             </div>
-            <p className='mt-2 text-sm text-secondary'>{online?'Сервер доступен по данным последней проверки.':offline?'Последняя проверка не подтвердила доступность сервера.':'Система мониторинга ещё не получила статус сервера.'}</p>
-          </section>
-          <section className='rounded-xl border p-5' aria-label='Количество игроков на сервере'>
-            <div className='text-sm font-medium text-secondary'>Игроки на сервере</div>
-            {hasPlayerCount ? <>
-              <div className='mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1'>
-                <span className='text-4xl font-bold tabular-nums'>{status!.players}</span>
-                <span className='text-lg text-secondary'>из {status!.maxPlayers} мест</span>
-              </div>
-              <p className='mt-2 text-sm text-secondary'>Сейчас подключено игроков. Максимальная вместимость сервера — {status!.maxPlayers}.</p>
-            </> : <p className='mt-3 text-lg font-semibold'>Нет данных о количестве игроков</p>}
-          </section>
-        </div>
-      </CardContent>
-    </Card>
-    <div className='rounded-lg border border-dashed p-4 text-sm text-secondary'>
-      <strong className='font-semibold text-body'>Только просмотр.</strong> Здесь отображается состояние сервера. Перезапуск, отправка RCON-команд и изменение настроек через этот раздел недоступны.
+          </CardContent>
+        </Card>
+      </div>
+      <div className='col-12 col-md-6'>
+        <Card className='h-100'>
+          <CardHeader className='d-block'>
+            <CardTitle>Игроки онлайн</CardTitle>
+            <CardDescription>Текущее количество подключённых игроков и максимальная вместимость сервера.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {hasPlayerCount
+              ? <div className='h2 mb-0 text-nowrap tabular-nums'>{status!.players} / {status!.maxPlayers}</div>
+              : <div className='text-secondary'>Нет данных о количестве игроков</div>}
+          </CardContent>
+        </Card>
+      </div>
     </div>
   </PageFrame>
 }
