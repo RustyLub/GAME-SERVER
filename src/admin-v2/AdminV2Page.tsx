@@ -1,19 +1,55 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { onAuthStateChanged, type User } from "firebase/auth";
+import { auth } from "../lib/firebase";
+import { apiBase, authedFetch, ApiError } from "../lib/api";
 import AdminPage from "../pages/AdminPage";
-import { apiBase } from "../lib/api";
 import "./theme.css";
 import "./admin-v2.css";
 
-/**
- * Separate light-only administration shell.
- * Existing CMS/API and Steam session verification remain the source of truth.
- */
+type AdminIdentity = { role: "owner" | "admin"; steamId64: string; publicId: string | null };
+
 export default function AdminV2Page() {
+  const [user, setUser] = useState<User | null | undefined>(undefined);
+  const [authorized, setAuthorized] = useState(false);
+  const [checking, setChecking] = useState(true);
+
   useEffect(() => {
-    const previousTitle = document.title;
-    document.title = "Администрирование — Rusty.Lub";
-    return () => { document.title = previousTitle; };
+    document.title = "Страница не найдена — Rusty.Lub";
+    if (!auth) { setUser(null); setChecking(false); return; }
+    return onAuthStateChanged(auth, (current) => setUser(current));
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    setChecking(true);
+    setAuthorized(false);
+    if (!user) {
+      if (user === null && active) setChecking(false);
+      return () => { active = false; };
+    }
+    authedFetch<AdminIdentity>("/cms/me")
+      .then(() => {
+        if (!active) return;
+        setAuthorized(true);
+        document.title = "Администрирование — Rusty.Lub";
+      })
+      .catch((error) => {
+        if (!active) return;
+        // Treat missing, expired and non-admin sessions identically: do not reveal the panel.
+        if (!(error instanceof ApiError) || error.status !== 401 && error.status !== 403) {
+          setAuthorized(false);
+        }
+      })
+      .finally(() => { if (active) setChecking(false); });
+    return () => { active = false; };
+  }, [user]);
+
+  if (checking || user === undefined) {
+    return <main className="admin-page"><p className="admin-note">Проверка доступа…</p></main>;
+  }
+  if (!user || !authorized) {
+    return <main className="admin-page" aria-live="polite"><h1>Страница не найдена</h1><p>Запрошенная страница недоступна.</p></main>;
+  }
 
   return (
     <div className="rl-admin-v2">
