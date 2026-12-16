@@ -14,7 +14,7 @@ export async function authedFetch<T = unknown>(path: string, init: { method?: st
   const response = await fetch(apiBase + path, {
     method: init.method || "GET",
     cache: "no-store",
-    headers: { Authorization: "Bearer " + token, ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}) },
+    headers: { Authorization: "Bearer " + token, ...(typeof window !== "undefined" && sessionStorage.getItem("rl-visitor-session") ? { "X-Visitor-Session": sessionStorage.getItem("rl-visitor-session")! } : {}), ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}) },
     ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
   });
   const data = await response.json().catch(() => ({}));
