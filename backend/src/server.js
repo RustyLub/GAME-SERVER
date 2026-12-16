@@ -11,7 +11,7 @@ import { buildPlategaCreateRequest, constantTimeEqual, isFullyRefunded, paymentE
 import { createCachedServerStatusReader } from "./server-status.js";
 import { readPlayerStats, readPlayerRank } from "./my-stats.js";
 import { cleanPlayerStats } from "./stat-keys.js";
-import { calculateActivityReward } from "./activity-points.js";
+import { queueActivityReward, serializeActivityLeaderboard } from "./activity-points.js";
 import { clientIp, createFirestoreRateLimiter, normalizePromoCode, parseOwnerIds, promoPrice, promoProblem, sanitizeSiteContent } from "./admin-tools.js";
 import { ensurePublicId, getActiveBan, recordAccess } from "./user-registry.js";
 import { registerAdminRoutes } from "./admin-routes.js";
@@ -1436,7 +1436,7 @@ async function addStatsBatch(transaction, players, wipeId, publicStatsByPlayer, 
       for (const [key, value] of Object.entries(row.max)) data[key] = Math.max(value, Number(before.get(ref.path)?.[key] || 0));
       transaction.set(ref, data, { merge: true });
     }
-    if(pointsEnabled){const lifetimeRef=row.refs[0],old=before.get(lifetimeRef.path)||{},reward=calculateActivityReward(old.unrewardedPlaytimeSec,row.add.playtimeSeconds||0,baseRate,multiplier);transaction.set(lifetimeRef,{steamId:row.id,unrewardedPlaytimeSec:reward.unrewardedPlaytimeSec,activityPoints:FieldValue.increment(reward.amount),activityPointsUpdatedAt:FieldValue.serverTimestamp()},{merge:true});if(reward.amount>0){const history=lifetimeRef.collection("pointsHistory").doc(String(eventKey)+"-"+row.id);transaction.set(history,{id:history.id,uid:"steam_"+row.id,steamId64:row.id,type:"playtime",amount:reward.amount,reason:reward.hoursToReward+" ч. активной игры",createdAt:FieldValue.serverTimestamp()});}}
+    if(pointsEnabled){const lifetimeRef=row.refs[0],old=before.get(lifetimeRef.path)||{};queueActivityReward(transaction,lifetimeRef,old,row.add.playtimeSeconds||0,{baseRate,multiplier},eventKey,row.id,FieldValue);}
   }
 }
 
@@ -1534,7 +1534,7 @@ app.post("/internal/rust-stats/event", async (req, res) => {
   }
 });
 
-app.get("/public/leaderboard",async(_req,res)=>{try{const snap=await db.collection(RUST_STATS_COLLECTION).orderBy("activityPoints","desc").limit(20).get();const players=snap.docs.map(d=>({displayName:safePlayerName(d.data()?.displayName)||"Игрок",activityPoints:Math.max(0,Number(d.data()?.activityPoints)||0)}));res.setHeader("Cache-Control","public, max-age=30");return res.json({players});}catch{return res.status(503).json({error:"leaderboard_unavailable",players:[]});}});
+app.get("/public/leaderboard",async(_req,res)=>{try{const snap=await db.collection(RUST_STATS_COLLECTION).orderBy("activityPoints","desc").limit(20).get();const players=serializeActivityLeaderboard(snap.docs,safePlayerName);res.setHeader("Cache-Control","public, max-age=30");return res.json({players});}catch{return res.status(503).json({error:"leaderboard_unavailable",players:[]});}});
 app.get("/me/activity-points",async(req,res)=>{try{const uid=await authenticatedSteamUid(req),id=uid.startsWith("steam_")?uid.slice(6):"";if(!validSteamId64(id))return res.status(401).json({error:"unauthorized"});const [snap,settingsSnap,top]=await Promise.all([db.collection(RUST_STATS_COLLECTION).doc(id).get(),db.collection("cmsSites").doc("rusty-lub-online").collection("private").doc("settings").get(),db.collection(RUST_STATS_COLLECTION).orderBy("activityPoints","desc").limit(20).get()]);const d=snap.data()||{},settings=settingsSnap.data()?.activityPoints||{},pending=Math.max(0,Number(d.unrewardedPlaytimeSec)||0),points=Math.max(0,Number(d.activityPoints)||0),baseRate=Number.isFinite(Number(settings.baseRate))?Math.max(0,Number(settings.baseRate)):100,multiplier=[1,1.5,2].includes(Number(settings.multiplier))?Number(settings.multiplier):1,rankIndex=top.docs.findIndex(row=>row.id===id),seasonRank=rankIndex<0?null:rankIndex+1,nextReward=Math.floor(baseRate*multiplier);await db.collection("users").doc(uid).set({activityPoints:points,unrewardedPlaytimeSec:pending},{merge:true});return res.json({activityPoints:points,unrewardedPlaytimeSec:pending,progress:Math.min(100,Math.floor(pending/36)),remainingMinutes:Math.ceil((3600-pending)/60),nextReward,seasonRank});}catch{return res.status(401).json({error:"unauthorized"});}});
 
 app.get("/public/player-stats", async (req, res) => {
