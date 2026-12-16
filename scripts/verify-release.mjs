@@ -121,6 +121,15 @@ for (const asset of allAssets) {
     assert.equal(js.includes(forbidden), false, "frontend bundle must not contain " + forbidden);
   }
 }
+// The old embedded React screen must never return: /admin-v2 is served only by the standalone app.
+for (const legacyFile of [
+  "src/admin-v2/AdminV2Page.tsx",
+  "src/admin-v2/admin-v2.css",
+  "src/admin-v2/theme.css",
+]) {
+  await assert.rejects(fs.access(path.resolve(legacyFile)), legacyFile + " is obsolete and must stay removed");
+}
+
 const adminDist = path.join(dist, "admin-v2");
 const adminHtml = await fs.readFile(path.join(adminDist, "index.html"), "utf8");
 assert.match(adminHtml, /name="robots" content="noindex,nofollow"/i, "admin dashboard must remain excluded from indexing");
