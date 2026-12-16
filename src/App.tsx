@@ -154,7 +154,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
       <p>© 2026 Rusty.Lub. {isEnglish ? "An unofficial project, not affiliated with Facepunch Studios." : "Неофициальный проект, не связан с Facepunch Studios."}</p>
       <nav aria-label={isEnglish ? "Footer" : "Нижнее меню"}>
         <a href={localize("/privacy")}>{isEnglish ? "Privacy" : "Конфиденциальность"}</a>
-        <a href={localize("/terms")}>{isEnglish ? "Terms" : "Условия"}</a>
+        <a href={localize("/terms")}>{isEnglish ? "User Agreement" : "Пользовательское соглашение"}</a>
         <a href={localize("/cookies")}>Cookies</a>
         <a href={localize("/rules")}>{isEnglish ? "Server rules" : "Правила сервера"}</a>
         <a href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">Discord</a>
