@@ -134,6 +134,13 @@ const adminDist = path.join(dist, "admin-v2");
 const adminHtml = await fs.readFile(path.join(adminDist, "index.html"), "utf8");
 assert.match(adminHtml, /name="robots" content="noindex,nofollow"/i, "admin dashboard must remain excluded from indexing");
 assert.ok(adminHtml.includes("/admin-v2/assets/"), "admin dashboard must use its own asset namespace");
+const adminFallbackHtml = await fs.readFile(path.join(adminDist, "404.html"), "utf8");
+assert.ok(adminFallbackHtml.includes('/admin-v2/assets/'), "admin nested 404 must load the standalone dashboard bundle");
+assert.ok(adminFallbackHtml.includes('name="robots" content="noindex,nofollow"'), "admin nested 404 must remain noindex");
+const rootFallbackHtml = await fs.readFile(path.join(dist, "404.html"), "utf8");
+assert.ok(rootFallbackHtml.includes("adminPath="), "GitHub Pages root 404 must forward /admin-v2/* deep links");
+assert.ok(rootFallbackHtml.includes("path.startsWith('/admin-v2/')"), "GitHub Pages fallback must be scoped to admin routes only");
+
 const adminAssets = (await fs.readdir(path.join(adminDist, "assets"))).filter((name) => name.endsWith(".js"));
 assert.ok(adminAssets.length > 0, "standalone admin dashboard must include a JavaScript bundle");
 let adminApiGateFound = false;
