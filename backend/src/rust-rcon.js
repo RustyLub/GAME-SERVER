@@ -137,7 +137,7 @@ export function normalizeRustBanList(value) {
     return { index: finiteNumber(row.Index ?? row.index) ?? index + 1, steamId64,
       nickname: safeString(row.Username ?? row.Name ?? row.nickname ?? row.name, 64) || "Unknown player",
       reason: safeString(row.Reason ?? row.reason, 200) || "—", expiresAt, permanent: permanent || !expiresAt };
-  }).filter(Boolean);
+  }).filter(Boolean).filter(row => row.permanent || !row.expiresAt || Date.parse(row.expiresAt) > Date.now());
 
   const bans = [];
   for (const line of raw.split(/\r?\n/).map(item => item.trim()).filter(Boolean)) {
@@ -194,5 +194,6 @@ export function normalizeRustBanList(value) {
     bans.push({ index: Number(indexMatch?.[1] || bans.length + 1), steamId64, nickname, reason,
       expiresAt, permanent: permanent || !expiresAt });
   }
-  return bans.filter((row, index, all) => all.findIndex(item => item.steamId64 === row.steamId64) === index)\n    .filter(row => row.permanent || !row.expiresAt || Date.parse(row.expiresAt) > Date.now());
+  return bans.filter((row, index, all) => all.findIndex(item => item.steamId64 === row.steamId64) === index)
+    .filter(row => row.permanent || !row.expiresAt || Date.parse(row.expiresAt) > Date.now());
 }
