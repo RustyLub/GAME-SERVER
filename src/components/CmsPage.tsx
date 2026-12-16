@@ -13,11 +13,9 @@ function SectionView({section}:{section:Section}){
 }
 export function CmsPageFallback({path,existingPage,isEnglish}:{path:string;existingPage:React.ReactNode;isEnglish:boolean}){
  const [data,setData]=useState<CmsResult|null>(null)
- const [checked,setChecked]=useState(false)
  useEffect(()=>{
   let active=true
   const slug=path==='/'?'home':path.replace(/^\/en\/?/,'').replace(/^\//,'')
-  setData(null);setChecked(false)
   const pageRequest=slug&&!slug.includes('/')?fetch(apiBase+'/public/pages/'+encodeURIComponent(slug),{cache:'no-store'}).then(async response=>response.ok?await response.json() as Promise<CmsResult>:null).catch(()=>null):Promise.resolve(null)
   const siteRequest=fetch(apiBase+'/public/site',{cache:'no-store'}).then(async response=>response.ok?await response.json() as Promise<{settings:{maintenanceMode:boolean;maintenanceMessage:string}}> :null).catch(()=>null)
   Promise.all([pageRequest,siteRequest]).then(([page,site])=>{
@@ -25,7 +23,7 @@ export function CmsPageFallback({path,existingPage,isEnglish}:{path:string;exist
    if(page)setData(page)
    else if(site?.settings.maintenanceMode)setData({page:{title:'',seo:{title:'',description:'',image:''},sections:[]},settings:site.settings})
    else setData(null)
-  }).finally(()=>{if(active)setChecked(true)})
+  })
   return()=>{active=false}
  },[path])
  useEffect(()=>{
