@@ -26,7 +26,8 @@ export function registerAdminRoutes({
     if (!steamId) throw new Error("unauthorized");
     const userRef = db.collection("users").doc("steam_" + steamId);
     if (configuredOwnerIds.has(steamId)) {
-      await userRef.set({ steamId64: steamId, role: "owner" }, { merge: true });
+      // The configured owner allowlist is authoritative; do not write a role
+      // document on every request or make owner access depend on Firestore quota.
       return { uid: "steam_" + steamId, steamId, role: "owner" };
     }
     const snapshot = await userRef.get();
