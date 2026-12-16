@@ -212,8 +212,8 @@ describe('Rusty.Lub operations', () => {
       method: 'PATCH', body: expect.objectContaining({ label: 'Edited archive' }),
     })))
     expect(await screen.findByText('Edited archive')).toBeInTheDocument()
-    const currentRow = screen.getByText('Текущий вайп').closest('tr')
+    const currentRow = screen.getByText('Январская карта').closest('tr')
     expect(within(currentRow!).getByRole('button', { name: 'Изменить' })).toBeEnabled()
-    expect(within(currentRow!).getByRole('button', { name: /trash/i })).toBeDisabled()
+    expect(within(currentRow!).getByRole('button', { name: 'Удалить вайп Январская карта' })).toBeDisabled()
   })
 })
