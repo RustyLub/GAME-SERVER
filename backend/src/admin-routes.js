@@ -727,7 +727,7 @@ export function registerAdminRoutes({
       if (existing.exists) return;
       await ref.create({
         ...item, status: "draft", seo: { title: item.title, description: "", image: "" },
-        sections: [], createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+        sections: item.id === "rules" ? [{ id: "activity-points", type: "text", title: "Внутриигровые баллы (Поинты активности)", visible: true, content: { text: "Поинты начисляются исключительно в развлекательных и рейтинговых целях за игровое время на серверах проекта. Они не являются денежными средствами, электронной валютой или ценными бумагами и не имеют денежного эквивалента. Поинты не продаются за реальные деньги, не подлежат выводу, возврату, передаче третьим лицам или обмену на платные товары и услуги. Администрация вправе изменять формулу начисления, корректировать баланс при ошибках синхронизации или АФК-накрутке, а также проводить сезонное обнуление (вайп) поинтов." } }] : [], createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
         createdBy: "system", updatedBy: "system",
       }).catch((error) => {
         if (error?.code !== 6 && !/already exists/i.test(error?.message || "")) throw error;
