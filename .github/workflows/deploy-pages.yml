@@ -30,6 +30,19 @@ jobs:
           node-version-file: .nvmrc
       - name: Install frontend dependencies
         run: npm install --no-audit --no-fund
+      - name: Build standalone administration dashboard
+        working-directory: admin-dashboard
+        env:
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ vars.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+        run: |
+          npx pnpm@12.23.0 install --no-frozen-lockfile
+          npx pnpm@12.23.0 run build
       - name: Type-check and build
         env:
           VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
@@ -43,9 +56,11 @@ jobs:
           node scripts/check-public-config.mjs
           npm run test:config
           SITE_ORIGIN=https://rusty-lub.online npm run build
+          node scripts/copy-admin-dashboard.mjs
           SITE_ORIGIN=https://rusty-lub.online npm run verify:release
           mv dist dist-online
           SITE_ORIGIN=https://rusty-lub.ru npm run build
+          node scripts/copy-admin-dashboard.mjs
           SITE_ORIGIN=https://rusty-lub.ru npm run verify:release
           mv dist dist-ru
           mv dist-online dist
