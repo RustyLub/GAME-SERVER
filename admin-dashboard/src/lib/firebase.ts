@@ -1,14 +1,10 @@
-import { getApp, getApps, initializeApp } from 'firebase/app'
-import { getAuth } from 'firebase/auth'
+import { auth as siteAuth } from '../../../src/lib/firebase'
 
-const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyAdWMYqPO1mgx2h2DO3Iw8XZxEyZJQitO0',
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'rustylub.firebaseapp.com',
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || 'rustylub',
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 'rustylub.firebasestorage.app',
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '835038801032',
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || '1:835038801032:web:643113413df82f7af9033d',
+// Reuse the site's existing Firebase Auth instance. This keeps Steam login
+// and the control panel on the same browser session and avoids duplicating
+// the public Firebase Web App configuration in this sub-application.
+if (!siteAuth) {
+  throw new Error('Rusty.Lub Firebase Auth is not configured')
 }
 
-const app = getApps().length ? getApp() : initializeApp(firebaseConfig)
-export const auth = getAuth(app)
+export const auth = siteAuth

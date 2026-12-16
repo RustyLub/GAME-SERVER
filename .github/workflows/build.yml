@@ -19,9 +19,19 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run test:config
       - run: npm run build
+      - name: Save updated admin dependency lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-dashboard-dependencies
+          path: |
+            admin-dashboard/package.json
+            admin-dashboard/pnpm-lock.yaml
+            admin-dashboard/pnpm-workspace.yaml
+
       - name: Build isolated Rusty.Lub admin dashboard
         run: |
           npx --yes pnpm@12.23.0 --dir admin-dashboard install --no-frozen-lockfile
+          npx --yes pnpm@12.23.0 --dir admin-dashboard audit --fix
           npx --yes pnpm@12.23.0 --dir admin-dashboard run build
           node scripts/copy-admin-dashboard.mjs
           npm run verify:release
