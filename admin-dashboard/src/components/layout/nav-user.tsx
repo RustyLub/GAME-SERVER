@@ -1,7 +1,5 @@
-import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { ChevronsUpDown, LogOut } from 'lucide-react'
-import { onAuthStateChanged, type User } from 'firebase/auth'
 import { auth } from '@/lib/firebase'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import {
@@ -17,9 +15,7 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '@/c
 export function NavUser() {
   const { isMobile } = useSidebar()
   const navigate = useNavigate()
-  const [user, setUser] = useState<User | null>(auth.currentUser)
-
-  useEffect(() => onAuthStateChanged(auth, setUser), [])
+  const user = auth.currentUser
   const steamId = user?.uid.startsWith('steam_') ? user.uid.slice(6) : ''
   const name = user?.displayName || (steamId ? 'Steam ' + steamId : 'Администратор')
   const avatar = user?.photoURL || ''
@@ -48,9 +44,9 @@ export function NavUser() {
           </DropdownMenuTrigger>
           <DropdownMenuContent className='min-w-56 rounded-lg' side={isMobile ? 'bottom' : 'right'} align='end' sideOffset={4}>
             <DropdownMenuLabel className='font-normal'>
-              <div className='flex items-center gap-2 px-1 py-1.5 text-sm'>
+              <div className='flex flex-col gap-1 px-1 py-1.5 text-sm'>
                 <span className='font-semibold'>{name}</span>
-                <span className='text-xs text-muted-foreground'>{steamId}</span>
+                <span className='text-xs text-muted-foreground'>{steamId || 'Steam session'}</span>
               </div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
