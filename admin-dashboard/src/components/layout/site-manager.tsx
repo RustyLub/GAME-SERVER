@@ -99,7 +99,7 @@ export function SiteManager({ role }: { role: 'owner' | 'admin' | 'moderator' })
         </div>
       </div>
       {error && <span className="text-danger small" role="alert">{error}</span>}
-      {showAdd && (
+      {showAdd && role !== 'moderator' && (
         <div className="modal modal-blur show d-block" role="dialog" aria-modal="true" aria-labelledby="add-site-title">
           <div className="modal-dialog modal-dialog-centered">
             <form className="modal-content" onSubmit={addSite}>
