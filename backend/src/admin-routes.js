@@ -1034,7 +1034,7 @@ export function registerAdminRoutes({
         const kind = row.action === "rust_player_ban" ? "ban" : row.action === "rust_player_kick" ? "kick" :
           row.action === "rust_player_mute" ? "mute" : row.action === "rust_player_unban" ? "unban" : "unmute";
         const durationSeconds = Number(details.durationSeconds || 0);
-        const expired = kind === "ban" && !details.permanent && durationSeconds > 0 && row.at &&
+        const expired = (kind === "ban" || kind === "mute") && !details.permanent && durationSeconds > 0 && row.at &&
           Date.now() > new Date(row.at).getTime() + durationSeconds * 1000;
         return { id: row.id, at: row.at, kind, steamId64: row.target,
           nickname: details.nickname || "—", reason: details.reason || "—",
