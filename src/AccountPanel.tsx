@@ -8,6 +8,7 @@ import RustoriaProfile from "./components/RustoriaProfile";
 type SteamProfile = { displayName?: string; steamId?: string; publicId?: string; cmsAccess?: boolean; avatarUrl?: string; discordId?: string; discordUsername?: string; discordAvatarUrl?: string; discordGuildJoinStatus?: string };
 type OrderRow = {
   id: string; status?: string; amount?: number; currency?: string; product?: string; boostAmount?: number; boostStatus?: string; boostProgress?: number | null;
+  vipStatus?: string; vipDeliveryError?: string; vipExpiresAt?: { toDate?: () => Date } | null;
   createdAt?: { toDate?: () => Date };
   vipPeriodStartsAt?: { toDate?: () => Date };
   vipPeriodEndsAt?: { toDate?: () => Date };
@@ -21,7 +22,7 @@ function statusLabel(status: string | undefined, english: boolean) {
     refunded: ["Возвращён", "Refunded"], partially_refunded: ["Частичный возврат", "Partially refunded"],
     disputed: ["Оспаривается", "Disputed"], chargebacked: ["Оспорен банком", "Charged back"],
     creation_failed: ["Ошибка создания", "Creation failed"], demo_granted: ["Тестовая выдача", "Demo grant"], active: ["Активен", "Active"],
-    grant_pending: ["Выдаётся", "Grant pending"], revoke_pending: ["Снимается", "Revocation pending"],
+    grant_pending: ["Выдаётся", "Grant pending"], retry_pending: ["Повторная выдача", "Retrying delivery"], delivery_review_required: ["Нужна проверка поддержки", "Support review required"], revoke_pending: ["Снимается", "Revocation pending"],
     SUBMITTING: ["Передаётся поставщику", "Submitting to provider"], PENDING: ["В очереди", "Queued"],
     PROCESSING: ["Выполняются бусты", "Boosts in progress"], COMPLETED: ["Выполнено", "Completed"],
     FAILED: ["Требуется проверка поддержки", "Support review required"],
@@ -50,6 +51,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   const [promoInput, setPromoInput] = useState("");
   const [promo, setPromo] = useState<{ code: string; price: number } | null>(null);
   const [vipTermsAccepted, setVipTermsAccepted] = useState(false);
+  const [paymentReturn, setPaymentReturn] = useState(false);
   const [publicStatsConsent, setPublicStatsConsent] = useState<boolean | null>(null);
   const [publicStatsCategories, setPublicStatsCategories] = useState<string[]>([]);
   const [publicStatsCategoriesDirty, setPublicStatsCategoriesDirty] = useState(false);
@@ -92,7 +94,10 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
             ? t("Discord привязан. Автоматическое вступление на сервер пока не настроено.", "Discord linked. Automatic server joining is not configured yet.")
             : t("Discord успешно привязан.", "Discord account linked successfully."));
     }
-    if (params.get("payment") === "success") setMessage(t("Вернулся со страницы оплаты. Ожидаем подтверждение Platega — возврат на сайт сам по себе не означает оплату.", "Returned from checkout. Waiting for Platega confirmation — the redirect itself does not mean the payment succeeded."));
+    if (params.get("payment") === "success") {
+      setPaymentReturn(true);
+      setMessage(t("Проверяем подтверждение платежа и выдачу VIP. Не закрывай страницу.", "Checking payment confirmation and VIP delivery. Keep this page open."));
+    }
     if (params.get("payment") === "failed") setError(t("Оплата не завершена. Новый платёж можно создать из личного кабинета.", "Payment was not completed. You can start a new checkout from your account."));
     const discordError = params.get("discordError");
     if (discordError) {
@@ -251,6 +256,63 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     const interval = window.setInterval(() => { void refreshBoostOrders(); }, 20000);
     return () => { active = false; window.clearInterval(interval); };
   }, [user]);
+
+  useEffect(() => {
+    if (!user || !db || !apiBase || !paymentReturn) return;
+    let active = true;
+    let running = false;
+    const startedAt = Date.now();
+    const refreshPayment = async () => {
+      if (running || !active) return;
+      running = true;
+      try {
+        const firestore = db;
+        const [token, snapshot] = await Promise.all([
+          user.getIdToken(),
+          getDocs(query(collection(firestore, "orders"), where("userId", "==", user.uid), orderBy("createdAt", "desc"), limit(10))),
+        ]);
+        if (!active) return;
+        const refreshedOrders = snapshot.docs.map((item) => ({ id: item.id, ...item.data() } as OrderRow));
+        setOrders(refreshedOrders);
+        const [vipResponse] = await Promise.all([
+          fetch(apiBase + "/vip/me", { headers: { Authorization: "Bearer " + token }, cache: "no-store" }),
+        ]);
+        const vipData = vipResponse.ok ? await vipResponse.json() : null;
+        if (!active) return;
+        const entitlement = vipData?.entitlement || null;
+        setVipEntitlement(entitlement);
+        if (entitlement?.status === "active" && entitlement.expiresAt) {
+          setMessage(t("Оплата подтверждена. VIP активирован до ", "Payment confirmed. VIP is active until ") +
+            new Date(entitlement.expiresAt).toLocaleString(en ? "en-GB" : "ru-RU") + ".");
+          setPaymentReturn(false);
+          return;
+        }
+        const latestVipOrder = refreshedOrders.find((order) => order.product !== "discord_boosts_month1");
+        if (latestVipOrder?.status === "paid" && latestVipOrder.vipStatus === "retry_pending") {
+          setMessage(t("Платёж подтверждён. Сервер повторяет выдачу VIP; статус обновится автоматически.", "Payment confirmed. The server is retrying VIP delivery; the status will update automatically."));
+        } else if (latestVipOrder?.status === "paid" && latestVipOrder.vipStatus === "delivery_review_required") {
+          setError(t("Платёж прошёл, но выдача VIP требует проверки поддержки. Обратись в Discord.", "Payment succeeded, but VIP delivery needs support review. Contact us on Discord."));
+          setPaymentReturn(false);
+          return;
+        } else if (latestVipOrder && ["canceled", "expired", "refunded", "chargebacked"].includes(String(latestVipOrder.status))) {
+          setError(t("Платёж не завершён. Если деньги списаны, обратись в поддержку и укажи номер заказа.", "Payment was not completed. If you were charged, contact support and include your order ID."));
+          setPaymentReturn(false);
+          return;
+        }
+        if (Date.now() - startedAt > 3 * 60 * 1000) {
+          setMessage(t("Платёж ещё обрабатывается. Проверь историю заказов позже; повторно оплачивать этот заказ не нужно.", "The payment is still processing. Check your order history later; do not pay for this order again."));
+          setPaymentReturn(false);
+        }
+      } catch {
+        // Keep polling while the user is on the return page; temporary API errors are expected.
+      } finally {
+        running = false;
+      }
+    };
+    void refreshPayment();
+    const interval = window.setInterval(() => { void refreshPayment(); }, 5000);
+    return () => { active = false; window.clearInterval(interval); };
+  }, [user, paymentReturn]);
 
   function updatePublicStatsCategory(category: string, checked: boolean) {
     setPublicStatsCategories((current) => checked
@@ -470,7 +532,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     discordLinked={!!profile.discordId}
     ordersPanel={      <section className="account-orders-panel">
         <section className="account-vip"><small>{t("RUSTY.LUB STORE", "RUSTY.LUB STORE")}</small><h2>VIP QUEUE PASS · 10 {t("ДНЕЙ", "DAYS")}</h2><p>{t("Штатное право пропуска очереди Rust. Без предметов, повышенных рейтов и игровых плагинов. Свободный слот не гарантируется.", "Native Rust queue-skip permission. No items, boosted rates or game plugins. A free slot is not guaranteed.")}</p>{vipEntitlement?.permanent ? <p className="vip-entitlement-status">{t("ПОСТОЯННЫЙ VIP", "PERMANENT VIP")}</p> : vipEntitlement?.status === "active" && vipEntitlement.expiresAt ? <p className="vip-entitlement-status">{t("АКТИВЕН ДО", "ACTIVE UNTIL")} {new Date(vipEntitlement.expiresAt).toLocaleString(en ? "en-GB" : "ru-RU")}. {t("Продление добавит следующие 10 дней после окончания текущего срока.", "Renewal adds the next 10 days after the current period ends.")}</p> : vipEntitlement && !["expired", "revoked"].includes(vipEntitlement.status) ? <p className="vip-entitlement-status">{t("СТАТУС ПРОПУСКА", "PASS STATUS")}: {statusLabel(vipEntitlement.status, en)}</p> : null}{vipConfig?.enabled ? (!vipEntitlement?.permanent && <><label className="store-terms-acceptance"><input type="checkbox" checked={vipTermsAccepted} onChange={(event) => setVipTermsAccepted(event.target.checked)} /><span>{t("Принимаю", "I accept")} <a href="/terms#store" target="_blank" rel="noreferrer">{t("условия покупки VIP Queue Pass", "the VIP Queue Pass purchase terms")}</a>.</span></label><button className="btn btn-red" type="button" onClick={purchaseVip} disabled={busy || !vipTermsAccepted}>{vipEntitlement?.status === "active" ? t("ПРОДЛИТЬ НА СЛЕДУЮЩИЙ ПЕРИОД", "RENEW FOR NEXT PERIOD") : t("КУПИТЬ ЗА", "BUY FOR")} {vipConfig.price} {vipConfig.currency}</button></>) : <p className="account-disclaimer">{t("Покупка пока недоступна.", "Checkout is not available yet.")}</p>}</section>
-        <section className="account-orders"><small>{t("ИСТОРИЯ ЗАКАЗОВ", "ORDER HISTORY")}</small>{orders.length ? orders.map((order) => <div className="account-order" key={order.id}><span>#{order.id.slice(0, 10)}{order.product === "discord_boosts_month1" ? " · Discord Boosts" : ""}</span><b>{order.product === "discord_boosts_month1" ? (order.boostAmount || "—") + " " + t("бустов", "boosts") + " · " + (order.amount ?? "—") + " ₽" : order.amount != null ? order.amount + " " + (order.currency || "RUB") : "—"}</b><em>{statusLabel(order.product === "discord_boosts_month1" ? (order.boostStatus || order.status) : order.status, en)}</em>{order.product === "discord_boosts_month1" && order.boostProgress != null && <time>{t("Прогресс", "Progress")}: {order.boostProgress}</time>}{order.vipPeriodStartsAt?.toDate && order.vipPeriodEndsAt?.toDate && <time>{t("Период", "Period")}: {order.vipPeriodStartsAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")} — {order.vipPeriodEndsAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")}</time>}{order.createdAt?.toDate && <time>{order.createdAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")}</time>}</div>) : <p>{t("Заказов пока нет.", "No orders yet.")}</p>}</section>
+        <section className="account-orders"><small>{t("ИСТОРИЯ ЗАКАЗОВ", "ORDER HISTORY")}</small>{orders.length ? orders.map((order) => <div className="account-order" key={order.id}><span>#{order.id.slice(0, 10)}{order.product === "discord_boosts_month1" ? " · Discord Boosts" : ""}</span><b>{order.product === "discord_boosts_month1" ? (order.boostAmount || "—") + " " + t("бустов", "boosts") + " · " + (order.amount ?? "—") + " ₽" : order.amount != null ? order.amount + " " + (order.currency || "RUB") : "—"}</b><em>{statusLabel(order.product === "discord_boosts_month1" ? (order.boostStatus || order.status) : order.status, en)}</em>{order.product !== "discord_boosts_month1" && order.vipStatus && <time>{t("Выдача VIP", "VIP delivery")}: {statusLabel(order.vipStatus, en)}</time>}{order.vipDeliveryError && <time>{t("Последняя ошибка выдачи", "Last delivery error")}: {order.vipDeliveryError}</time>}{order.product === "discord_boosts_month1" && order.boostProgress != null && <time>{t("Прогресс", "Progress")}: {order.boostProgress}</time>}{order.vipPeriodStartsAt?.toDate && order.vipPeriodEndsAt?.toDate && <time>{t("Период", "Period")}: {order.vipPeriodStartsAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")} — {order.vipPeriodEndsAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")}</time>}{order.createdAt?.toDate && <time>{order.createdAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")}</time>}</div>) : <p>{t("Заказов пока нет.", "No orders yet.")}</p>}</section>
         <section className="account-public-stats">
           <small>{t("ПУБЛИЧНЫЙ РЕЙТИНГ", "PUBLIC LEADERBOARD")}</small>
           {publicStatsConsent === null && <p className="account-disclaimer">{t("Загружаем настройку публикации…", "Loading publication setting…")}</p>}
