@@ -50,7 +50,7 @@ const trackAdminPath = () => {
           'X-Visitor-Screen': screen,
           ...(token ? { Authorization: 'Bearer ' + token } : {}),
         },
-        body: JSON.stringify({ path, referrer: document.referrer, screen }),
+        body: JSON.stringify({ path, referrer: document.referrer, screen, statusCode: path.startsWith('/admin-v2') && !auth?.currentUser ? 403 : 0 }),
       }).catch(() => {})
     })()
   } catch { /* Tracking must never interrupt dashboard navigation. */ }
