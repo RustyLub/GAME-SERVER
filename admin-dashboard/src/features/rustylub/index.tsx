@@ -1,31 +1,36 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { RefreshCw, Save, Plus, Trash2, Power } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
-import { Badge } from '@/components/ui/badge'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Header } from '@/components/layout/header'
-import { Main } from '@/components/layout/main'
-import { Search } from '@/components/search'
 import { ApiError, apiBase, apiFetch } from '@/lib/api'
 import { auth } from '@/lib/firebase'
 
+type NativeProps = { children?: React.ReactNode; className?: string }
+function Button({ children, className = '', variant = 'default', size, ...props }: NativeProps & React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'default'|'outline'|'destructive'; size?: 'sm'|'default' }) {
+  const color = variant === 'outline' ? 'btn-outline-secondary' : variant === 'destructive' ? 'btn-danger' : 'btn-primary'
+  return <button className={\`btn \${color} \${size === 'sm' ? 'btn-sm' : ''} \${className}\`} {...props}>{children}</button>
+}
+function Input(props: React.InputHTMLAttributes<HTMLInputElement>) { return <input {...props} className={\`form-control \${props.className || ''}\`} /> }
+function Textarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) { return <textarea {...props} className={\`form-control \${props.className || ''}\`} /> }
+function Badge({ children, variant = 'default' }: NativeProps & { variant?: 'default'|'secondary' }) { return <span className={\`badge \${variant === 'default' ? 'bg-success-lt' : 'bg-secondary-lt'}\`}>{children}</span> }
+function Card({ children, className = '' }: NativeProps) { return <div className={\`card \${className}\`}>{children}</div> }
+function CardHeader({ children, className = '' }: NativeProps) { return <div className={\`card-header \${className}\`}>{children}</div> }
+function CardTitle({ children }: NativeProps) { return <h3 className="card-title">{children}</h3> }
+function CardDescription({ children }: NativeProps) { return <div className="text-secondary small">{children}</div> }
+function CardContent({ children, className = '' }: NativeProps) { return <div className={\`card-body \${className}\`}>{children}</div> }
+function Table({ children }: NativeProps) { return <div className="table-responsive"><table className="table table-vcenter card-table">{children}</table></div> }
+function TableHeader({ children }: NativeProps) { return <thead>{children}</thead> }
+function TableBody({ children }: NativeProps) { return <tbody>{children}</tbody> }
+function TableRow({ children, ...props }: NativeProps & React.HTMLAttributes<HTMLTableRowElement>) { return <tr {...props}>{children}</tr> }
+function TableHead({ children, className = '' }: NativeProps) { return <th className={className}>{children}</th> }
+function TableCell({ children, className = '', colSpan }: NativeProps & { colSpan?: number }) { return <td className={className} colSpan={colSpan}>{children}</td> }
+
 function PageFrame({ title, description, children, refresh }: { title: string; description: string; children: React.ReactNode; refresh?: () => void }) {
-  return <>
-    <Header fixed><div className='me-auto text-sm font-semibold'>Rusty.Lub / {title}</div><Search /></Header>
-    <Main className='flex flex-1 flex-col gap-5 sm:gap-6'>
-      <div className='flex flex-wrap items-end justify-between gap-3'>
-        <div><h1 className='text-2xl font-bold tracking-tight'>{title}</h1><p className='text-muted-foreground'>{description}</p></div>
-        {refresh && <Button variant='outline' onClick={refresh}><RefreshCw /> Обновить</Button>}
-      </div>
-      {children}
-    </Main>
-  </>
+  return <div className="rl-operations-module">
+    <div className="page-header mb-3"><div className="row align-items-center"><div className="col"><div className="page-pretitle">Операции</div><h2 className="page-title">{title}</h2><div className="text-secondary">{description}</div></div>{refresh && <div className="col-auto"><Button variant="outline" onClick={refresh}><RefreshCw size={16}/> Обновить</Button></div>}</div></div>
+    <div className="row row-cards">{children}</div>
+  </div>
 }
 function ErrorText({ value }: { value: string }) {
-  return value ? <p role='alert' className='rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive'>{value}</p> : null
+  return value ? <div role="alert" className="alert alert-danger">{value}</div> : null
 }
 const date = (value: string | null) => value ? new Date(value).toLocaleString('ru-RU') : '—'
 
