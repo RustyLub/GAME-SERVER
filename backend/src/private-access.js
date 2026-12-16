@@ -100,13 +100,17 @@ export function createPrivateAccessTools({ db, FieldValue, Timestamp, secret, au
       expiresAt: Timestamp.fromMillis(now + 30 * 24 * 60 * 60 * 1000),
       ...(existing.exists ? {} : { createdAt: Timestamp.fromMillis(now), hits: 0 }),
     };
-    await ref.set({ ...data, hits: FieldValue.increment(1) }, { merge: true });
+    const lastSeenMs = existing.data()?.lastSeenAt?.toMillis?.() || 0;
+    const isRecentDuplicate = existing.exists && now - lastSeenMs < 20_000;
+    await ref.set({ ...data, ...(isRecentDuplicate ? {} : { hits: FieldValue.increment(1) }) }, { merge: true });
 
     if (uid) {
       const userRef = db.collection("users").doc(uid);
       const userSnapshot = await userRef.get();
       const knownIps = Array.isArray(userSnapshot.data()?.knownIps) ? userSnapshot.data().knownIps : [];
       const known = knownIps.find((entry) => entry?.ip === ip);
+      const knownLastAt = known?.lastAt?.toMillis?.() || Number(known?.lastAt) || 0;
+      if (known && now - knownLastAt < 30 * 60 * 1000) return { siteId, ip, sessionHash, path, uid, restrictedAttempt };
       const next = [{
         ip, firstAt: known?.firstAt || Timestamp.fromMillis(now),
         lastAt: Timestamp.fromMillis(now), count: Number(known?.count || 0) + 1,
@@ -124,6 +128,7 @@ export function createPrivateAccessTools({ db, FieldValue, Timestamp, secret, au
       const blocked = await db.collection("securityBlockedIps").doc(ip).get();
       if (blocked.exists && blocked.data()?.active !== false) {
         res.setHeader("Cache-Control", "no-store");
+        await record(req, { statusCode: 403 }).catch(() => {});
         return res.status(403).json({ error: "ip_blocked" });
       }
     } catch (error) {
