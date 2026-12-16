@@ -287,3 +287,82 @@ test("page builder requires a valid server session and site context", async () =
     assert.equal((await t.call(ADMIN, "GET", "/cms/pages", undefined, "missing-site")).status, 404);
   } finally { await t.close(); }
 });
+
+
+test("site settings, maintenance mode, API keys and backups are site-isolated", async () => {
+  const t = await setup();
+  try {
+    assert.equal((await t.call(ADMIN, "GET", "/cms/settings")).status, 400);
+    assert.equal((await t.call(ADMIN, "GET", "/cms/settings", undefined, "rusty-lub-online")).status, 200);
+    const patch = await t.call(ADMIN, "PATCH", "/cms/settings", {
+      seo: { title: "Rusty title", description: "Site description", keywords: "rust, vanilla" },
+      maintenanceMode: true, maintenanceMessage: "Вернёмся скоро",
+      webhooks: [{ id: "discord", name: "Discord", url: "https://example.org/hook", enabled: true }],
+    }, "rusty-lub-online");
+    assert.equal(patch.status, 200);
+    assert.equal(patch.body.settings.maintenanceMode, true);
+    assert.equal(patch.body.settings.seo.title, "Rusty title");
+    assert.equal(patch.body.settings.webhooks.length, 1);
+
+    const key = await t.call(OWNER, "POST", "/cms/settings/api-keys", { name: "Deploy key" }, "rusty-lub-online");
+    assert.equal(key.status, 201);
+    assert.match(key.body.token, /^rl_/);
+    const listed = await t.call(OWNER, "GET", "/cms/settings", undefined, "rusty-lub-online");
+    assert.equal(listed.body.apiKeys.length, 1);
+    assert.equal(JSON.stringify(listed.body.apiKeys).includes(key.body.token), false);
+    assert.equal((await t.call(OWNER, "DELETE", "/cms/settings/api-keys/" + key.body.id, undefined, "rusty-lub-online")).status, 200);
+
+    const page = await t.call(ADMIN, "POST", "/cms/pages", {
+      slug: "backup-test", title: "Backup test", status: "published",
+      sections: [{ id: "html", type: "html", title: "HTML", visible: true, content: { html: "<h1 onclick=\\"bad()\\">Hello</h1><script>alert(1)</script><a href=\\"javascript:alert(1)\\">link</a>" } }],
+    }, "rusty-lub-online");
+    assert.equal(page.status, 201);
+    const exported = await t.call(OWNER, "POST", "/cms/backup/export", {}, "rusty-lub-online");
+    assert.equal(exported.status, 200);
+    assert.equal(exported.body.backup.pages.length, 6);
+    assert.equal(exported.body.backup.settings.maintenanceMode, true);
+    assert.equal((await t.call(OWNER, "POST", "/cms/backup/restore", { backup: { schemaVersion: 99 } }, "rusty-lub-online")).status, 400);
+    assert.equal((await t.call(OWNER, "POST", "/cms/backup/restore", { backup: exported.body.backup }, "rusty-lub-online")).body.restoredPages, 6);
+
+    const site = await t.call(OWNER, "POST", "/cms/sites", { domain: "other-example.org", name: "Other" });
+    const otherId = site.body.site.id;
+    assert.equal((await t.call(ADMIN, "GET", "/cms/settings", undefined, otherId)).body.settings.maintenanceMode, false);
+    assert.equal((await t.call(ADMIN, "GET", "/cms/pages", undefined, otherId)).body.pages.length, 0);
+    assert.equal((await t.call(ADMIN, "POST", "/cms/settings/api-keys", { name: "Forbidden" }, otherId)).status, 403);
+  } finally { await t.close(); }
+});
+
+test("public CMS only returns published pages and visible sections, with safe HTML and maintenance flag", async () => {
+  const t = await setup();
+  try {
+    const created = await t.call(ADMIN, "POST", "/cms/pages", {
+      slug: "public-test", title: "Public page", status: "published",
+      sections: [
+        { id: "visible", type: "text", title: "Visible", visible: true, content: { text: "Hello" } },
+        { id: "hidden", type: "text", title: "Hidden", visible: false, content: { text: "Secret" } },
+        { id: "html", type: "html", title: "Safe HTML", visible: true, content: { html: "<h1 onclick=\\"evil()\\">Hi</h1><script>alert(1)</script><a href=\\"javascript:alert(1)\\">bad</a>" } },
+      ],
+    }, "rusty-lub-online");
+    assert.equal(created.status, 201);
+    const response = await fetch(t.base + "/public/pages/public-test?siteId=rusty-lub-online");
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.page.sections.length, 2);
+    assert.equal(result.page.sections.some((section) => section.id === "hidden"), false);
+    const html = result.page.sections.find((section) => section.type === "html").content.html;
+    assert.equal(/<script|onclick|javascript:/i.test(html), false);
+    assert.equal((await fetch(t.base + "/public/pages/rules?siteId=rusty-lub-online")).status, 404);
+  } finally { await t.close(); }
+});
+
+test("role changes reject self-demotion and protect owner privileges", async () => {
+  const t = await setup();
+  try {
+    assert.equal((await t.call(OWNER, "POST", "/cms/users/steam_" + OWNER + "/role", { role: "user" })).status, 400);
+    assert.equal((await t.call(ADMIN, "POST", "/cms/users/steam_" + ADMIN + "/role", { role: "user" }, "rusty-lub-online")).status, 409);
+    assert.equal((await t.call(ADMIN, "POST", "/cms/users/steam_" + PLAYER + "/role", { role: "admin" }, "rusty-lub-online")).status, 403);
+    assert.equal((await t.call(OWNER, "POST", "/cms/users/steam_" + PLAYER + "/role", { role: "moderator" }, "rusty-lub-online")).body.role, "moderator");
+    assert.equal((await t.call(OWNER, "GET", "/cms/users?role=moderator", undefined, "rusty-lub-online")).body.users.length, 1);
+    assert.equal((await t.call(OWNER, "POST", "/cms/users/steam_" + PLAYER + "/role", { role: "user" }, "rusty-lub-online")).body.role, "user");
+  } finally { await t.close(); }
+});
