@@ -294,7 +294,7 @@ export function registerAdminRoutes({
         game = "done";
       } catch { game = "failed"; }
     }
-    await audit(context, "ban", target.uid, { reason, days, game });
+    if (context.siteId) await auditSite(context, context.siteId, "ban", target.uid, { reason, days, game }); else await audit(context, "ban", target.uid, { reason, days, game });
     return res.json({ ok: true, game });
   }));
 
@@ -307,7 +307,7 @@ export function registerAdminRoutes({
     if (req.body?.gameBan === true) {
       try { await sendRconCommand("unban " + target.steamId); game = "done"; } catch { game = "failed"; }
     }
-    await audit(context, "unban", target.uid, { game });
+    if (context.siteId) await auditSite(context, context.siteId, "unban", target.uid, { game }); else await audit(context, "unban", target.uid, { game });
     return res.json({ ok: true, game });
   }));
 
@@ -320,7 +320,7 @@ export function registerAdminRoutes({
     if (role === "admin" && context.role !== "owner") return res.status(403).json({ error: "owner_only" });
     if (context.role !== "owner" && target.data.role === "admin") return res.status(403).json({ error: "owner_only" });
     await db.collection("users").doc(target.uid).set({ role, roleUpdatedAt: FieldValue.serverTimestamp(), roleUpdatedBy: context.uid }, { merge: true });
-    await audit(context, "role", target.uid, { role, siteId: context.siteId || null });
+    if (context.siteId) await auditSite(context, context.siteId, "role", target.uid, { role }); else await audit(context, "role", target.uid, { role });
     return res.json({ ok: true, role });
   }));
 
