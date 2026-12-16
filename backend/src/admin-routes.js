@@ -348,6 +348,149 @@ export function registerAdminRoutes({
     return res.json({ ok: true, role });
   }));
 
+
+  // --- Order support and fulfillment ------------------------------------
+  const orderIdIsValid = (value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
+  const orderTime = (value) => value?.toDate?.()?.toISOString?.() || (value instanceof Date ? value.toISOString() : null);
+  const orderRow = (doc) => {
+    const data = doc.data() || {};
+    return {
+      id: doc.id, userId: data.userId || null, steamId64: data.steamId64 || null,
+      displayName: data.displayName || "Steam Player", product: data.product || "unknown",
+      amount: Number.isFinite(data.amount) ? data.amount : null, currency: data.currency || "RUB",
+      status: data.status || "unknown", fulfillmentStatus: data.fulfillmentStatus || null,
+      paymentMode: data.paymentMode || "provider", paymentProvider: data.provider || data.paymentProvider || null,
+      paymentMethod: data.paymentMethod || null, paymentMethodId: data.paymentMethodId ?? null,
+      providerTransactionId: data.providerTransactionId || data.transactionId || null,
+      promoCode: data.promoCode || null, isTest: data.isTest === true,
+      createdAt: orderTime(data.createdAt), updatedAt: orderTime(data.updatedAt), paidAt: orderTime(data.paidAt),
+      expiresAt: orderTime(data.expiresAt), vipStatus: data.vipStatus || null,
+      vipExpiresAt: orderTime(data.vipExpiresAt), vipPeriodStartsAt: orderTime(data.vipPeriodStartsAt),
+      vipPeriodEndsAt: orderTime(data.vipPeriodEndsAt), vipPermanent: data.vipPermanent === true,
+      vipReason: data.vipReason || null, vipDeliveryError: data.vipDeliveryError || null,
+      vipRevocationReason: data.vipRevocationReason || null,
+      server: data.server || data.serverName || null,
+      deliveryLogs: Array.isArray(data.deliveryLogs) ? data.deliveryLogs.slice(-100) : [],
+      customerReplies: Array.isArray(data.customerReplies) ? data.customerReplies.slice(-50) : [],
+    };
+  };
+  app.get("/cms/orders", guard("moderator", async (req, res) => {
+    const limit = Math.max(1, Math.min(100, Number.parseInt(String(req.query.limit || "100"), 10) || 100));
+    const snapshot = await db.collection("orders").orderBy("createdAt", "desc").limit(limit).get();
+    const orders = snapshot.docs.map(orderRow);
+    return res.json({ orders });
+  }));
+  app.get("/cms/orders/:orderId", guard("moderator", async (req, res) => {
+    if (!orderIdIsValid(req.params.orderId)) return res.status(400).json({ error: "invalid_order_id" });
+    const orderRef = db.collection("orders").doc(req.params.orderId);
+    const snapshot = await orderRef.get();
+    if (!snapshot.exists) return res.status(404).json({ error: "order_not_found" });
+    const order = orderRow(snapshot);
+    const [userSnapshot, entitlementSnapshot, messagesSnapshot] = await Promise.all([
+      order.userId ? db.collection("users").doc(order.userId).get() : Promise.resolve(null),
+      order.userId ? db.collection("entitlements").where("userId", "==", order.userId).limit(20).get() : Promise.resolve({ docs: [] }),
+      orderRef.collection("adminMessages").orderBy("createdAt", "asc").limit(100).get(),
+    ]);
+    const profile = userSnapshot?.exists ? userSnapshot.data() || {} : {};
+    const entitlement = [...(entitlementSnapshot?.docs || [])].sort((a,b) =>
+      (b.data()?.updatedAt?.toMillis?.() || 0) - (a.data()?.updatedAt?.toMillis?.() || 0))[0];
+    const entitlementData = entitlement?.data?.() || null;
+    const messages = messagesSnapshot.docs.map((doc) => {
+      const item = doc.data() || {};
+      return { id: doc.id, type: item.type, message: item.message, author: item.author, role: item.role, createdAt: orderTime(item.createdAt) };
+    });
+    const technicalLogs = [
+      ...order.deliveryLogs,
+      ...(order.vipDeliveryError ? [{ at: order.updatedAt, source: "order", status: "error", message: order.vipDeliveryError }] : []),
+      ...(entitlementData?.lastDeliveryError ? [{ at: orderTime(entitlementData.updatedAt), source: "carbon", status: "error", message: String(entitlementData.lastDeliveryError).slice(0, 500) }] : []),
+    ].slice(-100);
+    return res.json({
+      order: {
+        ...order,
+        customer: {
+          uid: order.userId, displayName: profile.customDisplayName || profile.displayName || order.displayName,
+          avatarUrl: profile.avatarUrl || null, steamId64: order.steamId64 || profile.steamId64 || null,
+          profileUrl: order.steamId64 || profile.steamId64 ? "https://steamcommunity.com/profiles/" + (order.steamId64 || profile.steamId64) : null,
+          adminUrl: order.userId ? "/admin-v2/users/" + encodeURIComponent(order.userId) : null,
+        },
+        payment: {
+          provider: order.paymentProvider, method: order.paymentMethod, methodId: order.paymentMethodId,
+          transactionId: order.providerTransactionId, mode: order.paymentMode,
+        },
+        entitlement: entitlementData ? {
+          status: entitlementData.status || null, permanent: entitlementData.permanent === true,
+          expiresAt: orderTime(entitlementData.expiresAt), deliveryAttempts: Number(entitlementData.deliveryAttempts) || 0,
+          lastDeliveryError: entitlementData.lastDeliveryError || null,
+          lastDeliveryAt: orderTime(entitlementData.updatedAt),
+        } : null,
+      },
+      messages, technicalLogs, permissions: { canReply: true, canManage: context.role !== "moderator", role: context.role },
+    });
+  }));
+  app.post("/cms/orders/:orderId/reply", guard("admin", async (req, res, context) => {
+    if (!orderIdIsValid(req.params.orderId)) return res.status(400).json({ error: "invalid_order_id" });
+    const type = req.body?.type;
+    if (!["public", "internal"].includes(type)) return res.status(400).json({ error: "invalid_reply_type" });
+    const message = cleanText(req.body?.message, 2000);
+    if (message.length < 1) return res.status(400).json({ error: "message_required" });
+    const orderRef = db.collection("orders").doc(req.params.orderId);
+    const snapshot = await orderRef.get();
+    if (!snapshot.exists) return res.status(404).json({ error: "order_not_found" });
+    const item = { type, message, author: context.uid, role: context.role, createdAt: FieldValue.serverTimestamp() };
+    await orderRef.collection("adminMessages").add(item);
+    if (type === "public") {
+      const current = Array.isArray(snapshot.data()?.customerReplies) ? snapshot.data().customerReplies : [];
+      await orderRef.update({ customerReplies: [...current.slice(-49), item], updatedAt: FieldValue.serverTimestamp() });
+    }
+    await audit(context, type === "public" ? "order_public_reply" : "order_internal_note", req.params.orderId, { type });
+    return res.status(201).json({ ok: true, type });
+  }));
+  app.patch("/cms/orders/:orderId", guard("admin", async (req, res, context) => {
+    if (!orderIdIsValid(req.params.orderId)) return res.status(400).json({ error: "invalid_order_id" });
+    const orderRef = db.collection("orders").doc(req.params.orderId);
+    const snapshot = await orderRef.get();
+    if (!snapshot.exists) return res.status(404).json({ error: "order_not_found" });
+    const body = req.body || {};
+    const update = { updatedAt: FieldValue.serverTimestamp() };
+    if (body.status !== undefined) {
+      if (!["pending", "paid", "cancelled", "refunded", "expired"].includes(body.status)) return res.status(400).json({ error: "invalid_order_status" });
+      if (body.status === "refunded" && snapshot.data()?.status !== "paid") return res.status(409).json({ error: "only_paid_orders_can_be_marked_refunded" });
+      update.status = body.status;
+      update.statusUpdatedBy = context.uid;
+      update.statusUpdatedAt = FieldValue.serverTimestamp();
+    }
+    if (body.fulfillmentStatus !== undefined) {
+      if (!["issued_manual", "failed", "pending"].includes(body.fulfillmentStatus)) return res.status(400).json({ error: "invalid_fulfillment_status" });
+      update.fulfillmentStatus = body.fulfillmentStatus;
+      update.fulfillmentUpdatedBy = context.uid;
+      update.fulfillmentUpdatedAt = FieldValue.serverTimestamp();
+    }
+    if (body.retryDelivery === true) {
+      const order = snapshot.data() || {};
+      if (order.status !== "paid") return res.status(409).json({ error: "order_not_paid" });
+      if (!order.userId) return res.status(409).json({ error: "order_user_missing" });
+      const entitlementQuery = await db.collection("entitlements").where("userId", "==", order.userId).limit(20).get();
+      const pending = entitlementQuery.docs.find((doc) => doc.data()?.status === "grant_pending");
+      const active = entitlementQuery.docs.find((doc) => doc.data()?.status === "active" &&
+        (doc.data()?.permanent === true || doc.data()?.expiresAt?.toMillis?.() > Date.now()));
+      if (active) return res.status(409).json({ error: "vip_already_active" });
+      if (!pending) return res.status(409).json({ error: "pending_vip_entitlement_not_found" });
+      await pending.ref.update({
+        processingToken: null, processingUntil: Timestamp.fromMillis(Date.now()),
+        actionType: "grant", actionReason: "Повторная выдача из админ-панели",
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      update.vipStatus = "grant_pending";
+      update.vipDeliveryError = null;
+      update.fulfillmentStatus = "pending";
+    }
+    if (Object.keys(update).length === 1) return res.status(400).json({ error: "empty_order_update" });
+    await orderRef.update(update);
+    const actions = Object.keys(body).filter((key) => ["status", "fulfillmentStatus", "retryDelivery"].includes(key));
+    await audit(context, body.retryDelivery === true ? "order_delivery_retry" : "order_update", req.params.orderId, { actions, status: body.status || null, fulfillmentStatus: body.fulfillmentStatus || null });
+    return res.json({ ok: true, order: orderRow(await orderRef.get()), retryQueued: body.retryDelivery === true });
+  }));
+
   // --- Site-scoped pages and section builder ----------------------------
   const PAGE_SECTION_TYPES = new Set(["hero", "text", "cards", "table", "gallery", "html"]);
   const pageCollection = (siteId) => db.collection("cmsSites").doc(siteId).collection("pages");
