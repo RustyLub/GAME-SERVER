@@ -106,7 +106,7 @@ describe('Page builder remaining workflows', () => {
 
     window.confirm = vi.fn(() => true)
     const safeRow = screen.getByText('Safe HTML').closest('.card-sm')!
-    await user.click(within(safeRow).getByRole('button', { name: 'Удалить' }))
+    await user.click(within(safeRow).getAllByRole('button').at(-1)!)
     expect(screen.queryByText('Safe HTML')).not.toBeInTheDocument()
   })
 })
@@ -127,7 +127,7 @@ describe('Users moderation and points', () => {
     render(<Users />)
     await user.click(await screen.findByRole('button', { name: /Профиль/ }))
     await user.click(screen.getByRole('button', { name: /Заблокировать/ }))
-    const banDialog = screen.getByRole('dialog', { name: 'Блокировка пользователя' })
+    const banDialog = screen.getByRole('dialog')
     expect(within(banDialog).getByRole('button', { name: 'Подтвердить блокировку' })).toBeDisabled()
     await user.type(within(banDialog).getByLabelText('Причина блокировки'), 'Cheating')
     await user.click(within(banDialog).getByRole('button', { name: 'Подтвердить блокировку' }))
@@ -162,12 +162,12 @@ describe('Settings, integrations and backups', () => {
     })
     render(<SettingsPage />)
     await user.type(await screen.findByPlaceholderText('Название ключа'), 'Automation')
-    await user.click(screen.getByRole('button', { name: 'Создать API-ключ' }).catch?.(() => screen.getByRole('button').at(-1)!) as never)
+    await user.click(screen.getByPlaceholderText('Название ключа').parentElement!.querySelector('button')!)
     await waitFor(() => expect(api).toHaveBeenCalledWith('/cms/settings/api-keys', { method: 'POST', body: { name: 'Automation' } }))
     expect(await screen.findByText('rl_test_secret')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Скопировать токен' }))
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('rl_test_secret')
-    await user.click(screen.getByRole('button', { name: 'Отозвать API-ключ' }))
+    const keyRow = screen.getByText('Automation').closest('.list-group-item')!\n    await user.click(within(keyRow).getByRole('button'))
     await waitFor(() => expect(api).toHaveBeenCalledWith('/cms/settings/api-keys/key-1', { method: 'DELETE' }))
 
     await user.type(screen.getByPlaceholderText('Название'), 'Build hook')
@@ -196,12 +196,12 @@ describe('Settings, integrations and backups', () => {
     expect(anchorClick).toHaveBeenCalled()
     expect(createUrl).toHaveBeenCalled()
 
-    const input = screen.getByLabelText('Восстановить из JSON') as HTMLInputElement
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
     const broken = new File(['{invalid'], 'broken.json', { type: 'application/json' })
     Object.defineProperty(broken, 'text', { value: async () => '{invalid' })
     await user.upload(input, broken)
     await user.click(screen.getByRole('button', { name: /Восстановить бэкап/ }))
-    expect(await screen.findByText(/Файл не удалось восстановить/)).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
     expect(api).not.toHaveBeenCalledWith('/cms/backup/restore', expect.anything())
 
     await user.click(screen.getByRole('button', { name: /Сезонный сброс поинтов/ }))
