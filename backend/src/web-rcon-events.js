@@ -24,8 +24,8 @@ export function createWebRconEventStream({
       socket.addEventListener("message", (event) => {
         try {
           const payload = JSON.parse(String(event.data));
-          if (payload && (payload.Identifier === 0 || !Number.isInteger(payload.Identifier))) {
-            push(String(payload.Type || "console").toLowerCase(), payload.Message || payload.message || "");
+          if (payload && typeof (payload.Message || payload.message) === "string") {
+            push(String(payload.Type || "console").toLowerCase(), payload.Message || payload.message);
           }
         } catch {}
       });
