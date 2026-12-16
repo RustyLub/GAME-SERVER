@@ -87,11 +87,11 @@ export function Dashboard() {
 
     <div className="row row-cards mb-3">
       <div className="col-12 col-xl-7"><div className="card h-100"><div className="card-header"><h3 className="card-title">Быстрые действия</h3></div><div className="card-body"><div className="d-flex flex-wrap gap-2">
-        <button className="btn btn-primary" onClick={() => go('/content')}><IconFilePlus size={18}/> Создать страницу</button>
-        <button className="btn btn-outline-primary" onClick={() => setPromoOpen(true)}><IconGift size={18}/> Создать промокод</button>
-        <button className="btn btn-outline-primary" onClick={() => go('/orders')}><IconShoppingCart size={18}/> Ручная выдача / Заказ</button>
-        <button className={'btn ' + (data?.maintenanceMode ? 'btn-warning' : 'btn-outline-secondary')} onClick={() => void toggleMaintenance()}><IconSettings size={18}/> Техработы: {data?.maintenanceMode ? 'Включены' : 'Выключены'}</button>
-        <button className="btn btn-outline-secondary" onClick={() => void exportBackup()}><IconCloudDownload size={18}/> Скачать бэкап</button>
+        <button className="btn btn-primary" disabled={!privileged} onClick={() => go('/content')}><IconFilePlus size={18}/> Создать страницу</button>
+        <button className="btn btn-outline-primary" disabled={!privileged} onClick={() => setPromoOpen(true)}><IconGift size={18}/> Создать промокод</button>
+        <button className="btn btn-outline-primary" disabled={role !== 'owner'} onClick={() => go('/orders')}><IconShoppingCart size={18}/> Ручная выдача / Заказ</button>
+        <button className={'btn ' + (data?.maintenanceMode ? 'btn-warning' : 'btn-outline-secondary')} disabled={!privileged} onClick={() => void toggleMaintenance()}><IconSettings size={18}/> Техработы: {data?.maintenanceMode ? 'Включены' : 'Выключены'}</button>
+        <button className="btn btn-outline-secondary" disabled={!privileged} onClick={() => void exportBackup()}><IconCloudDownload size={18}/> Скачать бэкап</button>
       </div></div></div></div>
       <div className="col-12 col-xl-5"><div className="card h-100"><div className="card-header"><h3 className="card-title">Состояние системы</h3><span className="ms-auto badge bg-success-lt">Проверка API выполнена</span></div><div className="card-body"><div className="row g-3">
         {([['Render Backend', data?.services?.backend || 'online'], ['Firestore DB', data?.services?.firestore || 'unknown'], ['Steam Auth', data?.services?.steamAuth || 'unknown'], ['Игровой сервер Rust', data?.services?.rust || 'unknown']] as [string, string][]).map(([name, value]) => <div className="col-6" key={name}><div className="d-flex align-items-center justify-content-between gap-2"><span className="text-secondary">{name}</span><span className={'badge ' + (value === 'online' ? 'bg-success-lt' : value === 'offline' ? 'bg-danger-lt' : 'bg-secondary-lt')}>{statusLabel(value)}</span></div></div>)}
