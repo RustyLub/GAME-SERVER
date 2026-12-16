@@ -105,7 +105,7 @@ export function RustModerationPanel({ canMuteTemporary = false }: { canMuteTempo
       const suffix = punish.kind
       const body = punish.kind === 'ban'
         ? { nickname: punish.report.targetName, reason: reason.trim(), durationSeconds }
-        : punish.kind === 'mute' ? { reason: reason.trim(), durationSeconds } : { reason: reason.trim() }
+        : punish.kind === 'mute' ? { nickname: punish.report.targetName, reason: reason.trim(), durationSeconds } : { nickname: punish.report.targetName, reason: reason.trim() }
       await apiFetch('/cms/rust/players/' + encodeURIComponent(punish.report.targetSteamId) + '/' + suffix, { method: 'POST', body })
       toast.success(punish.kind === 'kick' ? 'Нарушитель кикнут' : punish.kind === 'ban' ? 'Нарушитель забанен' : 'Нарушитель заглушён')
       setPunish(null)
