@@ -3,7 +3,7 @@ import { AppSidebar } from '@/components/layout/app-sidebar'
 import { SiteManager } from '@/components/layout/site-manager'
 import { SiteProvider } from '@/context/site-provider'
 
-type AdminRole = 'owner' | 'admin'
+type AdminRole = 'owner' | 'admin' | 'moderator'
 type AuthenticatedLayoutProps = { role: AdminRole; children?: React.ReactNode }
 
 export function AuthenticatedLayout({ role, children }: AuthenticatedLayoutProps) {
