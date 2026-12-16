@@ -908,6 +908,9 @@ test("Rust WebRCON moderation validates targets, escapes quotes and audits succe
     const punishments = await t.db.collection("punishments").get();
     assert.ok(punishments.size >= 3);
     assert.ok(punishments.docs.some((doc) => doc.data().type === "kick" && doc.data().steamId64 === PLAYER));
+    const history = await t.call(ADMIN, "GET", "/cms/rust/punishments");
+    assert.equal(history.status, 200);
+    assert.ok(history.body.entries.some((entry) => entry.kind === "kick" && entry.steamId64 === PLAYER));
   } finally { await t.close(); }
 });
 
