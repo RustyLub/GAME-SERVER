@@ -22,3 +22,18 @@ body { min-height: 100vh; }
   .rl-sidebar { position: relative; width: 100%; min-height: auto; transform: none; }
   .rl-page-wrapper { margin-inline-start: 0; }
 }
+
+
+.rl-pages-module .list-group-item.active { background: var(--tblr-primary-lt); color: var(--tblr-body-color); border-color: var(--tblr-border-color); }
+.rl-pages-module .list-group-item.active .text-secondary,
+.rl-pages-module .list-group-item.active small { color: var(--tblr-secondary) !important; }
+.rl-pages-module .card[draggable="true"] { cursor: grab; }
+.rl-pages-module .card[draggable="true"]:active { cursor: grabbing; opacity: .8; }
+.rl-pages-module .modal { z-index: 1060; overflow-y: auto; background: rgba(0,0,0,.45); }
+.rl-pages-module .modal-dialog { margin-top: 2rem; margin-bottom: 2rem; }
+.rl-pages-module .rl-page-preview { max-height: min(70vh, 900px); overflow-y: auto; padding: .25rem; }
+.rl-pages-module .rl-page-preview iframe { background: white; }
+@media (max-width: 767.98px) {
+  .rl-pages-module .card-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .rl-pages-module .btn-list { flex-wrap: wrap; }
+}
