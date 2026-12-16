@@ -8,7 +8,7 @@ import { Dashboard } from '@/features/dashboard'
 import { Users } from '@/features/users'
 import { AuditPage } from '@/features/audit'
 import { SettingsPage } from '@/features/settings'
-import { OrdersPage, PromosPage, VipPage, WipesPage } from '@/features/rustylub'
+import { OrdersPage, PromosPage, ServerPage, VipPage, WipesPage } from '@/features/rustylub'
 import { apiFetch } from '@/lib/api'
 
 const mockUseSite = vi.fn(() => ({ activeSiteId: 'site-test', setActiveSiteId: vi.fn() }))
@@ -187,6 +187,25 @@ describe('Settings UI', () => {
       body: expect.objectContaining({ seo: expect.objectContaining({ title: 'Rusty.Lub rules' }) }),
     })))
     expect(await screen.findByText('Настройки сохранены.')).toBeInTheDocument()
+  })
+})
+
+describe('Rust server status route', () => {
+  it('renders the live status and player count from the public status endpoint', async () => {
+    api.mockImplementation(async (path: string) => {
+      if (path === '/public/server-status') return { online: true, players: 37, maxPlayers: 200 } as never
+      return {} as never
+    })
+    render(<ServerPage />)
+    expect(await screen.findByText('В сети')).toBeInTheDocument()
+    expect(screen.getByText('37 / 200')).toBeInTheDocument()
+    expect(api).toHaveBeenCalledWith('/public/server-status')
+  })
+
+  it('shows an explicit error when the status endpoint fails', async () => {
+    api.mockRejectedValue(new Error('status unavailable'))
+    render(<ServerPage />)
+    expect(await screen.findByText('status unavailable')).toBeInTheDocument()
   })
 })
 
