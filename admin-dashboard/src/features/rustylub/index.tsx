@@ -212,7 +212,19 @@ export function VipPage() {
     if(reason.length<3)return
     if(!window.confirm('Выдать VIP '+(duration==='permanent'?'навсегда':'на 10 дней')+' игроку '+row.nickname+'?'))return
     setBusy(row.steamId64);setError('')
-    try{await apiFetch('/admin/users/'+encodeURIComponent(row.steamId64)+'/vip-grant',{method:'POST',body:{duration,reason}});toast.success('Заявка на выдачу VIP отправлена');await load()}catch(e){toast.error(e instanceof Error?e.message:'Ошибка VIP-операции')}finally{setBusy('')}
+    try{
+      const token=await auth.currentUser?.getIdToken()
+      if(!token)throw new Error('unauthorized')
+      const response=await fetch(apiBase+'/admin/users/'+encodeURIComponent(row.steamId64)+'/vip-grant',{
+        method:'POST',
+        headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+        body:JSON.stringify({duration,reason}),
+      })
+      const data=await response.json().catch(()=>({}))
+      if(!response.ok)throw new Error(data.error==='carbon_bridge_offline'?'Carbon/RCON-мост недоступен. VIP не выдан.':data.error||'Не удалось выдать VIP')
+      toast.success('Заявка на выдачу VIP отправлена')
+      await load()
+    }catch(e){toast.error(e instanceof Error?e.message:'Ошибка VIP-операции')}finally{setBusy('')}
   }
   async function submitRevoke(event:FormEvent) {
     event.preventDefault()
