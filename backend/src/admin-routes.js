@@ -627,6 +627,16 @@ export function registerAdminRoutes({
 
   // --- Site settings, API credentials and backups ------------------------
   const settingsRef = (siteId) => db.collection("cmsSites").doc(siteId).collection("private").doc("settings");
+  const sanitizePublicHtml = (input) => {
+    let html = String(input || "").slice(0, 30000);
+    html = html.replace(/<!--[\\s\\S]*?-->/g, "");
+    html = html.replace(/<(script|style|iframe|object|embed|form|input|button|meta|link|base|svg|math)[^>]*>[\\s\\S]*?<\\/\\1\\s*>/gi, "");
+    html = html.replace(/<(script|style|iframe|object|embed|form|input|button|meta|link|base|svg|math)\\b[^>]*\\/?\\s*>/gi, "");
+    html = html.replace(/\\s+on[a-z]+\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s>]+)/gi, "");
+    html = html.replace(/\\s+(href|src|action|formaction)\\s*=\\s*(["'])\\s*javascript:[\\s\\S]*?\\2/gi, "");
+    html = html.replace(/\\s+style\\s*=\\s*(["'])[^"']*\\1/gi, "");
+    return html;
+  };
   const defaultSettings = () => ({
     seo: { title: "", description: "", keywords: "", ogTitle: "", ogDescription: "", ogImage: "", favicon: "" },
     maintenanceMode: false, maintenanceMessage: "Сайт временно на техническом обслуживании.",
@@ -678,7 +688,7 @@ export function registerAdminRoutes({
     const name = cleanText(req.body?.name || "", 80);
     if (!name) return res.status(400).json({ error: "key_name_required" });
     const token = "rl_" + crypto.randomBytes(32).toString("base64url");
-    const ref = db.collection("cmsSites").doc(siteId).collection("apiKeys").doc();
+    const ref = db.collection("cmsSites").doc(siteId).collection("apiKeys").doc(crypto.randomUUID());
     await ref.set({ name, prefix: token.slice(0, 10), tokenHash: crypto.createHash("sha256").update(token).digest("hex"), createdAt: FieldValue.serverTimestamp(), createdBy: context.uid, revoked: false });
     await auditSite(context, siteId, "api_key_create", ref.id, { name });
     return res.status(201).json({ id: ref.id, token });
@@ -750,7 +760,7 @@ export function registerAdminRoutes({
     if (match.empty) return res.status(404).json({ error: "published_page_not_found" });
     const settings = cleanSettings((await settingsRef(siteId).get()).data() || defaultSettings());
     const page = pageRow(match.docs[0]);
-    page.sections = page.sections.filter((section) => section.visible);
+    page.sections = page.sections.filter((section) => section.visible).map((section) => section.type === "html" ? { ...section, content: { ...section.content, html: sanitizePublicHtml(section.content.html || "") } } : section);
     return res.json({ page, settings: { maintenanceMode: settings.maintenanceMode, maintenanceMessage: settings.maintenanceMessage } });
   });
 
