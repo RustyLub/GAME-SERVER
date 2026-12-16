@@ -1746,6 +1746,7 @@ export function registerAdminRoutes({
       ip, active: true, reason, blockedBy: context.uid,
       blockedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
     }, { merge: true });
+    setBlockedIpCache(ip, true);
     await audit(context, "security_block_ip", ip, { reason });
     return res.status(201).json({ ok: true, ip, active: true });
   }));
@@ -1754,6 +1755,7 @@ export function registerAdminRoutes({
     const ip = String(req.params.ip || "").trim().toLowerCase();
     if (!net.isIP(ip)) return res.status(400).json({ error: "invalid_ip" });
     await db.collection("securityBlockedIps").doc(ip).delete();
+    setBlockedIpCache(ip, false);
     await audit(context, "security_unblock_ip", ip);
     return res.json({ ok: true, ip, active: false });
   }));
