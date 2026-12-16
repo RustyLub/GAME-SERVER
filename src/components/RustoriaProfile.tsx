@@ -1,8 +1,6 @@
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import type { User } from "firebase/auth";
 import MyStats from "./MyStats";
-import AdminUsersPanel from "./AdminUsersPanel";
-import AdminOrdersPanel from "./AdminOrdersPanel";
 
 const AdminPage = lazy(() => import("../pages/AdminPage"));
 
@@ -118,11 +116,7 @@ export default function RustoriaProfile({
       {tab === "orders" && <section className="rustoria-content">{ordersPanel}</section>}
 
       {tab === "admin" && canAdmin && <section className="rustoria-content" id="profile-admin">
-        <Suspense fallback={<p>Загрузка…</p>}><AdminPage /></Suspense>
-        {isOwner && <div style={{ marginTop: 40 }}>
-          <AdminUsersPanel user={user} apiBase={apiBase} language={language} />
-          <div style={{ marginTop: 32 }}><AdminOrdersPanel user={user} apiBase={apiBase} language={language} /></div>
-        </div>}
+        <Suspense fallback={<p>Загрузка…</p>}><AdminPage language={language} api={apiBase} /></Suspense>
       </section>}
     </div>
     <footer className="rustoria-footer">

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { auth } from "../lib/firebase";
 import { ApiError, authedFetch } from "../lib/api";
+import AdminUsersPanel from "../components/AdminUsersPanel";
+import AdminOrdersPanel from "../components/AdminOrdersPanel";
 import type { NewsItem, SiteContent } from "../lib/siteContent";
 
 type Me = { role: "owner" | "admin"; steamId64: string; publicId: string | null };
@@ -13,7 +15,7 @@ type Row = {
 type Detail = { user: Row; ips: { ip: string; firstAt: string; lastAt: string; count: number }[]; orders: { id: string; amount: number; status: string; promoCode: string | null; createdAt: string | null }[] };
 type Promo = { code: string; type: "percent" | "fixed_price"; value: number; maxUses: number; usedCount: number; active: boolean; expiresAt: string | null; note: string };
 type Overview = { counts: Record<string, number>; newsCount: number; status: Record<string, boolean | number> };
-type Tab = "overview" | "users" | "promos" | "content" | "audit";
+type Tab = "overview" | "users" | "vip" | "orders" | "promos" | "content" | "audit";
 
 const errors: Record<string, string> = {
   unauthorized: "Сессия истекла. Войдите через Steam заново.", forbidden: "Нет доступа к панели.", owner_only: "Это действие доступно только владельцу.",
@@ -120,10 +122,9 @@ function Users({ me }: { me: Me }) {
       </div>}
     </section>}
     <div className="admin-table-wrap"><table className="admin-table">
-      <thead><tr><th>Участник</th><th>ID</th><th>SteamID64</th><th>Последний IP</th><th>Регистрация</th><th>Статус</th><th /></tr></thead>
+      <thead><tr><th>Участник</th><th>SteamID64</th><th>Последний IP</th><th>Регистрация</th><th>Статус</th><th /></tr></thead>
       <tbody>{rows.map((row) => <tr key={row.uid}>
         <td><span className="admin-user">{row.avatarUrl ? <img src={row.avatarUrl} alt="" width="28" height="28" referrerPolicy="no-referrer" /> : <i />}<a href={row.profileUrl} target="_blank" rel="noreferrer">{row.displayName || "Без имени"}</a></span></td>
-        <td><code title={row.publicId || ""}>{row.publicId ? row.publicId.slice(0, 8) + "…" : "—"}</code></td>
         <td><code>{row.steamId64}</code></td><td><code>{row.lastIp || "—"}</code></td><td>{when(row.createdAt)}</td>
         <td>{row.multiAccount > 0 && <span className="admin-pill is-bad" title="Несколько регистраций с одного IP за короткое время">мульти ×{row.multiAccount}</span>} {row.banned ? <span className="admin-pill is-bad">бан</span> : row.role === "owner" ? <span className="admin-pill">владелец</span> : row.role === "admin" ? <span className="admin-pill">админ</span> : "активен"}</td>
         <td><button className="btn btn-ghost" type="button" onClick={() => void open(row.uid)}>Открыть</button></td>
@@ -235,7 +236,7 @@ function Audit() {
     <tbody>{entries.map((entry) => <tr key={entry.id}><td>{when(entry.at)}</td><td>{names[entry.action] || entry.action}</td><td><code>{entry.target}</code></td><td>{JSON.stringify(entry.details)}</td></tr>)}</tbody></table></div></>;
 }
 
-export default function AdminPage() {
+export default function AdminPage({ language = "ru", api }: { language?: "ru" | "en"; api: string }) {
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [me, setMe] = useState<Me | null>(null);
   const [state, setState] = useState<"loading" | "denied" | "error" | "ready">("loading");
@@ -255,12 +256,12 @@ export default function AdminPage() {
   if (state === "denied") return <section className="admin-page"><h1>Нет доступа</h1><p>У этого аккаунта нет прав администратора.</p></section>;
   if (state === "error" || !me) return <section className="admin-page"><h1>Панель недоступна</h1><p>Не удалось связаться с сервером. Обновите страницу через минуту.</p></section>;
 
-  const tabs: [Tab, string][] = [["overview", "Обзор"], ["users", "Участники"], ["promos", "Промокоды"], ["content", "Контент сайта"], ...(me.role === "owner" ? [["audit", "Журнал"] as [Tab, string]] : [])];
+  const tabs: [Tab, string][] = [["overview", "Обзор"], ["users", "Участники"], ...(me.role === "owner" ? [["vip", "VIP"], ["orders", "Заказы"]] as [Tab, string][] : []), ["promos", "Промокоды"], ["content", "Контент сайта"], ...(me.role === "owner" ? [["audit", "Журнал"] as [Tab, string]] : [])];
   return <section className="admin-page">
-    <header className="admin-head"><h1>Админ-панель</h1><p>Роль: {me.role === "owner" ? "владелец" : "администратор"}</p></header>
+    <header className="admin-head"><h2>Админ-панель</h2><p>{me.role === "owner" ? "Владелец" : "Администратор"}</p></header>
     <nav className="admin-tabs" aria-label="Разделы панели">{tabs.map(([key, label]) => <button key={key} type="button" className={tab === key ? "is-active" : ""} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}</nav>
     <div className="admin-body">
-      {tab === "overview" && <Overview />}{tab === "users" && <Users me={me} />}{tab === "promos" && <Promos />}{tab === "content" && <Content />}{tab === "audit" && <Audit />}
+      {tab === "overview" && <Overview />}{tab === "users" && <Users me={me} />}{tab === "vip" && me.role === "owner" && <AdminUsersPanel user={user} apiBase={api} language={language} />}{tab === "orders" && me.role === "owner" && <AdminOrdersPanel user={user} apiBase={api} language={language} />}{tab === "promos" && <Promos />}{tab === "content" && <Content />}{tab === "audit" && <Audit />}
     </div>
   </section>;
 }
