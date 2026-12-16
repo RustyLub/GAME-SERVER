@@ -1796,7 +1796,7 @@ function holdBoostMonthOneStock(stock) {
 
 app.get("/discord-boosts/config", async (_req, res) => {
   if (!HOLDBOOST_API_KEY || !isPlategaCheckoutEnabled()) {
-    return res.status(200).json({ enabled: false, price: DISCORD_BOOST_PRICE_RUB, currency: "RUB", min: 2, max: 40, step: 2, boostMonths: 1 });
+    return res.status(200).json({ enabled: false, price: DISCORD_BOOST_PRICE_RUB, currency: "RUB", min: 2, max: 12, step: 2, boostMonths: 1 });
   }
   try {
     const stock = await getDiscordBoostStock(HOLDBOOST_API_KEY);
@@ -1804,10 +1804,10 @@ app.get("/discord-boosts/config", async (_req, res) => {
     return res.status(200).json({
       enabled: available === null || available > 0,
       available: available === null ? null : available,
-      price: DISCORD_BOOST_PRICE_RUB, currency: "RUB", min: 2, max: 40, step: 2, boostMonths: 1,
+      price: DISCORD_BOOST_PRICE_RUB, currency: "RUB", min: 2, max: 12, step: 2, boostMonths: 1,
     });
   } catch {
-    return res.status(200).json({ enabled: false, price: DISCORD_BOOST_PRICE_RUB, currency: "RUB", min: 2, max: 40, step: 2, boostMonths: 1 });
+    return res.status(200).json({ enabled: false, price: DISCORD_BOOST_PRICE_RUB, currency: "RUB", min: 2, max: 12, step: 2, boostMonths: 1 });
   }
 });
 
