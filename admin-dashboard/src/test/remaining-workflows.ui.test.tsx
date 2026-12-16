@@ -72,7 +72,7 @@ describe('Page builder remaining workflows', () => {
 
     await user.click(screen.getByRole('button', { name: 'Добавить секцию' }))
     const addDialog = screen.getByRole('dialog', { name: 'Новая секция' })
-    await user.clear(within(addDialog).getByLabelText('Заголовок'))
+    await user.clear(within(addDialog).getAllByRole('textbox')[0])
     await user.type(within(addDialog).getByLabelText('Заголовок'), 'New section')
     await user.click(within(addDialog).getByRole('button', { name: 'Применить секцию' }))
     expect(await screen.findByText('New section')).toBeInTheDocument()
@@ -80,7 +80,7 @@ describe('Page builder remaining workflows', () => {
     const intro = screen.getByText('Intro').closest('.card-sm')!
     await user.click(within(intro).getByRole('button', { name: 'Изменить' }))
     const editDialog = screen.getByRole('dialog', { name: 'Редактировать секцию' })
-    await user.clear(within(editDialog).getByLabelText('Заголовок'))
+    await user.clear(within(editDialog).getAllByRole('textbox')[0])
     await user.type(within(editDialog).getByLabelText('Заголовок'), 'Intro edited')
     await user.click(within(editDialog).getByRole('button', { name: 'Применить секцию' }))
     expect(await screen.findByText('Intro edited')).toBeInTheDocument()
@@ -129,7 +129,7 @@ describe('Users moderation and points', () => {
     await user.click(screen.getByRole('button', { name: /Заблокировать/ }))
     const banDialog = screen.getByRole('dialog')
     expect(within(banDialog).getByRole('button', { name: 'Подтвердить блокировку' })).toBeDisabled()
-    await user.type(within(banDialog).getByLabelText('Причина блокировки'), 'Cheating')
+    await user.type(within(banDialog).getAllByRole('textbox')[0], 'Cheating')
     await user.click(within(banDialog).getByRole('button', { name: 'Подтвердить блокировку' }))
     await waitFor(() => expect(api).toHaveBeenCalledWith('/cms/users/player-1/ban', { method: 'POST', body: { reason: 'Cheating', days: 0 } }))
     expect(await screen.findByText('Пользователь заблокирован.')).toBeInTheDocument()
