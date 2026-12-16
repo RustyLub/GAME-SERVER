@@ -1,6 +1,6 @@
 export function createWebRconEventStream({
   host, port, password, protocol = "wss", WebSocketImpl = globalThis.WebSocket,
-  now = Date.now, maxEvents = 250,
+  now = Date.now, maxEvents = 250, client = null,
 }) {
   const events = [];
   let socket = null;
@@ -44,6 +44,18 @@ export function createWebRconEventStream({
     start() {
       if (started || stopped) return;
       started = true;
+      if (client) {
+        // Share the persistent command connection instead of opening another one.
+        client.subscribe((event) => {
+          if (event.type === "open") push("connection", "WebRCON console connected");
+          else if (event.type === "error") push("connection", "WebRCON event stream error");
+          else if (event.type === "message" && typeof (event.payload?.Message || event.payload?.message) === "string") {
+            push(String(event.payload.Type || "console").toLowerCase(), event.payload.Message || event.payload.message);
+          }
+        });
+        client.start();
+        return;
+      }
       connect();
     },
     list(after = 0) {

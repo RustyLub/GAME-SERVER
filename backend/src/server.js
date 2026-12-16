@@ -16,6 +16,7 @@ import { queueActivityReward, serializeActivityLeaderboard } from "./activity-po
 import { clientIp, createFirestoreRateLimiter, normalizePromoCode, parseOwnerIds, promoPrice, promoProblem, sanitizeSiteContent } from "./admin-tools.js";
 import { ensurePublicId, getActiveBan, recordAccess } from "./user-registry.js";
 import { registerAdminRoutes } from "./admin-routes.js";
+import { createWebRconClient } from "./web-rcon-client.js";
 import { createWebRconEventStream } from "./web-rcon-events.js";
 import { createPrivateAccessTools } from "./private-access.js";
 import { purgeExpiredPrivateAccessLogs } from "./private-access-cleanup.js";
@@ -626,44 +627,19 @@ async function queryRustServerInfo(timeoutMs = 4500) {
   });
 }
 
+const webRconClient = createWebRconClient({
+  getUrl: () => RCON_HOST && RCON_PASSWORD ? RCON_PROTOCOL + "://" + RCON_HOST + ":" + RCON_PORT + "/" + encodeURIComponent(RCON_PASSWORD) : "",
+});
+
 async function sendWebRconCommand(command, timeoutMs = 5000) {
   if (!RCON_HOST || !Number.isInteger(RCON_PORT) || RCON_PORT < 1 || !RCON_PASSWORD || !["ws", "wss"].includes(RCON_PROTOCOL)) {
     throw new Error("RCON is not configured");
   }
   if (typeof WebSocket === "undefined") throw new Error("WebSocket client is unavailable in this Node runtime");
-  const identifier = crypto.randomInt(1, 2_000_000_000);
-  const socketUrl = RCON_PROTOCOL + "://" + RCON_HOST + ":" + RCON_PORT + "/" + encodeURIComponent(RCON_PASSWORD);
-  return await new Promise((resolve, reject) => {
-    const socket = new WebSocket(socketUrl);
-    let settled = false;
-    let timer;
-    const finish = (error, value) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      try { socket.close(); } catch {}
-      if (error) reject(error); else resolve(value);
-    };
-    timer = setTimeout(() => finish(new Error("RCON command timed out")), timeoutMs);
-    socket.addEventListener("open", () => {
-      socket.send(JSON.stringify({ Identifier: identifier, Message: command, Name: "WebRcon" }));
-    }, { once: true });
-    socket.addEventListener("message", (event) => {
-      try {
-        const response = JSON.parse(String(event.data));
-        if (response.Identifier === identifier) finish(null, String(response.Message || ""));
-      } catch {
-        finish(new Error("Invalid RCON response"));
-      }
-    });
-    socket.addEventListener("error", () => finish(new Error("RCON connection failed")), { once: true });
-    socket.addEventListener("close", () => {
-      finish(new Error("RCON connection closed before a response"));
-    }, { once: true });
-  });
+  return webRconClient.send(command, timeoutMs);
 }
 
-const webRconEventStream = createWebRconEventStream({ host: RCON_HOST, port: RCON_PORT, password: RCON_PASSWORD, protocol: RCON_PROTOCOL });
+const webRconEventStream = createWebRconEventStream({ host: RCON_HOST, port: RCON_PORT, password: RCON_PASSWORD, protocol: RCON_PROTOCOL, client: webRconClient });
 
 async function sendRconCommand(command, timeoutMs = 5000) {
   // Public availability checks use the dedicated UDP query port; management

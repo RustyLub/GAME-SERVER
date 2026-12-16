@@ -6,13 +6,13 @@ import { auth } from '@/lib/firebase'
 export const Route = createFileRoute('/_authenticated')({
   beforeLoad: async () => {
     await auth.authStateReady()
-    if (!auth.currentUser) throw redirect({ to: '/404' })
+    if (!auth.currentUser) throw redirect({ href: '/' })
 
     try {
       const me = await apiFetch<{ role: 'owner' | 'admin' | 'moderator'; steamId64: string }>('/cms/me', { timeoutMs: 10_000 })
       return { me }
     } catch (error) {
-      if (error instanceof ApiError && [401, 403].includes(error.status)) throw redirect({ to: '/404' })
+      if (error instanceof ApiError && [401, 403].includes(error.status)) throw redirect({ href: '/' })
       throw error
     }
   },
