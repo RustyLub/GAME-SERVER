@@ -3,6 +3,7 @@ import { onAuthStateChanged, type User } from "firebase/auth";
 import { auth } from "../lib/firebase";
 import { apiBase, authedFetch, ApiError } from "../lib/api";
 import AdminPage from "../pages/AdminPage";
+import { NotFoundPage } from "../pages/Pages";
 import "./theme.css";
 import "./admin-v2.css";
 
@@ -48,7 +49,7 @@ export default function AdminV2Page() {
     return <main className="admin-page"><p className="admin-note">Проверка доступа…</p></main>;
   }
   if (!user || !authorized) {
-    return <main className="admin-page" aria-live="polite"><h1>Страница не найдена</h1><p>Запрошенная страница недоступна.</p></main>;
+    return <NotFoundPage />;
   }
 
   return (
