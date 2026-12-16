@@ -41,7 +41,7 @@ function dateLabel(value?: string | null) {
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString()
 }
 
-function PrivateLogsPage() {
+export function PrivateLogsPage() {
   const [autoRefresh, setAutoRefresh] = useState(true)
   const [notice, setNotice] = useState('')
   const [actionError, setActionError] = useState('')
