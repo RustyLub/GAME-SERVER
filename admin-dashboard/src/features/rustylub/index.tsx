@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { RefreshCw, Save, Plus, Trash2, Power } from 'lucide-react'
+import { IconRefresh as RefreshCw, IconDeviceFloppy as Save, IconPlus as Plus, IconTrash as Trash2, IconPower as Power } from '@tabler/icons-react'
 import { ApiError, apiBase, apiFetch } from '@/lib/api'
 import { auth } from '@/lib/firebase'
 
