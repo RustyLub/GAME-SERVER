@@ -629,12 +629,12 @@ export function registerAdminRoutes({
   const settingsRef = (siteId) => db.collection("cmsSites").doc(siteId).collection("private").doc("settings");
   const sanitizePublicHtml = (input) => {
     let html = String(input || "").slice(0, 30000);
-    html = html.replace(/<!--[\\s\\S]*?-->/g, "");
-    html = html.replace(/<(script|style|iframe|object|embed|form|input|button|meta|link|base|svg|math)[^>]*>[\\s\\S]*?<\\/\\1\\s*>/gi, "");
-    html = html.replace(/<(script|style|iframe|object|embed|form|input|button|meta|link|base|svg|math)\\b[^>]*\\/?\\s*>/gi, "");
-    html = html.replace(/\\s+on[a-z]+\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s>]+)/gi, "");
-    html = html.replace(/\\s+(href|src|action|formaction)\\s*=\\s*(["'])\\s*javascript:[\\s\\S]*?\\2/gi, "");
-    html = html.replace(/\\s+style\\s*=\\s*(["'])[^"']*\\1/gi, "");
+    html = html.replace(/<!--[\s\S]*?-->/g, "");
+    html = html.replace(/<(script|style|iframe|object|embed|form|input|button|meta|link|base|svg|math)[^>]*>[\s\S]*?<\/\1\s*>/gi, "");
+    html = html.replace(/<(script|style|iframe|object|embed|form|input|button|meta|link|base|svg|math)\b[^>]*\/?\s*>/gi, "");
+    html = html.replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+    html = html.replace(/\s+(href|src|action|formaction)\s*=\s*(["'])\s*javascript:[\s\S]*?\2/gi, "");
+    html = html.replace(/\s+style\s*=\s*(["'])[^"']*\1/gi, "");
     return html;
   };
   const defaultSettings = () => ({
