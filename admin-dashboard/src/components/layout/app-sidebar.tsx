@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
-import { IconActivity, IconArticle, IconChartBar, IconDatabase, IconHistory, IconLayoutDashboard, IconSettings, IconUsers, IconWorld, IconTicket, IconCrown, IconShieldCheck } from '@tabler/icons-react'
+import { IconActivity, IconArticle, IconChartBar, IconDatabase, IconHistory, IconLayoutDashboard, IconSettings, IconUsers, IconWorld, IconTicket, IconCrown, IconShieldCheck, IconMenu2, IconX } from '@tabler/icons-react'
 
 type AdminRole = 'owner' | 'admin' | 'moderator'
 type NavItem = { label: string; to: string; icon: React.ElementType; ownerOnly?: boolean; adminOnly?: boolean }
@@ -12,9 +13,10 @@ const groups: NavGroup[] = [
 ]
 
 export function AppSidebar({ role }: { role: AdminRole }) {
+  const [mobileOpen, setMobileOpen] = useState(false)
   const pathname = useRouterState({ select: state => state.location.pathname })
   return (
-    <aside className="navbar navbar-vertical navbar-expand-lg navbar-dark rl-sidebar">
+    <aside className={`navbar navbar-vertical navbar-expand-lg navbar-dark rl-sidebar ${mobileOpen ? "rl-sidebar-open" : ""}`}>
       <div className="container-fluid">
         <h1 className="navbar-brand navbar-brand-autodark">
           <Link to="/" className="text-decoration-none text-reset d-flex align-items-center gap-2">
@@ -22,6 +24,7 @@ export function AppSidebar({ role }: { role: AdminRole }) {
             <span><strong>Rusty.Lub</strong><small className="d-block text-secondary">CONTROL PANEL</small></span>
           </Link>
         </h1>
+        <button type="button" className="btn btn-icon btn-outline-secondary d-lg-none ms-auto" aria-label={mobileOpen ? "Закрыть меню" : "Открыть меню"} aria-expanded={mobileOpen} aria-controls="sidebar-menu" onClick={() => setMobileOpen(value => !value)}>{mobileOpen ? <IconX size={20} /> : <IconMenu2 size={20} />}</button>
         <div className="navbar-collapse rl-sidebar-nav" id="sidebar-menu">
           <ul className="navbar-nav pt-lg-3">
             {groups.filter(group => role !== 'moderator' || ['ОБЗОР', 'ПОЛЬЗОВАТЕЛИ'].includes(group.title)).map(group => (
@@ -34,7 +37,7 @@ export function AppSidebar({ role }: { role: AdminRole }) {
                   const active = item.to === '/' ? pathname === '/' || pathname === '/admin-v2/' || pathname === '/admin-v2' : pathname.endsWith(item.to)
                   return (
                     <div className="nav-item" key={item.to}>
-                      <Link to={item.to} className={`nav-link ${active ? 'active' : ''}`}>
+                      <Link to={item.to} onClick={() => setMobileOpen(false)} className={`nav-link ${active ? 'active' : ''}`}>
                         <span className="nav-link-icon"><Icon size={20} stroke={1.7} /></span>
                         <span className="nav-link-title">{item.label}</span>
                       </Link>
@@ -45,11 +48,11 @@ export function AppSidebar({ role }: { role: AdminRole }) {
             ))}
             {role !== "moderator" && <li className="nav-item mt-3">
               <div className="rl-nav-group-title">ОПЕРАЦИИ</div>
-              <Link to="/server" className={`nav-link ${pathname.endsWith('/server') ? 'active' : ''}`}><span className="nav-link-icon"><IconActivity size={20} /></span><span className="nav-link-title">Сервер Rust</span></Link>
-              <Link to="/wipes" className={`nav-link ${pathname.endsWith('/wipes') ? 'active' : ''}`}><span className="nav-link-icon"><IconChartBar size={20} /></span><span className="nav-link-title">История вайпов</span></Link>
-              <Link to="/promos" className={`nav-link ${pathname.endsWith('/promos') ? 'active' : ''}`}><span className="nav-link-icon"><IconTicket size={20} /></span><span className="nav-link-title">Промокоды</span></Link>
-              {role === 'owner' && <Link to="/vip" className={`nav-link ${pathname.endsWith('/vip') ? 'active' : ''}`}><span className="nav-link-icon"><IconCrown size={20} /></span><span className="nav-link-title">VIP</span></Link>}
-              {role === 'owner' && <Link to="/orders" className={`nav-link ${pathname.endsWith('/orders') ? 'active' : ''}`}><span className="nav-link-icon"><IconDatabase size={20} /></span><span className="nav-link-title">Заказы</span></Link>}
+              <Link to="/server" onClick={() => setMobileOpen(false)} className={`nav-link ${pathname.endsWith('/server') ? 'active' : ''}`}><span className="nav-link-icon"><IconActivity size={20} /></span><span className="nav-link-title">Сервер Rust</span></Link>
+              <Link to="/wipes" onClick={() => setMobileOpen(false)} className={`nav-link ${pathname.endsWith('/wipes') ? 'active' : ''}`}><span className="nav-link-icon"><IconChartBar size={20} /></span><span className="nav-link-title">История вайпов</span></Link>
+              <Link to="/promos" onClick={() => setMobileOpen(false)} className={`nav-link ${pathname.endsWith('/promos') ? 'active' : ''}`}><span className="nav-link-icon"><IconTicket size={20} /></span><span className="nav-link-title">Промокоды</span></Link>
+              {role === 'owner' && <Link to="/vip" onClick={() => setMobileOpen(false)} className={`nav-link ${pathname.endsWith('/vip') ? 'active' : ''}`}><span className="nav-link-icon"><IconCrown size={20} /></span><span className="nav-link-title">VIP</span></Link>}
+              {role === 'owner' && <Link to="/orders" onClick={() => setMobileOpen(false)} className={`nav-link ${pathname.endsWith('/orders') ? 'active' : ''}`}><span className="nav-link-icon"><IconDatabase size={20} /></span><span className="nav-link-title">Заказы</span></Link>}
             </li>}
           </ul>
         </div>
