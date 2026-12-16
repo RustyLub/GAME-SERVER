@@ -18,6 +18,7 @@ export function registerAdminRoutes({
     if (ownerIds.has(steamId)) return { uid, steamId, role: "owner" };
     const snapshot = await db.collection("users").doc(uid).get();
     if (snapshot.data()?.role === "admin") return { uid, steamId, role: "admin" };
+    if (snapshot.data()?.role === "moderator") return { uid, steamId, role: "moderator" };
     throw new Error("forbidden");
   }
 
@@ -28,6 +29,8 @@ export function registerAdminRoutes({
     try { context = await contextFor(req); }
     catch (error) { return res.status(error?.message === "forbidden" ? 403 : 401).json({ error: error?.message === "forbidden" ? "forbidden" : "unauthorized" }); }
     if (minimum === "owner" && context.role !== "owner") return res.status(403).json({ error: "owner_only" });
+    if (minimum === "admin" && !["owner", "admin"].includes(context.role)) return res.status(403).json({ error: "admin_only" });
+    if (minimum === "moderator" && !["owner", "admin", "moderator"].includes(context.role)) return res.status(403).json({ error: "moderator_only" });
     const requestedSiteId = String(req.headers["x-site-id"] || "").trim();
     if (requestedSiteId && !req.path.startsWith("/cms/sites")) {
       try {
@@ -53,7 +56,7 @@ export function registerAdminRoutes({
 
   const iso = (value) => value?.toDate?.().toISOString() || null;
 
-  app.get("/cms/me", guard("admin", async (_req, res, context) => {
+  app.get("/cms/me", guard("moderator", async (_req, res, context) => {
     const publicId = await ensurePublicId(context.uid).catch(() => null);
     return res.json({ role: context.role, steamId64: context.steamId, publicId });
   }));
@@ -97,7 +100,7 @@ export function registerAdminRoutes({
     return domain;
   };
 
-  app.get("/cms/sites", guard("admin", async (_req, res) => {
+  app.get("/cms/sites", guard("moderator", async (_req, res) => {
     await ensureDefaultSite();
     const snapshot = await db.collection("cmsSites").orderBy("createdAt", "asc").get();
     return res.json({ sites: snapshot.docs.map(siteRow) });
@@ -218,7 +221,7 @@ export function registerAdminRoutes({
     });
   }
 
-  app.get("/cms/users", guard("admin", async (req, res) => {
+  app.get("/cms/users", guard("moderator", async (req, res, context) => {
     const q = cleanText(String(req.query.q || ""), 64);
     const roleFilter = ["owner", "admin", "moderator", "user"].includes(req.query.role) ? req.query.role : "";
     const statusFilter = ["active", "banned"].includes(req.query.status) ? req.query.status : "";
@@ -244,12 +247,13 @@ export function registerAdminRoutes({
       if (docs.length === limit) next = docs[docs.length - 1].data().createdAt?.toMillis?.() || null;
     }
     let users = await userRows(docs);
+    if (context.role === "moderator") users = users.filter((row) => row.role === "user");
     if (roleFilter) users = users.filter((row) => row.role === roleFilter);
     if (statusFilter) users = users.filter((row) => statusFilter === "banned" ? row.banned : !row.banned);
     return res.json({ users, next });
   }));
 
-  app.get("/cms/users/:uid", guard("admin", async (req, res) => {
+  app.get("/cms/users/:uid", guard("moderator", async (req, res) => {
     if (!STEAM_UID.test(req.params.uid)) return res.status(400).json({ error: "invalid_user" });
     const doc = await db.collection("users").doc(req.params.uid).get();
     if (!doc.exists) return res.status(404).json({ error: "not_found" });
@@ -272,11 +276,12 @@ export function registerAdminRoutes({
     if (ownerIds.has(steamId)) { res.status(400).json({ error: "cannot_touch_owner" }); return null; }
     const snapshot = await db.collection("users").doc(uid).get();
     if (!snapshot.exists) { res.status(404).json({ error: "not_found" }); return null; }
+    if (context.role === "moderator" && snapshot.data()?.role !== "user") { res.status(403).json({ error: "moderator_user_only" }); return null; }
     if (snapshot.data()?.role === "admin" && context.role !== "owner") { res.status(403).json({ error: "owner_only" }); return null; }
     return { uid, steamId, data: snapshot.data() };
   }
 
-  app.post("/cms/users/:uid/ban", guard("admin", async (req, res, context) => {
+  app.post("/cms/users/:uid/ban", guard("moderator", async (req, res, context) => {
     const target = await loadTarget(req, res, context);
     if (!target) return;
     const reason = cleanReason(req.body?.reason);
@@ -301,7 +306,7 @@ export function registerAdminRoutes({
     return res.json({ ok: true, game });
   }));
 
-  app.post("/cms/users/:uid/unban", guard("admin", async (req, res, context) => {
+  app.post("/cms/users/:uid/unban", guard("moderator", async (req, res, context) => {
     const target = await loadTarget(req, res, context);
     if (!target) return;
     await db.collection("bans").doc(target.uid).delete();
