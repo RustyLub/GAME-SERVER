@@ -5,13 +5,13 @@ type Section = { id: string; title: string; body: ReactNode };
 const MAIL = "rusty.lub-slq@inbox.ru";
 const mail = <a href={"mailto:" + MAIL}>{MAIL}</a>;
 
-function Document({ lang, sections }: { lang: Lang; sections: Section[] }) {
+function Document({ lang, sections, date }: { lang: Lang; sections: Section[]; date?: string }) {
   return <div className="legal">
     <nav className="legal-toc" aria-label={lang === "en" ? "Contents" : "Содержание"}>
       <ol>{sections.map((section) => <li key={section.id}><a href={"#" + section.id}>{section.title}</a></li>)}</ol>
     </nav>
     <div className="legal-text">
-      <p className="legal-date">{lang === "en" ? "Updated 15 December 2026" : "Редакция от 15 декабря 2026 года"}</p>
+      <p className="legal-date">{date ?? (lang === "en" ? "Updated 15 December 2026" : "Редакция от 15 декабря 2026 года")}</p>
       {sections.map((section) => <section key={section.id} id={section.id}><h2>{section.title}</h2>{section.body}</section>)}
     </div>
   </div>;
@@ -117,7 +117,7 @@ export function Cookies({ lang }: { lang: Lang }) {
 export function Terms({ lang }: { lang: Lang }) {
   const en = lang === "en";
   const prefix = en ? "/en" : "";
-  return <Document lang={lang} sections={en ? [
+  return <Document lang={lang} date={en ? "Updated 16 December 2026" : "Редакция от 16 декабря 2026 года"} sections={en ? [
     { id: "scope", title: "1. Scope and acceptance", body: <p>These terms govern use of the rusty-lub.online website, the Rusty.Lub EU Medium community game server, the player account and the store. By using the relevant feature, you agree to follow the terms that apply to it. If you do not agree, do not use that feature. Mandatory rights granted by applicable law are not limited by these terms.</p> },
     { id: "site", title: "2. Website and project", body: <p>The website provides server information, wipe announcements, public player statistics, account features, community links and a store. Rusty.Lub is an independent community project and is not affiliated with Facepunch Studios, Valve or Discord. Names and trademarks belong to their respective owners.</p> },
     { id: "account", title: "3. Player account and Steam", body: <ul><li>Sign-in is performed through Steam. The project does not request or receive your Steam password.</li><li>You must control the Steam account used to sign in and must not impersonate another player.</li><li>You are responsible for activity performed through your account, subject to cases where the law provides otherwise.</li><li>Keep your profile information and display name lawful. The project may hide or change a display name that violates these terms or exposes another person's personal information.</li><li>The backend uses the number of new website accounts associated with the same IP address over a rolling 180-day period as a security signal. A third or subsequent registration may be referred for manual review; it is not automatically blocked or treated as proof of abuse. Household members, shared networks, mobile carriers and other legitimate shared-IP situations may be taken into account. The operator may request reasonable clarification and decide on any restriction based on the circumstances and other available evidence.</li><li>Account access may be restricted where needed to protect the service, investigate suspected abuse or comply with law. Where reasonably possible, the reason will be communicated through the available contact channel.</li></ul> },
