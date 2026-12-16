@@ -1,7 +1,7 @@
 import { Link, useRouterState } from '@tanstack/react-router'
 import { IconActivity, IconArticle, IconChartBar, IconDatabase, IconHistory, IconLayoutDashboard, IconSettings, IconUsers, IconWorld, IconTicket, IconCrown } from '@tabler/icons-react'
 
-type AdminRole = 'owner' | 'admin'
+type AdminRole = 'owner' | 'admin' | 'moderator'
 type NavItem = { label: string; to: string; icon: React.ElementType; ownerOnly?: boolean }
 type NavGroup = { title: string; items: NavItem[] }
 const groups: NavGroup[] = [
@@ -24,7 +24,7 @@ export function AppSidebar({ role }: { role: AdminRole }) {
         </h1>
         <div className="collapse navbar-collapse show" id="sidebar-menu">
           <ul className="navbar-nav pt-lg-3">
-            {groups.map(group => (
+            {groups.filter(group => role !== 'moderator' || group.title === 'ПОЛЬЗОВАТЕЛИ').map(group => (
               <li className="nav-item" key={group.title}>
                 <div className="rl-nav-group-title">{group.title}</div>
                 {group.items.map(item => {
@@ -42,14 +42,14 @@ export function AppSidebar({ role }: { role: AdminRole }) {
                 })}
               </li>
             ))}
-            <li className="nav-item mt-3">
+            {role !== "moderator" && <li className="nav-item mt-3">
               <div className="rl-nav-group-title">ОПЕРАЦИИ</div>
               <Link to="/server" className={`nav-link ${pathname.endsWith('/server') ? 'active' : ''}`}><span className="nav-link-icon"><IconActivity size={20} /></span><span className="nav-link-title">Сервер Rust</span></Link>
               <Link to="/wipes" className={`nav-link ${pathname.endsWith('/wipes') ? 'active' : ''}`}><span className="nav-link-icon"><IconChartBar size={20} /></span><span className="nav-link-title">История вайпов</span></Link>
               <Link to="/promos" className={`nav-link ${pathname.endsWith('/promos') ? 'active' : ''}`}><span className="nav-link-icon"><IconTicket size={20} /></span><span className="nav-link-title">Промокоды</span></Link>
               {role === 'owner' && <Link to="/vip" className={`nav-link ${pathname.endsWith('/vip') ? 'active' : ''}`}><span className="nav-link-icon"><IconCrown size={20} /></span><span className="nav-link-title">VIP</span></Link>}
               {role === 'owner' && <Link to="/orders" className={`nav-link ${pathname.endsWith('/orders') ? 'active' : ''}`}><span className="nav-link-icon"><IconDatabase size={20} /></span><span className="nav-link-title">Заказы</span></Link>}
-            </li>
+            </li>}
           </ul>
         </div>
         <div className="rl-sidebar-footer"><IconWorld size={16} /> Мультитенантная CMS <span className="ms-auto badge bg-green-lt">ONLINE</span></div>
