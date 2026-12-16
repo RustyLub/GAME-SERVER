@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { apiFetch } from '@/lib/api'
 
 type Visitor = {
@@ -39,7 +39,6 @@ function dateLabel(value?: string | null) {
 }
 
 function PrivateLogsPage() {
-  const queryClient = useQueryClient()
   const [autoRefresh, setAutoRefresh] = useState(true)
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
