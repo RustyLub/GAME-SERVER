@@ -473,15 +473,37 @@ export function registerAdminRoutes({
     if (context.role === "moderator" && profileRole !== "user") return res.status(403).json({ error: "moderator_user_only" });
     const [row] = await userRows([doc]);
     const gameStats=await db.collection("rustStatsPlayers").doc(doc.data()?.steamId64||req.params.uid.slice(6)).get(),gameData=gameStats.data()||{};
-    const [access, orders, privateSecurity] = await Promise.all([
+    const [access, orders, privateSecurity, entitlementSnapshot] = await Promise.all([
       db.collection("userAccess").doc(req.params.uid).get(),
       db.collection("orders").where("userId", "==", req.params.uid).limit(10).get(),
       db.collection("users").doc(req.params.uid).collection("privateSecurity").doc("access").get(),
+      db.collection("entitlements").where("userId", "==", req.params.uid).limit(20).get(),
     ]);
+    const vipDoc = [...entitlementSnapshot.docs].sort((a, b) =>
+      (b.data()?.permanent === true ? Number.MAX_SAFE_INTEGER : (b.data()?.expiresAt?.toMillis?.() || 0)) -
+      (a.data()?.permanent === true ? Number.MAX_SAFE_INTEGER : (a.data()?.expiresAt?.toMillis?.() || 0)))[0];
+    const vipData = vipDoc?.data() || null;
+    const vipExpiryMs = vipData?.expiresAt?.toMillis?.() ?? null;
+    const vip = vipData ? {
+      entitlementId: vipDoc.id,
+      status: vipData.status || "unknown",
+      permanent: vipData.permanent === true,
+      expiresAt: orderTime(vipData.expiresAt),
+      remainingMs: vipData.permanent === true ? null : Math.max(0, (vipExpiryMs || 0) - Date.now()),
+      active: vipData.status === "active" && (vipData.permanent === true || (vipExpiryMs !== null && vipExpiryMs > Date.now())),
+      canRevoke: ["active", "grant_pending", "revoke_pending"].includes(vipData.status),
+      deliveryAttempts: Number(vipData.deliveryAttempts) || 0,
+      lastDeliveryError: vipData.lastDeliveryError || null,
+    } : null;
     return res.json({
-      user: { ...row, activityPoints:Math.max(0,Number(gameData.activityPoints)||0),playtimeSeconds:Math.max(0,Number(gameData.playtimeSeconds)||0),unrewardedPlaytimeSec:Math.max(0,Number(gameData.unrewardedPlaytimeSec)||0) },
+      user: { ...row, activityPoints:Math.max(0,Number(gameData.activityPoints)||0),playtimeSeconds:Math.max(0,Number(gameData.playtimeSeconds)||0),unrewardedPlaytimeSec:Math.max(0,Number(gameData.unrewardedPlaytimeSec)||0), vip },
       ips: context.role === "moderator" ? [] : (privateSecurity.data()?.knownIps || access.data()?.ips || []).map((item) => ({ ip: item.ip, firstAt: item.firstAt?.toDate?.().toISOString?.() || (typeof item.firstAt === "number" ? new Date(item.firstAt).toISOString() : null), lastAt: item.lastAt?.toDate?.().toISOString?.() || (typeof item.lastAt === "number" ? new Date(item.lastAt).toISOString() : null), count: item.count })),
-      orders: context.role === "moderator" ? [] : orders.docs.map((order) => ({ id: order.id, amount: order.data().amount, status: order.data().status, promoCode: order.data().promoCode || null, createdAt: iso(order.data().createdAt) })),
+      orders: context.role === "moderator" ? [] : orders.docs.map((order) => ({
+        id: order.id, amount: order.data().amount, status: order.data().status,
+        promoCode: order.data().promoCode || null, createdAt: iso(order.data().createdAt),
+        vipStatus: order.data().vipStatus || null,
+        vipExpiresAt: iso(order.data().vipExpiresAt || order.data().vipPeriodEndsAt),
+      })),
     });
   }));
 
