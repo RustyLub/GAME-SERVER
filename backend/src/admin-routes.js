@@ -1036,7 +1036,7 @@ export function registerAdminRoutes({
   app.get("/cms/private-logs/online", privateGuard(async (_req, res, context) => {
     const since = Timestamp.fromMillis(Date.now() - 5 * 60 * 1000);
     const snapshot = await db.collection("cmsSites").doc(context.siteId)
-      .collection("privateAccessLogs").where("lastSeenAt", ">=", since)
+      .collection("privateAccessLogs").where("lastSeenAt", ">", Timestamp.fromMillis(since.toMillis() - 1))
       .orderBy("lastSeenAt", "desc").limit(1000).get();
     const sessions = new Map();
     for (const doc of snapshot.docs) {
