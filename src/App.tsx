@@ -65,6 +65,35 @@ function App({ initialPath }: { initialPath?: string } = {}) {
     return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", close); };
   }, []);
   useEffect(() => {
+    let visitorSessionId = "";
+    try {
+      visitorSessionId = sessionStorage.getItem("rl-visitor-session") || "";
+      if (!visitorSessionId) {
+        visitorSessionId = crypto.randomUUID();
+        sessionStorage.setItem("rl-visitor-session", visitorSessionId);
+      }
+    } catch { visitorSessionId = crypto.randomUUID(); }
+    const sendVisit = async () => {
+      const currentUser = auth?.currentUser;
+      const token = currentUser ? await currentUser.getIdToken().catch(() => "") : "";
+      const apiBase = (import.meta.env.VITE_API_BASE_URL?.trim() || "https://rustylub-auth.onrender.com").replace(/\/$/, "");
+      const screen = typeof window !== "undefined" ? window.screen.width + "x" + window.screen.height : "";
+      void fetch(apiBase + "/public/track", {
+        method: "POST",
+        keepalive: true,
+        headers: {
+          "Content-Type": "application/json",
+          "X-Visitor-Session": visitorSessionId,
+          "X-Visitor-Screen": screen,
+          ...(token ? { Authorization: "Bearer " + token } : {}),
+        },
+        body: JSON.stringify({ path, referrer: document.referrer, screen }),
+      }).catch(() => {});
+    };
+    void sendVisit();
+  }, [path, signedIn]);
+
+  useEffect(() => {
     const onPop = () => { setPath(window.location.pathname.replace(/\/$/, "") || "/"); setMenuOpen(false); };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
