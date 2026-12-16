@@ -946,14 +946,70 @@ export function registerAdminRoutes({
   }));
 
   app.patch("/cms/promos/:code", guard("admin", async (req, res, context) => {
-    const code = normalizePromoCode(req.params.code);
-    if (!code || typeof req.body?.active !== "boolean") return res.status(400).json({ error: "invalid_request" });
-    const ref = db.collection("promoCodes").doc(code);
+    const currentCode = normalizePromoCode(req.params.code);
+    if (!currentCode || !req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+      return res.status(400).json({ error: "invalid_request" });
+    }
+    const ref = db.collection("promoCodes").doc(currentCode);
     const existing = await ref.get();
-    if (!existing.exists || (existing.data().siteId || DEFAULT_SITE.id) !== (context.siteId || DEFAULT_SITE.id)) return res.status(404).json({ error: "not_found" });
-    await ref.update({ active: req.body.active, updatedAt: FieldValue.serverTimestamp() });
-    await audit(context, "promo_toggle", code, { active: req.body.active });
-    return res.json({ promo: promoRow(await ref.get()) });
+    if (!existing.exists || (existing.data().siteId || DEFAULT_SITE.id) !== (context.siteId || DEFAULT_SITE.id)) {
+      return res.status(404).json({ error: "not_found" });
+    }
+    const current = existing.data() || {};
+    const body = req.body;
+    const allowed = ["code", "type", "value", "maxUses", "expiresAt", "note", "active"];
+    if (!Object.keys(body).some((key) => allowed.includes(key)) || Object.keys(body).some((key) => !allowed.includes(key))) {
+      return res.status(400).json({ error: "invalid_request" });
+    }
+    if (body.active !== undefined && typeof body.active !== "boolean") return res.status(400).json({ error: "invalid_active" });
+
+    const nextCode = body.code === undefined ? currentCode : normalizePromoCode(body.code);
+    if (!nextCode) return res.status(400).json({ error: "invalid_code" });
+    const validated = validatePromoInput({
+      code: nextCode,
+      type: body.type === undefined ? current.type : body.type,
+      value: body.value === undefined ? current.value : body.value,
+      maxUses: body.maxUses === undefined ? current.maxUses : body.maxUses,
+      note: body.note === undefined ? current.note || "" : body.note,
+    });
+    if (validated.error) return res.status(400).json({ error: validated.error });
+    const usedCount = Math.max(0, Number(current.usedCount) || 0);
+    if (validated.maxUses < usedCount) return res.status(400).json({ error: "max_uses_below_used_count" });
+
+    const update = {
+      type: validated.type, value: validated.value, maxUses: validated.maxUses, note: validated.note,
+      updatedAt: FieldValue.serverTimestamp(),
+      ...(body.active !== undefined ? { active: body.active } : {}),
+    };
+    if (Object.hasOwn(body, "expiresAt")) {
+      if (body.expiresAt === null || body.expiresAt === "") update.expiresAt = null;
+      else {
+        const expiresAtMs = Date.parse(body.expiresAt);
+        if (!Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now()) return res.status(400).json({ error: "invalid_expiry" });
+        update.expiresAt = Timestamp.fromMillis(expiresAtMs);
+      }
+    }
+
+    const collection = db.collection("promoCodes");
+    const nextRef = collection.doc(nextCode);
+    if (nextCode !== currentCode) {
+      const renamed = await db.runTransaction(async (tx) => {
+        const [source, target] = await Promise.all([tx.get(ref), tx.get(nextRef)]);
+        if (!source.exists || target.exists) return false;
+        tx.set(nextRef, { ...source.data(), ...update });
+        tx.delete(ref);
+        return true;
+      });
+      if (!renamed) return res.status(409).json({ error: "code_exists" });
+    } else {
+      await ref.update(update);
+    }
+    const action = nextCode !== currentCode ? "promo_update" : body.active !== undefined && Object.keys(body).length === 1 ? "promo_toggle" : "promo_update";
+    await audit(context, action, nextCode, {
+      ...(nextCode !== currentCode ? { previousCode: currentCode } : {}),
+      fields: Object.keys(body),
+    });
+    return res.json({ promo: promoRow(await nextRef.get()) });
   }));
 
   app.delete("/cms/promos/:code", guard("admin", async (req, res, context) => {
