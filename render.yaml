@@ -22,3 +22,5 @@ services:
         value: /etc/secrets/firebase-service-account.json
       - key: OWNER_STEAM_IDS
         sync: false
+      - key: RUST_F7_SERVER_TOKEN
+        sync: false
