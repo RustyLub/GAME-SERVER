@@ -185,11 +185,11 @@ export function registerAdminRoutes({
   };
 
   const audit = (context, action, target, details = {}) =>
-    context.isSupabase && supabaseCommerceRead
+    Boolean(supabaseCommerceRead)
       ? supabaseCommerceRead.recordAdminAudit({ actorUid: context.uid, role: context.role, action, target, details, siteId: context.siteId || DEFAULT_SITE.id })
       : db.collection("adminAudit").add({ actor: context.uid, role: context.role, action, target, details, at: FieldValue.serverTimestamp() });
   const auditSite = (context, siteId, action, target, details = {}) =>
-    context.isSupabase && supabaseCommerceRead
+    Boolean(supabaseCommerceRead)
       ? supabaseCommerceRead.recordAdminAudit({ actorUid: context.uid, role: context.role, action, target, details, siteId })
       : db.collection("adminAudit").add({ actor: context.uid, role: context.role, siteId, action, target, details, at: FieldValue.serverTimestamp() });
 
@@ -205,7 +205,7 @@ export function registerAdminRoutes({
       durationSeconds: Number(durationSeconds) || 0,
       permanent: ["ban", "mute"].includes(type) && Number(durationSeconds) === 0,
     };
-    if (context.isSupabase && supabaseCommerceRead) await supabaseCommerceRead.recordPunishment(punishment);
+    if (Boolean(supabaseCommerceRead)) await supabaseCommerceRead.recordPunishment(punishment);
     else await db.collection("punishments").add({ ...punishment, at: FieldValue.serverTimestamp() });
     const messages = { kick: "Игрок кикнут с сервера.", ban: "Игрок заблокирован на сервере.", mute: "Игроку выдан мут.", unban: "Блокировка игрока снята.", unmute: "Мут игрока снят." };
     recordUserEvent({ steamId64, personaName: cleanText(nickname, 64) || "Steam Player", status: "success", action: "server_punishment", message: messages[type] || "Наказание игрока выполнено.", details: { type, reason: normalizeModerationReason(reason), durationSeconds: Number(durationSeconds) || 0, administrator: context.uid } });
@@ -2013,7 +2013,7 @@ export function registerAdminRoutes({
 
   app.get("/cms/promos", guard("admin", async (req, res, context) => {
     const siteId = context.siteId || DEFAULT_SITE.id;
-    if (req.supabaseIdentity && supabaseCommerceRead) {
+    if (supabaseCommerceRead) {
       const promos = await supabaseCommerceRead.listPromoCodes(siteId, { limit: 500 });
       return res.json({ promos: promos.slice(0, 200).map((promo) => ({
         code: promo.code, type: promo.type, value: promo.value, maxUses: promo.maxUses,
@@ -2029,7 +2029,7 @@ export function registerAdminRoutes({
   app.post("/cms/promos", guard("admin", async (req, res, context) => {
     const input = validatePromoInput(req.body);
     if (input.error) return res.status(400).json({ error: input.error });
-    if (req.supabaseIdentity && supabaseCommerceRead) {
+    if (supabaseCommerceRead) {
       if (await supabaseCommerceRead.getPromoCode(input.code)) return res.status(409).json({ error: "code_exists" });
       const createdAt = new Date().toISOString();
       const data = {
@@ -2067,7 +2067,7 @@ export function registerAdminRoutes({
     if (!currentCode || !req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
       return res.status(400).json({ error: "invalid_request" });
     }
-    if (req.supabaseIdentity && supabaseCommerceRead) {
+    if (supabaseCommerceRead) {
       const current = await supabaseCommerceRead.getPromoCode(currentCode);
       if (!current || (current.siteId || DEFAULT_SITE.id) !== (context.siteId || DEFAULT_SITE.id)) return res.status(404).json({ error: "not_found" });
       const body = req.body;
@@ -2183,7 +2183,7 @@ export function registerAdminRoutes({
   app.delete("/cms/promos/:code", guard("admin", async (req, res, context) => {
     const code = normalizePromoCode(req.params.code);
     if (!code) return res.status(400).json({ error: "invalid_request" });
-    if (req.supabaseIdentity && supabaseCommerceRead) {
+    if (supabaseCommerceRead) {
       const current = await supabaseCommerceRead.getPromoCode(code);
       if (!current || (current.siteId || DEFAULT_SITE.id) !== (context.siteId || DEFAULT_SITE.id)) return res.status(404).json({ error: "not_found" });
       if ((current.usedCount || 0) > 0) return res.status(409).json({ error: "promo_was_used" });
@@ -2205,7 +2205,7 @@ export function registerAdminRoutes({
 
   // --- Site content ------------------------------------------------------
   app.get("/cms/content", guard("admin", async (req, res) => {
-    if (req.supabaseIdentity && supabaseCommerceRead) {
+    if (supabaseCommerceRead) {
       const content = await supabaseCommerceRead.getSiteContent();
       return res.json({ content: sanitizeSiteContent(content), updatedAt: content?.updatedAt || null });
     }
@@ -2601,7 +2601,7 @@ export function registerAdminRoutes({
 
   app.get("/cms/audit", guard("admin", async (req, res, context) => {
     const siteId = context.siteId || contextSiteFilter(req.query.siteId) || DEFAULT_SITE.id;
-    if (req.supabaseIdentity && supabaseCommerceRead) {
+    if (supabaseCommerceRead) {
       const actor = cleanText(req.query.actor || "", 128);
       const entries = await supabaseCommerceRead.listAdminAudit({
         siteId,
