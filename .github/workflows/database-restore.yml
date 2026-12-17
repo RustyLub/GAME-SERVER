@@ -45,7 +45,21 @@ jobs:
         run: |
           node --check scripts/restore-supabase-storage.mjs
           node --check scripts/restore-firebase.mjs
+          node --check scripts/check-firebase-target.mjs
           npm install --no-save --ignore-scripts firebase-admin@13.5.0
+      - name: Preflight all restore targets
+        env:
+          RESTORE_DB_URL: ${{ secrets.RESTORE_DB_URL }}
+          RESTORE_SUPABASE_URL: ${{ secrets.RESTORE_SUPABASE_URL }}
+          RESTORE_SUPABASE_SECRET_KEY: ${{ secrets.RESTORE_SUPABASE_SECRET_KEY }}
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.RESTORE_FIREBASE_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_PROJECT_ID: ${{ secrets.RESTORE_FIREBASE_PROJECT_ID }}
+          FIRESTORE_DATABASE_ID: ${{ secrets.RESTORE_FIRESTORE_DATABASE_ID }}
+        run: |
+          set -euo pipefail
+          psql "$RESTORE_DB_URL" -v ON_ERROR_STOP=1 -c 'SELECT 1' >/dev/null
+          curl --fail --silent --show-error -H "apikey: $RESTORE_SUPABASE_SECRET_KEY" -H "Authorization: Bearer $RESTORE_SUPABASE_SECRET_KEY" "$RESTORE_SUPABASE_URL/storage/v1/bucket" >/dev/null
+          node scripts/check-firebase-target.mjs
       - name: Download and decrypt backup
         env:
           GH_TOKEN: ${{ github.token }}
