@@ -50,7 +50,7 @@ do {
     photoURL: user.photoURL ?? null, phoneNumber: user.phoneNumber ?? null, disabled: user.disabled,
     customClaims: user.customClaims ?? {}, tenantId: user.tenantId ?? null,
     providerData: user.providerData.map((item) => ({ uid: item.uid, displayName: item.displayName, email: item.email, photoURL: item.photoURL, providerId: item.providerId, phoneNumber: item.phoneNumber })),
-    passwordHash: user.passwordHash ?? null, salt: user.salt ?? null,
+    passwordHash: user.passwordHash ?? null, salt: user.passwordSalt ?? user.salt ?? null,
     metadata: { creationTime: user.metadata.creationTime ?? null, lastSignInTime: user.metadata.lastSignInTime ?? null },
   });
   pageToken = page.pageToken;
