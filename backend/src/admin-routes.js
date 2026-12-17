@@ -2056,14 +2056,19 @@ export function registerAdminRoutes({
   }));
 
   // --- Site content ------------------------------------------------------
-  app.get("/cms/content", guard("admin", async (_req, res) => {
+  app.get("/cms/content", guard("admin", async (req, res) => {
+    if (req.supabaseIdentity && supabaseCommerceRead) {
+      const content = await supabaseCommerceRead.getSiteContent();
+      return res.json({ content: sanitizeSiteContent(content), updatedAt: content?.updatedAt || null });
+    }
     const snapshot = await db.collection(CONTENT_DOC[0]).doc(CONTENT_DOC[1]).get();
     return res.json({ content: sanitizeSiteContent(snapshot.data()), updatedAt: iso(snapshot.data()?.updatedAt) });
   }));
 
   app.put("/cms/content", guard("admin", async (req, res, context) => {
     const content = sanitizeSiteContent(req.body);
-    await db.collection(CONTENT_DOC[0]).doc(CONTENT_DOC[1]).set({ ...content, updatedAt: FieldValue.serverTimestamp(), updatedBy: context.uid });
+    if (req.supabaseIdentity && supabaseCommerceRead) await supabaseCommerceRead.saveSiteContent({ ...content, updatedBy: context.uid });
+    else await db.collection(CONTENT_DOC[0]).doc(CONTENT_DOC[1]).set({ ...content, updatedAt: FieldValue.serverTimestamp(), updatedBy: context.uid });
     invalidatePublicConfig(context.siteId || DEFAULT_SITE.id);
     await audit(context, "content_update", "siteContent/main", { news: content.news.length, banner: content.banner.enabled });
     return res.json({ content });
