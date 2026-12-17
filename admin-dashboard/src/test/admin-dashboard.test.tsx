@@ -316,13 +316,13 @@ describe('Orders and VIP UI', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
     render(<VipPage />)
-    await user.click(await screen.findByRole('button', { name: '10 дней' }))
+    await user.click(await screen.findByRole('button', { name: '14 дней' }))
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
       'https://api.test/admin/users/76561198000000001/vip-grant',
       expect.objectContaining({
         method: 'POST',
         headers: expect.objectContaining({ Authorization: 'Bearer firebase-test-token', 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ duration: '10d', reason: 'Manual grant reason' }),
+        body: JSON.stringify({ duration: '14d', reason: 'Manual grant reason' }),
       }),
     ))
   })
