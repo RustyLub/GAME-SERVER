@@ -1324,7 +1324,7 @@ app.post("/admin/orders/test-vip", async (req, res) => {
     if (req.supabaseIdentity && supabasePayments) {
       const grantId = crypto.randomUUID();
       const grant = await supabasePayments.adminGrantVip({
-        steamId64, actorUid: adminUid, grantId, duration, reason, durationMs: VIP_DURATION_MS,
+        steamId64, actorUid: adminUid, grantId, duration, reason, durationMs: duration === "permanent" ? VIP_DURATION_MS : getVipDurationDays() * 86400000,
       });
       if (grant.error === "user_not_found") return res.status(404).json({ error: "user_not_found" });
       if (grant.error) {
@@ -1335,7 +1335,7 @@ app.post("/admin/orders/test-vip", async (req, res) => {
       try {
         await sendVipDiscordLog({
           action: "VIP поставлен в очередь", steamId64, displayName: vipPersonaName,
-          duration: grant.permanent ? "Навсегда" : "10 дней", reason,
+          duration: grant.permanent ? "Навсегда" : `${getVipDurationDays()} дней`, reason,
           occurredAt: new Date().toLocaleString("ru-RU", { timeZone: "Europe/Moscow" }),
         });
       } catch (discordError) {
@@ -1568,7 +1568,7 @@ app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
       BigInt(steamId64) < 76561197960265728n ||
       BigInt(steamId64) > 76561202255233023n) return res.status(400).json({ error: "invalid_steam_id" });
 
-  const duration = req.body?.duration === "permanent" ? "permanent" : req.body?.duration === "10d" ? "10d" : "";
+  const duration = req.body?.duration === "permanent" ? "permanent" : ["10d", "14d"].includes(req.body?.duration) ? req.body.duration : "";
   const reason = typeof req.body?.reason === "string" ? req.body.reason.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 300) : "";
   if (!duration) return res.status(400).json({ error: "invalid_duration" });
   if (reason.length < 3) return res.status(400).json({ error: "reason_required" });
@@ -1640,7 +1640,7 @@ app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
       if (current.status === "suspended" ||
           (current.status === "revoke_pending" && ["suspended", "revoked"].includes(current.revokeToStatus))) throw new Error("vip_suspended");
       const nowMs = Date.now();
-      if (current.status === "active" &&
+      if (current.status === "active" && duration !== "permanent" &&
           (current.permanent === true || (current.expiresAt?.toMillis?.() || 0) > nowMs)) {
         throw new Error("vip_already_active");
       }
@@ -1656,14 +1656,15 @@ app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
       const permanent = duration === "permanent" || current.permanent === true;
       grantedPermanent = permanent;
       const base = Number.isFinite(currentExpiry) && currentExpiry > Date.now() ? currentExpiry : Date.now();
-      const nextExpiry = permanent ? null : Timestamp.fromMillis(base + VIP_DURATION_MS);
+      const grantDurationMs = getVipDurationDays() * 86400000;
+      const nextExpiry = permanent ? null : Timestamp.fromMillis(base + grantDurationMs);
       const entitlementData = {
-        actionDurationDays: permanent ? null : VIP_DURATION_MS / 86400000,
+        actionDurationDays: permanent ? null : grantDurationMs / 86400000,
         userId: uid, steamId64, displayName,
         orderId: grantId, lastOrderId: grantId,
         status: "grant_pending", permanent,
         actionType: "grant", actionReason: reason, actionActor: adminUid, actionId: grantId,
-        actionDurationLabel: permanent ? "Навсегда" : "10 дней",
+        actionDurationLabel: permanent ? "Навсегда" : `${getVipDurationDays()} дней`,
         ...(permanent ? { expiresAt: FieldValue.delete() } : { expiresAt: nextExpiry }),
         revokeToStatus: FieldValue.delete(), processingToken: FieldValue.delete(),
         processingUntil: FieldValue.delete(), lastDeliveryError: FieldValue.delete(),
@@ -1674,7 +1675,7 @@ app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
       transaction.set(entitlementRef, entitlementData, { merge: true });
       transaction.set(auditRef, {
         grantId, adminUid, targetUserId: uid, steamId64, displayName,
-        duration, durationDays: permanent ? null : VIP_DURATION_MS / 86400000,
+        duration, durationDays: permanent ? null : grantDurationMs / 86400000,
         permanent, expiresAt: nextExpiry, reason, source: "admin_manual",
         createdAt: FieldValue.serverTimestamp(),
       });
@@ -1684,7 +1685,7 @@ app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
       await sendVipDiscordLog({
         action: "VIP поставлен в очередь",
         steamId64, displayName,
-        duration: grantedPermanent ? "Навсегда" : "10 дней",
+        duration: grantedPermanent ? "Навсегда" : `${getVipDurationDays()} дней`,
         reason,
         occurredAt: new Date().toLocaleString("ru-RU", { timeZone: "Europe/Moscow" }),
       });
