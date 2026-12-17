@@ -28,6 +28,19 @@ Create these under repository Settings → Secrets and variables → Actions:
 
 Generate the key pair on a trusted computer with `age-keygen -o rustylub-backup.agekey`, then print its public recipient with `age-keygen -y rustylub-backup.agekey`. Keep the private identity offline and never commit it. Store its contents in AGE_IDENTITY; store the public recipient in the AGE_RECIPIENT Actions variable.
 
+The current backend uses Firebase project `rustylub` and named Firestore database `ai-studio-rustylub-2e66bd8d-85dd-4eba-bb83-f354ddc97d59`. The backup workflow is configured to export that database recursively.
+
+Also create these separate restore-target secrets after provisioning an empty recovery project and its named Firestore database:
+
+| Secret | Value |
+|---|---|
+| RESTORE_DB_URL | Direct PostgreSQL URI for the recovery Supabase project |
+| RESTORE_SUPABASE_URL | Recovery Supabase project URL |
+| RESTORE_SUPABASE_SECRET_KEY | Recovery Supabase secret/service-role key |
+| RESTORE_FIREBASE_SERVICE_ACCOUNT_JSON | Service-account JSON with Auth/Firestore write access on the recovery Firebase project |
+| RESTORE_FIREBASE_PROJECT_ID | Recovery Firebase project ID |
+| RESTORE_FIRESTORE_DATABASE_ID | Name of the Firestore database created in the recovery project |
+
 ## Schedule and pre-change backup
 
 Daily backup runs at 03:17 UTC. Before a planned database/schema change, open Actions → Encrypted database backup → Run workflow, enter a reason, and wait for success before applying the migration or changing production data. The latest 30 encrypted releases are retained.
