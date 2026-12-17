@@ -136,6 +136,30 @@ export function createSupabaseAuthAdapter({
     return { ...row, ...profileUpdate };
   }
 
+  async function getAppUserProfile(userId) {
+    if (!UUID_PATTERN.test(userId || "")) throw new Error("invalid_supabase_user_id");
+    const query = new URLSearchParams({ select: "profile", id: "eq." + userId, limit: "1" });
+    const rows = await request("app_users?" + query.toString());
+    if (!rows[0]) throw new Error("supabase_user_not_found");
+    return rows[0].profile && typeof rows[0].profile === "object" && !Array.isArray(rows[0].profile)
+      ? rows[0].profile : {};
+  }
+
+  async function updateAppUserProfile(userId, patch) {
+    if (!UUID_PATTERN.test(userId || "") || !patch || typeof patch !== "object" || Array.isArray(patch)) {
+      throw new Error("invalid_supabase_profile");
+    }
+    const current = await getAppUserProfile(userId);
+    const profile = { ...current, ...patch };
+    const query = new URLSearchParams({ id: "eq." + userId });
+    await request("app_users?" + query.toString(), {
+      method: "PATCH",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ profile, updated_at: now().toISOString() }),
+    });
+    return profile;
+  }
+
   async function hasActiveBan(userId) {
     if (!UUID_PATTERN.test(userId || "")) throw new Error("invalid_supabase_user_id");
     const query = new URLSearchParams({
@@ -149,7 +173,7 @@ export function createSupabaseAuthAdapter({
     return rows.length > 0;
   }
 
-  return { verifyAccessToken, ensureAppUser, hasActiveBan };
+  return { verifyAccessToken, ensureAppUser, getAppUserProfile, updateAppUserProfile, hasActiveBan };
 }
 
 export function isSupabaseAccessToken(token, projectUrl) {
