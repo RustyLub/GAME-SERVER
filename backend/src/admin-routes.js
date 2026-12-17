@@ -215,8 +215,12 @@ export function registerAdminRoutes({
       durationSeconds: Number(durationSeconds) || 0,
       permanent: ["ban", "mute"].includes(type) && Number(durationSeconds) === 0,
     };
-    if (Boolean(supabaseCommerceRead)) await supabaseCommerceRead.recordPunishment(punishment);
-    else await db.collection("punishments").add({ ...punishment, at: FieldValue.serverTimestamp() });
+    if (context.isSupabase) {
+      if (!cmsRead?.recordPunishment) throw Object.assign(new Error("supabase_commerce_unavailable"), { statusCode: 503 });
+      await cmsRead.recordPunishment(punishment);
+    } else {
+      await db.collection("punishments").add({ ...punishment, at: FieldValue.serverTimestamp() });
+    }
     const messages = { kick: "Игрок кикнут с сервера.", ban: "Игрок заблокирован на сервере.", mute: "Игроку выдан мут.", unban: "Блокировка игрока снята.", unmute: "Мут игрока снят." };
     recordUserEvent({ steamId64, personaName: cleanText(nickname, 64) || "Steam Player", status: "success", action: "server_punishment", message: messages[type] || "Наказание игрока выполнено.", details: { type, reason: normalizeModerationReason(reason), durationSeconds: Number(durationSeconds) || 0, administrator: context.uid } });
   };
@@ -1974,11 +1978,12 @@ export function registerAdminRoutes({
 
   app.get("/cms/rust/punishments", guard("moderator", async (_req, res, context) => {
     if (!ensureRustSite(context, res)) return;
-    if (supabaseCommerceRead) {
+    if (context.isSupabase) {
+      if (!cmsRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
       const siteId = context.siteId || "rusty-lub-online";
       const [auditRows, storedEvents] = await Promise.all([
-        supabaseCommerceRead.listAdminAudit({ siteId, limit: 500 }),
-        supabaseCommerceRead.listPunishments(siteId, { limit: 500 }),
+        cmsRead.listAdminAudit({ siteId, limit: 500 }),
+        cmsRead.listPunishments(siteId, { limit: 500 }),
       ]);
       const auditEvents = auditRows.filter((row) =>
         ["rust_player_ban", "rust_player_kick", "rust_player_mute", "rust_player_unmute", "rust_player_unban"].includes(row.action)
@@ -2089,8 +2094,9 @@ export function registerAdminRoutes({
     if (!ensureRustSite(context, res)) return;
     const filter = String(req.query.status || "");
     if (filter && !validF7Statuses.has(filter)) return res.status(400).json({ error: "invalid_report_status" });
-    if (supabaseCommerceRead) {
-      const allReports = await supabaseCommerceRead.listF7Reports({ limit: 300 });
+    if (context.isSupabase) {
+      if (!cmsRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
+      const allReports = await cmsRead.listF7Reports({ limit: 300 });
       const reports = allReports.filter((row) => !filter || row.status === filter);
       return res.json({ reports, newCount: allReports.filter((row) => row.status === "new").length });
     }
@@ -2112,8 +2118,9 @@ export function registerAdminRoutes({
     if (!/^[A-Za-z0-9_-]{10,40}$/.test(reportId)) return res.status(400).json({ error: "invalid_report_id" });
     const nextStatus = req.body?.status;
     if (!validF7Statuses.has(nextStatus)) return res.status(400).json({ error: "invalid_report_status" });
-    if (supabaseCommerceRead) {
-      const updated = await supabaseCommerceRead.updateF7Report(reportId, nextStatus, context.uid);
+    if (context.isSupabase) {
+      if (!cmsRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
+      const updated = await cmsRead.updateF7Report(reportId, nextStatus, context.uid);
       if (!updated) return res.status(404).json({ error: "report_not_found" });
       await auditSite(context, context.siteId || "rusty-lub-online", "rust_f7_report_status", reportId,
         { status: nextStatus, targetSteamId: updated.targetSteamId });
