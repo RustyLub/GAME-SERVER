@@ -340,3 +340,29 @@ test("validates Discord link data before calling Supabase", async () => {
   ), /invalid_discord_link/);
   assert.equal(calls, 0);
 });
+
+test("unlinks Discord from Supabase without replacing unrelated profile fields", async () => {
+  const calls = [];
+  const adapter = makeAdapter(async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    if (options.method === "DELETE" || options.method === "PATCH") return new Response(null, { status: 204 });
+    return jsonResponse([{
+      id: userId,
+      profile: {
+        locale: "ru", discordId: "123456789012345678", discordUsername: "Rusty",
+        discordAvatarUrl: null, discordGuildJoinStatus: "joined",
+      },
+    }]);
+  });
+  const result = await adapter.unlinkDiscordAccount(steamId64);
+  assert.equal(result.ok, true);
+  assert.equal(result.discordId, "123456789012345678");
+  assert.equal(calls[0].options.method, undefined);
+  assert.equal(calls[1].options.method, "DELETE");
+  assert.match(calls[1].url, /discord_links\?/);
+  assert.equal(calls[2].options.method, "PATCH");
+  const body = JSON.parse(calls[2].options.body);
+  assert.equal(body.profile.locale, "ru");
+  assert.equal("discordId" in body.profile, false);
+  assert.equal("discordUsername" in body.profile, false);
+});
