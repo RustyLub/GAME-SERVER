@@ -6,6 +6,7 @@ This repository is public. Database exports, Auth records and Storage objects ar
 
 - Full PostgreSQL public schema: application registrations/profiles, Rust statistics, F7 reports, orders, clan data, audit records and other public tables.
 - Supabase Auth users and linked identities (including password hashes). These are highly sensitive and exist only inside the encrypted archive.
+- Firebase Auth users, custom claims and provider metadata, plus every document in the configured Firestore database, including nested subcollections.
 - Storage bucket metadata and all object bytes.
 - Supabase migration files and a backup manifest.
 
@@ -21,6 +22,8 @@ Create these under repository Settings → Secrets and variables → Actions:
 | SUPABASE_URL | Source project URL |
 | SUPABASE_SECRET_KEY | Source Supabase secret/service-role key |
 | AGE_IDENTITY | Private age identity; keep a second offline copy |
+| FIREBASE_SERVICE_ACCOUNT_JSON | JSON contents of a service-account key with Firebase Auth and Firestore read access |
+| FIREBASE_HASH_CONFIG (only if Firebase users have password hashes) | JSON with algorithm, key, saltSeparator, rounds and memoryCost from Firebase Authentication password-hash settings |
 | AGE_RECIPIENT (variable) | Public age recipient corresponding to the private identity |
 
 Generate the key pair on a trusted computer with `age-keygen -o rustylub-backup.agekey`, then print its public recipient with `age-keygen -y rustylub-backup.agekey`. Keep the private identity offline and never commit it. Store its contents in AGE_IDENTITY; store the public recipient in the AGE_RECIPIENT Actions variable.
@@ -33,7 +36,7 @@ The current database migrations are run manually, so this workflow cannot automa
 
 ## Recovery
 
-Create a new/empty Supabase project first. Set RESTORE_DB_URL, RESTORE_SUPABASE_URL and RESTORE_SUPABASE_SECRET_KEY to the replacement project. Then run Restore encrypted database backup with the exact release tag and the confirmation phrase shown in the workflow. Auth users/identities are restored first, followed by public schema/data and Storage objects.
+Create a new/empty Supabase project and a Firebase project with the named Firestore database first. Set all RESTORE_* target secrets to those replacement projects. Then run Restore encrypted database backup with the exact release tag and the confirmation phrase shown in the workflow. Supabase Auth users/identities are restored first, followed by the public schema/data; Firebase Auth users/claims and recursive Firestore documents are restored next; Storage objects are restored last.
 
 Do not point the restore workflow at the only production database unless you deliberately accept replacement of objects in the public dump. Test on a replacement project first. Verify login, profile mapping, F7 reports, public stats, clan logos, orders and admin access before changing application environment variables.
 
@@ -41,4 +44,4 @@ Do not point the restore workflow at the only production database unless you del
 
 The project inventory at setup time showed 50 public tables, 3 Auth users, 3 Auth identities, one public clan-logos bucket and zero Storage objects. These counts are an initial inventory, not proof of a successful backup.
 
-Supabase database dumps do not contain Storage object bytes, which is why the workflow exports them separately. Restore does not clone Edge Functions, project-level secrets, OAuth provider configuration, SMTP, custom domains or external integrations. Keep an offline copy of the age identity: without it, encrypted archives cannot be recovered. Perform a restore drill periodically.
+Supabase database dumps do not contain Storage object bytes, which is why the workflow exports them separately. Restore does not clone Edge Functions, project-level secrets, Firebase/Supabase OAuth provider configuration, SMTP, custom domains or external integrations. Firebase password-hash settings are required only if the Firebase export contains password hashes; the backup fails closed if hashes are present but FIREBASE_HASH_CONFIG is absent. Keep an offline copy of the age identity: without it, encrypted archives cannot be recovered. Perform a restore drill periodically.
