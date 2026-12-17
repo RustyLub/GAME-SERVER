@@ -93,7 +93,7 @@ test("Steam OpenID verifier supports the bridge callback URL and atomic nonce st
   let consumedNonce = "";
   globalThis.fetch = async (_url, options) => {
     assert.match(String(options.body), /openid.mode=check_authentication/);
-    return new Response("is_valid:true\\n", { status: 200 });
+    return new Response("is_valid:true\n", { status: 200 });
   };
   try {
     const steamId64 = await verifySteamAssertion(params, state, {
