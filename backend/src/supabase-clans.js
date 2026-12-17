@@ -120,7 +120,7 @@ export function createSupabaseClansAdapter({ projectUrl, secretKey, fetchImpl = 
       request("clans?" + new URLSearchParams({
         select: "id,name,tag,description,logo_path,owner_user_id,created_at,updated_at,clan_members(count)",
         order: "created_at.desc",
-        limit: "200",
+        limit: "1000",
       })),
       request("clan_join_requests?" + new URLSearchParams({
         select: "id,clan_id,status,message,created_at",
