@@ -62,7 +62,7 @@ test("creates a fresh app_users row and never sends profile role changes on upda
   const adapter = makeAdapter(async (url, options) => {
     calls.push({ url: String(url), options });
     if (options.method === "POST") return new Response(null, { status: 201 });
-    if (options.method === "GET") return jsonResponse([{
+    if (!options.method) return jsonResponse([{
       id: userId, steam_id64: steamId64, role: "user", disabled_at: null,
     }]);
     if (options.method === "PATCH") return new Response(null, { status: 204 });
