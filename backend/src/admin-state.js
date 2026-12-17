@@ -17,7 +17,7 @@ export function createAdminStateStore({ db, FieldValue, filePath = process.env.R
     try {
       const saved = JSON.parse(readFileSync(filePath, "utf8"));
       if (Array.isArray(saved)) for (const entry of saved.slice(-250)) {
-        if (typeof entry?.key === "string" && entry.value && typeof entry.value === "object") { memory.set(entry.key, entry.value); disk.set(entry.key, entry.value); }
+        if (typeof entry?.key === "string" && entry.value && typeof entry.value === "object") { memory.set(entry.key, entry.value); disk.set(entry.key, entry.value); dirty.set(entry.key, entry.value); }
       }
     } catch { /* A damaged local snapshot must not prevent the service from starting. */ }
   }
@@ -55,6 +55,7 @@ export function createAdminStateStore({ db, FieldValue, filePath = process.env.R
     syncTimer = setTimeout(() => { syncTimer = null; void flush(); }, delay);
     syncTimer.unref?.();
   }
+  if (dirty.size) scheduleSync();
 
   return {
     get(key) { const value = memory.get(key); return value ? clone(value) : null; },
