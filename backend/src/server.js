@@ -817,7 +817,7 @@ app.get("/public/profiles/:publicId", async (req, res) => {
       catch (error) { console.error("Profile view history write failed:", error?.message || "unknown error"); }
     }
     let clan = null;
-    if (supabaseClans && userId) {
+    if (profile.profileVisibility === "public" && supabaseClans && userId) {
       const membership = await supabaseClans.getMembership(userId);
       if (membership) {
         const clanRow = await supabaseClans.getClan(membership.clan_id);
