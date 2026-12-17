@@ -32,6 +32,8 @@ namespace Oxide.Plugins
         private Timer _activityTimer;
         private bool _sending;
         private bool _flushInProgress;
+        private float _nextRetryDelaySeconds;
+        private DateTime _nextRetryUtc = DateTime.MinValue;
         private DateTime _lastWipeStartUtc = DateTime.MinValue;
 
         private class PluginConfig
@@ -108,6 +110,7 @@ namespace Oxide.Plugins
                 }
             }
 
+            _nextRetryDelaySeconds = _config.RetryInterval;
             _retryTimer = timer.Every(_config.RetryInterval, ProcessQueue);
             _flushTimer = timer.Every(FlushSeconds, FlushStats);
             _activityTimer = timer.Every(10f, TrackActivityTime);
@@ -439,7 +442,7 @@ namespace Oxide.Plugins
 
         private void ProcessQueue()
         {
-            if (_sending || _queue.Count == 0) return;
+            if (_sending || _queue.Count == 0 || DateTime.UtcNow < _nextRetryUtc) return;
 
             if (!IsConfigured())
             {
@@ -489,6 +492,8 @@ namespace Oxide.Plugins
                             }
                         }
 
+                        _nextRetryDelaySeconds = _config.RetryInterval;
+                        _nextRetryUtc = DateTime.MinValue;
                         PrintWarning("Statistics event " + eventId + " accepted by backend: HTTP " + code + ". Pending events: " + _queue.Count + ".");
                         ProcessQueue();
                         return;
@@ -496,14 +501,25 @@ namespace Oxide.Plugins
 
                     string detail = string.IsNullOrEmpty(response) ? "no response body" : response;
                     if (detail.Length > 400) detail = detail.Substring(0, 400);
-                    PrintError("Statistics delivery failed for event " + eventId + ": HTTP/status " + code + ". Event retained for retry. " + detail);
+                    ScheduleRetry();
+                    PrintError("Statistics delivery failed for event " + eventId + ": HTTP/status " + code + ". Event retained for retry. Next retry in " + _nextRetryDelaySeconds + " seconds. " + detail);
                 }, this, RequestMethod.POST, headers, 20f);
             }
             catch (Exception ex)
             {
                 _sending = false;
-                PrintError("Could not start statistics HTTP request for event " + eventId + ": " + ex.Message + ". Event retained for retry.");
+                ScheduleRetry();
+                PrintError("Could not start statistics HTTP request for event " + eventId + ": " + ex.Message + ". Event retained for retry. Next retry in " + _nextRetryDelaySeconds + " seconds.");
             }
+        }
+
+        private void ScheduleRetry()
+        {
+            if (_nextRetryDelaySeconds < _config.RetryInterval)
+                _nextRetryDelaySeconds = _config.RetryInterval;
+
+            _nextRetryUtc = DateTime.UtcNow.AddSeconds(_nextRetryDelaySeconds);
+            _nextRetryDelaySeconds = Math.Min(_nextRetryDelaySeconds * 2f, 900f);
         }
 
         private void OnEntityDeath(BaseCombatEntity entity, HitInfo info)
