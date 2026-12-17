@@ -10,6 +10,7 @@ import {
   HomePage, ServersPage, CommunityPage, ServerDetailsPage, WipesPage, RulesPage, SupportPage, PrivacyPage, CookiesPage, TermsPage,
   AccountPage, LinkPage, LeaderboardsPage, StorePage, NotFoundPage, pageMeta,
 } from "./pages/Pages";
+import ClansPage from "./components/ClansPage";
 import {
   HomePageEn, ServersPageEn, CommunityPageEn, ServerDetailsPageEn, WipesPageEn, RulesPageEn, SupportPageEn, PrivacyPageEn, CookiesPageEn,
   TermsPageEn, AccountPageEn, LinkPageEn, LeaderboardsPageEn, StorePageEn, NotFoundPageEn,
@@ -64,7 +65,7 @@ type NavItem = readonly [string, string];
 type NavEntry = NavItem | { label: string; items: readonly NavItem[] };
 const ruNav: readonly NavEntry[] = [
   ["/", "Главная"],
-  { label: "Серверы", items: [["/servers", "Серверы"], ["/leaderboards", "Статистика"], ["/wipes", "Расписание вайпов"], ["/leaderboards", "Кланы"]] },
+  { label: "Серверы", items: [["/servers", "Серверы"], ["/leaderboards", "Статистика"], ["/wipes", "Расписание вайпов"], ["/clans", "Кланы"]] },
   ["/store", "Магазин"],
   { label: "Официальные площадки", items: [["/community", "Все площадки"]] },
   { label: "Игрокам", items: [["/rules", "Правила"], ["/link", "Привязка аккаунтов"]] },
@@ -72,7 +73,7 @@ const ruNav: readonly NavEntry[] = [
 ];
 const enNav: readonly NavEntry[] = [
   ["/", "Home"],
-  { label: "Servers", items: [["/servers", "Servers"], ["/leaderboards", "Leaderboards"], ["/wipes", "Wipe schedule"], ["/leaderboards", "Clans"]] },
+  { label: "Servers", items: [["/servers", "Servers"], ["/leaderboards", "Leaderboards"], ["/wipes", "Wipe schedule"], ["/clans", "Clans"]] },
   ["/store", "Store"],
   { label: "Official platforms", items: [["/community", "All platforms"]] },
   { label: "Players", items: [["/rules", "Rules"], ["/link", "Link Accounts"]] },
@@ -86,7 +87,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
   const publicConfig = usePublicSiteConfig();
   const isEnglish = path === "/en" || path.startsWith("/en/");
   const routePath = isEnglish ? path.slice(3) || "/" : path;
-  const isKnownPublicPath = new Set(["/", "/servers", "/community", "/wipes", "/rules", "/support", "/privacy", "/cookies", "/terms", "/account", "/link", "/leaderboards", "/store"]).has(routePath) || /^\/servers\/[a-z0-9-]+$/.test(routePath);
+  const isKnownPublicPath = new Set(["/", "/servers", "/community", "/wipes", "/rules", "/support", "/privacy", "/cookies", "/terms", "/account", "/link", "/leaderboards", "/store", "/clans"]).has(routePath) || /^\/servers\/[a-z0-9-]+$/.test(routePath);
   const nav = isEnglish ? enNav : ruNav;
   const localize = (route: string) => isEnglish
     ? (route === "/" ? "/en" : "/en" + route)
@@ -181,13 +182,13 @@ function App({ initialPath }: { initialPath?: string } = {}) {
     "/": <HomePage />, "/servers": <ServersPage />, "/community": <CommunityPage />, "/wipes": <WipesPage />,
     "/rules": <RulesPage />, "/support": <SupportPage />, "/privacy": <PrivacyPage />, "/cookies": <CookiesPage />,
     "/terms": <TermsPage />, "/account": <AccountPage />, "/link": <LinkPage />,
-    "/leaderboards": <LeaderboardsPage />, "/store": <StorePage />,
+    "/leaderboards": <LeaderboardsPage />, "/store": <StorePage />, "/clans": <ClansPage language="ru" />,
   };
   const enPages: Record<string, ReactNode> = {
     "/": <HomePageEn />, "/servers": <ServersPageEn />, "/community": <CommunityPageEn />, "/wipes": <WipesPageEn />,
     "/rules": <RulesPageEn />, "/support": <SupportPageEn />, "/privacy": <PrivacyPageEn />, "/cookies": <CookiesPageEn />,
     "/terms": <TermsPageEn />, "/account": <AccountPageEn />, "/link": <LinkPageEn />,
-    "/leaderboards": <LeaderboardsPageEn />, "/store": <StorePageEn />,
+    "/leaderboards": <LeaderboardsPageEn />, "/store": <StorePageEn />, "/clans": <ClansPage language="en" />,
   };
   const currentPages = isEnglish ? enPages : ruPages;
   const serverSlug = /^\/servers\/([a-z0-9-]+)$/.exec(routePath)?.[1];
