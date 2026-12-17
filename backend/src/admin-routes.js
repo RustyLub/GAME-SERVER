@@ -17,7 +17,7 @@ const normalizeSteamId64 = (value) => {
 // Admin panel API. Every route needs a verified Steam session of an owner or admin.
 export function registerAdminRoutes({
   app, db, auth, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
-  ownerIds, setBlockedIpCache = () => {}, onBanChanged = () => {}, sendRconCommand, sendWebRconCommand, webRconEventStream, muteCommandTemplate = "mute {steamId64}", unmuteCommandTemplate = "unmute {steamId64}", f7ServerToken = "", status, ensurePublicId,
+  ownerIds, setBlockedIpCache = () => {}, onBanChanged = () => {}, sendRconCommand, sendWebRconCommand, webRconEventStream, muteCommandTemplate = "mute {steamId64}", unmuteCommandTemplate = "unmute {steamId64}", f7ServerToken = "", status, ensurePublicId, listRecentAccess = () => [],
 }) {
   const configuredOwnerIds = new Set([...ownerIds].map(normalizeSteamId64).filter(Boolean));
   const stateStore = createAdminStateStore({ db, FieldValue });
@@ -123,6 +123,40 @@ export function registerAdminRoutes({
 
 
   const iso = (value) => value?.toDate?.().toISOString() || null;
+
+  const privateLogsFromMemory = (req, context, onlineOnly = false) => {
+    const allRows = listRecentAccess(context.siteId, 2000) || [];
+    if (onlineOnly) {
+      const cutoff = Date.now() - 5 * 60 * 1000;
+      const sessions = new Map();
+      for (const row of allRows) {
+        if (Date.parse(row.lastSeenAt || 0) < cutoff) continue;
+        const previous = sessions.get(row.sessionHash);
+        if (!previous || Date.parse(row.lastSeenAt || 0) > Date.parse(previous.lastSeenAt || 0)) sessions.set(row.sessionHash, row);
+      }
+      const visitors = [...sessions.values()].sort((a, b) => Date.parse(b.lastSeenAt || 0) - Date.parse(a.lastSeenAt || 0));
+      return { visitors, total: visitors.length, windowMinutes: 5, stale: true };
+    }
+    const byIp = new Map();
+    for (const row of allRows) { if (!row.ip || !row.steamId64) continue; const ids = byIp.get(row.ip) || new Set(); ids.add(row.steamId64); byIp.set(row.ip, ids); }
+    const q = String(req.query.q || "").trim().toLowerCase().slice(0, 120);
+    const ip = String(req.query.ip || "").trim();
+    const steamId64 = String(req.query.steamId64 || "").trim();
+    const nickname = String(req.query.nickname || "").trim().toLowerCase();
+    const path = String(req.query.path || "").trim().toLowerCase();
+    const onlyMatches = req.query.onlyMatches === "true";
+    const restrictedOnly = req.query.restrictedOnly === "true";
+    const statusCode = [403, 404].includes(Number(req.query.statusCode)) ? Number(req.query.statusCode) : null;
+    const filtered = allRows.map((row) => ({ ...row, matchingSteamIds: [...(byIp.get(row.ip) || [])], ipMatchCount: (byIp.get(row.ip) || new Set()).size })).filter((row) =>
+      (!ip || row.ip === ip) && (!steamId64 || row.steamId64 === steamId64) && (!nickname || String(row.nickname || "").toLowerCase().includes(nickname)) &&
+      (!path || String(row.path || "").toLowerCase().includes(path)) && (!onlyMatches || row.ipMatchCount > 1) && (!restrictedOnly || row.restrictedAttempt === true) &&
+      (!statusCode || Number(row.statusCode) === statusCode) && (!q || [row.ip, row.steamId64, row.nickname, row.path].some((value) => String(value || "").toLowerCase().includes(q)))
+    );
+    const page = Math.max(1, Math.min(10000, Number.parseInt(String(req.query.page || "1"), 10) || 1));
+    const limit = Math.max(1, Math.min(100, Number.parseInt(String(req.query.limit || "50"), 10) || 50));
+    const start = (page - 1) * limit;
+    return { entries: filtered.slice(start, start + limit), total: filtered.length, page, limit, hasMore: start + limit < filtered.length, stale: true };
+  };
 
   // This guard is intentionally stricter than the general CMS guard:
   // visitor IPs and session trails are visible only to owner/admin.
