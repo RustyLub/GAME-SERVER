@@ -123,6 +123,56 @@ export function createSupabaseRustStatsReadAdapter({ projectUrl, secretKey, fetc
     };
   }
 
+  async function getWipeMeta() {
+    const rows = await request("rust_stats_meta?select=payload&id=eq.current&limit=1");
+    return rows?.[0]?.payload && typeof rows[0].payload === "object" ? rows[0].payload : {};
+  }
+
+  async function listWipeRecords({ limit = 100 } = {}) {
+    const [meta, rows] = await Promise.all([
+      getWipeMeta(),
+      request("rust_stats_wipes?select=id,kind,started_at,metadata&order=started_at.desc&limit=" + Math.max(1, Math.min(200, Number(limit) || 100))),
+    ]);
+    const currentWipeId = meta.currentWipeId || null;
+    return {
+      currentWipeId,
+      wipes: (rows || []).map((row) => ({
+        wipeId: row.id,
+        kind: row.kind || "map",
+        label: String(row.metadata?.label || row.id).slice(0, 120),
+        startedAt: iso(row.started_at),
+        isCurrent: row.id === currentWipeId,
+      })),
+    };
+  }
+
+  async function updateWipe(wipeId, updates = {}) {
+    const rows = await request("rust_stats_wipes?select=id,kind,started_at,metadata&id=eq." + encodeURIComponent(wipeId) + "&limit=1");
+    const row = rows?.[0];
+    if (!row) return null;
+    const metadata = { ...(row.metadata || {}) };
+    if (updates.label !== undefined) metadata.label = String(updates.label).slice(0, 120);
+    const body = { metadata };
+    if (updates.kind !== undefined) body.kind = updates.kind;
+    await request("rust_stats_wipes?id=eq." + encodeURIComponent(wipeId), {
+      method: "PATCH",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify(body),
+    });
+    return { wipeId: row.id, kind: body.kind || row.kind, label: metadata.label || row.id, startedAt: iso(row.started_at) };
+  }
+
+  async function deleteWipe(wipeId) {
+    const players = await requestPaged("rust_stats_players?select=steam_id64&wipe_id=eq." + encodeURIComponent(wipeId), { pageSize: 1000, maxRows: 20000 });
+    await request("rust_stats_players?wipe_id=eq." + encodeURIComponent(wipeId), {
+      method: "DELETE", headers: { Prefer: "return=minimal" },
+    });
+    await request("rust_stats_wipes?id=eq." + encodeURIComponent(wipeId), {
+      method: "DELETE", headers: { Prefer: "return=minimal" },
+    });
+    return { playerRecordsDeleted: players.length };
+  }
+
   async function getActivityPoints(steamId64, { limit = 20 } = {}) {
     const [ownRows, topRows] = await Promise.all([
       request("rust_stats_lifetime?select=activity_points,unrewarded_playtime_sec&steam_id64=eq." + encodeURIComponent(steamId64) + "&limit=1"),
@@ -243,7 +293,7 @@ export function createSupabaseRustStatsReadAdapter({ projectUrl, secretKey, fetc
     return { ...empty, players: players.slice(0, Math.max(1, Math.min(100, Number(limit) || 50))) };
   }
 
-  return { readPlayerStats, readPlayerRank, listWipes, getActivityPoints, listLeaderboard, getPublicStatsConsent, savePublicStatsConsent, getPublicPlayerStats };
+  return { readPlayerStats, readPlayerRank, listWipes, getWipeMeta, listWipeRecords, updateWipe, deleteWipe, getActivityPoints, listLeaderboard, getPublicStatsConsent, savePublicStatsConsent, getPublicPlayerStats };
 }
 
 export const supabaseRustStatsReadInternals = { totals, iso };
