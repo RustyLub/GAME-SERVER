@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import type { User } from "../lib/auth";
 
+const VIP_SALE_END_AT = "2027-02-01T00:00:00+03:00";
+const VIP_GRANT_DAYS = Date.now() < Date.parse(VIP_SALE_END_AT) ? 14 : 10;
+
 type AdminUserRow = {
   steamId64: string;
   nickname: string;
@@ -59,13 +62,13 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
 
   useEffect(() => { void load(null, false); }, [load]);
 
-  async function grantVip(row: AdminUserRow, duration: "10d" | "permanent") {
+  async function grantVip(row: AdminUserRow, duration: "10d" | "14d" | "permanent") {
     const reason = window.prompt(en ? "Reason for granting VIP (required):" : "Причина выдачи VIP (обязательно):")?.trim() || "";
     if (reason.length < 3) {
       setError(en ? "Enter a reason of at least 3 characters." : "Укажи причину не короче 3 символов.");
       return;
     }
-    const durationLabel = duration === "permanent" ? (en ? "permanently" : "навсегда") : (en ? "for 10 days" : "на 10 дней");
+    const durationLabel = duration === "permanent" ? (en ? "permanently" : "навсегда") : (en ? `for ${VIP_GRANT_DAYS} days` : `на ${VIP_GRANT_DAYS} дней`);
     if (!window.confirm(en
       ? `Grant VIP ${durationLabel} to ${row.nickname} (SteamID64: ${row.steamId64})? Reason: ${reason}`
       : `Выдать VIP ${row.nickname} ${durationLabel}? SteamID64: ${row.steamId64}. Причина: ${reason}`)) return;
@@ -231,28 +234,28 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
                 const vipActive = row.vipStatus === "revoke_pending" || (row.vipStatus === "active" &&
                   (row.vipPermanent === true || (Boolean(row.vipExpiresAt) && Date.parse(row.vipExpiresAt || "") > Date.now())));
                 const grantDisabled = grantingSteamId !== null || (pending && leaseActive);
+                const timedVipActive = row.vipStatus === "active" && row.vipPermanent !== true && Boolean(row.vipExpiresAt) && Date.parse(row.vipExpiresAt || "") > Date.now();
                 const grantText = pending
                   ? (leaseActive ? (en ? "VIP operation in progress…" : "Операция с VIP выполняется…") : (en ? "Retry VIP delivery" : "Повторить выдачу VIP"))
                   : null;
-                return vipActive
-                  ? <button className="btn admin-users-grant admin-users-revoke" type="button"
+                return <>
+                  {vipActive && <button className="btn admin-users-grant admin-users-revoke" type="button"
                       disabled={grantingSteamId !== null || row.vipStatus === "revoke_pending"}
                       onClick={() => void revokeVip(row)}>
                       {row.vipStatus === "revoke_pending"
                         ? (en ? "VIP removal in progress…" : "Снятие VIP выполняется…")
                         : grantingSteamId === row.steamId64 ? (en ? "Sending…" : "Отправка…") : (en ? "Remove VIP" : "Снять VIP")}
-                    </button>
-                  : <>
-                      <button className="btn btn-red admin-users-grant" type="button"
-                        disabled={grantDisabled}
-                        onClick={() => void grantVip(row, "10d")}>
-                        {grantingSteamId === row.steamId64 ? (en ? "Sending…" : "Отправка…") : (grantText || (en ? "Grant VIP · 10 days" : "Выдать VIP · 10 дней"))}
-                      </button>
-                      <button className="btn admin-users-grant" type="button" disabled={grantDisabled}
-                        onClick={() => void grantVip(row, "permanent")}>
-                        {grantText || (en ? "Grant VIP · permanent" : "Выдать VIP · навсегда")}
-                      </button>
-                    </>;
+                    </button>}
+                  {(!vipActive || timedVipActive) && <button className="btn admin-users-grant" type="button" disabled={grantDisabled || vipActive}
+                    onClick={() => void grantVip(row, VIP_GRANT_DAYS === 14 ? "14d" : "10d")}>
+                    {grantingSteamId === row.steamId64 ? (en ? "Sending…" : "Отправка…") : (grantText || (en ? `Grant VIP · ${VIP_GRANT_DAYS} days` : `Выдать VIP · ${VIP_GRANT_DAYS} дней`))}
+                  </button>}
+                  {(!row.vipPermanent && (!vipActive || timedVipActive)) && <button className="btn admin-users-grant" type="button" disabled={grantDisabled}
+                    onClick={() => void grantVip(row, "permanent")}>
+                    {grantText || (en ? "Upgrade to permanent" : "Увеличить до навсегда")}
+                  </button>}
+                  <a className="btn admin-users-grant" href={"https://steamcommunity.com/profiles/" + encodeURIComponent(row.steamId64)} target="_blank" rel="noreferrer">{en ? "Profile" : "Профиль"}</a>
+                </>;
               })()}
               {!(row.vipStatus === "revoke_pending" || (row.vipStatus === "active" &&
                 (row.vipPermanent === true || (row.vipExpiresAt !== null && row.vipExpiresAt !== undefined && Date.parse(row.vipExpiresAt || "") > Date.now())))) && <>
