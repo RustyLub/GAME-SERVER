@@ -13,6 +13,8 @@ export function isNoindexRoute(path: string): boolean {
 
 // Shown on the site; the backend charges VIP_PRICE_RUB, which must be set to the same value.
 export const VIP_PRICE_RUB = 180;
+export const VIP_SALE_PRICE_RUB = 150;
+export const VIP_SALE_END_AT = "2027-02-01T00:00:00+03:00";
 
 export const SITE_CONFIG = {
   servers,
