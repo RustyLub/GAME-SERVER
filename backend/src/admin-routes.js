@@ -18,6 +18,7 @@ const normalizeSteamId64 = (value) => {
 export function registerAdminRoutes({
   app, db, auth, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
   ownerIds, setBlockedIpCache = () => {}, onBanChanged = () => {}, sendRconCommand, sendWebRconCommand, webRconEventStream, muteCommandTemplate = "mute {steamId64}", unmuteCommandTemplate = "unmute {steamId64}", f7ServerToken = "", status, ensurePublicId, listRecentAccess = () => [],
+  recordUserEvent = () => {}, getUserActivityPlayers = () => [], getUserActivityLogs = () => [],
 }) {
   const configuredOwnerIds = new Set([...ownerIds].map(normalizeSteamId64).filter(Boolean));
   const stateStore = createAdminStateStore({ db, FieldValue });
@@ -130,6 +131,8 @@ export function registerAdminRoutes({
     const stateCacheKey = attachStateCache(req, res, context.siteId || DEFAULT_SITE.id);
     try { return await handler(req, res, context); }
     catch (error) {
+      const punishmentMatch = /\/cms\/rust\/(?:players|bans)\/(\d{17})\/(kick|ban|mute|unmute|unban)$/.exec(req.path);
+      if (punishmentMatch) recordUserEvent({ steamId64: punishmentMatch[1], personaName: cleanText(req.body?.nickname, 64) || "Steam Player", status: "error", action: "server_punishment", message: "Не удалось выполнить наказание на сервере.", details: error?.message || punishmentMatch[2] });
       console.error("Admin request failed:", req.method, req.path, error?.message || "unknown error");
       if (isQuotaError(error)) {
         const cached = req.method === "GET" ? stateStore.get(stateCacheKey) : null;
@@ -153,8 +156,8 @@ export function registerAdminRoutes({
   const auditSite = (context, siteId, action, target, details = {}) =>
     db.collection("adminAudit").add({ actor: context.uid, role: context.role, siteId, action, target, details, at: FieldValue.serverTimestamp() });
 
-  const recordPunishment = (context, type, steamId64, nickname, reason, durationSeconds = 0) =>
-    db.collection("punishments").add({
+  const recordPunishment = async (context, type, steamId64, nickname, reason, durationSeconds = 0) => {
+    await db.collection("punishments").add({
       siteId: context.siteId || "rusty-lub-online",
       actor: context.uid,
       administrator: context.uid,
@@ -166,6 +169,9 @@ export function registerAdminRoutes({
       permanent: ["ban", "mute"].includes(type) && Number(durationSeconds) === 0,
       at: FieldValue.serverTimestamp(),
     });
+    const messages = { kick: "Игрок кикнут с сервера.", ban: "Игрок заблокирован на сервере.", mute: "Игроку выдан мут.", unban: "Блокировка игрока снята.", unmute: "Мут игрока снят." };
+    recordUserEvent({ steamId64, personaName: cleanText(nickname, 64) || "Steam Player", status: "success", action: "server_punishment", message: messages[type] || "Наказание игрока выполнено.", details: { type, reason: normalizeModerationReason(reason), durationSeconds: Number(durationSeconds) || 0, administrator: context.uid } });
+  };
 
 
   const iso = (value) => value?.toDate?.().toISOString() || null;
@@ -275,6 +281,41 @@ export function registerAdminRoutes({
     name: "Rusty.Lub",
     status: "active",
   };
+
+  app.get("/cms/user-logs", guard("admin", async (req, res) => {
+    const search = cleanText(String(req.query.search || ""), 120).toLowerCase();
+    const selectedSteamId = normalizeSteamId64(req.query.steamId64);
+    const status = String(req.query.status || "all");
+    if (!["all", "success", "error"].includes(status)) return res.status(400).json({ error: "invalid_log_status" });
+    const [storedUsers, logUsers] = await Promise.all([
+      db.collection("users").limit(2000).get(),
+      Promise.resolve(getUserActivityPlayers()),
+    ]);
+    const allPlayers = new Map();
+    for (const player of logUsers) allPlayers.set(player.steamId64, { ...player });
+    for (const doc of storedUsers.docs) {
+      const data = doc.data() || {};
+      const steamId64 = normalizeSteamId64(data.steamId64 || data.steamId || doc.id.replace(/^steam_/, ""));
+      if (!steamId64) continue;
+      const previous = allPlayers.get(steamId64) || {};
+      allPlayers.set(steamId64, { ...previous, steamId64, personaName: String(data.customDisplayName || data.displayName || previous.personaName || "Steam Player").slice(0, 64) });
+    }
+    for (const steamId64 of configuredOwnerIds) {
+      const previous = allPlayers.get(steamId64) || {};
+      allPlayers.set(steamId64, { ...previous, steamId64, personaName: previous.personaName || (steamId64 === "76561199180387602" ? "[EAC]{CHEATER} Rusty.Lub" : "Owner") });
+    }
+    const players = [...allPlayers.values()]
+      .filter((player) => !search || player.steamId64.includes(search) || String(player.personaName || "").toLowerCase().includes(search))
+      .map((player) => ({ steamId64: player.steamId64, personaName: player.personaName || "Steam Player", count: player.count || 0, lastEventAt: player.lastEventAt || null }))
+      .sort((a, b) => a.personaName.localeCompare(b.personaName, "ru"));
+    const selectedUser = selectedSteamId ? {
+      steamId64: selectedSteamId,
+      personaName: allPlayers.get(selectedSteamId)?.personaName || "Steam Player",
+      events: getUserActivityLogs(selectedSteamId, status),
+    } : null;
+    res.setHeader("Cache-Control", "private, no-store");
+    return res.json({ players, selectedUser });
+  }));
   const DEFAULT_PAGE_FALLBACK = [
     { id: "home", slug: "/", title: "Главная", order: 0, status: "published", seo: { title: "Rusty.Lub — европейский сервер Rust Vanilla x1", description: "Rusty.Lub EU Medium — классический Vanilla x1.", image: "/brand/rustylub-logo.jpeg" }, createdAt: null, updatedAt: null, sections: [
       { id: "hero", type: "hero", title: "Добро пожаловать на Rusty.Lub", visible: true, content: { eyebrow: "RUSTY.LUB · EU MEDIUM", text: "Классический Vanilla без плагинов и упрощений. Рейты X1, команды до 12 игроков, союзы разрешены.", buttonText: "Подключиться", buttonUrl: "steam://connect/202.36.95.233:26536" } },

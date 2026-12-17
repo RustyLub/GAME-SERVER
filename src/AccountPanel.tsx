@@ -7,6 +7,7 @@ import { sanitizeInputValue } from "./lib/inputValidation";
 import RustoriaProfile from "./components/RustoriaProfile";
 
 type SteamProfile = { displayName?: string; steamId?: string; publicId?: string; cmsAccess?: boolean; avatarUrl?: string; discordId?: string; discordUsername?: string; discordAvatarUrl?: string; discordGuildJoinStatus?: string };
+type ActivityLogEntry = { id: string; steamId64: string; personaName: string; status: "success" | "error"; action: string; message: string; details: string | null; timestamp: string };
 type OrderRow = {
   id: string; status?: string; amount?: number; currency?: string; product?: string; boostAmount?: number; boostStatus?: string; boostProgress?: number | null;
   vipStatus?: string; vipDeliveryError?: string; vipExpiresAt?: { toDate?: () => Date } | null;
@@ -59,6 +60,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   const [publicStatsCategoriesDirty, setPublicStatsCategoriesDirty] = useState(false);
   const [publicStatsConsentBusy, setPublicStatsConsentBusy] = useState(false);
   const [activityPoints,setActivityPoints]=useState<{activityPoints:number;progress:number;remainingMinutes:number;nextReward:number;seasonRank:number|null}|null>(null);
+  const [activityLog, setActivityLog] = useState<ActivityLogEntry[]>([]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -76,6 +78,16 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   }, []);
 
   useEffect(()=>{if(!user||!apiBase){setActivityPoints(null);return;}let active=true;user.getIdToken().then(token=>fetch(apiBase+"/me/activity-points",{headers:{Authorization:"Bearer "+token},cache:"no-store"})).then(async response=>{if(!response.ok)throw new Error("unavailable");return response.json();}).then(data=>{if(active)setActivityPoints({activityPoints:Number(data.activityPoints)||0,progress:Number(data.progress)||0,remainingMinutes:Number(data.remainingMinutes)||0,nextReward:Number(data.nextReward)||100,seasonRank:Number.isInteger(data.seasonRank)?data.seasonRank:null});}).catch(()=>{if(active)setActivityPoints(null);});return()=>{active=false;};},[user]);
+
+  useEffect(() => {
+    if (!user || !apiBase) { setActivityLog([]); return; }
+    let active = true;
+    user.getIdToken().then((token) => fetch(apiBase + "/me/activity-log", { headers: { Authorization: "Bearer " + token }, cache: "no-store" }))
+      .then(async (response) => { if (!response.ok) throw new Error("activity_log_unavailable"); return response.json(); })
+      .then((data: { events?: ActivityLogEntry[] }) => { if (active) setActivityLog(Array.isArray(data.events) ? data.events.slice(0, 20) : []); })
+      .catch(() => { if (active) setActivityLog([]); });
+    return () => { active = false; };
+  }, [user]);
 
   useEffect(() => {
     if (!auth) {
@@ -413,10 +425,16 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   }
 
   async function linkDiscord() {
-    if (!auth?.currentUser || !apiBase) return;
+    const currentUser = auth?.currentUser;
+    if (!currentUser || !apiBase) return;
+    const sessionSteamId64 = /^steam_(\d{17})$/.exec(currentUser.uid)?.[1] || (/^\d{17}$/.test(profile.steamId || "") ? profile.steamId : "");
+    if (!sessionSteamId64) {
+      setError(t("В текущей сессии не найден SteamID64. Войди через Steam ещё раз.", "SteamID64 is missing from the current session. Sign in through Steam again."));
+      return;
+    }
     setBusy(true); setError("");
     try {
-      const token = await auth.currentUser.getIdToken();
+      const token = await currentUser.getIdToken();
       const form = document.createElement("form");
       form.method = "POST";
       form.action = apiBase + "/auth/discord/start";
@@ -460,7 +478,8 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
       return;
     }
     try {
-      const response = await fetch(apiBase + "/promo/check?code=" + encodeURIComponent(code), { cache: "no-store" });
+      const promoToken = await auth?.currentUser?.getIdToken().catch(() => "");
+      const response = await fetch(apiBase + "/promo/check?code=" + encodeURIComponent(code), { cache: "no-store", headers: promoToken ? { Authorization: "Bearer " + promoToken } : {} });
       const data = await response.json().catch(() => ({}));
       if (response.status === 429) throw new Error(t("Слишком много попыток. Подожди минуту.", "Too many attempts. Wait a minute."));
       if (response.status === 503 || data.error === "promo_unavailable") {
@@ -596,6 +615,15 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     discordLinked={!!profile.discordId}
     ordersPanel={      <section className="account-orders-panel">
         {activityPoints&&<section className="account-activity-points"><small>{t("ПОИНТЫ АКТИВНОСТИ","ACTIVITY POINTS")}</small><h2>{activityPoints.activityPoints.toLocaleString()}</h2><div className="progress" style={{height:8}}><div className="progress-bar" style={{width:activityPoints.progress+"%"}}/></div><p>{t("До получения +","Until the next +")+activityPoints.nextReward+t(" поинтов осталось"," points remain")} {activityPoints.remainingMinutes} {t("мин.","min.")}.</p><p>{activityPoints.seasonRank? t("Место в рейтинге сезона: #","Season rank: #")+activityPoints.seasonRank : t("Пока вне топ-20 рейтинга сезона.","Outside the season top 20 for now.")}</p><p className="account-disclaimer">{t("Поинты — развлекательный рейтинг активности без денежной стоимости.","Points are a recreational activity ranking with no monetary value.")}</p></section>}
+        <section className="account-activity-log">
+          <small>{t("ИСТОРИЯ ДЕЙСТВИЙ", "ACTIVITY HISTORY")}</small>
+          <h2>{t("История действий", "Activity history")}</h2>
+          {activityLog.length ? activityLog.slice(0, 10).map((event) => <div className="account-order" key={event.id}>
+            <span>{event.message}</span><b className={event.status === "success" ? "badge bg-success-lt" : "badge bg-danger-lt"}>{event.status === "success" ? t("Успешно", "Success") : t("Ошибка", "Error")}</b>
+            <time>{new Date(event.timestamp).toLocaleString(en ? "en-GB" : "ru-RU")}</time>
+            {event.details && <small className="account-disclaimer">{event.details}</small>}
+          </div>) : <p>{t("Событий пока нет.", "No events yet.")}</p>}
+        </section>}
         {profile.cmsAccess && <section className="account-admin-entry"><div><small>{t("УПРАВЛЕНИЕ ПРОЕКТОМ", "PROJECT ADMINISTRATION")}</small><h2>{t("Администрирование Rusty.Lub", "Rusty.Lub administration")}</h2><p>{t("Доступ к панели управления сайтом.", "Access the website control panel.")}</p></div><a className="btn btn-red" href="/admin-v2">{t("Войти в админ-панель", "Open admin panel")}</a></section>}
         <section className="account-vip"><small>{t("RUSTY.LUB STORE", "RUSTY.LUB STORE")}</small><h2>VIP QUEUE PASS · 10 {t("ДНЕЙ", "DAYS")}</h2><p>{t("Штатное право пропуска очереди Rust. Без предметов, повышенных рейтов и игровых плагинов. Свободный слот не гарантируется.", "Native Rust queue-skip permission. No items, boosted rates or game plugins. A free slot is not guaranteed.")}</p>{vipEntitlement?.permanent ? <p className="vip-entitlement-status">{t("ПОСТОЯННЫЙ VIP", "PERMANENT VIP")}</p> : vipEntitlement?.status === "active" && vipEntitlement.expiresAt ? <p className="vip-entitlement-status">{t("АКТИВЕН ДО", "ACTIVE UNTIL")} {new Date(vipEntitlement.expiresAt).toLocaleString(en ? "en-GB" : "ru-RU")}. {t("Продление добавит следующие 10 дней после окончания текущего срока.", "Renewal adds the next 10 days after the current period ends.")}</p> : vipEntitlement && !["expired", "revoked"].includes(vipEntitlement.status) ? <p className="vip-entitlement-status">{t("СТАТУС ПРОПУСКА", "PASS STATUS")}: {statusLabel(vipEntitlement.status, en)}</p> : null}{vipConfig?.enabled ? (!vipEntitlement?.permanent && <><label className="store-terms-acceptance"><input type="checkbox" checked={vipTermsAccepted} onChange={(event) => setVipTermsAccepted(event.target.checked)} /><span>{t("Принимаю", "I accept")} <a href="/terms#store" target="_blank" rel="noreferrer">{t("условия покупки VIP Queue Pass", "the VIP Queue Pass purchase terms")}</a>.</span></label><button className="btn btn-red" type="button" onClick={purchaseVip} disabled={busy || !vipTermsAccepted}>{vipEntitlement?.status === "active" ? t("ПРОДЛИТЬ НА СЛЕДУЮЩИЙ ПЕРИОД", "RENEW FOR NEXT PERIOD") : t("КУПИТЬ ЗА", "BUY FOR")} {vipConfig.price} {vipConfig.currency}</button></>) : <p className="account-disclaimer">{t("Покупка пока недоступна.", "Checkout is not available yet.")}</p>}</section>
         <section className="account-orders"><small>{t("ИСТОРИЯ ЗАКАЗОВ", "ORDER HISTORY")}</small>{orders.length ? orders.map((order) => <div className="account-order" key={order.id}><span>#{order.id.slice(0, 10)}{order.product === "discord_boosts_month1" ? " · Discord Boosts" : ""}</span><b>{order.product === "discord_boosts_month1" ? (order.boostAmount || "—") + " " + t("бустов", "boosts") + " · " + (order.amount ?? "—") + " ₽" : order.amount != null ? order.amount + " " + (order.currency || "RUB") : "—"}</b><em>{statusLabel(order.product === "discord_boosts_month1" ? (order.boostStatus || order.status) : order.status, en)}</em>{order.customerReplies?.map((reply, index) => <div className="account-order-reply" key={index}><b>{t("Ответ Rusty.Lub", "Reply from Rusty.Lub")}</b><span>{reply.message}</span>{reply.createdAt?.toDate && <time>{reply.createdAt.toDate().toLocaleString(en ? "en-GB" : "ru-RU")}</time>}</div>)}{order.product !== "discord_boosts_month1" && order.vipStatus && <time>{t("Выдача VIP", "VIP delivery")}: {statusLabel(order.vipStatus, en)}</time>}{order.product === "discord_boosts_month1" && order.boostProgress != null && <time>{t("Прогресс", "Progress")}: {order.boostProgress}</time>}{order.vipPeriodStartsAt?.toDate && order.vipPeriodEndsAt?.toDate && <time>{t("Период", "Period")}: {order.vipPeriodStartsAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")} — {order.vipPeriodEndsAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")}</time>}{order.createdAt?.toDate && <time>{order.createdAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")}</time>}</div>) : <p>{t("Заказов пока нет.", "No orders yet.")}</p>}</section>
