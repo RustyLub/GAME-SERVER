@@ -3,8 +3,8 @@ const servers = [
 ] as const;
 
 export const NOINDEX_ROUTES = [
-  "/account", "/link", "/leaderboards", "/store", "/admin-v2",
-  "/en/account", "/en/link", "/en/leaderboards", "/en/store", "/en/admin-v2",
+  "/account", "/link", "/leaderboards", "/store", "/store/vip", "/store/discord-boosts", "/admin-v2",
+  "/en/account", "/en/link", "/en/leaderboards", "/en/store", "/en/store/vip", "/en/store/discord-boosts", "/en/admin-v2",
 ] as const;
 
 export function isNoindexRoute(path: string): boolean {
