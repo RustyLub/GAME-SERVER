@@ -17,21 +17,32 @@ export type PublicSiteConfig = {
 
 let request: Promise<PublicSiteConfig | null> | null = null;
 let resolved: PublicSiteConfig | null = null;
+const listeners = new Set<(value: PublicSiteConfig | null) => void>();
+let refreshTimer: number | null = null;
 
-export function loadPublicSiteConfig(): Promise<PublicSiteConfig | null> {
-  request ??= fetch(apiBase + "/public/site-config", { cache: "no-store" })
-    .then((response) => response.ok ? response.json() as Promise<PublicSiteConfig> : null)
-    .then((value) => { resolved = value; return value; })
-    .catch(() => null);
+export function loadPublicSiteConfig(force = false): Promise<PublicSiteConfig | null> {
+  if (!request || force) {
+    request = fetch(apiBase + "/public/site-config", { cache: "no-store" })
+      .then((response) => response.ok ? response.json() as Promise<PublicSiteConfig> : null)
+      .then((value) => { resolved = value; listeners.forEach((listener) => listener(value)); return value; })
+      .catch(() => { request = null; return null; });
+  }
   return request;
 }
 
 export function usePublicSiteConfig(): PublicSiteConfig | null {
   const [config, setConfig] = useState<PublicSiteConfig | null>(resolved);
   useEffect(() => {
-    let active = true;
-    void loadPublicSiteConfig().then((value) => { if (active) setConfig(value); });
-    return () => { active = false; };
+    listeners.add(setConfig);
+    if (resolved) setConfig(resolved);
+    if (listeners.size === 1) {
+      void loadPublicSiteConfig();
+      refreshTimer = window.setInterval(() => { void loadPublicSiteConfig(true); }, 30_000);
+    }
+    return () => {
+      listeners.delete(setConfig);
+      if (listeners.size === 0 && refreshTimer !== null) { window.clearInterval(refreshTimer); refreshTimer = null; }
+    };
   }, []);
   return config;
 }
