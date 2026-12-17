@@ -59,6 +59,7 @@ export function createAdminStateStore({ db, FieldValue, filePath = process.env.R
 
   return {
     get(key) { const value = memory.get(key); return value ? clone(value) : null; },
+    invalidate(key) { memory.delete(key); disk.delete(key); dirty.delete(key); writeDisk(); },
     set(key, value, path = "") {
       if (typeof key !== "string" || !value || typeof value !== "object") return;
       const next = clone(value);
