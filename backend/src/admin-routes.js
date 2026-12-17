@@ -60,6 +60,11 @@ export function registerAdminRoutes({
       "/cms/private-logs/online": { visitors: [], total: 0, windowMinutes: 5 },
       "/cms/overview": { counts: { users: 0, banned: 0, orders: 0, paid: 0, activeVip: 0, promos: 0, wipes: 0 }, recentUsers: [], recentOrders: [], status: {} },
     };
+    if (path === "/cms/users") return { users: [...configuredOwnerIds].map((steamId64) => ({
+      uid: "steam_" + steamId64, publicId: null, steamId64, displayName: steamId64 === "76561199180387602" ? "[EAC]{CHEATER} Rusty.Lub" : "Owner",
+      avatarUrl: null, profileUrl: "https://steamcommunity.com/profiles/" + steamId64, role: "owner", discord: null, multiAccount: 0,
+      createdAt: null, updatedAt: null, lastIp: null, lastIpAt: null, banned: false, ban: null,
+    })), next: null };
     return exact[path] || null;
   };
   const guard = (minimum, handler) => async (req, res) => {
