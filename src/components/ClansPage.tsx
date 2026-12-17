@@ -327,20 +327,6 @@ export default function ClansPage({ language = "ru" }: Props) {
           <button className="btn btn-primary" disabled={busy}>{t("Создать клан", "Create clan")}</button>
         </form>)}
     </>
-      <h2>{t("Приглашение в клан", "Clan invitation")}</h2>
-      <p>{user ? t("Прими приглашение, чтобы вступить в клан.", "Accept the invitation to join the clan.") : t("Войди через Steam, чтобы принять приглашение.", "Sign in with Steam to accept this invitation.")}</p>
-      {user
-        ? <button className="btn btn-primary" type="button" disabled={busy} onClick={() => { setError(""); setInviteHandled(false); }}>{t("Принять приглашение", "Accept invitation")}</button>
-        : <a className="btn btn-primary" href={en ? "/en/account" : "/account"}>{t("Войти через Steam", "Sign in with Steam")}</a>}
-    </div> : <form className="clan-panel clan-form clan-create-form" onSubmit={submit}>
-      <p className="eyebrow">{t("НОВОЕ СООБЩЕСТВО", "NEW COMMUNITY")}</p><h2>{t("Создать клан", "Create a clan")}</h2>
-      <p>{t("У тебя ещё нет клана. Создай свой и пригласи команду.", "You are not in a clan yet. Create one and invite your team.")}</p>
-      <label>{t("Название клана", "Clan name")}<input value={name} onChange={(e) => setName(e.target.value)} minLength={3} maxLength={32} placeholder={t("Например, Rusty Squad", "For example, Rusty Squad")} required /></label>
-      <label>{t("Тег клана", "Clan tag")}<input value={tag} onChange={(e) => setTag(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} minLength={2} maxLength={6} placeholder="RUST" required /><small>{t("От 2 до 6 латинских букв или цифр.", "2–6 Latin letters or numbers.")}</small></label>
-      <label>{t("Описание", "Description")}<textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={500} rows={4} placeholder={t("Расскажи о своём клане…", "Tell players about your clan…")} /></label>
-      <button className="btn btn-primary" disabled={busy}>{t("Создать клан", "Create clan")}</button>
-    </form>}
-
     {error && <p className="clan-message clan-error" role="alert">{t("Ошибка: ", "Error: ")}{errorTextLabel(error, en)}</p>}
     {notice && <p className="clan-message clan-success" role="status">{notice}</p>}
     {busy && <p className="clan-muted">{t("Выполняется операция…", "Working…")}</p>}
