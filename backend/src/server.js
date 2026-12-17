@@ -782,10 +782,20 @@ app.post("/me/profile-visibility", async (req, res) => {
   }
 });
 
-function canViewPlayerProfile(profile, viewerUid) {
-  if (!profile || typeof profile !== "object") return false;
-  if (profile.profileVisibility !== "private") return true;
-  return typeof profile.steamId64 === "string" && viewerUid === "steam_" + profile.steamId64;
+function buildPublicProfilePayload(profile, clan) {
+  const payload = {
+    publicId: profile.publicId,
+    displayName: profile.displayName,
+    avatarUrl: profile.avatarUrl,
+    profileVisibility: profile.profileVisibility,
+    clan,
+  };
+  if (profile.profileVisibility === "public") {
+    payload.discordUsername = profile.discordUsername;
+    payload.createdAt = profile.createdAt;
+    payload.vip = profile.vip;
+  }
+  return payload;
 }
 
 app.get("/public/profiles/:publicId", async (req, res) => {
@@ -793,23 +803,21 @@ app.get("/public/profiles/:publicId", async (req, res) => {
   if (!/^RL-\d{6,}$/.test(publicId) || !supabaseAuth?.getPublicPlayerProfile) {
     return res.status(404).json({ error: "profile_not_found" });
   }
-  let viewerUid;
   try {
-    viewerUid = await authenticatedSteamUid(req);
+    await authenticatedSteamUid(req);
   } catch {
     return res.status(401).json({ error: "unauthorized" });
   }
   try {
     const profile = await supabaseAuth.getPublicPlayerProfile(publicId);
     if (!profile) return res.status(404).json({ error: "profile_not_found" });
-    if (!canViewPlayerProfile(profile, viewerUid)) return res.status(404).json({ error: "profile_not_found" });
     const { userId, steamId64, ...publicFields } = profile;
     if (req.supabaseIdentity && userId !== req.supabaseIdentity.id && supabaseAuth.recordProfileView) {
       try { await supabaseAuth.recordProfileView(userId, req.supabaseIdentity.id); }
       catch (error) { console.error("Profile view history write failed:", error?.message || "unknown error"); }
     }
     let clan = null;
-    if (profile.profileVisibility === "public" && supabaseClans && userId) {
+    if (supabaseClans && userId) {
       const membership = await supabaseClans.getMembership(userId);
       if (membership) {
         const clanRow = await supabaseClans.getClan(membership.clan_id);
@@ -821,16 +829,7 @@ app.get("/public/profiles/:publicId", async (req, res) => {
       }
     }
     res.setHeader("Cache-Control", "private, no-store");
-    return res.status(200).json({
-      publicId: publicFields.publicId,
-      displayName: publicFields.displayName,
-      avatarUrl: publicFields.avatarUrl,
-      profileVisibility: publicFields.profileVisibility,
-      discordUsername: publicFields.discordUsername,
-      ...(publicFields.profileVisibility === "public" ? { createdAt: publicFields.createdAt } : {}),
-      vip: publicFields.profileVisibility === "public" ? publicFields.vip : { active: false, permanent: false, expiresAt: null },
-      clan: publicFields.profileVisibility === "public" ? clan : null,
-    });
+    return res.status(200).json(buildPublicProfilePayload(publicFields, clan));
   } catch (error) {
     console.error("Public player profile lookup failed:", error?.message || "unknown error");
     return res.status(503).json({ error: "profile_unavailable" });
@@ -3958,4 +3957,4 @@ if (process.env.NODE_ENV !== "test") {
   void startServer();
 }
 
-export { hasActiveBan, parseSteamCommunityXml, app, parseCookies, sha256, steamIdFromClaim, buildSteamOpenIdUrl, verifySteamAssertion, buildDiscordAuthorizeUrl, parseRustServerInfo, sendRconCommand, sendWebRconCommand, processVipQueueWorker, isVipCheckoutEnabled, isVipSchedulerRequest, requestFrontendOrigin, loadPublicStatsConsents, buildActivityRewardPatch, canViewPlayerProfile };
+export { hasActiveBan, parseSteamCommunityXml, app, parseCookies, sha256, steamIdFromClaim, buildSteamOpenIdUrl, verifySteamAssertion, buildDiscordAuthorizeUrl, parseRustServerInfo, sendRconCommand, sendWebRconCommand, processVipQueueWorker, isVipCheckoutEnabled, isVipSchedulerRequest, requestFrontendOrigin, loadPublicStatsConsents, buildActivityRewardPatch, buildPublicProfilePayload };
