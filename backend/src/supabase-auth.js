@@ -273,8 +273,10 @@ export function createSupabaseAuthAdapter({
       if (!currentVip || nextPriority > currentVip.priority || (nextPriority === currentVip.priority && expiry > currentExpiry)) {
         const updatedAtMs = Date.parse(entitlement.updated_at || "") || 0;
         vipById.set(entitlement.user_id, {
-          status: entitlement.status || "unknown",
-          priority: nextPriority,
+          status: entitlement.status === "active" && !permanent && !(Date.parse(entitlement.expires_at || "") > nowMs)
+            ? "expired" : (entitlement.status || "unknown"),
+          priority: entitlement.status === "active" && !permanent && !(Date.parse(entitlement.expires_at || "") > nowMs)
+            ? (priority.expired || 2) : nextPriority,
           expiresAt: entitlement.expires_at || null,
           permanent,
           processingUntil: entitlement.processing_until ||
