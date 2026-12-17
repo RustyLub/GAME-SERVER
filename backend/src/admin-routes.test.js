@@ -968,6 +968,31 @@ test("IP block and unblock endpoints are owner/admin only and write audit events
 
 test("activity rewards preserve minute remainder and award 100 points at a full hour",()=>{let pending=0,total=0;for(const delta of [900,900,900,900]){const r=calculateActivityReward(pending,delta,100,1);pending=r.unrewardedPlaytimeSec;total+=r.amount;}assert.equal(total,100);assert.equal(pending,0);const part=calculateActivityReward(0,3500,100,1),cross=calculateActivityReward(part.unrewardedPlaytimeSec,200,100,1);assert.equal(part.amount,0);assert.equal(part.unrewardedPlaytimeSec,3500);assert.equal(cross.amount,100);assert.equal(cross.unrewardedPlaytimeSec,100);});
 test("duplicate zero-delta packets do not reward and a wiped counter restarts from current playtime",()=>{assert.equal(calculateActivityReward(0,3600,100,1).amount,100);assert.equal(calculateActivityReward(0,0,100,1).amount,0);assert.equal(getPlaytimeDelta(9000,1200),1200);assert.equal(getPlaytimeDelta(1200,1200),0);});
+test("Supabase admin activity point operations use the dedicated Rust stats adapter", async () => {
+  const calls = [];
+  const supabaseRustStatsSessionRead = {
+    resetActivityPoints: async (input) => { calls.push({ action: "reset", input }); return { players: 7 }; },
+    adjustActivityPoints: async (input) => { calls.push({ action: "adjust", input }); return { activityPoints: 125 }; },
+  };
+  const t = await setup({
+    supabaseRustStatsSessionRead,
+    supabaseCmsRead: { getCmsSite: async (id) => ({ id, status: "active" }) },
+  });
+  try {
+    const reset = await t.call(OWNER, "POST", "/cms/activity-points/season-reset", {}, "rusty-lub-online", "admin");
+    assert.equal(reset.status, 200);
+    assert.equal(reset.body.players, 7);
+    const adjusted = await t.call(OWNER, "POST", "/cms/users/steam_" + PLAYER + "/activity-points", {
+      amount: 25, reason: "Manual activity correction",
+    }, "rusty-lub-online", "admin");
+    assert.equal(adjusted.status, 200);
+    assert.equal(adjusted.body.activityPoints, 125);
+    assert.deepEqual(calls.map((entry) => entry.action), ["reset", "adjust"]);
+  } finally {
+    await t.close();
+  }
+});
+
 test("season reset preserves lifetime playtime",async()=>{const t=await setup();try{await t.db.collection("rustStatsPlayers").doc(PLAYER).set({steamId64:PLAYER,activityPoints:350,playtimeSeconds:7200,unrewardedPlaytimeSec:900});const response=await t.call(OWNER,"POST","/cms/activity-points/season-reset",{},"rusty-lub-online");assert.equal(response.status,200);const d=(await t.db.collection("rustStatsPlayers").doc(PLAYER).get()).data();assert.equal(d.activityPoints,0);assert.equal(d.playtimeSeconds,7200);assert.equal(d.unrewardedPlaytimeSec,0);}finally{await t.close();}});
 
 test("stats_batch transaction queues the earned points and carries leftover seconds forward",async()=>{const db=createFakeDb(),ref=db.collection("rustStatsPlayers").doc(PLAYER);let pending=0,total=0;for(const [event,delta] of [["batch-a",1800],["batch-b",1700],["batch-c",100]]){let reward;await db.runTransaction(async tx=>{const snap=await tx.get(ref);reward=queueActivityReward(tx,ref,snap.data()||{},delta,{baseRate:100,multiplier:1},event,PLAYER,FieldValue);});pending=reward.unrewardedPlaytimeSec;total=(await ref.get()).data().activityPoints;}assert.equal(total,100);assert.equal(pending,0);assert.equal((await ref.collection("pointsHistory").get()).size,1);});
@@ -1016,7 +1041,10 @@ test("CMS wipe reads use the dedicated Supabase Rust stats adapter for Supabase 
       return { wipes: [{ wipeId: "supabase-wipe", kind: "global", label: "Supabase Wipe", startedAt: "2026-12-17T00:00:00.000Z", isCurrent: true }], currentWipeId: "supabase-wipe" };
     },
   };
-  const t = await setup({ supabaseRustStatsSessionRead });
+  const t = await setup({
+    supabaseRustStatsSessionRead,
+    supabaseCmsRead: { getCmsSite: async (id) => ({ id, status: "active" }) },
+  });
   try {
     const response = await t.call(OWNER, "GET", "/cms/wipes", {}, "rusty-lub-online", "admin");
     assert.equal(response.status, 200);
