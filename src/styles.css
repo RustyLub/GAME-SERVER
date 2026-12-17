@@ -2223,3 +2223,5 @@ body.is-text-editing main :hover { outline: 1px dashed #c6402e; outline-offset: 
   .store-product-card .store-promo { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
   .store-product-card .store-promo .btn { min-width: 92px; padding-inline: 10px; }
 }
+
+.store-vip-chat-highlight { color: #b18419; font-weight: 850; }
