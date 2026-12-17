@@ -235,6 +235,34 @@ export function createSupabaseAuthAdapter({
     };
   }
 
+  async function recordProfileView(profileUserId, viewerUserId) {
+    if (!UUID_PATTERN.test(profileUserId || "") || !UUID_PATTERN.test(viewerUserId || "") || profileUserId === viewerUserId) return false;
+    await request("profile_views", {
+      method: "POST",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ profile_user_id: profileUserId, viewer_user_id: viewerUserId }),
+    });
+    return true;
+  }
+
+  async function getProfileViews(profileUserId) {
+    if (!UUID_PATTERN.test(profileUserId || "")) throw new Error("invalid_supabase_user_id");
+    const query = new URLSearchParams({
+      select: "id,viewed_at,viewer:app_users!profile_views_viewer_user_id_fkey(public_id,display_name,avatar_url)",
+      profile_user_id: "eq." + profileUserId,
+      order: "viewed_at.desc",
+      limit: "100",
+    });
+    const rows = await request("profile_views?" + query.toString());
+    return rows.map((row) => ({
+      id: String(row.id),
+      viewedAt: row.viewed_at,
+      viewerPublicId: row.viewer?.public_id || null,
+      viewerDisplayName: row.viewer?.display_name || "Игрок Rusty.Lub",
+      viewerAvatarUrl: row.viewer?.avatar_url || null,
+    }));
+  }
+
   async function recordAccess(userId, ip) {
     if (!UUID_PATTERN.test(userId || "")) throw new Error("invalid_supabase_user_id");
     if (typeof ip !== "string" || !ip.trim()) return;
@@ -593,7 +621,7 @@ export function createSupabaseAuthAdapter({
     return true;
   }
 
-  return { verifyAccessToken, ensureAppUser, ensurePublicId, getPublicPlayerProfile, recordAccess, recordRegistrationIp, getAppUserProfile, updateAppUserProfile, updateSteamProfile, listAdminUsers, getAdminUserDetails, updateAppUserRole, setAdminBan, revokeAdminBan, hasActiveBan, hasActiveBanBySteamId, linkDiscordAccount, unlinkDiscordAccount };
+  return { verifyAccessToken, ensureAppUser, ensurePublicId, getPublicPlayerProfile, recordProfileView, getProfileViews, recordAccess, recordRegistrationIp, getAppUserProfile, updateAppUserProfile, updateSteamProfile, listAdminUsers, getAdminUserDetails, updateAppUserRole, setAdminBan, revokeAdminBan, hasActiveBan, hasActiveBanBySteamId, linkDiscordAccount, unlinkDiscordAccount };
 }
 
 export function isSupabaseAccessToken(token, projectUrl) {
