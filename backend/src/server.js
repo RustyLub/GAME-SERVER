@@ -1324,7 +1324,7 @@ app.post("/admin/orders/test-vip", async (req, res) => {
     if (req.supabaseIdentity && supabasePayments) {
       const grantId = crypto.randomUUID();
       const grant = await supabasePayments.adminGrantVip({
-        steamId64, actorUid: adminUid, grantId, duration, reason, durationMs: duration === "permanent" ? VIP_DURATION_MS : getVipDurationDays() * 86400000,
+        steamId64, actorUid: adminUid, grantId, duration, reason, durationMs: VIP_DURATION_MS,
       });
       if (grant.error === "user_not_found") return res.status(404).json({ error: "user_not_found" });
       if (grant.error) {
@@ -1335,7 +1335,7 @@ app.post("/admin/orders/test-vip", async (req, res) => {
       try {
         await sendVipDiscordLog({
           action: "VIP поставлен в очередь", steamId64, displayName: vipPersonaName,
-          duration: grant.permanent ? "Навсегда" : `${getVipDurationDays()} дней`, reason,
+          duration: grant.permanent ? "Навсегда" : "10 дней", reason,
           occurredAt: new Date().toLocaleString("ru-RU", { timeZone: "Europe/Moscow" }),
         });
       } catch (discordError) {
