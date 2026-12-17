@@ -158,10 +158,24 @@ export function registerAdminRoutes({
       const site = await db.collection("cmsSites").doc(requestedSiteId).get();
       if (!site.exists || site.data()?.status !== "active") return res.status(404).json({ error: "site_not_available" });
       context.siteId = requestedSiteId;
-      return await handler(req, res, context);
     } catch (error) {
+      if (isQuotaError(error) && requestedSiteId === DEFAULT_SITE.id) context.siteId = requestedSiteId;
+      else {
+        console.error("Private log request failed:", req.method, req.path, error?.message || "unknown error");
+        return res.status(isQuotaError(error) ? 503 : 500).json({ error: isQuotaError(error) ? "quota_exceeded" : "private_logs_unavailable", ...(isQuotaError(error) ? { quotaExceeded: true } : {}) });
+      }
+    }
+    const stateCacheKey = attachStateCache(req, res, context.siteId || DEFAULT_SITE.id);
+    try { return await handler(req, res, context); }
+    catch (error) {
       console.error("Private log request failed:", req.method, req.path, error?.message || "unknown error");
-      return res.status(500).json({ error: "private_logs_unavailable" });
+      if (isQuotaError(error) && req.method === "GET") {
+        const cached = stateStore.get(stateCacheKey);
+        if (cached) return res.status(200).json({ ...cached, quotaExceeded: true, stale: true });
+        const fallback = quotaFallback(req.path);
+        if (fallback) return res.status(200).json({ ...fallback, quotaExceeded: true });
+      }
+      return res.status(isQuotaError(error) ? 503 : 500).json({ error: isQuotaError(error) ? "quota_exceeded" : "private_logs_unavailable", ...(isQuotaError(error) ? { quotaExceeded: true } : {}) });
     }
   };
 
