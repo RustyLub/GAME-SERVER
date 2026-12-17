@@ -1976,10 +1976,14 @@ app.post("/auth/discord/start", async (req, res) => {
     const uid = await authenticatedSteamUid(req, true);
     activitySteamId64 = uid.slice("steam_".length);
     const state = crypto.randomBytes(32).toString("base64url");
-    discordAuthStatesMemory.set(state, { uid, frontendOrigin, supabaseUserId: req.supabaseIdentity?.id || null, expiresAt: Date.now() + 5 * 60 * 1000 });
-    if (discordAuthStatesMemory.size > 2000) {
-      for (const [key, value] of discordAuthStatesMemory) if (value.expiresAt <= Date.now()) discordAuthStatesMemory.delete(key);
+    if (discordAuthStatesMemory.size >= 2000) {
+      const now = Date.now();
+      for (const [key, value] of discordAuthStatesMemory) if (value.expiresAt <= now) discordAuthStatesMemory.delete(key);
+      if (discordAuthStatesMemory.size >= 2000) {
+        return res.status(429).type("text/plain").send("Too many pending Discord authorization attempts.");
+      }
     }
+    discordAuthStatesMemory.set(state, { uid, frontendOrigin, supabaseUserId: req.supabaseIdentity?.id || null, expiresAt: Date.now() + 5 * 60 * 1000 });
     setDiscordStateCookie(res, state);
     recordUserEvent({ steamId64: activitySteamId64, status: "success", action: "discord_link", message: "Начата привязка Discord." });
     return res.redirect(303, buildDiscordAuthorizeUrl(state));
