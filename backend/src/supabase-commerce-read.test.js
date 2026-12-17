@@ -136,3 +136,20 @@ test("writes and reads admin audit and punishment records in Supabase", async ()
   assert.equal(punishments[0].type, "ban");
   assert.equal(calls.filter((call) => call.options.method === "POST").length, 2);
 });
+
+test("reads and upserts site content in Supabase", async () => {
+  const calls = [];
+  const content = { home: { titleRu: "МИР RUST. ТВОЯ ИСТОРИЯ." }, banner: { enabled: false }, news: [] };
+  const adapter = makeAdapter(async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    if (options.method === "POST") return new Response(null, { status: 201 });
+    return json([{ id: "main", updated_at: "2026-12-17T00:00:00Z", payload: content }]);
+  });
+  const loaded = await adapter.getSiteContent();
+  assert.equal(loaded.home.titleRu, content.home.titleRu);
+  const saved = await adapter.saveSiteContent(content);
+  assert.equal(saved.home.titleRu, content.home.titleRu);
+  const write = calls.find((call) => call.options.method === "POST");
+  assert.equal(new URL(write.url).pathname, "/rest/v1/site_content");
+  assert.equal(JSON.parse(write.options.body).id, "main");
+});
