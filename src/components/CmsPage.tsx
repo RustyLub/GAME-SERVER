@@ -26,7 +26,7 @@ export function CmsPageFallback({path,existingPage,isEnglish}:{path:string;exist
   Promise.all([pageRequest,siteRequest]).then(([page,site])=>{
    if(!active)return
    setSiteSettings(site?.settings||null)
-   const cachedPage=(site?.pages as CmsPageRecord[]|undefined)?.find(item=>item.slug===slug) || null
+   const cachedPage=(site?.pages as CmsPageRecord[]|undefined)?.find(item=>item.slug===(slug==="home"?"/":slug)) || null
    const activePage=page?.page || cachedPage
    if(activePage)setData({page:activePage,settings:{...page?.settings,seo:activePage.seo||site?.settings?.seo}})
    else if(site?.settings?.maintenanceMode)setData({page:{title:"",seo:{title:"",description:"",image:""},sections:[]},settings:site.settings || {}})
