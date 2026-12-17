@@ -143,8 +143,10 @@ export function registerAdminRoutes({
     if (requestedSiteId && !req.path.startsWith("/cms/sites") && req.path !== "/cms/me") {
       try {
         if (requestedSiteId === "rusty-lub-online") await ensureDefaultSite();
-        const site = await db.collection("cmsSites").doc(requestedSiteId).get();
-        if (!site.exists || site.data()?.status !== "active") return res.status(404).json({ error: "site_not_available" });
+        const site = supabaseCommerceRead
+          ? await supabaseCommerceRead.getCmsSite(requestedSiteId)
+          : await db.collection("cmsSites").doc(requestedSiteId).get().then((snapshot) => snapshot.exists ? snapshot.data() : null);
+        if (!site || site.status !== "active") return res.status(404).json({ error: "site_not_available" });
         context.siteId = requestedSiteId;
       } catch (error) {
         if (isQuotaError(error) && requestedSiteId === "rusty-lub-online") context.siteId = requestedSiteId;
@@ -277,8 +279,10 @@ export function registerAdminRoutes({
     const requestedSiteId = String(req.headers["x-site-id"] || "rusty-lub-online").trim();
     try {
       if (requestedSiteId === "rusty-lub-online") await ensureDefaultSite();
-      const site = await db.collection("cmsSites").doc(requestedSiteId).get();
-      if (!site.exists || site.data()?.status !== "active") return res.status(404).json({ error: "site_not_available" });
+      const site = supabaseCommerceRead
+        ? await supabaseCommerceRead.getCmsSite(requestedSiteId)
+        : await db.collection("cmsSites").doc(requestedSiteId).get().then((snapshot) => snapshot.exists ? snapshot.data() : null);
+      if (!site || site.status !== "active") return res.status(404).json({ error: "site_not_available" });
       context.siteId = requestedSiteId;
     } catch (error) {
       if (isQuotaError(error) && requestedSiteId === DEFAULT_SITE.id) context.siteId = requestedSiteId;
@@ -432,6 +436,11 @@ export function registerAdminRoutes({
     };
   };
   async function ensureDefaultSite() {
+    if (supabaseCommerceRead) {
+      const existing = await supabaseCommerceRead.getCmsSite(DEFAULT_SITE.id);
+      if (!existing) await supabaseCommerceRead.saveCmsSite(DEFAULT_SITE.id, { ...DEFAULT_SITE, createdAt: new Date().toISOString() }, { createOnly: true });
+      return;
+    }
     const ref = db.collection("cmsSites").doc(DEFAULT_SITE.id);
     const snapshot = await ref.get();
     if (!snapshot.exists) {
@@ -453,6 +462,11 @@ export function registerAdminRoutes({
 
   app.get("/cms/sites", guard("moderator", async (_req, res) => {
     await ensureDefaultSite();
+    if (supabaseCommerceRead) {
+      const sites = await supabaseCommerceRead.listCmsSites();
+      const primary = sites.find((site) => site.id === DEFAULT_SITE.id) || { ...DEFAULT_SITE, createdAt: null };
+      return res.json({ sites: [primary, ...sites.filter((site) => site.id !== DEFAULT_SITE.id)] });
+    }
     const snapshot = await db.collection("cmsSites").orderBy("createdAt", "asc").get();
     const sites = snapshot.docs.map(siteRow);
     const primary = sites.find((site) => site.id === DEFAULT_SITE.id) || { ...DEFAULT_SITE, createdAt: null };
@@ -464,6 +478,12 @@ export function registerAdminRoutes({
     const name = cleanText(req.body?.name || domain || "", 80);
     if (!domain || !name) return res.status(400).json({ error: "invalid_site" });
     const id = domain.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
+    if (supabaseCommerceRead) {
+      if (await supabaseCommerceRead.getCmsSite(id) || await supabaseCommerceRead.findCmsSiteByDomain(domain)) return res.status(409).json({ error: "site_exists" });
+      const site = await supabaseCommerceRead.saveCmsSite(id, { id, domain, name, status: "active", createdBy: context.uid, createdAt: new Date().toISOString() }, { createOnly: true });
+      await audit(context, "site_create", id, { domain, name });
+      return res.status(201).json({ site });
+    }
     const ref = db.collection("cmsSites").doc(id);
     try {
       await ref.create({
@@ -482,6 +502,32 @@ export function registerAdminRoutes({
 
   app.patch("/cms/sites/:siteId", guard("admin", async (req, res, context) => {
     const id = cleanText(req.params.siteId, 80);
+    if (supabaseCommerceRead) {
+      const existing = await supabaseCommerceRead.getCmsSite(id);
+      if (!existing) return res.status(404).json({ error: "site_not_found" });
+      const update = {};
+      if (req.body?.status !== undefined) {
+        if (!["active", "inactive"].includes(req.body.status)) return res.status(400).json({ error: "invalid_site_status" });
+        if (id === DEFAULT_SITE.id && req.body.status !== "active") return res.status(409).json({ error: "primary_site_cannot_be_disabled" });
+        update.status = req.body.status;
+      }
+      if (req.body?.name !== undefined) {
+        const nextName = cleanText(req.body.name, 80);
+        if (!nextName) return res.status(400).json({ error: "invalid_site_name" });
+        update.name = nextName;
+      }
+      if (req.body?.domain !== undefined) {
+        const nextDomain = normalizeSiteDomain(req.body.domain);
+        if (!nextDomain) return res.status(400).json({ error: "invalid_site_domain" });
+        const duplicate = await supabaseCommerceRead.findCmsSiteByDomain(nextDomain);
+        if (duplicate && duplicate.id !== id) return res.status(409).json({ error: "site_domain_exists" });
+        update.domain = nextDomain;
+      }
+      if (!Object.keys(update).length) return res.status(400).json({ error: "empty_site_update" });
+      const site = await supabaseCommerceRead.saveCmsSite(id, { ...existing, ...update });
+      await audit(context, "site_update", id, update);
+      return res.json({ site });
+    }
     const ref = db.collection("cmsSites").doc(id);
     const snapshot = await ref.get();
     if (!snapshot.exists) return res.status(404).json({ error: "site_not_found" });
