@@ -28,7 +28,7 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
   const [config, setConfig] = useState<BoostConfig | null>(null);
   const [amount, setAmount] = useState(2);
   const [invite, setInvite] = useState("");
-  const [inviteDetails, setInviteDetails] = useState<{ invite: string; guildName: string; channelName: string; memberCount: number | null; onlineCount: number | null } | null>(null);
+  const [inviteDetails, setInviteDetails] = useState<{ invite: string; guildName: string; memberCount: number | null; onlineCount: number | null } | null>(null);
   const [checkingInvite, setCheckingInvite] = useState(false);
   const [inviteConfirmed, setInviteConfirmed] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -100,7 +100,7 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
         body: JSON.stringify({ guildInvite: invite }),
       });
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok || typeof payload.guildName !== "string" || typeof payload.channelName !== "string") {
+      if (!response.ok || typeof payload.guildName !== "string") {
         throw new Error(payload.error === "invalid_discord_invite"
           ? t("Ссылка недействительна или приглашение больше не доступно.", "The invite is invalid or no longer available.")
           : t("Не удалось проверить приглашение Discord. Попробуй позже.", "Could not verify the Discord invite. Please try again later."));
@@ -108,7 +108,6 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
       setInviteDetails({
         invite: invite.trim(),
         guildName: payload.guildName,
-        channelName: payload.channelName,
         memberCount: Number.isFinite(payload.memberCount) ? payload.memberCount : null,
         onlineCount: Number.isFinite(payload.onlineCount) ? payload.onlineCount : null,
       });
@@ -119,6 +118,7 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
 
   async function purchase() {
     setError("");
+    if (!inviteDetails || !inviteConfirmed || inviteDetails.invite !== invite.trim()) return;
     setMessage(t(
       "Оплата временно недоступна на этапе подключения платёжной системы. Заказ и списание средств не выполняются.",
       "Payment is temporarily unavailable while the payment system is being connected. No order is created and no money is charged."
@@ -144,9 +144,9 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
     </label>
     <div className="discord-boost-total"><span>{t("К оплате", "Total")}</span><strong>{total} ₽</strong></div>
     <p className="store-checkout-copy">{t("Сейчас доступны заказы от 2 до 12 бустов, только чётное количество. Цена за один буст — 36 ₽.", "Currently available: even quantities from 2 to 12. Duration: 1 month. Fixed price: 36 RUB per boost.")}</p>
-    {inviteDetails && <><div className="discord-invite-result" role="status"><strong>{t("Приглашение проверено", "Invite verified")}</strong><span>{t("Сервер:", "Server:")} {inviteDetails.guildName}</span><span>{t("Канал:", "Channel:")} #{inviteDetails.channelName}</span>{inviteDetails.memberCount != null && <small>{t("Участников:", "Members:")} {inviteDetails.memberCount.toLocaleString(en ? "en-US" : "ru-RU")}{inviteDetails.onlineCount != null ? " · " + t("в сети:", "online:") + " " + inviteDetails.onlineCount.toLocaleString(en ? "en-US" : "ru-RU") : ""}</small>}</div><label className="discord-invite-confirm"><input type="checkbox" checked={inviteConfirmed} onChange={(event) => setInviteConfirmed(event.target.checked)} /><span>{t("Подтверждаю, что это нужный Discord-сервер и канал.", "I confirm this is the correct Discord server and channel.")}</span></label></>}
+    {inviteDetails && <><div className="discord-invite-result" role="status"><strong>{t("Приглашение проверено", "Invite verified")}</strong><span>{t("Сервер:", "Server:")} {inviteDetails.guildName}</span><span></span>{inviteDetails.memberCount != null && <small>{t("Участников:", "Members:")} {inviteDetails.memberCount.toLocaleString(en ? "en-US" : "ru-RU")}{inviteDetails.onlineCount != null ? " · " + t("в сети:", "online:") + " " + inviteDetails.onlineCount.toLocaleString(en ? "en-US" : "ru-RU") : ""}</small>}</div><label className="discord-invite-confirm"><input type="checkbox" checked={inviteConfirmed} onChange={(event) => setInviteConfirmed(event.target.checked)} /><span>{t("Подтверждаю, что это нужный Discord-сервер.", "I confirm this is the correct Discord server.")}</span></label></>}
     <label className="store-terms-acceptance"><input type="checkbox" checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} /><span>{t("Принимаю", "I accept")} <a href="/terms#store" target="_blank" rel="noreferrer">{t("условия покупки", "the purchase terms")}</a>.</span></label>
-    <button className="btn btn-red store-buy-button" type="button" onClick={purchase}>{t("ПЕРЕЙТИ К ОПЛАТЕ · ", "CONTINUE TO PAYMENT · ")}{total} ₽</button>
+    <button className="btn btn-red store-buy-button" type="button" onClick={purchase} disabled={!inviteDetails || !inviteConfirmed || inviteDetails.invite !== invite.trim()}>{t("ПЕРЕЙТИ К ОПЛАТЕ · ", "CONTINUE TO PAYMENT · ")}{total} ₽</button>
     {config && !config.enabled && <p className="account-disclaimer">{t("Оплата временно недоступна на этапе подключения платёжной системы.", "Checkout is temporarily unavailable while the payment system is being connected.")}</p>}
     {error && <p className="form-message form-error" role="alert">{error}</p>}
     {message && <p className="account-message" role="status">{message}</p>}
