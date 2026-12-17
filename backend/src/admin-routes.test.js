@@ -1033,6 +1033,35 @@ test("site registry supports domain editing, duplicate protection and disabling 
   }
 });
 
+test("Supabase Rust moderation reads and punishment writes use the CMS adapter", async () => {
+  const calls = [];
+  const supabaseCmsRead = {
+    getCmsSite: async (id) => ({ id, status: "active" }),
+    listAdminAudit: async () => [],
+    listPunishments: async () => [{ id: "punishment-1", at: "2026-12-17T00:00:00.000Z", type: "ban", steamId64: PLAYER, nickname: "Alice", reason: "Test", durationSeconds: 0, permanent: true, actor: "steam_" + OWNER }],
+    listF7Reports: async () => [{ id: "f7-report-1", status: "new", targetSteamId: PLAYER }],
+    recordPunishment: async (row) => { calls.push({ type: "punishment", row }); },
+    recordAdminAudit: async (row) => { calls.push({ type: "audit", row }); },
+  };
+  const t = await setup({ supabaseCmsRead });
+  try {
+    const punishments = await t.call(OWNER, "GET", "/cms/rust/punishments", undefined, "rusty-lub-online", "admin");
+    assert.equal(punishments.status, 200);
+    assert.equal(punishments.body.entries[0].steamId64, PLAYER);
+    const reports = await t.call(OWNER, "GET", "/cms/rust/f7-reports", undefined, "rusty-lub-online", "admin");
+    assert.equal(reports.status, 200);
+    assert.equal(reports.body.reports[0].id, "f7-report-1");
+    const kicked = await t.call(OWNER, "POST", "/cms/rust/players/" + PLAYER + "/kick", {
+      nickname: "Alice", reason: "Test moderation",
+    }, "rusty-lub-online", "admin");
+    assert.equal(kicked.status, 200);
+    assert.equal(calls.find((entry) => entry.type === "punishment")?.row.type, "kick");
+    assert.equal(calls.find((entry) => entry.type === "audit")?.row.action, "rust_player_kick");
+  } finally {
+    await t.close();
+  }
+});
+
 test("CMS wipe writes and reads use dedicated Supabase Rust stats adapters", async () => {
   const calls = [];
   let createdWipeId = null;
