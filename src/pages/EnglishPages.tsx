@@ -147,7 +147,7 @@ export function RulesPageEn() {
  </section>;
 }
 export function SupportPageEn() {
- return <section className="content-section page-section">{title("Support","Answers to common questions and ways to contact the community.")}<div className="faq-section"><details open><summary>How do I connect to the server?</summary><p>Open the Rust console with F1 and enter <code>{"client.connect " + SITE_CONFIG.server.address}</code>. You can also connect through Steam.</p></details><details><summary>What are the rates and team size?</summary><p>Classic {SITE_CONFIG.server.rates} rates, no gameplay plugins. A single team is limited to {SITE_CONFIG.server.teamLimit} players. Clans and alliances are allowed. The server has {SITE_CONFIG.server.maxPlayers} slots.</p></details><details><summary>When does the wipe happen?</summary><p>Wipes take place twice a month: Global wipe on the first Thursday with the game update and a blueprint reset, and map wipe on the third Thursday with blueprints retained. Planned time: 22:00 Moscow time. Changes are announced on Discord.</p></details><details><summary>How can I contact the admins?</summary><p>Message us on the official Discord or email contact.rustylub@gmail.com.</p></details><details><summary>Where can I see the map?</summary><p>On the server page or the home page, with a link to the full RustMaps map.</p></details><details><summary>How do I appeal a punishment?</summary><p>Message us on Discord or by email with your SteamID64 and the approximate time.</p></details><details><summary>Can I pay for advantages?</summary><p>No items or resources are sold. The store offers a 10-day VIP Queue Pass for 180 ₽.</p></details></div><div className="contact-details"><a href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">Discord</a><a href="mailto:contact.rustylub@gmail.com">contact.rustylub@gmail.com</a></div></section>;
+ return <section className="content-section page-section">{title("Support","Answers to common questions and ways to contact the community.")}<div className="faq-section"><details open><summary>How do I connect to the server?</summary><p>Open the Rust console with F1 and enter <code>{"client.connect " + SITE_CONFIG.server.address}</code>. You can also connect through Steam.</p></details><details><summary>What are the rates and team size?</summary><p>Classic {SITE_CONFIG.server.rates} rates, no gameplay plugins. A single team is limited to {SITE_CONFIG.server.teamLimit} players. Clans and alliances are allowed. The server has {SITE_CONFIG.server.maxPlayers} slots.</p></details><details><summary>When does the wipe happen?</summary><p>Wipes take place twice a month: Global wipe on the first Thursday with the game update and a blueprint reset, and map wipe on the third Thursday with blueprints retained. Planned time: 22:00 Moscow time. Changes are announced on Discord.</p></details><details><summary>How can I contact the admins?</summary><p>Message us on the official Discord or email contact.rustylub@gmail.com.</p></details><details><summary>Where can I see the map?</summary><p>On the server page or the home page, with a link to the full RustMaps map.</p></details><details><summary>How do I appeal a punishment?</summary><p>Message us on Discord or by email with your SteamID64 and the approximate time.</p></details><details><summary>Can I pay for advantages?</summary><p>No items or resources are sold. The store offers a {vipSaleActive ? 14 : 10}-day VIP Queue Pass for {vipSaleActive ? 150 : 180} ₽.</p></details></div><div className="contact-details"><a href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">Discord</a><a href="mailto:contact.rustylub@gmail.com">contact.rustylub@gmail.com</a></div></section>;
 }
 export function PrivacyPageEn() {
  return <section className="content-section page-section">
@@ -192,15 +192,16 @@ export function LeaderboardsPageEn() {
 }
 export function StorePageEn() {
  const vipSaleActive = Date.now() < Date.parse(VIP_SALE_END_AT);
+ const vipDurationDays = vipSaleActive ? 14 : 10;
  return <section className="content-section page-section">
   {title("Store","Services for Rusty.Lub and its community.")}
   <div className="store-layout">
    <div className="server-card store-product-card store-vip-product">
-    <div className="store-product-heading"><div><span className="store-product-eyebrow">RUSTY.LUB · SERVER ACCESS</span><h2>VIP Queue Pass</h2></div><span className="store-product-period">10 days</span></div>
+    <div className="store-product-heading"><div><span className="store-product-eyebrow">RUSTY.LUB · SERVER ACCESS</span><h2>VIP Queue Pass</h2></div><span className="store-product-period">{vipDurationDays} days</span></div>
     <div className="store-price-row"><span className="store-price-current">{vipSaleActive ? VIP_SALE_PRICE_RUB : VIP_PRICE_RUB}<small>₽</small></span>{vipSaleActive && <span className="store-price-old"><s>{VIP_PRICE_RUB}<small>₽</small></s><em>OFFER ENDS 31 JANUARY</em></span>}</div>
-    <p className="store-product-description">Priority in the Rusty.Lub queue when the server is full. The pass is valid for 10 days and helps you join faster during busy hours.</p>
+    <p className="store-product-description">Priority in the Rusty.Lub queue when the server is full. The pass is valid for {vipDurationDays} days and helps you join faster during busy hours.</p>
     <ul>
-     <li>10 days of access, with no auto-renewal.</li>
+     <li>{vipDurationDays} days of access, with no auto-renewal.</li>
      <li>No in-game advantages.</li>
      <li>A free server slot is not guaranteed.</li>
     </ul>
