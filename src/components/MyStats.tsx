@@ -45,9 +45,10 @@ export default function MyStats({ user, publicId, apiBase, language, view = "wip
  const [data,setData] = useState<MyStatsData|null>(null), [failed,setFailed] = useState(false);
  const [category,setCategory] = useState<Category>("pvp"), [server,setServer] = useState("rustylub-eu-medium"), [scope,setScope] = useState<"current"|"alltime">("current");
  useEffect(() => { if (!apiBase || (!user && !publicId)) return; let active=true; setData(null); setFailed(false);
-  const request = publicId
-   ? fetch(apiBase+"/public/profiles/"+encodeURIComponent(publicId)+"/player-stats",{cache:"no-store"})
-   : user!.getIdToken().then(token => fetch(apiBase+"/me/player-stats",{headers:{Authorization:"Bearer "+token},cache:"no-store"}));
+  const request = user!.getIdToken().then(token => fetch(
+   publicId ? apiBase+"/public/profiles/"+encodeURIComponent(publicId)+"/player-stats" : apiBase+"/me/player-stats",
+   {headers:{Authorization:"Bearer "+token},cache:"no-store"}
+  ));
   request.then(async response => { if(!response.ok) throw new Error("unavailable"); const body=await response.json() as MyStatsData; if(active) setData({current:body.current||body.wipes?.[0]||{},alltime:body.alltime||{},wipes:Array.isArray(body.wipes)?body.wipes:[]}); })
    .catch(()=>{if(active)setFailed(true);}); return ()=>{active=false;};
  },[user,publicId,apiBase]);
