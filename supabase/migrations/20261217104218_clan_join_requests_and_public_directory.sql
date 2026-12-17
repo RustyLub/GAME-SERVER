@@ -45,7 +45,7 @@ create or replace function public.clan_review_join_request(
 ) returns void language plpgsql security definer set search_path = public as $$
 declare actor_role text; request_row public.clan_join_requests%rowtype;
 begin
-  if p_action is null or p_action not in ('accept', 'reject') then raise exception 'clan_request_action_invalid'; end if;
+  if p_action not in ('accept', 'reject') then raise exception 'clan_request_action_invalid'; end if;
   perform 1 from public.clans where id = p_clan_id for update;
   if not found then raise exception 'clan_not_found'; end if;
   select role into actor_role from public.clan_members
