@@ -112,7 +112,7 @@ export function CommunityPage() {
    <article className="server-card"><h2>Контакты</h2>
     <p>Личные обращения в Discord: <strong>@s1mreyip</strong></p>
     <p>Официальный Discord-бот: <strong>Rusty.Lub#7033</strong></p>
-    <p>Электронная почта: <a className="text-link" href={"mailto:" + (contacts?.email || "contact.rustylub@gmail.com")}>{contacts?.email || "contact.rustylub@gmail.com"}</a></p>
+    <p>Электронная почта: <a className="text-link" href={"mailto:" + "contact.rustylub@gmail.com"}>{contacts?.email || "contact.rustylub@gmail.com"}</a></p>
    </article>
   </div>
  </section>;
