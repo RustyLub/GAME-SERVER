@@ -126,7 +126,7 @@ export function createPrivateAccessTools({ db, FieldValue, Timestamp, secret, au
     const now = Date.now();
     const nowIso = new Date(now).toISOString();
     const docId = hash(siteId + "|" + ip + "|" + sessionHash + "|" + path);
-    const ref = db.collection("cmsSites").doc(siteId).collection("privateAccessLogs").doc(docId);
+    const ref = supabaseCommerceRead ? null : db.collection("cmsSites").doc(siteId).collection("privateAccessLogs").doc(docId);
     let existingData = {};
     try {
       if (supabaseCommerceRead) existingData = await supabaseCommerceRead.getPrivateAccess(siteId, docId) || {};
