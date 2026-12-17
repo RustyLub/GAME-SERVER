@@ -154,8 +154,8 @@ test("assigns a unique public ID to a Supabase user and returns the stored value
   });
   const publicId = await adapter.ensurePublicId(userId);
   assert.equal(publicId.length, 32);
-  assert.match(calls[0].url, /app_users\\?/);
-  assert.match(calls[1].url, /public_id=is\\.null/);
+  assert.match(calls[0].url, /app_users\?/);
+  assert.match(calls[1].url, /public_id=is\.null/);
 });
 
 test("records the last 20 distinct IPs and skips repeated access within 30 minutes", async () => {
