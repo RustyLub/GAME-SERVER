@@ -1081,19 +1081,41 @@ app.get("/auth/steam/callback", async (req, res) => {
 });
 
 const steamProfileMemoryTtlMs = 6 * 60 * 60 * 1000;
+const supabaseSteamProfileSyncMemory = new Map();
 app.get("/auth/steam/profile", async (req, res) => {
   let authenticatedUid = "";
   let sessionFallbackProfile = null;
   try {
     const uid = authenticatedUid = await authenticatedSteamUid(req);
     if (req.supabaseIdentity) {
-      const steamId64 = req.supabaseIdentity.steamId64;
-      const displayName = req.supabaseIdentity.displayName || ("Игрок " + steamId64.slice(-4));
-      const avatarUrl = req.supabaseIdentity.avatarUrl || "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/avatars/fe/fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb_full.jpg";
+      const identity = req.supabaseIdentity;
+      const steamId64 = identity.steamId64;
+      const fallbackAvatar = "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/avatars/fe/fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb_full.jpg";
+      let synced = supabaseSteamProfileSyncMemory.get(steamId64);
+      if (!synced || synced.expiresAt <= Date.now()) {
+        const fresh = await getSteamProfile(steamId64);
+        const profile = {
+          displayName: fresh?.displayName && !/^Игрок \\d{4}$/.test(fresh.displayName) && fresh.displayName !== "Steam Player"
+            ? fresh.displayName : null,
+          avatarUrl: fresh?.avatarUrl && fresh.avatarUrl !== fallbackAvatar ? fresh.avatarUrl : null,
+        };
+        if (profile.displayName || profile.avatarUrl) {
+          try {
+            await supabaseAuth.updateSteamProfile(identity, profile);
+          } catch (error) {
+            console.error("Supabase Steam profile sync failed:", error?.message || "unknown error");
+          }
+        }
+        synced = { ...profile, expiresAt: Date.now() + ((profile.displayName || profile.avatarUrl) ? 6 : 5) * 60 * 1000 };
+        supabaseSteamProfileSyncMemory.set(steamId64, synced);
+        if (supabaseSteamProfileSyncMemory.size > 5000) supabaseSteamProfileSyncMemory.clear();
+      }
+      const displayName = synced.displayName || identity.displayName || ("Игрок " + steamId64.slice(-4));
+      const avatarUrl = synced.avatarUrl || identity.avatarUrl || fallbackAvatar;
       const [publicId, , socialProfile] = await Promise.all([
-        supabaseAuth.ensurePublicId(req.supabaseIdentity.id),
-        supabaseAuth.recordAccess(req.supabaseIdentity.id, clientIp(req)),
-        supabaseAuth.getAppUserProfile(req.supabaseIdentity.id),
+        supabaseAuth.ensurePublicId(identity.id),
+        supabaseAuth.recordAccess(identity.id, clientIp(req)),
+        supabaseAuth.getAppUserProfile(identity.id),
       ]);
       const isOwner = CMS_OWNER_IDS.has(steamId64);
       const accessRole = isOwner ? "owner" : (["admin", "moderator"].includes(req.supabaseAppUser?.role) ? req.supabaseAppUser.role : "player");
