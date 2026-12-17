@@ -2424,7 +2424,8 @@ const carbonVipBridge = {
       try { supabaseJobs = await supabaseCarbonVipBridge.claimJobs(limit); }
       catch (error) { logCarbonPollDegradation(error, "Supabase job queue"); }
     }
-    const legacyJobs = await legacyCarbonVipBridge.claimJobs(Math.max(1, limit - supabaseJobs.length));
+    const remaining = Math.max(0, limit - supabaseJobs.length);
+    const legacyJobs = remaining > 0 ? await legacyCarbonVipBridge.claimJobs(remaining) : [];
     return [...supabaseJobs, ...legacyJobs].slice(0, limit);
   },
   listActive: async () => {
