@@ -105,7 +105,7 @@ Additional collection names may be dynamically constructed or appear in less fre
 
 - `firestore.rules` permits a user to read their own profile and own orders; profile writes are limited to `customDisplayName`; all other reads/writes are denied.
 - `firestore.indexes.json` contains composite indexes for orders by user and creation date, entitlements by status/expiry, orders by status/expiry, and TTL on `privateAccessLogs.expiresAt`.
-- The new database must reproduce these access boundaries, query patterns, uniqueness constraints, and TTL/cleanup behavior. Do not expose service credentials to either browser app.
+- The new database must reproduce these access boundaries, query patterns, uniqueness constraints, and TTL/cleanup behavior. Do not expose service credentials to either browser app. Supabase documents that custom OAuth2 providers can be configured on Free, PKCE is enabled by default, and providers can be marked email-optional.
 
 ## Critical transaction and consistency paths
 
@@ -129,9 +129,10 @@ Supabase documents custom OAuth2 providers and custom OIDC providers on the Free
 Therefore the direct configuration `provider: 'custom:steam'` cannot be assumed to work against Steam itself. A compatible bridge must be designed and tested. The likely Supabase Auth path is a server-side OAuth2 bridge that:
 1. Starts and verifies the existing Steam OpenID 2.0 flow.
 2. Issues short-lived, single-use authorization codes bound to the Supabase callback and PKCE/state requirements.
-3. Exposes standards-compliant token and userinfo endpoints for Supabase Auth.
-4. Maps the verified SteamID64 to one stable Supabase Auth user without creating duplicates.
-5. Preserves account roles, bans/disabled state, and account linking safely.
+3. Exposes standards-compliant token and userinfo endpoints for Supabase Auth, including authorization-code exchange and PKCE S256 verification (PKCE is enabled by default for custom providers).
+4. Configures the provider with email optional, because Steam identities do not inherently supply an email address.
+5. Maps the verified SteamID64 to one stable Supabase Auth user without creating duplicates.
+6. Preserves account roles, bans/disabled state, and account linking safely.
 
 A separate custom OIDC issuer that supplies JWTs directly to Supabase Data API is another possible architecture, but that is third-party JWT trust, not the same as creating a Supabase Auth session. It must not be presented as a completed Supabase Auth migration.
 
