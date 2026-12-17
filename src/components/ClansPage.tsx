@@ -108,6 +108,9 @@ export default function ClansPage({ language = "ru" }: Props) {
       setName(overview.clan.name);
       setTag(overview.clan.tag);
       setDescription(overview.clan.description || "");
+      setActiveTab("manage");
+    } else if (activeTab === "manage") {
+      setActiveTab("list");
     }
   }, [overview.clan?.id, overview.clan?.name, overview.clan?.tag, overview.clan?.description]);
 
@@ -247,8 +250,8 @@ export default function ClansPage({ language = "ru" }: Props) {
     </div> : <>
       <nav className="clan-tabs" aria-label={t("Разделы кланов", "Clan sections")}>
         <button type="button" className={activeTab === "list" ? "is-active" : ""} onClick={() => setActiveTab("list")}>{t("Список кланов", "Clan list")}</button>
-        <button type="button" className={activeTab === "manage" ? "is-active" : ""} disabled={!overview.clan} onClick={() => setActiveTab("manage")}>{t("Управление кланом", "Manage clan")}</button>
-        <button type="button" className={activeTab === "create" ? "is-active" : ""} disabled={!!overview.clan} onClick={() => setActiveTab("create")}>{t("Создать клан", "Create a clan")}</button>
+        {overview.clan && <button type="button" className={activeTab === "manage" ? "is-active" : ""} onClick={() => setActiveTab("manage")}>{t("Управление кланом", "Manage clan")}</button>}
+        {!overview.clan && <button type="button" className={activeTab === "create" ? "is-active" : ""} onClick={() => setActiveTab("create")}>{t("Создать клан", "Create a clan")}</button>}
       </nav>
       {activeTab === "list" && <ClanDirectory language={language} request={request} membership={overview.membership} onRefresh={load} />}
       {activeTab === "manage" && overview.clan && <>
