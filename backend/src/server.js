@@ -417,7 +417,7 @@ async function createOrUpdateSteamUser(steamId64) {
   ]);
   const existingData = existingProfile?.data() || {};
   const profile = await getSteamProfile(steamId64);
-  const personaName = profile?.displayName || existingData.displayName ||
+  const personaName = profile?.displayName || (existingData.displayName && existingData.displayName !== "Steam Player" ? existingData.displayName : null) ||
     ("Игрок " + steamId64.slice(-4));
   const avatarUrl = profile?.avatarUrl || existingData.avatarUrl ||
     "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/avatars/00/0000000000000000000000000000000000000000_full.jpg";
@@ -426,7 +426,13 @@ async function createOrUpdateSteamUser(steamId64) {
   const isNewUser = !existingAuthUser;
   const authProfile = { displayName: personaName, photoURL: avatarUrl };
   if (existingAuthUser) await auth.updateUser(uid, authProfile);
-  else await auth.createUser({ uid, ...authProfile });
+  else {
+    try { await auth.createUser({ uid, ...authProfile }); }
+    catch (error) {
+      if (error?.code !== "auth/uid-already-exists") throw error;
+      await auth.updateUser(uid, authProfile);
+    }
+  }
 
   const now = new Date().toISOString();
   userDirectory.upsert({
@@ -926,8 +932,14 @@ app.get("/auth/steam/profile", async (req, res) => {
     const profileRef = db.collection("users").doc(uid);
     await ensurePublicId(db, FieldValue, uid).catch(() => {});
     await recordAccess(db, FieldValue, uid, clientIp(req)).catch(() => {});
-    let snapshot = await profileRef.get();
-    if (!snapshot.exists) return res.status(200).json(sessionFallbackProfile);
+    let snapshot = await profileRef.get().catch((error) => {
+      console.warn("Steam profile Firestore read unavailable:", error?.message || "unknown error");
+      return null;
+    });
+    if (!snapshot?.exists) {
+      userDirectory.upsert({ uid, steamId64, personaName: tokenPersonaName, displayName: tokenPersonaName, avatarUrl: tokenAvatar, role: CMS_OWNER_IDS.has(steamId64) ? "owner" : "user", lastSeenAt: new Date().toISOString() });
+      return res.status(200).json(sessionFallbackProfile);
+    }
     // Retry incomplete profiles after a cooldown; failed Steam requests must not
     // be recorded as successful syncs or trigger another request on every page load.
     const profileData = snapshot.data() || {};

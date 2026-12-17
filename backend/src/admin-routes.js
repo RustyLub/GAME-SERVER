@@ -328,7 +328,7 @@ export function registerAdminRoutes({
       do {
         const page = await auth.listUsers(1000, pageToken);
         for (const user of page.users) {
-          const match = /^steam_(\\d{17})$/.exec(user.uid);
+          const match = /^steam_(\d{17})$/.exec(user.uid);
           if (match) authPlayers.push({ steamId64: match[1], personaName: user.displayName || ("Игрок " + match[1].slice(-4)), count: 0, lastEventAt: user.metadata?.lastSignInTime || null });
         }
         pageToken = page.pageToken;
