@@ -2889,7 +2889,7 @@ registerAdminRoutes({
   getUserActivityPlayers: () => userActivityLog.getPlayers(),
   getUserActivityLogs: (steamId64, status) => userActivityLog.getLogs(steamId64, status),
   status: {
-    vipCheckout: isVipCheckoutEnabled(), vipPriceRub: Number.isInteger(VIP_PRICE_RUB) && VIP_PRICE_RUB > 0 ? VIP_PRICE_RUB : null, rcon: !!(RCON_HOST && RCON_PASSWORD), steamApiKey: !!STEAM_API_KEY,
+    vipCheckout: isVipCheckoutEnabled(), vipPriceRub: Number.isInteger(VIP_PRICE_RUB) && VIP_PRICE_RUB > 0 ? VIP_PRICE_RUB : null, discordBoostCheckout: Boolean(HOLDBOOST_API_KEY && isPlategaCheckoutEnabled()), rcon: !!(RCON_HOST && RCON_PASSWORD), steamApiKey: !!STEAM_API_KEY,
     statsIngest: !!RUST_STATS_INGEST_SECRET, discord: !!DISCORD_CLIENT_ID, owners: CMS_OWNER_IDS.size,
   },
 });
