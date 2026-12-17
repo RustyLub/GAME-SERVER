@@ -38,6 +38,7 @@ import { createSupabaseRustStatsAdapter } from "./supabase-rust-stats.js";
 import { createSupabaseRustStatsReadAdapter } from "./supabase-rust-stats-read.js";
 import { createSupabaseCommerceReadAdapter } from "./supabase-commerce-read.js";
 import { createSupabaseRateLimiter } from "./supabase-rate-limit.js";
+import { createSupabaseClansAdapter, registerClansRoutes } from "./supabase-clans.js";
 
 function requiredEnv(name) {
   const value = process.env[name]?.trim();
@@ -196,6 +197,9 @@ const supabasePayments = SUPABASE_URL && SUPABASE_SECRET_KEY
 const supabaseDiscordBoosts = SUPABASE_URL && SUPABASE_SECRET_KEY
   ? createSupabaseDiscordBoostsAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
   : null;
+const supabaseClans = SUPABASE_URL && SUPABASE_SECRET_KEY
+  ? createSupabaseClansAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
+  : null;
 const app = express();
 const privateAccess = createPrivateAccessTools({ db, FieldValue, Timestamp, secret: RATE_LIMIT_HASH_SECRET, authenticatedSteamUid, supabaseCommerceRead: supabaseAdminData, supabaseAuth });
 const STEAM_OPENID_ENDPOINT = "https://steamcommunity.com/openid/login";
@@ -229,6 +233,7 @@ app.use("/internal/rust-stats/event", express.json({ limit: "64kb", type: "appli
 app.use("/cms", express.json({ limit: "64kb", type: "application/json" }));
 app.use("/api/integrations/rust/f7-report", express.json({ limit: "16kb", type: "application/json" }));
 app.use("/api/server/reports", express.json({ limit: "16kb", type: "application/json" }));
+app.use("/clans", express.json({ limit: "1.5mb", type: "application/json" }));
 app.use(express.json({ limit: "2kb", type: "application/json" }));
 app.use(express.urlencoded({ extended: false, limit: "2kb", type: "application/x-www-form-urlencoded" }));
 app.use((req, res, next) => {
@@ -661,6 +666,8 @@ async function authenticatedSteamUid(req, allowFormToken = false) {
     throw new Error(error?.message === "banned" ? "banned" : "unauthorized");
   }
 }
+
+if (supabaseClans) registerClansRoutes({ app, adapter: supabaseClans, authenticatedSteamUid, requestFrontendOrigin });
 
 app.get("/me/activity-log", async (req, res) => {
   if (!requestFrontendOrigin(req)) return res.sendStatus(403);
