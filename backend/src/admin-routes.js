@@ -1883,8 +1883,8 @@ export function registerAdminRoutes({
     const parsedTimestamp = rawTimestamp == null ? null : new Date(
       typeof rawTimestamp === "number" ? (rawTimestamp < 10000000000 ? rawTimestamp * 1000 : rawTimestamp) : rawTimestamp
     );
-    if (supabaseCommerceRead) {
-      const report = await supabaseCommerceRead.createF7Report({
+    if (cmsRead) {
+      const report = await cmsRead.createF7Report({
         reporterName, reporterSteamId, targetName, targetSteamId, subject, message, reportType,
         sourceTimestamp: parsedTimestamp && !Number.isNaN(parsedTimestamp.getTime()) ? parsedTimestamp.toISOString() : null,
       });
@@ -2101,7 +2101,7 @@ export function registerAdminRoutes({
     if (!ensureRustSite(context, res)) return;
     const filter = String(req.query.status || "");
     if (filter && !validF7Statuses.has(filter)) return res.status(400).json({ error: "invalid_report_status" });
-    if (context.isSupabase) {
+    if (cmsRead || context.isSupabase) {
       if (!cmsRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
       const allReports = await cmsRead.listF7Reports({ limit: 300 });
       const reports = allReports.filter((row) => !filter || row.status === filter);
@@ -2125,7 +2125,7 @@ export function registerAdminRoutes({
     if (!/^[A-Za-z0-9_-]{10,40}$/.test(reportId)) return res.status(400).json({ error: "invalid_report_id" });
     const nextStatus = req.body?.status;
     if (!validF7Statuses.has(nextStatus)) return res.status(400).json({ error: "invalid_report_status" });
-    if (context.isSupabase) {
+    if (cmsRead || context.isSupabase) {
       if (!cmsRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
       const updated = await cmsRead.updateF7Report(reportId, nextStatus, context.uid);
       if (!updated) return res.status(404).json({ error: "report_not_found" });
