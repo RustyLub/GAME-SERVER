@@ -1242,7 +1242,106 @@ export function registerAdminRoutes({
 
   // --- Site-scoped pages and section builder ----------------------------
   const PAGE_SECTION_TYPES = new Set(["hero", "text", "cards", "table", "gallery", "html"]);
-  const pageCollection = (siteId) => db.collection("cmsSites").doc(siteId).collection("pages");
+  const pageCollection = (siteId) => {
+    if (!supabaseCommerceRead) return db.collection("cmsSites").doc(siteId).collection("pages");
+    const pageRef = (pageId) => ({
+      id: String(pageId),
+      get: async () => {
+        const data = await supabaseCommerceRead.getCmsPage(siteId, pageId);
+        return { id: String(pageId), exists: Boolean(data), data: () => data || {}, ref: pageRef(pageId) };
+      },
+      create: async (data) => {
+        const existing = await supabaseCommerceRead.getCmsPage(siteId, pageId);
+        if (existing) throw Object.assign(new Error("already exists"), { code: 6 });
+        const now = new Date().toISOString();
+        await supabaseCommerceRead.saveCmsPage(siteId, pageId, {
+          ...data,
+          createdAt: data.createdAt?.toDate?.()?.toISOString?.() || (typeof data.createdAt === "string" ? data.createdAt : now),
+          updatedAt: data.updatedAt?.toDate?.()?.toISOString?.() || (typeof data.updatedAt === "string" ? data.updatedAt : now),
+        }, { createOnly: true });
+      },
+      set: async (data, options = {}) => {
+        const current = options.merge ? await supabaseCommerceRead.getCmsPage(siteId, pageId) : null;
+        const now = new Date().toISOString();
+        await supabaseCommerceRead.saveCmsPage(siteId, pageId, {
+          ...(current || {}),
+          ...data,
+          createdAt: data.createdAt?.toDate?.()?.toISOString?.() || (typeof data.createdAt === "string" ? data.createdAt : current?.createdAt || now),
+          updatedAt: data.updatedAt?.toDate?.()?.toISOString?.() || (typeof data.updatedAt === "string" ? data.updatedAt : now),
+        });
+      },
+      update: async (updates) => {
+        const current = await supabaseCommerceRead.getCmsPage(siteId, pageId);
+        if (!current) throw Object.assign(new Error("document not found"), { code: 5 });
+        const now = new Date().toISOString();
+        await supabaseCommerceRead.saveCmsPage(siteId, pageId, {
+          ...current, ...updates,
+          createdAt: current.createdAt || now,
+          updatedAt: updates.updatedAt?.toDate?.()?.toISOString?.() || (typeof updates.updatedAt === "string" ? updates.updatedAt : now),
+        });
+      },
+      delete: async () => supabaseCommerceRead.deleteCmsPage(siteId, pageId),
+      collection: (name) => {
+        if (name !== "versions") throw new Error("unsupported_cms_page_subcollection");
+        const versionRef = (versionId) => ({
+          id: String(versionId),
+          get: async () => {
+            const data = await supabaseCommerceRead.getCmsPageVersion(siteId, pageId, versionId);
+            return { id: String(versionId), exists: Boolean(data), data: () => data || {}, ref: versionRef(versionId) };
+          },
+          delete: async () => supabaseCommerceRead.deleteCmsPageVersion(siteId, pageId, versionId),
+        });
+        const versionQuery = (sort = null, max = 100) => ({
+          orderBy: (field, direction = "asc") => versionQuery({ field, direction }, max),
+          limit: (value) => versionQuery(sort, value),
+          get: async () => {
+            let rows = await supabaseCommerceRead.listCmsPageVersions(siteId, pageId, { limit: max });
+            if (sort) rows = rows.slice().sort((a, b) => sort.direction === "desc"
+              ? String(b[sort.field] || "").localeCompare(String(a[sort.field] || ""))
+              : String(a[sort.field] || "").localeCompare(String(b[sort.field] || "")));
+            const docs = rows.map((data) => ({ id: data.id, exists: true, data: () => data, ref: versionRef(data.id) }));
+            return { docs, size: docs.length, empty: docs.length === 0 };
+          },
+        });
+        return {
+          add: async (data) => ({ id: await supabaseCommerceRead.createCmsPageVersion(siteId, pageId, data) }),
+          get: () => versionQuery().get(),
+          orderBy: (field, direction = "asc") => versionQuery({ field, direction }),
+          limit: (value) => versionQuery(null, value),
+          doc: versionRef,
+        };
+      },
+    });
+    const query = (filters = [], sort = null, max = 1000) => ({
+      where: (field, operator, value) => query([...filters, { field, operator, value }], sort, max),
+      orderBy: (field, direction = "asc") => query(filters, { field, direction }, max),
+      limit: (value) => query(filters, sort, value),
+      doc: pageRef,
+      get: async () => {
+        let rows = await supabaseCommerceRead.listCmsPages(siteId, { limit: 1000 });
+        rows = rows.filter((row) => filters.every(({ field, operator, value }) => {
+          if (operator === "==") return row[field] === value;
+          if (operator === "!=") return row[field] !== value;
+          if (operator === ">") return row[field] > value;
+          if (operator === "<") return row[field] < value;
+          return false;
+        }));
+        if (sort) rows.sort((a, b) => sort.direction === "desc"
+          ? (a[sort.field] > b[sort.field] ? -1 : a[sort.field] < b[sort.field] ? 1 : 0)
+          : (a[sort.field] < b[sort.field] ? -1 : a[sort.field] > b[sort.field] ? 1 : 0));
+        rows = rows.slice(0, Math.max(0, Number(max) || 0));
+        const docs = rows.map((data) => ({ id: data.id, exists: true, data: () => data, ref: pageRef(data.id) }));
+        return { docs, size: docs.length, empty: docs.length === 0 };
+      },
+      count: () => ({
+        get: async () => {
+          const snapshot = await query(filters, sort, 1000).get();
+          return { data: () => ({ count: snapshot.size }) };
+        },
+      }),
+    });
+    return query();
+  };
   const pageSlug = (value) => {
     if (value === "/") return "/";
     const slug = cleanText(String(value || ""), 96).toLowerCase()
