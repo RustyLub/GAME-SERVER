@@ -40,7 +40,6 @@ export default function ClansPage({ language = "ru" }: Props) {
   const [createdInvite, setCreatedInvite] = useState("");
   const [inviteToken, setInviteToken] = useState("");
   const [inviteHandled, setInviteHandled] = useState(false);
-  const [transferTarget, setTransferTarget] = useState("");
   const [editing, setEditing] = useState(false);
 
   const request = useCallback(async (path: string, init: RequestInit = {}) => {
