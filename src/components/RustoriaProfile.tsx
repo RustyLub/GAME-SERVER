@@ -20,25 +20,29 @@ type Props = {
   onLinkDiscord: () => void;
   onUnlinkDiscord: () => void;
   discordLinked: boolean;
+  clan?: { name: string; tag: string; role: string; logoUrl?: string | null } | null;
+  vipActive?: boolean;
+  vipPermanent?: boolean;
+  vipExpiresAt?: string | null;
   ordersPanel?: ReactNode;
   activityLogPanel?: ReactNode;
 };
 type Tab = "stats" | "wipes" | "clan" | "orders" | "logs";
 
 export default function RustoriaProfile({
-  user, apiBase, profile, language, onLogout, onLinkDiscord, onUnlinkDiscord, discordLinked, ordersPanel, activityLogPanel,
+  user, apiBase, profile, language, onLogout, onLinkDiscord, onUnlinkDiscord, discordLinked, clan, vipActive = false, vipPermanent = false, vipExpiresAt, ordersPanel, activityLogPanel,
 }: Props) {
   const en = language === "en";
   const t = (ru: string, english: string) => en ? english : ru;
   const [tab, setTab] = useState<Tab>("stats");
   const [copied, setCopied] = useState(false);
-    const steamId = profile.steamId || user.uid.replace(/^steam_/, "");
+    const publicId = profile.publicId || "";
   const displayName = profile.displayName || user.displayName || t("Игрок Rusty.Lub", "Rusty.Lub player");
   const avatarUrl = profile.avatarUrl || user.photoURL || "";
 
   const copyId = async () => {
     try {
-      await navigator.clipboard.writeText(steamId);
+      await navigator.clipboard.writeText(publicId);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
@@ -57,8 +61,8 @@ export default function RustoriaProfile({
             <div className="rustoria-eyebrow">{t("ПРОФИЛЬ ИГРОКА", "PLAYER PROFILE")}</div>
             <h1 className="rustoria-full-player-name" title={displayName}>{displayName}</h1>
             <div className="rustoria-user-id">
-              ID: {steamId || t("выдаётся…", "being issued…")}
-              <button type="button" onClick={copyId} aria-label={t("Скопировать Steam ID", "Copy Steam ID")}>▣</button>
+              ID Rusty.Lub: {publicId || t("выдаётся…", "being issued…")}
+              <button type="button" onClick={copyId} disabled={!publicId} aria-label={t("Скопировать ID игрока", "Copy player ID")}>▣</button>
               {copied && <span className="rustoria-copied">{t("Скопировано", "Copied")}</span>}
             </div>
             {discordLinked && profile.discordUsername && (
@@ -84,6 +88,20 @@ export default function RustoriaProfile({
             </a>
           </div>
         </div>
+      </section>
+
+      <section className="rustoria-status-strip" aria-label={t("Статус игрока", "Player status")}>
+        <div className="rustoria-status-item">
+          <small>VIP</small>
+          <strong className={vipActive ? "is-active" : ""}>{vipPermanent ? t("Навсегда", "Permanent") : vipActive ? t("Активен", "Active") : t("Не активен", "Inactive")}</strong>
+          {vipActive && !vipPermanent && vipExpiresAt && <span>{t("До", "Until")} {new Date(vipExpiresAt).toLocaleDateString(en ? "en-GB" : "ru-RU")}</span>}
+        </div>
+        <div className="rustoria-status-item">
+          <small>{t("КЛАН", "CLAN")}</small>
+          <strong>{clan ? "[" + clan.tag + "] " + clan.name : t("Без клана", "No clan")}</strong>
+          {clan && <span>{clan.role === "owner" ? t("Владелец", "Owner") : clan.role === "deputy" ? t("Заместитель", "Deputy") : t("Участник", "Member")}</span>}
+        </div>
+        {publicId && <a className="rustoria-public-profile-link" href={"/profile/" + encodeURIComponent(publicId)}>{t("Открыть публичный профиль", "Open public profile")} ↗</a>}
       </section>
 
       <nav className="rustoria-tabs" aria-label={t("Разделы профиля", "Profile tabs")}>
