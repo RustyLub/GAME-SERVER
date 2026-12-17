@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { User } from "firebase/auth";
+import type { User } from "../lib/auth";
 
 type AdminUserRow = {
   steamId64: string;
