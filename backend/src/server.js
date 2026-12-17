@@ -3174,7 +3174,7 @@ async function sendVipDiscordLog({ action, steamId64, displayName, duration, rea
       color: action === "VIP выдан" || action === "VIP куплен" ? 0xD4AF37 : action === "VIP снят" ? 0xC0392B : 0x7F8C8D,
       fields,
       footer: { text: "Rusty.Lub · VIP log" },
-      timestamp: occurredAt ? new Date(occurredAt).toISOString() : new Date().toISOString(),
+      timestamp: Number.isFinite(Date.parse(occurredAt || "")) ? new Date(occurredAt).toISOString() : new Date().toISOString(),
     }],
   });
 }
