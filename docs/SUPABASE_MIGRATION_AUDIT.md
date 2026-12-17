@@ -206,6 +206,19 @@ Planned bridge contract:
 
 No bridge runtime code or provider configuration has been changed yet. The bridge must be implemented and tested alongside a server-side Supabase identity adapter before changing the current Steam login route.
 
+
+## Steam OAuth bridge persistence layer (2026-12-17)
+
+A third additive migration is applied and committed as
+`supabase/migrations/20261217035558_steam_oauth_bridge.sql`.
+
+It adds three dedicated backend-only tables:
+- `steam_oauth_transactions`: binds Supabase OAuth state, callback URI, and S256 PKCE challenge to a one-time Steam OpenID transaction.
+- `steam_oauth_codes`: stores short-lived, single-use authorization codes bound to SteamID64, callback URI, and PKCE challenge.
+- `steam_oauth_access_tokens`: stores short-lived opaque bearer-token hashes used by the provider UserInfo endpoint.
+
+All three have RLS enabled, no privileges for browser roles, and service-role-only access. These tables are scaffolding only; no OAuth endpoints are enabled and no login flow has changed yet.
+
 ## Current change boundary
 
 Only the additive Supabase schema migration and this audit document have been changed. Runtime code, dependency manifests, lockfiles, Firebase configuration, Render settings, credentials, and production Firebase data remain untouched. Do not remove Firebase or switch production traffic until the remaining schema, Steam Auth bridge, data migration, API migration, and regression checks are complete.
