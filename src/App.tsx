@@ -214,7 +214,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
     {routePath === "/" && <WipeBanner lang={isEnglish ? "en" : "ru"} href={localize("/servers")} />}
     <header className="header">
       <a className="logo" href={localize("/")} aria-label="Rusty.Lub — home">
-        <img src="/brand/rustylub-logo.jpeg" width="1280" height="853" alt="" />
+        <img src={publicConfig?.server?.logoUrl || "/brand/rustylub-logo.jpeg"} width="1280" height="853" alt="" />
       </a>
       <nav id="primary-navigation" className={"main-nav " + (menuOpen ? "nav-open" : "")} aria-label={isEnglish ? "Main navigation" : "Основная навигация"}>
         {nav.map((entry) => "items" in entry
