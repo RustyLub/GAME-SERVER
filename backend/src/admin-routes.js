@@ -2696,7 +2696,7 @@ export function registerAdminRoutes({
   app.post("/cms/activity-points/season-reset", guard("admin", async (req, res, context) => {
     if (!context.siteId) return res.status(400).json({ error: "site_context_required" });
     if (req.supabaseIdentity) {
-      if (!supabaseRustStatsRead?.resetActivityPoints) return res.status(503).json({ error: "supabase_rust_stats_unavailable" });
+      if (!supabaseRustStatsSessionRead?.resetActivityPoints) return res.status(503).json({ error: "supabase_rust_stats_unavailable" });
       const result = await supabaseRustStatsSessionRead.resetActivityPoints({ actorUid: context.uid, siteId: context.siteId });
       return res.json({ ok: true, players: result.players });
     }
@@ -2723,7 +2723,7 @@ export function registerAdminRoutes({
     if (!Number.isSafeInteger(amount) || !amount || Math.abs(amount) > 1000000) return res.status(400).json({ error: "invalid_amount" });
     if (reason.length < 3) return res.status(400).json({ error: "reason_required" });
     if (req.supabaseIdentity) {
-      if (!supabaseRustStatsRead?.adjustActivityPoints) return res.status(503).json({ error: "supabase_rust_stats_unavailable" });
+      if (!supabaseRustStatsSessionRead?.adjustActivityPoints) return res.status(503).json({ error: "supabase_rust_stats_unavailable" });
       try {
         const result = await supabaseRustStatsSessionRead.adjustActivityPoints({
           steamId64: id, amount, reason, actorUid: context.uid, siteId: context.siteId || "rusty-lub-online",
