@@ -74,3 +74,34 @@ test("does not create private access log writes for routine GET requests", () =>
   assert.equal(registered, false);
   assert.equal(nextCount, 1);
 });
+
+test("writes private access and known IP history through Supabase", async () => {
+  const calls = [];
+  const supabaseCommerceRead = {
+    findCmsSiteByDomain: async () => ({ id: "rusty-lub-online" }),
+    getPrivateAccess: async () => null,
+    upsertPrivateAccess: async (siteId, id, data, options) => { calls.push({ type: "log", siteId, id, data, options }); return { id, ...data, hits: 1 }; },
+    getUserPrivateSecurity: async () => ({ knownIps: [] }),
+    saveUserPrivateSecurity: async (uid, data) => { calls.push({ type: "knownIps", uid, data }); },
+    isIpBlocked: async () => false,
+  };
+  const supabaseAuth = {
+    getAppUserProfile: async () => ({ steamId64: "76561199180387602", displayName: "Rusty Owner" }),
+  };
+  const tools = createPrivateAccessTools({
+    db: { collection: () => { throw new Error("Firestore must not be used"); } },
+    FieldValue: {}, Timestamp: {}, secret: "test-private-access-secret-0123456789abcdef",
+    authenticatedSteamUid: async () => "steam_76561199180387602",
+    supabaseCommerceRead, supabaseAuth,
+  });
+  const req = {
+    method: "GET", path: "/cms/me", originalUrl: "/cms/me", ip: "203.0.113.8",
+    headers: { "x-site-id": "rusty-lub-online", origin: "https://rusty-lub.online", "user-agent": "Mozilla/5.0 Firefox" },
+    supabaseIdentity: { id: "00000000-0000-4000-8000-000000000001" },
+  };
+  const result = await tools.record(req);
+  assert.equal(result.siteId, "rusty-lub-online");
+  assert.equal(calls.find((call) => call.type === "log").data.nickname, "Rusty Owner");
+  assert.equal(calls.find((call) => call.type === "log").options.incrementHits, true);
+  assert.equal(calls.find((call) => call.type === "knownIps").data.knownIps[0].ip, "203.0.113.8");
+});
