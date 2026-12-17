@@ -4,8 +4,8 @@ const CODE = /^[a-zA-Z0-9_-]+$/;
 const STEAM_ID = /^\d{17}$/;
 const RCON_COMMAND = /^[^\u0000\r\n;]*$/;
 
-const GENERAL_FIELDS = new Set(["name","title","description","reason","nickname","displayName","note","message","subject","reply","response","label","buttonText","eyebrow","text","search","q","query","comment","adminNote","publicReply","internalNote","reporterName","targetName","playerName","siteName"]);
-const MULTILINE_FIELDS = new Set(["description","reason","message","reply","response","text","adminNote","publicReply","internalNote","comment"]);
+const GENERAL_FIELDS = new Set(["name","title","description","reason","nickname","displayName","note","message","subject","reply","response","label","buttonText","eyebrow","text","search","q","query","comment","adminNote","publicReply","internalNote","reporterName","targetName","playerName","siteName","customDisplayName","firstName","lastName","username","keywords","ogTitle","ogDescription","maintenanceMessage","titleRu","titleEn","taglineRu","taglineEn","body","bodyRu","bodyEn","from","to","value"]);
+const MULTILINE_FIELDS = new Set(["description","reason","message","reply","response","text","adminNote","publicReply","internalNote","comment","maintenanceMessage","body","bodyRu","bodyEn","taglineRu","taglineEn","to"]);
 const CODE_FIELDS = new Set(["code","promoCode"]);
 const STEAM_FIELDS = new Set(["steamId","steamId64","steamID64","steam_id64"]);
 const URL_FIELDS = new Set(["url","image","buttonUrl","avatarUrl","ogImage","favicon","twitchUrl"]);
