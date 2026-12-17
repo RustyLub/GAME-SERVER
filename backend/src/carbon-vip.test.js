@@ -103,7 +103,7 @@ test("Carbon acknowledgement schema rejects malformed or unsupported jobs", () =
 test("Carbon bridge leases a paid grant, acknowledges it, syncs active records and expires it", async () => {
   let clock = 1_800_000_000_000;
   const steamId64 = "76561198000000000";
-  const expiry = clock + 10 * 24 * 60 * 60 * 1000;
+  const expiry = clock + 14 * 24 * 60 * 60 * 1000;
   const { db, FieldValue, Timestamp, store } = createMemoryFirestore({
     entitlements: {
       ["steam_" + steamId64]: {
