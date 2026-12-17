@@ -221,7 +221,7 @@ export function TermsPage() {
 }
 export function AccountPage() {
  return <section className="content-section page-section">
-  <PageTitle title={"Личный кабинет"} subtitle="Твой профиль Rusty.Lub, статистика и история игры." />
+  <PageTitle title={"Профиль игрока"} subtitle="Твой профиль Rusty.Lub, статистика и история игры." />
   <div className="page-account">
    <Suspense fallback={<div className="page-panel" role="status">Загрузка…</div>}><AccountPanel stats /></Suspense>
   </div>
