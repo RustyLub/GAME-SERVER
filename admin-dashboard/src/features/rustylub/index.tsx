@@ -211,7 +211,7 @@ export function VipPage() {
   const [profileLoading,setProfileLoading]=useState(false)
   const [revokeTarget,setRevokeTarget]=useState<VipUser|null>(null)
   const [revokeReason,setRevokeReason]=useState('')
-  const load=useCallback(async(next:string|null=null,append=false)=>{setError('');try{const params=new URLSearchParams();if(next)params.set('cursor',next);const data=await apiFetch<{users:VipUser[];nextCursor:string|null}>('/admin/users'+(params.size?'?'+params.toString():''));setRows(old=>append?[...old,...(data.users||[])]:data.users||[]);setCursor(data.nextCursor||null)}catch(e){setError(e instanceof ApiError&&e.status===403?'Доступ к VIP-разделу есть только у владельца.':e instanceof Error?e.message:'Ошибка загрузки')}},[])
+  const load=useCallback(async(next:string|null=null,append=false)=>{setError('');try{const params=new URLSearchParams();if(next)params.set('cursor',next);const query=params.toString();const data=await apiFetch<{users:VipUser[];nextCursor:string|null}>('/admin/users'+(query?'?'+query:''));setRows(old=>append?[...old,...(data.users||[])]:data.users||[]);setCursor(data.nextCursor||null)}catch(e){setError(e instanceof ApiError&&e.status===403?'Доступ к VIP-разделу есть только у владельца.':e instanceof Error?e.message:'Ошибка загрузки')}},[])
   useEffect(()=>{void load()},[load])
   async function openProfile(row:VipUser) {
     setProfileLoading(true);setError('')
