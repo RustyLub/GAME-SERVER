@@ -2426,6 +2426,10 @@ export function registerAdminRoutes({
     let host = String(req.hostname || "").toLowerCase().replace(/:\d+$/, "");
     if (host.startsWith("www.")) host = host.slice(4);
     if (host === "rusty-lub.ru") host = "rusty-lub.online";
+    if (supabaseCommerceRead) {
+      const match = await supabaseCommerceRead.findCmsSiteByDomain(host);
+      return match?.id || "";
+    }
     const match = await db.collection("cmsSites").where("domain", "==", host).where("status", "==", "active").limit(1).get();
     return match.empty ? "" : match.docs[0].id;
   }
@@ -2452,16 +2456,19 @@ export function registerAdminRoutes({
     try {
       if (siteId === DEFAULT_SITE.id) await ensurePrimaryPages(siteId);
       const [siteSnapshot, settingsSnapshot, contentSnapshot, pagesSnapshot, promosSnapshot, wipesSnapshot] = await Promise.all([
-        db.collection("cmsSites").doc(siteId).get(), settingsRef(siteId).get(),
-        db.collection(CONTENT_DOC[0]).doc(CONTENT_DOC[1]).get(),
+        supabaseCommerceRead ? supabaseCommerceRead.getCmsSite(siteId) : db.collection("cmsSites").doc(siteId).get(),
+        settingsRef(siteId).get(),
+        supabaseCommerceRead ? supabaseCommerceRead.getSiteContent() : db.collection(CONTENT_DOC[0]).doc(CONTENT_DOC[1]).get(),
         pageCollection(siteId).orderBy("order", "asc").get(),
-        db.collection("promoCodes").orderBy("createdAt", "desc").limit(200).get(),
+        supabaseCommerceRead ? supabaseCommerceRead.listPromoCodes(siteId, { limit: 200 }) : db.collection("promoCodes").orderBy("createdAt", "desc").limit(200).get(),
         wipeCollection.orderBy("startedAt", "desc").limit(100).get(),
       ]);
       const settings = cleanSettings(settingsSnapshot.data() || defaultSettings());
       const now = Date.now();
-      const activePromos = promosSnapshot.docs.map((doc) => ({ code: doc.id, type: doc.data().type, value: doc.data().value, expiresAt: iso(doc.data().expiresAt) }))
-        .filter((promo, index) => { const data = promosSnapshot.docs[index].data(); return (data.siteId || DEFAULT_SITE.id) === siteId && data.active !== false && (!data.expiresAt || (data.expiresAt.toMillis?.() || Date.parse(data.expiresAt)) > now) && (!Number(data.maxUses) || Number(data.usedCount || 0) < Number(data.maxUses)); });
+      const promoRows = Array.isArray(promosSnapshot) ? promosSnapshot : promosSnapshot.docs.map((doc) => ({ ...doc.data(), code: doc.id }));
+      const activePromos = promoRows
+        .filter((promo) => (promo.siteId || DEFAULT_SITE.id) === siteId && promo.active !== false && (!promo.expiresAt || Date.parse(promo.expiresAt) > now) && (!Number(promo.maxUses) || Number(promo.usedCount || 0) < Number(promo.maxUses)))
+        .map((promo) => ({ code: promo.code, type: promo.type, value: promo.value, expiresAt: iso(promo.expiresAt) }));
       const wipes = wipesSnapshot.docs.map((doc) => ({ wipeId: doc.id, kind: doc.data().kind || "map", label: doc.data().label || doc.id, startedAt: iso(doc.data().startedAt) }))
         .filter((wipe, index) => { const data = wipesSnapshot.docs[index].data(); return !data.siteId || data.siteId === siteId; });
       const pages = pagesSnapshot.docs.map(pageRow).filter((page) => page.status === "published").map((page) => ({
@@ -2470,8 +2477,9 @@ export function registerAdminRoutes({
           ...section, content: { ...section.content, image: safePublicUrl(section.content.image, true), buttonUrl: safePublicUrl(section.content.buttonUrl), items: (section.content.items || []).map((item) => ({ ...item, image: safePublicUrl(item.image, true) })), ...(section.type === "html" ? { html: sanitizePublicHtml(section.content.html || "") } : {}) },
         })),
       }));
-      const siteData = siteSnapshot.exists ? siteSnapshot.data() : DEFAULT_SITE;
-      const payload = { ...fallback, site: { id: siteId, domain: siteData.domain || DEFAULT_SITE.domain, name: siteData.name || DEFAULT_SITE.name }, settings: publicSettings(settings), seo: settings.seo, contacts: { email: settings.public.contactEmail, discord: settings.public.discordUrl, telegram: settings.public.telegramUrl }, server: settings.public, content: sanitizeSiteContent(contentSnapshot.data()), pages, wipes, activePromos };
+      const siteData = supabaseCommerceRead ? (siteSnapshot || DEFAULT_SITE) : (siteSnapshot.exists ? siteSnapshot.data() : DEFAULT_SITE);
+      const contentData = supabaseCommerceRead ? contentSnapshot : contentSnapshot.data();
+      const payload = { ...fallback, site: { id: siteId, domain: siteData.domain || DEFAULT_SITE.domain, name: siteData.name || DEFAULT_SITE.name }, settings: publicSettings(settings), seo: settings.seo, contacts: { email: settings.public.contactEmail, discord: settings.public.discordUrl, telegram: settings.public.telegramUrl }, server: settings.public, content: sanitizeSiteContent(contentData), pages, wipes, activePromos };
       publicConfigCache.set(siteId, { value: payload, at: Date.now() });
       return res.json(payload);
     } catch (error) {
@@ -2488,10 +2496,10 @@ export function registerAdminRoutes({
     res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
     const siteId = await resolvePublicSiteId(req);
     if (!siteId) return res.status(404).json({ error: "site_not_found" });
-    const site = await db.collection("cmsSites").doc(siteId).get();
-    if (!site.exists || site.data()?.status !== "active") return res.status(404).json({ error: "site_not_found" });
+    const site = supabaseCommerceRead ? await supabaseCommerceRead.getCmsSite(siteId) : await db.collection("cmsSites").doc(siteId).get().then((snapshot) => snapshot.exists ? snapshot.data() : null);
+    if (!site || site.status !== "active") return res.status(404).json({ error: "site_not_found" });
     const settings = cleanSettings((await settingsRef(siteId).get()).data() || defaultSettings());
-    return res.json({ site: { id: siteId, domain: site.data().domain }, settings: { seo: settings.seo, maintenanceMode: settings.maintenanceMode, maintenanceMessage: settings.maintenanceMessage } });
+    return res.json({ site: { id: siteId, domain: site.domain }, settings: { seo: settings.seo, maintenanceMode: settings.maintenanceMode, maintenanceMessage: settings.maintenanceMessage } });
   });
 
   // Public, read-only CMS delivery. Domain is resolved from the request Host.
@@ -2499,8 +2507,8 @@ export function registerAdminRoutes({
     res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
     const siteId = await resolvePublicSiteId(req);
     if (!siteId) return res.status(404).json({ error: "site_not_found" });
-    const site = await db.collection("cmsSites").doc(siteId).get();
-    if (!site.exists || site.data()?.status !== "active") return res.status(404).json({ error: "site_not_found" });
+    const site = supabaseCommerceRead ? await supabaseCommerceRead.getCmsSite(siteId) : await db.collection("cmsSites").doc(siteId).get().then((snapshot) => snapshot.exists ? snapshot.data() : null);
+    if (!site || site.status !== "active") return res.status(404).json({ error: "site_not_found" });
     await ensurePrimaryPages(siteId);
     const requestedSlug = decodeURIComponent(req.params.slug);
     const slug = requestedSlug === "home" ? "/" : pageSlug(requestedSlug);
