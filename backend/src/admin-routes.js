@@ -265,7 +265,7 @@ export function registerAdminRoutes({
     const since24h = Timestamp.fromMillis(nowMs - 86400_000);
     const since5m = Timestamp.fromMillis(nowMs - 5 * 60_000);
     const sinceHour = Timestamp.fromMillis(nowMs - 3600_000);
-    const siteId = context.siteId || contextSiteFilter(req.query.siteId) || DEFAULT_SITE.id;
+    const siteId = context.siteId || DEFAULT_SITE.id;
     const privileged = ["owner", "admin"].includes(context.role);
     await ensureDefaultSite();
     await ensurePrimaryPages(siteId);
@@ -1884,7 +1884,7 @@ export function registerAdminRoutes({
   }));
 
   app.get("/cms/audit", guard("admin", async (req, res, context) => {
-    const siteId = context.siteId || DEFAULT_SITE.id;
+    const siteId = context.siteId || contextSiteFilter(req.query.siteId) || DEFAULT_SITE.id;
     let query = db.collection("adminAudit").orderBy("at", "desc");
     if (req.query.action) query = query.where("action", "==", cleanText(req.query.action, 80));
     const snapshot = await query.limit(500).get();
