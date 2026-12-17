@@ -49,6 +49,11 @@ export function registerAdminRoutes({
       // document on every request or make owner access depend on Firestore quota.
       return { uid: "steam_" + steamId, steamId, role: "owner" };
     }
+    if (req.supabaseIdentity) {
+      const role = req.supabaseAppUser?.role;
+      if (role === "admin" || role === "moderator") return { uid, steamId, role };
+      throw new Error("forbidden");
+    }
     const authUser = typeof auth.getUser === "function" ? await auth.getUser(uid).catch(() => null) : null;
     if (authUser?.customClaims?.role === "admin") return { uid, steamId, role: "admin" };
     if (authUser?.customClaims?.role === "moderator") return { uid, steamId, role: "moderator" };
