@@ -1,4 +1,5 @@
 import { MAX_KEYS, SUM_KEYS } from "./stat-keys.js";
+import crypto from "node:crypto";
 
 const STAT_FIELDS = [...SUM_KEYS, ...MAX_KEYS];
 
@@ -139,7 +140,94 @@ export function createSupabaseRustStatsReadAdapter({ projectUrl, secretKey, fetc
     }));
   }
 
-  return { readPlayerStats, readPlayerRank, listWipes, getActivityPoints, listLeaderboard };
+  async function getPublicStatsConsent(steamId64) {
+    const rows = await request("public_stats_consents?select=enabled,payload&legacy_user_uid=eq." +
+      encodeURIComponent("steam_" + steamId64) + "&limit=1");
+    const payload = rows[0]?.payload && typeof rows[0].payload === "object" ? rows[0].payload : {};
+    return {
+      enabled: rows[0]?.enabled === true,
+      dataCategories: Array.isArray(payload.dataCategories) ? payload.dataCategories : [],
+      documentVersion: payload.documentVersion || null,
+      publicId: payload.publicId || null,
+    };
+  }
+
+  async function savePublicStatsConsent(consent, action) {
+    const legacyUid = "steam_" + consent.steamId64;
+    const now = new Date().toISOString();
+    const payload = {
+      userId: consent.userId || null,
+      steamId64: consent.steamId64,
+      dataCategories: consent.dataCategories,
+      documentVersion: consent.documentVersion,
+      documentHash: consent.documentHash,
+      conditions: consent.conditions,
+      publicId: consent.publicId,
+      ...(consent.enabled ? { grantedAt: now, revokedAt: null } : { revokedAt: now }),
+      updatedAt: now,
+      source: "account-public-stats-control",
+    };
+    await request("public_stats_consents?on_conflict=legacy_user_uid", {
+      method: "POST",
+      headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+      body: JSON.stringify({ legacy_user_uid: legacyUid, enabled: consent.enabled, payload, updated_at: now }),
+    });
+    await request("public_stats_consent_events", {
+      method: "POST",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({
+        id: crypto.randomUUID(),
+        legacy_user_uid: legacyUid,
+        payload: { action, steamId64: consent.steamId64, dataCategories: consent.dataCategories,
+          documentVersion: consent.documentVersion, documentHash: consent.documentHash,
+          conditions: consent.conditions, source: "account-public-stats-control" },
+      }),
+    });
+  }
+
+  async function getPublicPlayerStats({ scope = "current", wipeId = null, sort = "kills", limit = 50 } = {}) {
+    const metaRows = scope === "alltime" ? [] : await request("rust_stats_meta?select=payload&id=eq.current&limit=1");
+    const selectedWipeId = scope === "alltime" ? null : (wipeId || metaRows[0]?.payload?.currentWipeId || null);
+    const empty = { scope, wipeId: selectedWipeId, consentRequired: true, consentVersion: "public-stats-2026-12-15-v4", players: [] };
+    if (scope !== "alltime" && !selectedWipeId) return empty;
+    const consentRows = await request("public_stats_consents?select=legacy_user_uid,payload&enabled=eq.true&limit=10000");
+    const consentById = new Map();
+    for (const row of consentRows || []) {
+      const steamId64 = row.payload?.steamId64 ||
+        (/^steam_(7656119[0-9]{10})$/.exec(row.legacy_user_uid || "") || [])[1];
+      const categories = row.payload?.dataCategories;
+      if (steamId64 && Array.isArray(categories) && categories.length) consentById.set(steamId64, new Set(categories));
+    }
+    const ids = [...consentById.keys()];
+    if (!ids.length) return empty;
+    const table = scope === "alltime" ? "rust_stats_lifetime" : "rust_stats_players";
+    const query = table + "?select=steam_id64,display_name,stats" +
+      (scope === "alltime" ? "" : "&wipe_id=eq." + encodeURIComponent(selectedWipeId)) +
+      "&steam_id64=in.(" + ids.map((id) => encodeURIComponent(id)).join(",") + ")&limit=10000";
+    const rows = await request(query);
+    const players = (rows || []).flatMap((row) => {
+      const categories = consentById.get(row.steam_id64);
+      if (!categories) return [];
+      const data = row.stats && typeof row.stats === "object" ? row.stats : {};
+      const kills = Number(data.kills || 0);
+      const deaths = Number(data.deaths || 0);
+      const name = String(row.display_name || "").replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0,64);
+      return [{
+        ...(categories.has("steamProfileLink") ? { steamId64: row.steam_id64 } : {}),
+        displayName: categories.has("displayName") ? (name || "Unknown player") : "__anonymous__",
+        kills: categories.has("kills") ? kills : null,
+        deaths: categories.has("deaths") ? deaths : null,
+        kd: categories.has("kd") ? (deaths > 0 ? Number((kills / deaths).toFixed(2)) : kills) : null,
+        playtimeSeconds: categories.has("playtimeSeconds") ? Number(data.playtimeSeconds || 0) : null,
+        resourcesGathered: categories.has("resourcesGathered") ? Number(data.resourcesGathered || 0) : null,
+        pvpKills: categories.has("pvpKills") ? Number(data.pvpKills || 0) : null,
+      }];
+    });
+    players.sort((a,b) => Number(b[sort] || 0) - Number(a[sort] || 0) || a.displayName.localeCompare(b.displayName));
+    return { ...empty, players: players.slice(0, Math.max(1, Math.min(100, Number(limit) || 50))) };
+  }
+
+  return { readPlayerStats, readPlayerRank, listWipes, getActivityPoints, listLeaderboard, getPublicStatsConsent, savePublicStatsConsent, getPublicPlayerStats };
 }
 
 export const supabaseRustStatsReadInternals = { totals, iso };
