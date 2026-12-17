@@ -27,6 +27,15 @@ test("finalizes and releases a failed order through dedicated RPCs", async () =>
   assert.equal(await adapter.failVipOrder({ userId: "11111111-1111-4111-8111-111111111111", orderId: "o1" }), true);
   assert.match(calls[0].url, /rpc\/finalize_vip_order$/); assert.match(calls[1].url, /rpc\/fail_vip_order$/);
 });
+
+test("expires stale VIP orders through PostgreSQL and validates the affected count", async () => {
+  let call;
+  const adapter = makeAdapter(async (url, options) => { call = { url: String(url), options }; return json(2); });
+  assert.equal(await adapter.expireStaleVipOrders(100), 2);
+  assert.match(call.url, /rpc\/expire_stale_vip_orders$/);
+  assert.equal(JSON.parse(call.options.body).p_limit, 100);
+});
+
 test("loads verified order data and applies a payment event idempotently", async () => {
   const calls = [];
   const adapter = makeAdapter(async (url, options) => {

@@ -2466,11 +2466,15 @@ const carbonVipBridge = {
 };
 
 async function processVipQueueWorker() {
+  let processed = 0;
+  if (supabasePayments) {
+    try { processed += await supabasePayments.expireStaleVipOrders(100); }
+    catch (error) { console.error("Supabase VIP order expiry failed:", error?.message || "unknown error"); }
+  }
   const expired = await db.collection("entitlements").where("status", "==", "active")
     .where("expiresAt", "<=", Timestamp.now()).limit(100).get();
   const staleOrders = await db.collection("orders").where("status", "in", ["creating", "pending"])
     .where("expiresAt", "<=", Timestamp.now()).limit(100).get();
-  let processed = 0;
   for (const doc of expired.docs) {
     const expiryActionId = crypto.randomUUID();
     await db.runTransaction(async (transaction) => {

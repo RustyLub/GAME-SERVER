@@ -71,6 +71,13 @@ export function createSupabasePaymentsAdapter({ projectUrl, secretKey, fetchImpl
     return rpc("fail_vip_order", { p_user_id: userId, p_order_id: orderId, p_now: now().toISOString() });
   }
 
+  async function expireStaleVipOrders(limit = 100) {
+    const result = await rpc("expire_stale_vip_orders", { p_limit: Math.max(1, Math.min(500, Number(limit) || 100)), p_now: now().toISOString() });
+    const count = Number(result);
+    if (!Number.isInteger(count) || count < 0) throw new Error("invalid_expired_vip_order_count");
+    return count;
+  }
+
   async function getOrder(orderId) {
     const rows = await request("orders?" + new URLSearchParams({
       select: "id,user_id,status,product_type,amount,currency,provider,provider_transaction_id,provider_status,redirect_url,payment_method,expires_at,created_at,payload",
@@ -137,5 +144,5 @@ export function createSupabasePaymentsAdapter({ projectUrl, secretKey, fetchImpl
     return items[0] || null;
   }
 
-  return { getPromoCode, reserveVipOrder, finalizeVipOrder, failVipOrder, getOrder, applyVipPaymentEvent, listUserOrders, getVipEntitlement };
+  return { getPromoCode, reserveVipOrder, finalizeVipOrder, failVipOrder, expireStaleVipOrders, getOrder, applyVipPaymentEvent, listUserOrders, getVipEntitlement };
 }
