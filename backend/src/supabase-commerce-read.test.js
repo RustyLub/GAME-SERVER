@@ -244,3 +244,37 @@ test("creates, lists and updates F7 reports in Supabase", async () => {
   assert.equal(calls.some((call) => call.options.method === "POST" && new URL(call.url).pathname.endsWith("/rust_f7_reports")), true);
   assert.equal(calls.some((call) => call.options.method === "PATCH"), true);
 });
+
+test("stores private access logs, IP blocks and user IP history in Supabase", async () => {
+  const calls = [];
+  const adapter = makeAdapter(async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    const parsed = new URL(url);
+    if (options.method === "POST") return new Response(null, { status: 201 });
+    if (parsed.pathname.endsWith("/cms_private_access_logs")) return json([{
+      site_id: "rusty-lub-online", log_id: "log-1", hits: 3,
+      created_at: "2026-12-17T00:00:00Z", expires_at: "2027-01-16T00:00:00Z",
+      payload: { ip: "203.0.113.7", path: "/admin-v2", lastSeenAt: "2026-12-17T00:01:00Z" },
+    }]);
+    if (parsed.pathname.endsWith("/security_blocked_ips")) return json([{
+      ip_key: "203.0.113.7", payload: { active: true },
+    }]);
+    if (parsed.pathname.endsWith("/user_private_security")) return json([{
+      payload: { knownIps: [{ ip: "203.0.113.7", count: 2 }] },
+    }]);
+    return json([]);
+  });
+  const existing = await adapter.getPrivateAccess("rusty-lub-online", "log-1");
+  assert.equal(existing.hits, 3);
+  assert.equal(existing.path, "/admin-v2");
+  const saved = await adapter.upsertPrivateAccess("rusty-lub-online", "log-1", {
+    ip: "203.0.113.7", path: "/admin-v2", lastSeenAt: "2026-12-17T00:02:00Z",
+  });
+  assert.equal(saved.hits, 4);
+  assert.equal((await adapter.listPrivateAccess("rusty-lub-online"))[0].id, "log-1");
+  assert.equal(await adapter.isIpBlocked("203.0.113.7"), true);
+  await adapter.setIpBlocked("203.0.113.7", false, "steam_owner");
+  assert.deepEqual((await adapter.getUserPrivateSecurity("steam_76561198000000000")).knownIps, [{ ip: "203.0.113.7", count: 2 }]);
+  await adapter.saveUserPrivateSecurity("steam_76561198000000000", { knownIps: [] });
+  assert.equal(calls.filter((call) => call.options.method === "POST").length, 3);
+});
