@@ -253,16 +253,42 @@ export function createSupabaseAuthAdapter({
     const ids = users.map((row) => row.id).filter((id) => UUID_PATTERN.test(id));
     if (!ids.length) return [];
     const inFilter = "in.(" + ids.join(",") + ")";
-    const [accessRows, banRows] = await Promise.all([
+    const [accessRows, banRows, entitlementRows] = await Promise.all([
       request("user_access?" + new URLSearchParams({ select: "user_id,last_ip,last_ip_at,ip_history", user_id: inFilter }).toString()),
       request("bans?" + new URLSearchParams({ select: "user_id,status,reason,expires_at,created_at", user_id: inFilter }).toString()),
+      request("entitlements?" + new URLSearchParams({ select: "user_id,entitlement_type,status,expires_at,processing_until,payload,updated_at", user_id: inFilter, entitlement_type: "eq.vip", limit: "5000" }).toString()),
     ]);
     const accessById = new Map(accessRows.map((row) => [row.user_id, row]));
     const banById = new Map(banRows.map((row) => [row.user_id, row]));
+    const vipById = new Map();
+    const priority = { active: 5, grant_pending: 4, revoke_pending: 3, expired: 2, revoked: 1 };
     const nowMs = now().getTime();
+    for (const entitlement of entitlementRows) {
+      const payload = entitlement.payload && typeof entitlement.payload === "object" ? entitlement.payload : {};
+      const currentVip = vipById.get(entitlement.user_id);
+      const permanent = payload.permanent === true;
+      const expiry = permanent ? Number.MAX_SAFE_INTEGER : (Date.parse(entitlement.expires_at || "") || 0);
+      const currentExpiry = currentVip?.permanent ? Number.MAX_SAFE_INTEGER : (Date.parse(currentVip?.expiresAt || "") || 0);
+      const nextPriority = priority[entitlement.status] || 0;
+      if (!currentVip || nextPriority > currentVip.priority || (nextPriority === currentVip.priority && expiry > currentExpiry)) {
+        const updatedAtMs = Date.parse(entitlement.updated_at || "") || 0;
+        vipById.set(entitlement.user_id, {
+          status: entitlement.status || "unknown",
+          priority: nextPriority,
+          expiresAt: entitlement.expires_at || null,
+          permanent,
+          processingUntil: entitlement.processing_until ||
+            (entitlement.status === "grant_pending" && updatedAtMs
+              ? new Date(updatedAtMs + 60_000).toISOString() : null),
+          deliveryError: typeof payload.lastDeliveryError === "string" ? payload.lastDeliveryError : null,
+          active: entitlement.status === "active" && (permanent || Date.parse(entitlement.expires_at || "") > nowMs),
+        });
+      }
+    }
     return users.filter((row) => validSteamId64(row.steam_id64)).map((row) => {
       const access = accessById.get(row.id) || {};
       const ban = banById.get(row.id) || null;
+      const vip = vipById.get(row.id) || null;
       const banActive = ban?.status === "active" && (!ban.expires_at || Date.parse(ban.expires_at) > nowMs);
       return {
         uid: "steam_" + row.steam_id64,
@@ -279,6 +305,12 @@ export function createSupabaseAuthAdapter({
         updatedAt: row.updated_at || null,
         lastIp: access.last_ip || null,
         lastIpAt: access.last_ip_at || null,
+        vipStatus: vip?.status || null,
+        vipExpiresAt: vip?.expiresAt || null,
+        vipPermanent: vip?.permanent === true,
+        vipProcessingUntil: vip?.processingUntil || null,
+        vipDeliveryError: vip?.deliveryError || null,
+        vipActive: vip?.active === true,
         banned: banActive || Boolean(row.disabled_at),
         ban: banActive ? { reason: ban.reason || null, expiresAt: ban.expires_at || null, at: ban.created_at || null } : null,
       };
