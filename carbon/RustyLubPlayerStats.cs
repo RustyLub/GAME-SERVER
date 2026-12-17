@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Newtonsoft.Json;
 using Oxide.Core;
 using Oxide.Core.Libraries;
@@ -115,6 +116,7 @@ namespace Oxide.Plugins
             _flushTimer = timer.Every(FlushSeconds, FlushStats);
             _activityTimer = timer.Every(10f, TrackActivityTime);
             PrintWarning("RustyLubPlayerStats 2.0.0 loaded. Statistics flush interval: " + FlushSeconds + " seconds. Pending events: " + _queue.Count + ".");
+            PrepareNextWipePeriod();
             ProcessQueue();
         }
 
@@ -412,7 +414,7 @@ namespace Oxide.Plugins
             return item;
         }
 
-        private void EnqueueEvent(string type, Dictionary<string, object> values)
+        private void EnqueueEvent(string type, Dictionary<string, object> values, string eventId = null)
         {
             if (!IsConfigured())
             {
@@ -427,7 +429,7 @@ namespace Oxide.Plugins
             }
 
             Dictionary<string, object> item = new Dictionary<string, object>();
-            item["eventId"] = Guid.NewGuid().ToString("N");
+            item["eventId"] = string.IsNullOrWhiteSpace(eventId) ? Guid.NewGuid().ToString("N") : eventId;
             item["type"] = type;
             foreach (KeyValuePair<string, object> pair in values) item[pair.Key] = pair.Value;
 
@@ -964,11 +966,60 @@ namespace Oxide.Plugins
             _lastWipeStartUtc = now;
             _lootedContainers.Clear();
 
+            DateTime moscow = now.AddHours(3);
             Dictionary<string, object> values = new Dictionary<string, object>();
-            values["wipeId"] = now.ToString("yyyyMMddHHmmss");
+            values["wipeId"] = "wipe-" + moscow.ToString("yyyyMMdd");
             values["wipeKind"] = kind == "global" ? "global" : "map";
-            values["label"] = now.ToString("yyyy-MM-dd HH:mm") + " UTC";
+            values["label"] = moscow.ToString("yyyy-MM-dd HH:mm") + " MSK";
             EnqueueEvent("wipe_start", values);
+            PrepareNextWipePeriod();
+        }
+
+        private void PrepareNextWipePeriod()
+        {
+            DateTime nowMoscow = DateTime.UtcNow.AddHours(3);
+            DateTime monthStart = new DateTime(nowMoscow.Year, nowMoscow.Month, 1);
+            DateTime selectedStart = DateTime.MaxValue;
+            string selectedKind = null;
+
+            for (int offset = 0; offset < 3; offset++)
+            {
+                DateTime firstDay = monthStart.AddMonths(offset);
+                int daysToThursday = ((int)DayOfWeek.Thursday - (int)firstDay.DayOfWeek + 7) % 7;
+                DateTime globalDate = firstDay.AddDays(daysToThursday);
+                DateTime mapDate = globalDate.AddDays(14);
+
+                DateTime globalStart = globalDate.Date.AddHours(GetWipeHour(globalDate));
+                if (globalStart > nowMoscow && globalStart < selectedStart)
+                {
+                    selectedStart = globalStart;
+                    selectedKind = "global";
+                }
+
+                DateTime mapStart = mapDate.Date.AddHours(GetWipeHour(mapDate));
+                if (mapStart > nowMoscow && mapStart < selectedStart)
+                {
+                    selectedStart = mapStart;
+                    selectedKind = "map";
+                }
+            }
+
+            if (selectedKind == null) return;
+
+            string wipeId = "wipe-" + selectedStart.ToString("yyyyMMdd");
+            DateTime startsAtUtc = selectedStart.AddHours(-3);
+            Dictionary<string, object> values = new Dictionary<string, object>();
+            values["wipeId"] = wipeId;
+            values["wipeKind"] = selectedKind;
+            values["startsAt"] = startsAtUtc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+            values["label"] = selectedStart.ToString("yyyy-MM-dd HH:mm") + " MSK";
+            EnqueueEvent("wipe_prepare", values, "prepare-" + wipeId);
+        }
+
+        private int GetWipeHour(DateTime date)
+        {
+            if (date.Year == 2026 && date.Month == 12 && date.Day == 17) return 19;
+            return date.Month >= 4 && date.Month <= 10 ? 21 : 22;
         }
     }
 }
