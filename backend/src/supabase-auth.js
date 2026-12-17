@@ -245,7 +245,7 @@ export function createSupabaseAuthAdapter({
 
   async function listAdminUsers() {
     const users = await request("app_users?" + new URLSearchParams({
-      select: "id,steam_id64,public_id,display_name,avatar_url,role,created_at,updated_at,disabled_at",
+      select: "id,steam_id64,public_id,display_name,avatar_url,role,profile,created_at,updated_at,disabled_at",
       order: "created_at.desc",
       limit: "5000",
     }).toString());
@@ -274,7 +274,7 @@ export function createSupabaseAuthAdapter({
         role: owners.has(row.steam_id64) ? "owner" : (["admin", "moderator"].includes(row.role) ? row.role : "user"),
         roleStored: typeof row.role === "string" && row.role.length > 0,
         discord: null,
-        multiAccount: 0,
+        multiAccount: Math.max(0, (Number(row.profile?.registrationIpAccountCount) || 0) - 1),
         createdAt: row.created_at || null,
         updatedAt: row.updated_at || null,
         lastIp: access.last_ip || null,
@@ -334,7 +334,7 @@ export function createSupabaseAuthAdapter({
         displayName: row.display_name || ("Игрок " + steamId64.slice(-4)), avatarUrl: row.avatar_url || null,
         profileUrl: "https://steamcommunity.com/profiles/" + steamId64,
         role: owners.has(steamId64) ? "owner" : (["admin", "moderator"].includes(row.role) ? row.role : "user"),
-        discord: row.profile?.discordUsername || null, multiAccount: 0,
+        discord: row.profile?.discordUsername || null, multiAccount: Math.max(0, (Number(row.profile?.registrationIpAccountCount) || 0) - 1),
         createdAt: row.created_at || null, updatedAt: row.updated_at || null,
         lastIp: access.last_ip || null, lastIpAt: access.last_ip_at || null,
         banned: banActive || Boolean(row.disabled_at),

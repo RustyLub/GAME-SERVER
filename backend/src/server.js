@@ -619,7 +619,17 @@ async function authenticatedSteamUid(req, allowFormToken = false) {
       const appUser = await supabaseAuth.ensureAppUser(identity);
       if (await supabaseAuth.hasActiveBan(identity.id)) throw new Error("banned");
       if (appUser.isNewUser && IP_HASH_SECRET) {
-        void supabaseAuth.recordRegistrationIp(identity.id, req.ip).catch((error) =>
+        void supabaseAuth.recordRegistrationIp(identity.id, req.ip).then(({ accountCount }) => {
+          if (Number.isInteger(accountCount)) {
+            return sendRegistrationWebhook({
+              steamId64: identity.steamId64,
+              displayName: identity.displayName,
+              avatarUrl: identity.avatarUrl,
+              accountCount,
+            });
+          }
+          return null;
+        }).catch((error) =>
           console.error("Supabase registration IP correlation failed:", error?.message || "unknown error"));
       }
       req.supabaseIdentity = identity;

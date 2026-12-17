@@ -237,7 +237,7 @@ test("lists Supabase users with access and active-ban enrichment for admin views
     const parsed = new URL(String(url));
     if (parsed.pathname.endsWith("/app_users")) return jsonResponse([{
       id: userId, steam_id64: steamId64, public_id: "ABC123", display_name: "Rusty Player",
-      avatar_url: "https://cdn.example/avatar.png", role: "admin",
+      avatar_url: "https://cdn.example/avatar.png", role: "admin", profile: { registrationIpAccountCount: 3 },
       created_at: "2026-12-01T00:00:00.000Z", updated_at: "2026-12-02T00:00:00.000Z", disabled_at: null,
     }]);
     if (parsed.pathname.endsWith("/user_access")) return jsonResponse([{
@@ -254,6 +254,7 @@ test("lists Supabase users with access and active-ban enrichment for admin views
   assert.equal(row.lastIp, "203.0.113.7");
   assert.equal(row.banned, true);
   assert.equal(row.ban.reason, "Abuse");
+  assert.equal(row.multiAccount, 2);
   assert.equal(calls.length, 3);
 });
 
