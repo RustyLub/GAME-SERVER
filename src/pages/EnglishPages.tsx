@@ -170,7 +170,7 @@ export function TermsPageEn() {
 }
 export function AccountPageEn() {
  return <section className="content-section page-section">
-  {title("Player account","Your profile, statistics and Discord in one place.")}
+  {title("Player profile","Your profile, statistics and game history.")}
   <div className="page-account">
    <Suspense fallback={<div className="page-panel" role="status">Loading…</div>}><AccountPanel language="en" stats /></Suspense>
    <dl className="account-features">
