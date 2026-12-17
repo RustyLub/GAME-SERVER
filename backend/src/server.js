@@ -478,12 +478,12 @@ const LOCAL_BACKUP_DIR = process.env.RUSTYLUB_LOCAL_BACKUP_DIR?.trim() || "/tmp"
 const DISCORD_LINK_BACKUP = LOCAL_BACKUP_DIR + "/rustylub-discord-links.jsonl";
 const PUBLIC_STATS_BACKUP = LOCAL_BACKUP_DIR + "/rustylub-public-stats-consents.jsonl";
 function appendLocalBackup(path, value) {
-  try { appendFileSync(path, JSON.stringify(value) + "\\n", { encoding: "utf8", mode: 0o600 }); }
+  try { appendFileSync(path, JSON.stringify(value) + "\n", { encoding: "utf8", mode: 0o600 }); }
   catch (error) { console.warn("Local best-effort backup failed:", error?.message || "unknown error"); }
 }
 function loadLocalBackup(path, target, keyField) {
   try {
-    for (const line of readFileSync(path, "utf8").split("\\n")) {
+    for (const line of readFileSync(path, "utf8").split("\n")) {
       if (!line.trim()) continue;
       const item = JSON.parse(line);
       if (typeof item?.[keyField] === "string") target.set(item[keyField], item);
@@ -1414,7 +1414,7 @@ app.get("/auth/discord/callback", async (req, res) => {
     const stateData = discordAuthStatesMemory.get(state);
     discordAuthStatesMemory.delete(state);
     if (!stateData || stateData.expiresAt <= Date.now() ||
-        !/^steam_\\d{17}$/.test(stateData.uid || "") || !FRONTEND_ORIGINS.includes(stateData.frontendOrigin)) {
+        !/^steam_\d{17}$/.test(stateData.uid || "") || !FRONTEND_ORIGINS.includes(stateData.frontendOrigin)) {
       return fail("state_expired");
     }
     frontendOrigin = stateData.frontendOrigin;
