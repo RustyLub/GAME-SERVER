@@ -30,12 +30,10 @@ Create these under repository Settings → Secrets and variables → Actions:
 | Name | Value |
 |---|---|
 | SUPABASE_DB_URL | Direct PostgreSQL connection URI for the source project |
-| SUPABASE_URL | Source project URL |
 | SUPABASE_SECRET_KEY | Source Supabase secret/service-role key |
 | AGE_IDENTITY | Private age identity; keep a second offline copy |
 | FIREBASE_SERVICE_ACCOUNT_JSON | JSON contents of a service-account key with Firebase Auth and Firestore read access |
 | FIREBASE_HASH_CONFIG (only if Firebase users have password hashes) | JSON with algorithm, key, saltSeparator, rounds and memoryCost from Firebase Authentication password-hash settings (sensitive; only needed if exported users contain password hashes) |
-| AGE_RECIPIENT (variable) | Public age recipient corresponding to the private identity |
 
 Generate the key pair on a trusted computer with `age-keygen -o rustylub-backup.agekey`, then print its public recipient with `age-keygen -y rustylub-backup.agekey`. Keep the private identity offline and never commit it. Store its contents in AGE_IDENTITY; put only the public recipient in the `ageRecipient` field of `config/database-backup.json`.
 
