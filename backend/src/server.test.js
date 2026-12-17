@@ -16,16 +16,42 @@ process.env.RCON_PORT = "443";
 process.env.RCON_PROTOCOL = "wss";
 process.env.RCON_PASSWORD = "test-password";
 
-const { parseSteamCommunityXml, app, parseCookies, sha256, steamIdFromClaim, buildSteamOpenIdUrl, verifySteamAssertion, buildDiscordAuthorizeUrl, parseRustServerInfo, sendRconCommand, requestFrontendOrigin, loadPublicStatsConsents, buildActivityRewardPatch, canViewPlayerProfile } =
+const { parseSteamCommunityXml, app, parseCookies, sha256, steamIdFromClaim, buildSteamOpenIdUrl, verifySteamAssertion, buildDiscordAuthorizeUrl, parseRustServerInfo, sendRconCommand, requestFrontendOrigin, loadPublicStatsConsents, buildActivityRewardPatch, buildPublicProfilePayload } =
   await import("./server.js");
 
 
-test("private profiles are visible only to their owning Steam account", () => {
-  const profile = { profileVisibility: "private", steamId64: "76561198000000000" };
-  assert.equal(canViewPlayerProfile(profile, "steam_76561198000000000"), true);
-  assert.equal(canViewPlayerProfile(profile, "steam_76561198000000001"), false);
-  assert.equal(canViewPlayerProfile({ ...profile, profileVisibility: "public" }, "steam_76561198000000001"), true);
-  assert.equal(canViewPlayerProfile(null, "steam_76561198000000000"), false);
+test("private profiles expose only ID, name, avatar and clan", () => {
+  const profile = {
+    publicId: "RL-000001",
+    displayName: "Player",
+    avatarUrl: "https://example.com/avatar.png",
+    profileVisibility: "private",
+    discordUsername: "private-discord",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    vip: { active: true },
+  };
+  const payload = buildPublicProfilePayload(profile, { name: "Clan", tag: "CLN" });
+  assert.deepEqual(Object.keys(payload).sort(), ["avatarUrl", "clan", "displayName", "profileVisibility", "publicId"].sort());
+  assert.equal(payload.publicId, "RL-000001");
+  assert.equal(payload.displayName, "Player");
+  assert.equal(payload.avatarUrl, "https://example.com/avatar.png");
+  assert.equal(payload.clan.name, "Clan");
+});
+
+test("public profiles retain their public profile fields", () => {
+  const profile = {
+    publicId: "RL-000002",
+    displayName: "Player",
+    avatarUrl: "https://example.com/avatar.png",
+    profileVisibility: "public",
+    discordUsername: "player#0001",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    vip: { active: true },
+  };
+  const payload = buildPublicProfilePayload(profile, null);
+  assert.equal(payload.discordUsername, "player#0001");
+  assert.equal(payload.createdAt, profile.createdAt);
+  assert.deepEqual(payload.vip, profile.vip);
 });
 
 test("accepts a canonical SteamID64 claimed_id", () => {
