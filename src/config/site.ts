@@ -25,6 +25,7 @@ export type WipeKind = "global" | "map";
 // Published wipe time follows the seasonal schedule: 22:00 MSK in winter, 21:00 MSK in summer.
 // The summer period follows the European daylight-saving calendar.
 function getSeasonalWipeHour(date: Date) {
+  if (date.getUTCFullYear() === 2026 && date.getUTCMonth() === 11 && date.getUTCDate() === 17) return 19;
   const zoneName = new Intl.DateTimeFormat("en", { timeZone: "Europe/Berlin", timeZoneName: "short" }).formatToParts(date)
     .find((part) => part.type === "timeZoneName")?.value;
   return zoneName === "CEST" || zoneName === "GMT+2" ? 21 : 22;
