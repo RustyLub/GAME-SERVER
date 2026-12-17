@@ -31,6 +31,7 @@ import { createSupabaseSteamOAuthStorage, registerSteamOAuthBridge } from "./ste
 import { createSupabaseAuthAdapter, isSupabaseAccessToken } from "./supabase-auth.js";
 import { createSupabaseRustStatsAdapter } from "./supabase-rust-stats.js";
 import { createSupabaseRustStatsReadAdapter } from "./supabase-rust-stats-read.js";
+import { createSupabaseCommerceReadAdapter } from "./supabase-commerce-read.js";
 
 function requiredEnv(name) {
   const value = process.env[name]?.trim();
@@ -152,6 +153,9 @@ const supabaseRustStats = SUPABASE_URL && SUPABASE_SECRET_KEY && process.env.SUP
   : null;
 const supabaseRustStatsRead = SUPABASE_URL && SUPABASE_SECRET_KEY && process.env.SUPABASE_RUST_STATS_READ_ENABLED === "true"
   ? createSupabaseRustStatsReadAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
+  : null;
+const supabaseCommerceRead = SUPABASE_URL && SUPABASE_SECRET_KEY && process.env.SUPABASE_COMMERCE_READ_ENABLED === "true"
+  ? createSupabaseCommerceReadAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
   : null;
 const app = express();
 const privateAccess = createPrivateAccessTools({ db, FieldValue, Timestamp, secret: RATE_LIMIT_HASH_SECRET, authenticatedSteamUid });
@@ -2561,10 +2565,32 @@ app.get("/vip/config", async (_req, res) => res.status(200).json({
   durationDays: 10,
 }));
 
+app.get("/me/orders", async (req, res) => {
+  if (!requestFrontendOrigin(req)) return res.sendStatus(403);
+  try {
+    const uid = await authenticatedSteamUid(req);
+    if (req.supabaseIdentity && supabaseCommerceRead) {
+      const orders = await supabaseCommerceRead.listUserOrders(req.supabaseIdentity.id, { limit: 30 });
+      res.setHeader("Cache-Control", "private, no-store");
+      return res.status(200).json({ orders });
+    }
+    const snapshot = await db.collection("orders").where("userId", "==", uid).orderBy("createdAt", "desc").limit(30).get();
+    const orders = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+    res.setHeader("Cache-Control", "private, no-store");
+    return res.status(200).json({ orders });
+  } catch (error) {
+    return res.status(error?.message === "unauthorized" ? 401 : 503).json({ error: "orders_unavailable" });
+  }
+});
+
 app.get("/vip/me", async (req, res) => {
   if (!requestFrontendOrigin(req)) return res.sendStatus(403);
   try {
     const uid = await authenticatedSteamUid(req);
+    if (req.supabaseIdentity && supabaseCommerceRead) {
+      const entitlement = await supabaseCommerceRead.getVipEntitlement(req.supabaseIdentity.id, req.supabaseIdentity.steamId64);
+      return res.status(200).json({ entitlement });
+    }
     const snapshot = await db.collection("entitlements").where("userId", "==", uid).limit(20).get();
     const items = snapshot.docs.map((doc) => {
       const data = doc.data();
