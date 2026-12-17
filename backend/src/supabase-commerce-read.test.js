@@ -278,3 +278,22 @@ test("stores private access logs, IP blocks and user IP history in Supabase", as
   await adapter.saveUserPrivateSecurity("steam_76561198000000000", { knownIps: [] });
   assert.equal(calls.filter((call) => call.options.method === "POST").length, 3);
 });
+
+test("purges expired private access logs in Supabase by site", async () => {
+  const calls = [];
+  const adapter = makeAdapter(async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    if (options.method === "DELETE") return new Response(null, { status: 204 });
+    return json([
+      { site_id: "rusty-lub-online", log_id: "old-a" },
+      { site_id: "rusty-lub-online", log_id: "old-b" },
+      { site_id: "other-site", log_id: "old-c" },
+    ]);
+  });
+  const count = await adapter.purgeExpiredPrivateAccess({ cutoff: "2026-11-17T00:00:00.000Z", limit: 400 });
+  assert.equal(count, 3);
+  const deletes = calls.filter((call) => call.options.method === "DELETE");
+  assert.equal(deletes.length, 2);
+  assert.match(deletes[0].url, /site_id=eq.rusty-lub-online/);
+  assert.match(deletes[0].url, /log_id=in/);
+});
