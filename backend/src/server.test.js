@@ -16,8 +16,17 @@ process.env.RCON_PORT = "443";
 process.env.RCON_PROTOCOL = "wss";
 process.env.RCON_PASSWORD = "test-password";
 
-const { parseSteamCommunityXml, app, parseCookies, sha256, steamIdFromClaim, buildSteamOpenIdUrl, verifySteamAssertion, buildDiscordAuthorizeUrl, parseRustServerInfo, sendRconCommand, requestFrontendOrigin, loadPublicStatsConsents, buildActivityRewardPatch } =
+const { parseSteamCommunityXml, app, parseCookies, sha256, steamIdFromClaim, buildSteamOpenIdUrl, verifySteamAssertion, buildDiscordAuthorizeUrl, parseRustServerInfo, sendRconCommand, requestFrontendOrigin, loadPublicStatsConsents, buildActivityRewardPatch, canViewPlayerProfile } =
   await import("./server.js");
+
+
+test("private profiles are visible only to their owning Steam account", () => {
+  const profile = { profileVisibility: "private", steamId64: "76561198000000000" };
+  assert.equal(canViewPlayerProfile(profile, "steam_76561198000000000"), true);
+  assert.equal(canViewPlayerProfile(profile, "steam_76561198000000001"), false);
+  assert.equal(canViewPlayerProfile({ ...profile, profileVisibility: "public" }, "steam_76561198000000001"), true);
+  assert.equal(canViewPlayerProfile(null, "steam_76561198000000000"), false);
+});
 
 test("accepts a canonical SteamID64 claimed_id", () => {
   assert.equal(
