@@ -14,6 +14,6 @@ regexes = ['''^sb_publishable_[A-Za-z0-9_-]+$''']
 description = "Synthetic Discord snowflake in a historical unit-test fixture; it is not an application credential."
 condition = "AND"
 commits = ["f615f0c4a811a18499f0a8e2b8615539d33ecd28"]
-paths = ['''^backend/src/supabase-auth\\.test\\.js$''']
+paths = ['''^backend/src/supabase-auth\.test\.js$''']
 regexTarget = "secret"
 regexes = ['''^123456789012345678$''']
