@@ -3168,7 +3168,7 @@ app.post("/internal/vip/reconcile", async (req, res) => {
 });
 
 registerAdminRoutes({
-  app, db, auth, supabaseAuth, supabaseUserActivityLog, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
+  app, db, auth, supabaseAuth, supabaseCommerceRead, supabaseUserActivityLog, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
   ownerIds: CMS_OWNER_IDS, setBlockedIpCache: privateAccess.setBlockedIpCache, listRecentAccess: privateAccess.listRecent, onBanChanged: forgetBanCache, sendRconCommand, sendWebRconCommand, webRconEventStream, f7ServerToken: RUST_F7_SERVER_TOKEN,
   muteCommandTemplate: RCON_MUTE_COMMAND_TEMPLATE, unmuteCommandTemplate: RCON_UNMUTE_COMMAND_TEMPLATE,
   ensurePublicId: (uid) => ensurePublicId(db, FieldValue, uid),
