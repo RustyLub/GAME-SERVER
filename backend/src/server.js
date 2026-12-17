@@ -1484,9 +1484,53 @@ app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
   const reason = typeof req.body?.reason === "string" ? req.body.reason.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 300) : "";
   if (!duration) return res.status(400).json({ error: "invalid_duration" });
   if (reason.length < 3) return res.status(400).json({ error: "reason_required" });
-  if (CARBON_SYNC_SECRET.length < 32 || !await carbonVipBridge.isOnline()) return res.status(503).json({ error: "carbon_bridge_offline" });
+  const isSupabaseSession = Boolean(req.supabaseIdentity);
+  if (isSupabaseSession && (!supabasePayments || !supabaseCarbonVipBridge)) {
+    return res.status(503).json({ error: "admin_vip_grant_unavailable" });
+  }
+  try {
+    const carbonOnline = isSupabaseSession
+      ? await supabaseCarbonVipBridge.isOnline()
+      : await carbonVipBridge.isOnline();
+    if (CARBON_SYNC_SECRET.length < 32 || !carbonOnline) {
+      return res.status(503).json({ error: "carbon_bridge_offline" });
+    }
+  } catch {
+    return res.status(503).json({ error: "carbon_bridge_offline" });
+  }
 
   try {
+    if (req.supabaseIdentity) {
+      const grantId = crypto.randomUUID();
+      const grant = await supabasePayments.adminGrantVip({
+        steamId64, actorUid: adminUid, grantId, duration, reason, durationMs: VIP_DURATION_MS,
+      });
+      if (grant.error === "user_not_found") return res.status(404).json({ error: "user_not_found" });
+      if (grant.error) {
+        const status = ["vip_suspended", "vip_already_permanent", "vip_grant_pending"].includes(grant.error) ? 409 : 503;
+        return res.status(status).json({ error: grant.error });
+      }
+      vipPersonaName = grant.displayName || "Rusty.Lub Player";
+      try {
+        await sendVipDiscordLog({
+          action: "VIP поставлен в очередь", steamId64, displayName: vipPersonaName,
+          duration: grant.permanent ? "Навсегда" : "10 дней", reason,
+          occurredAt: new Date().toLocaleString("ru-RU", { timeZone: "Europe/Moscow" }),
+        });
+      } catch (discordError) {
+        console.error("[VIP-DISCORD] Could not publish VIP queued event:", discordError?.message || "unknown error");
+      }
+      recordUserEvent({
+        steamId64, personaName: vipPersonaName, status: "success", action: "vip_grant",
+        message: grant.permanent ? "Выдан постоянный VIP." : "Выдача VIP поставлена в очередь.",
+        details: { duration, expiresAt: grant.expiresAt, reason },
+      });
+      return res.status(202).json({
+        ok: true, steamId64, status: "grant_pending", duration,
+        permanent: grant.permanent, expiresAt: grant.expiresAt,
+      });
+    }
+
     const uid = "steam_" + steamId64;
     const profileSnapshot = await db.collection("users").doc(uid).get();
     if (!profileSnapshot.exists) return res.status(404).json({ error: "user_not_found" });
