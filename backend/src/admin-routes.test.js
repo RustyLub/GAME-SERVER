@@ -143,6 +143,20 @@ test("access: anonymous 401, player 403, admin and owner allowed", async () => {
   } finally { await t.close(); }
 });
 
+test("primary site is first in the site registry and public config contains the seeded site data", async () => {
+  const t = await setup();
+  try {
+    const sites = await t.call(OWNER, "GET", "/cms/sites");
+    assert.equal(sites.body.sites[0].id, "rusty-lub-online");
+    const config = await fetch(t.base + "/public/site-config?siteId=rusty-lub-online").then((response) => response.json());
+    assert.equal(config.site.domain, "rusty-lub.online");
+    assert.equal(config.server.serverAddress, "202.36.95.233:26536");
+    assert.equal(config.contacts.email, "rusty.lub-slq@inbox.ru");
+    assert.equal(config.pages.some((page) => page.slug === "/" && page.sections.length >= 4), true);
+    assert.equal("webhooks" in config.settings, false);
+  } finally { await t.close(); }
+});
+
 test("first overview request provisions the default site pages and counts them immediately", async () => {
   const t = await setup();
   try {
