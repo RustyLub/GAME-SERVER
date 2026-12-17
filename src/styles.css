@@ -2240,28 +2240,16 @@ body.is-text-editing main :hover { outline: 1px dashed #c6402e; outline-offset: 
 .discord-invite-confirm input { flex: 0 0 auto; margin-top: 3px; accent-color: #c6402e; }
 
 
-/* Compact player identity and public profile cards. */
+/* Player account identity and public profile link. */
 .rustoria-status-strip { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) auto; align-items:center; gap:14px; margin:14px 0 22px; padding:14px 17px; border:1px solid var(--line); border-radius:7px; background:var(--slab); }
 .rustoria-status-item { display:grid; gap:2px; min-width:0; }
-.rustoria-status-item small,.public-player-status small { color:var(--muted); font-size:10px; font-weight:800; letter-spacing:.13em; }
-.rustoria-status-item strong,.public-player-status strong { color:var(--silver); font-size:15px; overflow-wrap:anywhere; }
-.rustoria-status-item strong.is-active,.public-player-status strong.is-active { color:#a7c58c; }
-.rustoria-status-item span,.public-player-status span { color:var(--muted); font-size:12px; }
+.rustoria-status-item small { color:var(--muted); font-size:10px; font-weight:800; letter-spacing:.13em; }
+.rustoria-status-item strong { color:var(--silver); font-size:15px; overflow-wrap:anywhere; }
+.rustoria-status-item strong.is-active { color:#a7c58c; }
+.rustoria-status-item span { color:var(--muted); font-size:12px; }
 .rustoria-public-profile-link { color:var(--red-bright); font-size:13px; font-weight:800; text-decoration:none; }
 .rustoria-public-profile-link:hover { text-decoration:underline; text-underline-offset:3px; }
-.public-player-page { min-height:48vh; display:grid; place-items:start center; }
-.public-player-card { width:min(100%,720px); padding:clamp(22px,4vw,36px); border:1px solid var(--line); border-radius:9px; background:var(--slab); }
-.public-player-eyebrow { color:var(--muted); font-size:10px; font-weight:800; letter-spacing:.16em; }
-.public-player-main { display:flex; align-items:center; gap:18px; margin:20px 0 24px; }
-.public-player-main img,.public-player-avatar-fallback { width:84px; height:84px; flex:0 0 84px; border:1px solid var(--line); border-radius:8px; object-fit:cover; }
-.public-player-avatar-fallback { display:grid; place-items:center; background:#0c0b0a; color:var(--red-bright); font:800 32px var(--display); }
-.public-player-main h1 { margin:0 0 5px; font-size:clamp(27px,5vw,38px); overflow-wrap:anywhere; }
-.public-player-main span { color:var(--muted); font-size:13px; letter-spacing:.06em; }
-.public-player-status { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; padding:16px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
-.public-player-status>div { display:grid; gap:4px; min-width:0; }
-.public-player-registered { color:var(--muted); font-size:13px; }
-.public-player-home-link { display:inline-block; margin-top:8px; color:var(--red-bright); font-weight:800; }
-@media (max-width:620px) { .rustoria-status-strip { grid-template-columns:repeat(2,minmax(0,1fr)); } .rustoria-public-profile-link { grid-column:1/-1; } .public-player-main img,.public-player-avatar-fallback { width:68px; height:68px; flex-basis:68px; } }
+@media (max-width:620px) { .rustoria-status-strip { grid-template-columns:repeat(2,minmax(0,1fr)); } .rustoria-public-profile-link { grid-column:1/-1; } }
 
 
 /* Store catalog: full-width service rows with dedicated detail pages. */
