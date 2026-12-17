@@ -1335,7 +1335,7 @@ app.post("/admin/orders/test-vip", async (req, res) => {
       try {
         await sendVipDiscordLog({
           action: "VIP поставлен в очередь", steamId64, displayName: vipPersonaName,
-          duration: grant.permanent ? "Навсегда" : "10 дней", reason,
+          duration: grant.permanent ? "Навсегда" : `${getVipDurationDays()} дней`, reason,
           occurredAt: new Date().toLocaleString("ru-RU", { timeZone: "Europe/Moscow" }),
         });
       } catch (discordError) {
@@ -3522,7 +3522,7 @@ app.post("/payments/platega/callback", async (req, res) => {
               verified.status === "CHARGEBACKED" ? "VIP отменён по chargeback" :
               fullyRefunded ? "VIP возвращён" : "Частичный возврат VIP",
             steamId64: supabaseOrder.steamId64, displayName: supabaseOrder.displayName,
-            duration: "10 дней", reason: "Изменение статуса платежа", amount: verified.refundedAmount,
+            duration: `${getVipDurationDaysForOrder(supabaseOrder)} дней`, reason: "Изменение статуса платежа", amount: verified.refundedAmount,
             orderId: supabaseOrder.id, paymentMethod: supabaseOrder.paymentMethod || "Platega",
           });
         } catch (discordError) {
