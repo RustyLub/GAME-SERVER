@@ -1,8 +1,2 @@
-fade5b5a528c0c452485b469a9da3080d92212f3:backend/src/carbon-vip.test.js:generic-api-key:88
-087608f5789c2ebbc3373425af4acc95c613712f:scripts/check-public-config.mjs:gcp-api-key:12
-deea2571f4ffafcb7ed33b02af9b79c6d41f801b:.env.example:gcp-api-key:3
-790fab420a123b5c476f16858b6de1b8177bbac2:src/lib/firebase.ts:gcp-api-key:9
-4f262c3296db279817154833ca278caa725f0fc9:src/lib/firebase.ts:gcp-api-key:8
-e5136072a53d135f18a70be2986fcfc4551b0041:admin-dashboard/src/lib/firebase.ts:gcp-api-key:5
-4be42df3ebc1690a8f3f305abfd6256341face49:backend/src/supabase-auth.test.js:discord-client-id:307
-4be42df3ebc1690a8f3f305abfd6256341face49:backend/src/supabase-auth.test.js:discord-client-id:322
+10c608d52a22a9345386c4bfc4bbee3e1fcb4392:backend/src/supabase-carbon-vip.test.js:generic-api-key:8
+10c608d52a22a9345386c4bfc4bbee3e1fcb4392:backend/src/supabase-carbon-vip.test.js:generic-api-key:21
