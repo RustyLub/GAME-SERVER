@@ -149,6 +149,26 @@ A separate custom OIDC issuer that supplies JWTs directly to Supabase Data API i
 9. Run regression tests for Steam login, profile, roles, bans, payments, VIP, promos, stats, points, user/admin logs, CMS, private access, Discord links, F7 reports, and server integrations.
 10. Remove Firebase dependencies and production Firebase resources only after an independently verified cutover and explicit approval.
 
+## Implemented additive foundation (2026-12-17)
+
+The first non-destructive schema foundation is now committed at
+`supabase/migrations/20261217000100_initial_migration_foundation.sql`
+and applied to Supabase project `xmpgtaolfikithgkttye`.
+
+Created backend-only tables:
+- `app_users` (linked to `auth.users`, with legacy Firebase UID and Steam identity mapping)
+- `user_access`, `bans`
+- `orders`, `checkout_locks`, `payment_idempotency`
+- `entitlements`
+- `activity_points_history`
+- `rust_stats_wipes`, `rust_stats_players`
+
+All ten tables have RLS enabled. Browser roles `anon` and `authenticated` have no table privileges; `service_role` has the server-side privileges required for the next implementation stage. The schema currently contains no migrated production rows. Supabase table inspection confirmed the columns, primary keys, foreign keys, unique constraints, indexes, and RLS flags. The migration history contains `initial_migration_foundation`.
+
+This is only the first schema layer, not a Firebase replacement or cutover. It does not yet include all audited collections (CMS, Discord, payment events, promo codes, consent, rate limits, audit/security logs, F7 reports, nested CMS pages/versions, and other operational state). The website, admin dashboard, backend authentication, and Carbon integrations still use the existing Firebase-backed production flow. No Firebase data has been deleted or modified.
+
+The Supabase security check still reports the pre-existing `public.rls_auto_enable()` SECURITY DEFINER function as executable by `anon` and `authenticated`. This function was not created or modified by this migration and was deliberately left untouched.
+
 ## Current change boundary
 
-No runtime code, dependency manifests, lockfiles, Firebase configuration, Render settings, Supabase settings, credentials, or production data have been changed by this audit. This document is a discovery artifact only.
+Only the additive Supabase schema migration and this audit document have been changed. Runtime code, dependency manifests, lockfiles, Firebase configuration, Render settings, credentials, and production Firebase data remain untouched. Do not remove Firebase or switch production traffic until the remaining schema, Steam Auth bridge, data migration, API migration, and regression checks are complete.
