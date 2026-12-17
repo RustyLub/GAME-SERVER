@@ -121,13 +121,10 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
 
   const total = amount * (config?.price || 36);
   return <section className="server-card store-product-card discord-boost-product">
-    <div className="store-product-heading">
-      <h2>Discord Boosts</h2>
-      <span className="store-product-period">{t("1 месяц", "1 month")}</span>
-    </div>
-    <p className="vip-shop-price">{2 * (config?.price ?? 36)} ₽ <small>{t("за 2 буста", "for 2 boosts")}</small></p>
+    <div className="store-product-heading"><div><span className="store-product-eyebrow">RUSTY.LUB · COMMUNITY</span><h2>Discord Boosts</h2></div><span className="store-product-period">{t("1 месяц", "1 month")}</span></div>
+    <p className="vip-shop-price"><span>{2 * (config?.price ?? 36)}<small> ₽</small></span> <small>{t("за 2 буста", "for 2 boosts")}</small></p>
     <p className="store-checkout-copy">{config?.price ?? 36} ₽ {t("за один буст", "per boost")}</p>
-    <p>{t("Бусты для Discord-сервера. Выдача начинается после подтверждения оплаты.", "Boosts for your Discord server. Fulfilment starts after payment is confirmed.")}</p>
+    <p className="store-product-description">{t("Поддержи Discord-сообщество бустами на один месяц. Выбери количество и укажи ссылку-приглашение — стоимость рассчитается автоматически. Выдача начинается после подтверждения оплаты.", "Support a Discord community with one month of boosts. Choose the amount and add an invite link — the total updates automatically. Fulfilment starts after payment is confirmed.")}</p>
     <label className="discord-boost-field">
       <span>{t("Количество бустов", "Number of boosts")}</span>
       <select value={amount} onChange={(event) => setAmount(Number(event.target.value))} disabled={busy}>
