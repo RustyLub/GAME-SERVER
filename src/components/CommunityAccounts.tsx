@@ -27,7 +27,7 @@ export default function CommunityAccounts({ language = "ru" }: { language?: "ru"
     return onAuthStateChanged(auth, (current) => {
       setUser(current);
       setChecking(false);
-    }, () => setChecking(false));
+    });
   }, []);
 
   useEffect(() => {
