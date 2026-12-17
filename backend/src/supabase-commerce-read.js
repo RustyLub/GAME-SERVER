@@ -70,6 +70,28 @@ export function createSupabaseCommerceReadAdapter({ projectUrl, secretKey, fetch
     });
   }
 
+  async function getSiteContent() {
+    const rows = await request("site_content?" + new URLSearchParams({
+      select: "id,updated_at,payload",
+      id: "eq.main",
+      limit: "1",
+    }).toString());
+    const row = rows?.[0];
+    return row && row.payload && typeof row.payload === "object"
+      ? { ...row.payload, updatedAt: iso(row.updated_at) }
+      : null;
+  }
+
+  async function saveSiteContent(content) {
+    const updatedAt = new Date().toISOString();
+    await request("site_content?on_conflict=id", {
+      method: "POST",
+      headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+      body: JSON.stringify({ id: "main", updated_at: updatedAt, payload: content }),
+    });
+    return { ...content, updatedAt };
+  }
+
   async function getPromoCode(code) {
     const normalized = String(code || "").trim().toUpperCase();
     if (!/^[A-Z0-9_-]{3,32}$/.test(normalized)) return null;
@@ -249,7 +271,7 @@ export function createSupabaseCommerceReadAdapter({ projectUrl, secretKey, fetch
     }).filter((row) => !siteId || (row.siteId || "rusty-lub-online") === siteId);
   }
 
-  return { listUserOrders, getVipEntitlement, getPromoCode, listPromoCodes, savePromoCode, deletePromoCode, recordAdminAudit, listAdminAudit, recordPunishment, listPunishments };
+  return { listUserOrders, getVipEntitlement, getSiteContent, saveSiteContent, getPromoCode, listPromoCodes, savePromoCode, deletePromoCode, recordAdminAudit, listAdminAudit, recordPunishment, listPunishments };
 }
 
 export const supabaseCommerceReadInternals = { iso, validSteamId64 };
