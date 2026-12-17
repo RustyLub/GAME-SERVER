@@ -27,6 +27,7 @@ import { parseFrontendOrigins, resolveFrontendOrigin, resolveDiscordFrontendOrig
 import { createDiscordBoostOrder, getDiscordBoostOrder, getDiscordBoostStock, extractHoldBoostOrder, validateDiscordBoostAmount, normalizeDiscordInvite } from "./holdboost.js";
 import { createUserActivityLog } from "./user-activity-log.js";
 import { createUserDirectory } from "./user-directory.js";
+import { createSupabaseSteamOAuthStorage, registerSteamOAuthBridge } from "./steam-oauth-bridge.js";
 
 function requiredEnv(name) {
   const value = process.env[name]?.trim();
@@ -295,14 +296,15 @@ function buildSteamOpenIdUrl(state) {
   return url.toString();
 }
 
-async function verifySteamAssertion(params, expectedState) {
+async function verifySteamAssertion(params, expectedState, options = {}) {
   if (params.get("state") !== expectedState) throw new Error("State mismatch");
   if (params.get("openid.ns") !== OPENID_NS || params.get("openid.mode") !== "id_res") {
     throw new Error("Unexpected OpenID response");
   }
   if (params.get("openid.op_endpoint") !== STEAM_OPENID_ENDPOINT) throw new Error("Unexpected OpenID endpoint");
 
-  const expectedReturnTo = BACKEND_PUBLIC_URL + "/auth/steam/callback?state=" + encodeURIComponent(expectedState);
+  const expectedReturnTo = options.returnTo ||
+    (BACKEND_PUBLIC_URL + "/auth/steam/callback?state=" + encodeURIComponent(expectedState));
   if (params.get("openid.return_to") !== expectedReturnTo) throw new Error("Return URL mismatch");
 
   const claimedId = params.get("openid.claimed_id");
@@ -336,10 +338,15 @@ async function verifySteamAssertion(params, expectedState) {
   const body = await response.text();
   if (!/^is_valid:true\s*$/m.test(body)) throw new Error("Steam assertion is not valid");
 
-  // Firestore create is atomic: a previously used nonce cannot be replayed.
-  await db.collection("steamOpenIdNonces").doc(sha256(nonce)).create({
-    expiresAt: Timestamp.fromMillis(Date.now() + 10 * 60 * 1000),
-  });
+  // Keep the legacy Firestore nonce store until cutover; the OAuth bridge
+  // injects an atomic Supabase insert into the same verified assertion path.
+  if (typeof options.consumeNonce === "function") {
+    await options.consumeNonce(nonce);
+  } else {
+    await db.collection("steamOpenIdNonces").doc(sha256(nonce)).create({
+      expiresAt: Timestamp.fromMillis(Date.now() + 10 * 60 * 1000),
+    });
+  }
   return steamId64;
 }
 
@@ -802,6 +809,28 @@ const rememberInMemory = (map, key, value, ttlMs) => {
   for (const [k, v] of map) if (v.expiresAt <= now) map.delete(k);
   map.set(key, { ...value, expiresAt: now + ttlMs });
 };
+
+let supabaseSteamOAuthStorage = null;
+try {
+  if (process.env.SUPABASE_URL && (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY)) {
+    supabaseSteamOAuthStorage = createSupabaseSteamOAuthStorage({
+      projectUrl: process.env.SUPABASE_URL,
+      secretKey: process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY,
+    });
+  }
+} catch (error) {
+  console.error("Supabase Steam OAuth storage configuration failed:", error?.message || "unknown error");
+}
+registerSteamOAuthBridge(app, {
+  storage: supabaseSteamOAuthStorage,
+  clientId: process.env.SUPABASE_STEAM_CLIENT_ID?.trim() || "",
+  clientSecret: process.env.SUPABASE_STEAM_CLIENT_SECRET || "",
+  redirectUri: process.env.SUPABASE_STEAM_REDIRECT_URI?.trim() || "",
+  backendPublicUrl: BACKEND_PUBLIC_URL,
+  verifySteamAssertion,
+  hasActiveBan,
+  getSteamProfile,
+});
 
 app.get("/auth/steam", async (req, res) => {
   const frontendOrigin = req.query.origin === undefined
