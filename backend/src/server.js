@@ -178,6 +178,9 @@ const supabaseRustStats = SUPABASE_URL && SUPABASE_SECRET_KEY && process.env.SUP
 const supabaseRustStatsRead = SUPABASE_URL && SUPABASE_SECRET_KEY && process.env.SUPABASE_RUST_STATS_READ_ENABLED === "true"
   ? createSupabaseRustStatsReadAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
   : null;
+const supabaseRustStatsSessionRead = SUPABASE_URL && SUPABASE_SECRET_KEY
+  ? createSupabaseRustStatsReadAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
+  : null;
 const supabaseAdminData = SUPABASE_URL && SUPABASE_SECRET_KEY && process.env.SUPABASE_ADMIN_DATA_ENABLED === "true"
   ? createSupabaseCommerceReadAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
   : null;
@@ -2248,7 +2251,48 @@ app.post("/internal/rust-stats/event", async (req, res) => {
 });
 
 app.get("/public/leaderboard",async(_req,res)=>{try{const players=supabaseRustStatsRead?await supabaseRustStatsRead.listLeaderboard({limit:20}):serializeActivityLeaderboard((await db.collection(RUST_STATS_COLLECTION).orderBy("activityPoints","desc").limit(20).get()).docs,safePlayerName);res.setHeader("Cache-Control","public, max-age=30");return res.json({players});}catch{return res.status(503).json({error:"leaderboard_unavailable",players:[]});}});
-app.get("/me/activity-points",async(req,res)=>{try{const uid=await authenticatedSteamUid(req),id=uid.startsWith("steam_")?uid.slice(6):"";if(!validSteamId64(id))return res.status(401).json({error:"unauthorized"});const supabasePoints=supabaseRustStatsRead?await supabaseRustStatsRead.getActivityPoints(id):null;const settings={};let pending,points,seasonRank;if(supabaseRustStatsRead){pending=Math.max(0,Number(supabasePoints?.unrewardedPlaytimeSec)||0);points=Math.max(0,Number(supabasePoints?.activityPoints)||0);seasonRank=supabasePoints?.seasonRank??null;}else{const [snap,top]=await Promise.all([db.collection(RUST_STATS_COLLECTION).doc(id).get(),db.collection(RUST_STATS_COLLECTION).orderBy("activityPoints","desc").limit(20).get()]);const d=snap.data()||{};pending=Math.max(0,Number(d.unrewardedPlaytimeSec)||0);points=Math.max(0,Number(d.activityPoints)||0);const rankIndex=top.docs.findIndex(row=>row.id===id);seasonRank=rankIndex<0?null:rankIndex+1;await db.collection("users").doc(uid).set({activityPoints:points,unrewardedPlaytimeSec:pending},{merge:true});}const baseRate=Number.isFinite(Number(settings.baseRate))?Math.max(0,Number(settings.baseRate)):100,multiplier=[1,1.5,2].includes(Number(settings.multiplier))?Number(settings.multiplier):1,nextReward=Math.floor(baseRate*multiplier);return res.json({activityPoints:points,unrewardedPlaytimeSec:pending,progress:Math.min(100,Math.floor(pending/36)),remainingMinutes:Math.ceil((3600-pending)/60),nextReward,seasonRank});}catch{return res.status(401).json({error:"unauthorized"});}});
+app.get("/me/activity-points", async (req, res) => {
+  let uid;
+  try { uid = await authenticatedSteamUid(req); }
+  catch { return res.status(401).json({ error: "unauthorized" }); }
+  const steamId64 = uid.startsWith("steam_") ? uid.slice(6) : "";
+  if (!validSteamId64(steamId64)) return res.status(401).json({ error: "unauthorized" });
+  try {
+    let pending;
+    let points;
+    let seasonRank;
+    if (req.supabaseIdentity) {
+      if (!supabaseRustStatsSessionRead) return res.status(503).json({ error: "activity_points_unavailable" });
+      const result = await supabaseRustStatsSessionRead.getActivityPoints(steamId64);
+      pending = Math.max(0, Number(result?.unrewardedPlaytimeSec) || 0);
+      points = Math.max(0, Number(result?.activityPoints) || 0);
+      seasonRank = result?.seasonRank ?? null;
+    } else {
+      const [snapshot, top] = await Promise.all([
+        db.collection(RUST_STATS_COLLECTION).doc(steamId64).get(),
+        db.collection(RUST_STATS_COLLECTION).orderBy("activityPoints", "desc").limit(20).get(),
+      ]);
+      const data = snapshot.data() || {};
+      pending = Math.max(0, Number(data.unrewardedPlaytimeSec) || 0);
+      points = Math.max(0, Number(data.activityPoints) || 0);
+      const rankIndex = top.docs.findIndex((row) => row.id === steamId64);
+      seasonRank = rankIndex < 0 ? null : rankIndex + 1;
+      await db.collection("users").doc(uid).set({ activityPoints: points, unrewardedPlaytimeSec: pending }, { merge: true });
+    }
+    const settings = {};
+    const baseRate = Number.isFinite(Number(settings.baseRate)) ? Math.max(0, Number(settings.baseRate)) : 100;
+    const multiplier = [1, 1.5, 2].includes(Number(settings.multiplier)) ? Number(settings.multiplier) : 1;
+    const nextReward = Math.floor(baseRate * multiplier);
+    return res.json({
+      activityPoints: points, unrewardedPlaytimeSec: pending,
+      progress: Math.min(100, Math.floor(pending / 36)),
+      remainingMinutes: Math.ceil((3600 - pending) / 60), nextReward, seasonRank,
+    });
+  } catch (error) {
+    console.error("Activity points read failed:", error?.message || "unknown error");
+    return res.status(req.supabaseIdentity ? 503 : 401).json({ error: req.supabaseIdentity ? "activity_points_unavailable" : "unauthorized" });
+  }
+});
 
 app.get("/public/player-stats", async (req, res) => {
   let requesterUid;
@@ -2260,8 +2304,9 @@ app.get("/public/player-stats", async (req, res) => {
   const sort = allowedSort.includes(String(req.query.sort)) ? String(req.query.sort) : "kills";
   const limit = Math.max(1, Math.min(100, Number.parseInt(String(req.query.limit || "50"), 10) || 50));
   try {
-    if (req.supabaseIdentity && supabaseRustStatsRead) {
-      const result = await supabaseRustStatsRead.getPublicPlayerStats({ scope, wipeId: typeof req.query.wipeId === "string" ? req.query.wipeId : null, sort, limit });
+    if (req.supabaseIdentity) {
+      if (!supabaseRustStatsSessionRead) return res.status(503).json({ error: "stats_unavailable" });
+      const result = await supabaseRustStatsSessionRead.getPublicPlayerStats({ scope, wipeId: typeof req.query.wipeId === "string" ? req.query.wipeId : null, sort, limit });
       res.setHeader("Cache-Control", "public, max-age=15, stale-while-revalidate=15");
       return res.status(200).json(result);
     }
@@ -2343,8 +2388,9 @@ app.get("/me/player-stats/public-consent", async (req, res) => {
   try {
     const uid = await authenticatedSteamUid(req);
     const steamId64 = uid.slice("steam_".length);
-    if (req.supabaseIdentity && supabaseRustStatsRead) {
-      const consent = await supabaseRustStatsRead.getPublicStatsConsent(steamId64);
+    if (req.supabaseIdentity) {
+      if (!supabaseRustStatsSessionRead) return res.status(503).json({ error: "consent_read_failed" });
+      const consent = await supabaseRustStatsSessionRead.getPublicStatsConsent(steamId64);
       res.setHeader("Cache-Control", "private, no-store");
       return res.status(200).json(consent);
     }
@@ -2364,7 +2410,11 @@ app.get("/me/player-stats/public-consent", async (req, res) => {
       res.setHeader("Cache-Control", "private, no-store");
       return res.status(200).json({ enabled: false, dataCategories: [], documentVersion: null });
     }
-  } catch {
+  } catch (error) {
+    if (req.supabaseIdentity) {
+      console.error("Supabase public stats consent read failed:", error?.message || "unknown error");
+      return res.status(503).json({ error: "consent_read_failed" });
+    }
     return res.status(401).json({ error: "unauthorized" });
   }
 });
@@ -2397,9 +2447,10 @@ app.post("/me/player-stats/public-consent", async (req, res) => {
   const consent = { steamId64, userId: uid, enabled, dataCategories, documentVersion, documentHash,
     conditions: "Use only for display in the Rusty.Lub public leaderboard; no transfer by the project to third parties for other purposes.",
     publicId: previousData.publicId || crypto.randomUUID(), updatedAt: new Date().toISOString() };
-  if (req.supabaseIdentity && supabaseRustStatsRead) {
+  if (req.supabaseIdentity) {
+    if (!supabaseRustStatsSessionRead) return res.status(503).json({ error: "consent_save_failed" });
     try {
-      await supabaseRustStatsRead.savePublicStatsConsent({ ...consent, userId: req.supabaseIdentity.id }, enabled ? "granted" : "withdrawn");
+      await supabaseRustStatsSessionRead.savePublicStatsConsent({ ...consent, userId: req.supabaseIdentity.id }, enabled ? "granted" : "withdrawn");
     } catch (error) {
       console.error("Supabase public stats consent save failed:", error?.message || "unknown error");
       return res.status(503).json({ error: "consent_save_failed" });
@@ -2411,7 +2462,7 @@ app.post("/me/player-stats/public-consent", async (req, res) => {
   publicStatsCache.clear();
   res.setHeader("Cache-Control", "private, no-store");
   res.status(200).json({ ok: true, enabled, dataCategories });
-  if (req.supabaseIdentity && supabaseRustStatsRead) return;
+  if (req.supabaseIdentity) return;
   const persistConsent = async () => {
     const consentRef = db.collection("publicStatsConsents").doc(steamId64);
     const consentEventRef = db.collection("publicStatsConsentEvents").doc(crypto.randomUUID());
@@ -2452,18 +2503,21 @@ app.get("/me/player-stats", async (req, res) => {
   try {
     // The SteamID comes from the verified token, never from the request.
     const steamId64 = uid.slice("steam_".length);
+    if (req.supabaseIdentity && !supabaseRustStatsSessionRead) return res.status(503).json({ error: "stats_unavailable" });
+    const source = req.supabaseIdentity ? "supabase" : "firebase";
     const cached = ownStatsCache.get(steamId64);
-    if (cached && cached.expiresAt > Date.now()) return res.status(200).json(cached.payload);
+    const cachedForSource = cached?.source === source ? cached : null;
+    if (cachedForSource && cachedForSource.expiresAt > Date.now()) return res.status(200).json(cachedForSource.payload);
     try {
-      const payload = req.supabaseIdentity && supabaseRustStatsRead
-        ? await supabaseRustStatsRead.readPlayerStats(steamId64)
+      const payload = req.supabaseIdentity
+        ? await supabaseRustStatsSessionRead.readPlayerStats(steamId64)
         : await readPlayerStats(db, steamId64);
       if (ownStatsCache.size > 2000) ownStatsCache.clear();
-      ownStatsCache.set(steamId64, { payload, expiresAt: Date.now() + 30_000, staleUntil: Date.now() + 6 * 60 * 60 * 1000 });
+      ownStatsCache.set(steamId64, { payload, source, expiresAt: Date.now() + 30_000, staleUntil: Date.now() + 6 * 60 * 60 * 1000 });
       return res.status(200).json(payload);
     } catch (readError) {
-      // Quota or network trouble: show the last good numbers instead of an error.
-      if (cached && cached.staleUntil > Date.now()) return res.status(200).json(cached.payload);
+      // Quota or network trouble: show the last good numbers from the same storage provider.
+      if (cachedForSource && cachedForSource.staleUntil > Date.now()) return res.status(200).json(cachedForSource.payload);
       if (readError?.code === 8 || /RESOURCE_EXHAUSTED|quota/i.test(String(readError?.message || ""))) {
         console.error("Own Rust stats read hit the Firestore quota; serving zeroed stats.");
         return res.status(200).json(emptyPlayerStats(steamId64));
@@ -2485,8 +2539,9 @@ app.get("/me/player-stats/rank", async (req, res) => {
   if (!wipeId) return res.status(400).json({ error: "invalid_wipe_id" });
   try {
     const steamId64 = uid.slice("steam_".length);
-    const result = req.supabaseIdentity && supabaseRustStatsRead
-      ? await supabaseRustStatsRead.readPlayerRank(steamId64, wipeId)
+    if (req.supabaseIdentity && !supabaseRustStatsSessionRead) return res.status(503).json({ error: "stats_unavailable" });
+    const result = req.supabaseIdentity
+      ? await supabaseRustStatsSessionRead.readPlayerRank(steamId64, wipeId)
       : await readPlayerRank(db, steamId64, wipeId);
     return res.status(200).json(result);
   } catch (error) {
@@ -2501,8 +2556,9 @@ app.get("/public/player-stats/wipes", async (req, res) => {
   catch { return res.status(401).json({ error: "owner_access_required" }); }
   if (!isOwnerUid(requesterUid)) return res.status(403).json({ error: "owner_access_required" });
   try {
-    if (req.supabaseIdentity && supabaseRustStatsRead) {
-      const result = await supabaseRustStatsRead.listWipes({ limit: 30 });
+    if (req.supabaseIdentity) {
+      if (!supabaseRustStatsSessionRead) return res.status(503).json({ error: "stats_unavailable" });
+      const result = await supabaseRustStatsSessionRead.listWipes({ limit: 30 });
       res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=60");
       return res.status(200).json(result);
     }
@@ -3604,7 +3660,7 @@ app.post("/internal/vip/reconcile", async (req, res) => {
 });
 
 registerAdminRoutes({
-  app, db, auth, supabaseAuth, supabaseAdminOrders, supabaseCommerceRead: supabaseAdminData, supabaseAdminOverviewRead, supabaseCmsRead: supabaseAdminOverviewRead, supabaseCommerceEnabled: process.env.SUPABASE_COMMERCE_READ_ENABLED === "true", supabaseRustStats, supabaseRustStatsRead, supabaseUserActivityLog, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
+  app, db, auth, supabaseAuth, supabaseAdminOrders, supabaseCommerceRead: supabaseAdminData, supabaseAdminOverviewRead, supabaseCmsRead: supabaseAdminOverviewRead, supabaseCommerceEnabled: process.env.SUPABASE_COMMERCE_READ_ENABLED === "true", supabaseRustStats, supabaseRustStatsRead, supabaseRustStatsSessionRead, supabaseUserActivityLog, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
   ownerIds: CMS_OWNER_IDS, setBlockedIpCache: privateAccess.setBlockedIpCache, listRecentAccess: privateAccess.listRecent, onBanChanged: forgetBanCache, sendRconCommand, sendWebRconCommand, webRconEventStream, f7ServerToken: RUST_F7_SERVER_TOKEN,
   muteCommandTemplate: RCON_MUTE_COMMAND_TEMPLATE, unmuteCommandTemplate: RCON_UNMUTE_COMMAND_TEMPLATE,
   ensurePublicId: (uid) => ensurePublicId(db, FieldValue, uid),
