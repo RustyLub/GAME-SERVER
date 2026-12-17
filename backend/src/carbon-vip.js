@@ -82,7 +82,7 @@ export function createCarbonVipBridge({
   createToken = () => crypto.randomUUID(),
   leaseMs = 60_000,
   heartbeatTtlMs = 90_000,
-  durationMs = 10 * 24 * 60 * 60 * 1000,
+  durationMs = 14 * 24 * 60 * 60 * 1000,
   onError = (message) => console.error(message),
 }) {
   if (!db || typeof db.runTransaction !== "function") throw new TypeError("db.runTransaction is required");
