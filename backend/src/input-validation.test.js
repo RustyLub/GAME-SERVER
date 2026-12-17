@@ -58,4 +58,7 @@ test("middleware rejects invalid input and sanitizes HTML separately", () => {
   assert.equal(good.statusCode, 200);
   assert.equal(req.body.sections[0].content.html, "<h2>Hello</h2>");
   assert.equal(nextCalled, true);
+  const statsResponse = response();
+  validateInputMiddleware({ path: "/internal/rust-stats/event", body: { displayName: "Игрок 🎮" }, query: {} }, statsResponse, () => { nextCalled = true; });
+  assert.equal(statsResponse.statusCode, 200);
 });
