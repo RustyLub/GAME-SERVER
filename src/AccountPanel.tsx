@@ -213,7 +213,19 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
       });
     }).catch((cause: unknown) => {
       if (active && cause instanceof Error && cause.message === "banned") { setError(t("Этот аккаунт заблокирован. Если это ошибка, напиши в Discord.", "This account is blocked. If this is a mistake, contact us on Discord.")); return; }
-      if (active) setError(t("Не удалось загрузить Steam-профиль с сервера.", "Could not load the Steam profile from the server."));
+      if (active) {
+        const sessionSteamId64 = /^steam_(\\d{17})$/.exec(user.uid)?.[1];
+        if (sessionSteamId64) {
+          setProfile((current) => ({
+            ...current,
+            displayName: user.displayName && user.displayName !== "Steam Player" ? user.displayName : t("Игрок Steam", "Steam player"),
+            steamId: sessionSteamId64,
+            avatarUrl: user.photoURL || current.avatarUrl,
+          }));
+          return;
+        }
+        setError(t("Не удалось загрузить Steam-профиль с сервера.", "Could not load the Steam profile from the server."));
+      }
     });
     getDocs(query(collection(db, "orders"), where("userId", "==", user.uid), orderBy("createdAt", "desc"), limit(10)))
       .then((snapshot) => { if (active) setOrders(snapshot.docs.map((item) => ({ id: item.id, ...item.data() } as OrderRow))); })
