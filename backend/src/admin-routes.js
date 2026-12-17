@@ -16,7 +16,7 @@ const normalizeSteamId64 = (value) => {
 
 // Admin panel API. Every route needs a verified Steam session of an owner or admin.
 export function registerAdminRoutes({
-  app, db, auth, supabaseAuth = null, supabaseAdminOrders = null, supabaseCommerceRead = null, supabaseAdminOverviewRead = null, supabaseCmsRead = null, supabaseCommerceEnabled = false, supabaseRustStats = null, supabaseRustStatsRead = null, supabaseUserActivityLog = null, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
+  app, db, auth, supabaseAuth = null, supabaseAdminOrders = null, supabaseCommerceRead = null, supabaseAdminOverviewRead = null, supabaseCmsRead = null, supabaseCommerceEnabled = false, supabaseRustStats = null, supabaseRustStatsRead = null, supabaseRustStatsSessionRead = null, supabaseUserActivityLog = null, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
   ownerIds, setBlockedIpCache = () => {}, onBanChanged = () => {}, sendRconCommand, sendWebRconCommand, webRconEventStream, muteCommandTemplate = "mute {steamId64}", unmuteCommandTemplate = "unmute {steamId64}", f7ServerToken = "", status, ensurePublicId, listRecentAccess = () => [],
   recordUserEvent = () => {}, getUserActivityPlayers = () => [], getUserActivityLogs = () => [],
   getUserDirectoryUsers = () => [], upsertUserDirectory = () => null,
@@ -2231,8 +2231,11 @@ export function registerAdminRoutes({
     };
   };
 
-  app.get("/cms/wipes", guard("owner", async (_req, res) => {
-    if (supabaseRustStatsRead) return res.json(await supabaseRustStatsRead.listWipeRecords({ limit: 100 }));
+  app.get("/cms/wipes", guard("owner", async (_req, res, context) => {
+    if (context.isSupabase) {
+      if (!supabaseRustStatsSessionRead) return res.status(503).json({ error: "supabase_rust_stats_unavailable" });
+      return res.json(await supabaseRustStatsSessionRead.listWipeRecords({ limit: 100 }));
+    }
     const [snapshot, meta] = await Promise.all([
       wipeCollection.orderBy("startedAt", "desc").limit(100).get(), currentWipeRef.get(),
     ]);
@@ -2245,13 +2248,14 @@ export function registerAdminRoutes({
     const kind = req.body?.kind;
     if (!label || !["global", "map"].includes(kind)) return res.status(400).json({ error: "invalid_wipe" });
     const wipeId = crypto.randomBytes(12).toString("hex");
-    if (supabaseRustStats && supabaseRustStatsRead) {
+    if (context.isSupabase) {
+      if (!supabaseRustStats || !supabaseRustStatsSessionRead) return res.status(503).json({ error: "supabase_rust_stats_unavailable" });
       const eventKey = crypto.createHash("sha256").update("admin-wipe:" + wipeId).digest("hex");
       await supabaseRustStats.ingestEvent({
         eventKey, eventType: "wipe_start",
         payload: { wipeId, wipeKind: kind, label, actor: context.uid },
       });
-      const state = await supabaseRustStatsRead.listWipeRecords({ limit: 100 });
+      const state = await supabaseRustStatsSessionRead.listWipeRecords({ limit: 100 });
       const wipe = state.wipes.find((item) => item.wipeId === wipeId);
       invalidatePublicConfig(context.siteId || DEFAULT_SITE.id);
       await audit(context, "wipe_create", wipeId, { kind, label });
@@ -2271,8 +2275,9 @@ export function registerAdminRoutes({
   app.patch("/cms/wipes/:wipeId", guard("owner", async (req, res, context) => {
     const wipeId = cleanText(req.params.wipeId, 48);
     if (!/^[A-Za-z0-9_-]{6,48}$/.test(wipeId)) return res.status(400).json({ error: "invalid_wipe_id" });
-    if (supabaseRustStatsRead) {
-      const state = await supabaseRustStatsRead.listWipeRecords({ limit: 100 });
+    if (context.isSupabase) {
+      if (!supabaseRustStatsSessionRead) return res.status(503).json({ error: "supabase_rust_stats_unavailable" });
+      const state = await supabaseRustStatsSessionRead.listWipeRecords({ limit: 100 });
       const existing = state.wipes.find((item) => item.wipeId === wipeId);
       if (!existing) return res.status(404).json({ error: "wipe_not_found" });
       const update = {};
@@ -2286,8 +2291,8 @@ export function registerAdminRoutes({
         update.kind = req.body.kind;
       }
       if (!Object.keys(update).length) return res.status(400).json({ error: "empty_wipe_update" });
-      const wipe = await supabaseRustStatsRead.updateWipe(wipeId, update);
-      const currentWipeId = (await supabaseRustStatsRead.getWipeMeta()).currentWipeId || null;
+      const wipe = await supabaseRustStatsSessionRead.updateWipe(wipeId, update);
+      const currentWipeId = (await supabaseRustStatsSessionRead.getWipeMeta()).currentWipeId || null;
       invalidatePublicConfig(context.siteId || DEFAULT_SITE.id);
       await audit(context, "wipe_update", wipeId, update);
       return res.json({ wipe: { ...wipe, isCurrent: wipeId === currentWipeId } });
@@ -2316,12 +2321,13 @@ export function registerAdminRoutes({
   app.delete("/cms/wipes/:wipeId", guard("owner", async (req, res, context) => {
     const wipeId = cleanText(req.params.wipeId, 48);
     if (!/^[A-Za-z0-9_-]{6,48}$/.test(wipeId)) return res.status(400).json({ error: "invalid_wipe_id" });
-    if (supabaseRustStatsRead) {
-      const currentWipeId = (await supabaseRustStatsRead.getWipeMeta()).currentWipeId || null;
+    if (context.isSupabase) {
+      if (!supabaseRustStatsSessionRead) return res.status(503).json({ error: "supabase_rust_stats_unavailable" });
+      const currentWipeId = (await supabaseRustStatsSessionRead.getWipeMeta()).currentWipeId || null;
       if (currentWipeId === wipeId) return res.status(409).json({ error: "cannot_delete_current_wipe" });
-      const state = await supabaseRustStatsRead.listWipeRecords({ limit: 100 });
+      const state = await supabaseRustStatsSessionRead.listWipeRecords({ limit: 100 });
       if (!state.wipes.some((item) => item.wipeId === wipeId)) return res.status(404).json({ error: "wipe_not_found" });
-      const deleted = await supabaseRustStatsRead.deleteWipe(wipeId);
+      const deleted = await supabaseRustStatsSessionRead.deleteWipe(wipeId);
       invalidatePublicConfig(context.siteId || DEFAULT_SITE.id);
       await audit(context, "wipe_delete", wipeId, { playerRecordsDeleted: deleted.playerRecordsDeleted });
       return res.json({ ok: true, wipeId, playerRecordsDeleted: deleted.playerRecordsDeleted });
@@ -2691,7 +2697,7 @@ export function registerAdminRoutes({
     if (!context.siteId) return res.status(400).json({ error: "site_context_required" });
     if (req.supabaseIdentity) {
       if (!supabaseRustStatsRead?.resetActivityPoints) return res.status(503).json({ error: "supabase_rust_stats_unavailable" });
-      const result = await supabaseRustStatsRead.resetActivityPoints({ actorUid: context.uid, siteId: context.siteId });
+      const result = await supabaseRustStatsSessionRead.resetActivityPoints({ actorUid: context.uid, siteId: context.siteId });
       return res.json({ ok: true, players: result.players });
     }
     const players = await db.collection("rustStatsPlayers").get();
@@ -2719,7 +2725,7 @@ export function registerAdminRoutes({
     if (req.supabaseIdentity) {
       if (!supabaseRustStatsRead?.adjustActivityPoints) return res.status(503).json({ error: "supabase_rust_stats_unavailable" });
       try {
-        const result = await supabaseRustStatsRead.adjustActivityPoints({
+        const result = await supabaseRustStatsSessionRead.adjustActivityPoints({
           steamId64: id, amount, reason, actorUid: context.uid, siteId: context.siteId || "rusty-lub-online",
         });
         return res.json({ ok: true, activityPoints: result.activityPoints });
