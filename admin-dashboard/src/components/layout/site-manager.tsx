@@ -7,9 +7,10 @@ import { useTheme } from '@/context/theme-provider'
 import { useSite } from '@/context/site-provider'
 
 type CmsSite = { id: string; domain: string; name: string; status: 'active' | 'inactive'; createdAt: string | null }
+const DEFAULT_SITE: CmsSite = { id: 'rusty-lub-online', domain: 'rusty-lub.online', name: 'Rusty.Lub', status: 'active', createdAt: null }
 
 export function SiteManager({ role }: { role: 'owner' | 'admin' | 'moderator' }) {
-  const [sites, setSites] = useState<CmsSite[]>([])
+  const [sites, setSites] = useState<CmsSite[]>([DEFAULT_SITE])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [showAdd, setShowAdd] = useState(false)
@@ -23,7 +24,7 @@ export function SiteManager({ role }: { role: 'owner' | 'admin' | 'moderator' })
   const { theme, setTheme } = useTheme()
   const { activeSiteId, setActiveSiteId } = useSite()
   const activeId = activeSiteId
-  const activeSite = sites.find(site => site.id === activeId) || sites.find(site => site.id === 'rusty-lub-online')
+  const activeSite = sites.find(site => site.id === activeId) || DEFAULT_SITE
   const user = auth.currentUser
   const steamId = user?.uid.startsWith('steam_') ? user.uid.slice(6) : ''
   const displayName = user?.displayName || (steamId ? 'Steam ' + steamId : 'Администратор')
@@ -34,7 +35,7 @@ export function SiteManager({ role }: { role: 'owner' | 'admin' | 'moderator' })
     setError('')
     try {
       const result = await apiFetch<{ sites: CmsSite[] }>('/cms/sites')
-      setSites(result.sites)
+      setSites([DEFAULT_SITE, ...(result.sites || []).filter(site => site.id !== DEFAULT_SITE.id)])
     } catch {
       setError('Не удалось загрузить список сайтов')
     } finally {
@@ -115,7 +116,7 @@ export function SiteManager({ role }: { role: 'owner' | 'admin' | 'moderator' })
       <div className="dropdown">
         <button className="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
           <IconWorld size={18} className="me-2" />
-          <span>{loading ? 'Загрузка сайтов…' : activeSite?.name || 'Выбрать сайт'}</span>
+          <span>{activeSite.name}</span>
           <IconChevronDown size={16} className="ms-2" />
         </button>
         <div className="dropdown-menu dropdown-menu-end">
