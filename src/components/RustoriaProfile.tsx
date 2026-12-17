@@ -12,13 +12,14 @@ type Profile = {
   discordUsername?: string;
 };
 type Props = {
-  user: User;
+  user?: User;
+  publicMode?: boolean;
   apiBase: string;
   profile: Profile;
   language: "ru" | "en";
-  onLogout: () => void;
-  onLinkDiscord: () => void;
-  onUnlinkDiscord: () => void;
+  onLogout?: () => void;
+  onLinkDiscord?: () => void;
+  onUnlinkDiscord?: () => void;
   discordLinked: boolean;
   clan?: { name: string; tag: string; role: string; logoUrl?: string | null } | null;
   vipActive?: boolean;
@@ -30,7 +31,7 @@ type Props = {
 type Tab = "stats" | "wipes" | "clan" | "orders" | "logs";
 
 export default function RustoriaProfile({
-  user, apiBase, profile, language, onLogout, onLinkDiscord, onUnlinkDiscord, discordLinked, clan, vipActive = false, vipPermanent = false, vipExpiresAt, ordersPanel, activityLogPanel,
+  user, apiBase, profile, language, onLogout, onLinkDiscord, onUnlinkDiscord, discordLinked, clan, vipActive = false, vipPermanent = false, vipExpiresAt, ordersPanel, activityLogPanel, publicMode = false,
 }: Props) {
   const en = language === "en";
   const t = (ru: string, english: string) => en ? english : ru;
@@ -65,7 +66,7 @@ export default function RustoriaProfile({
               <button type="button" onClick={copyId} disabled={!publicId} aria-label={t("Скопировать ID игрока", "Copy player ID")}>▣</button>
               {copied && <span className="rustoria-copied">{t("Скопировано", "Copied")}</span>}
             </div>
-            {discordLinked && profile.discordUsername && (
+            {!publicMode && discordLinked && profile.discordUsername && (
               <div className="rustoria-user-id">Discord: {profile.discordUsername}</div>
             )}
           </div>
@@ -75,13 +76,15 @@ export default function RustoriaProfile({
             <span className="rustoria-private-pill">
               <i /> {t("АККАУНТ STEAM", "STEAM ACCOUNT")}
             </span>
-            <button type="button" className="rustoria-discord-button" onClick={onLinkDiscord}>
-              {discordLinked ? t("ПЕРЕПРИВЯЗАТЬ DISCORD", "RECONNECT DISCORD") : t("ПРИВЯЗАТЬ DISCORD", "LINK DISCORD")}
-            </button>
-            <div className="rustoria-account-actions">
-              {discordLinked && <button type="button" onClick={onUnlinkDiscord}>{t("ОТВЯЗАТЬ", "UNLINK")}</button>}
-              <button type="button" onClick={onLogout}>{t("ВЫЙТИ", "SIGN OUT")}</button>
-            </div>
+            {!publicMode && <>
+              <button type="button" className="rustoria-discord-button" onClick={onLinkDiscord}>
+                {discordLinked ? t("ПЕРЕПРИВЯЗАТЬ DISCORD", "RECONNECT DISCORD") : t("ПРИВЯЗАТЬ DISCORD", "LINK DISCORD")}
+              </button>
+              <div className="rustoria-account-actions">
+                {discordLinked && <button type="button" onClick={onUnlinkDiscord}>{t("ОТВЯЗАТЬ", "UNLINK")}</button>}
+                <button type="button" onClick={onLogout}>{t("ВЫЙТИ", "SIGN OUT")}</button>
+              </div>
+            </>}
             <a className="rustoria-join-discord" href="https://discord.gg/rustylub" target="_blank" rel="noopener noreferrer">
               {t("ПРИСОЕДИНИТЬСЯ К DISCORD", "JOIN DISCORD")}
               <span aria-hidden="true">↗</span>
@@ -101,11 +104,11 @@ export default function RustoriaProfile({
           <strong>{clan ? "[" + clan.tag + "] " + clan.name : t("Без клана", "No clan")}</strong>
           {clan && <span>{clan.role === "owner" ? t("Владелец", "Owner") : clan.role === "deputy" ? t("Заместитель", "Deputy") : t("Участник", "Member")}</span>}
         </div>
-        {publicId && <a className="rustoria-public-profile-link" href={"/profile/" + encodeURIComponent(publicId)}>{t("Открыть публичный профиль", "Open public profile")} ↗</a>}
+        {!publicMode && publicId && <a className="rustoria-public-profile-link" href={"/account/" + encodeURIComponent(publicId)}>{t("Открыть публичный профиль", "Open public profile")} ↗</a>}
       </section>
 
       <nav className="rustoria-tabs" aria-label={t("Разделы профиля", "Profile tabs")}>
-        {(["stats", "wipes", "clan", "orders", "logs"] as Tab[]).map((key) =>
+        {(publicMode ? (["stats", "wipes"] as Tab[]) : (["stats", "wipes", "clan", "orders", "logs"] as Tab[])).map((key) =>
           <button type="button" key={key} className={tab === key ? "active" : ""} onClick={() => setTab(key)}>
             {key === "stats" ? t("СТАТИСТИКА", "STATS") : key === "wipes" ? t("ВАЙПЫ", "WIPES") : key === "clan" ? t("КОМАНДА", "CLAN") : key === "orders" ? t("ЗАКАЗЫ", "ORDERS") : t("МОИ ЛОГИ", "MY LOGS")}
           </button>
@@ -113,11 +116,11 @@ export default function RustoriaProfile({
       </nav>
 
       {tab === "stats" && <section className="rustoria-content" id="profile-stats">
-        <MyStats user={user} apiBase={apiBase} language={language} view="overview" />
+        <MyStats user={user} publicId={publicMode ? publicId : undefined} apiBase={apiBase} language={language} view="overview" />
       </section>}
 
       {tab === "wipes" && <section className="rustoria-content" id="profile-wipes">
-        <MyStats user={user} apiBase={apiBase} language={language} view="wipes" />
+        <MyStats user={user} publicId={publicMode ? publicId : undefined} apiBase={apiBase} language={language} view="wipes" />
       </section>}
 
       {tab === "clan" && <section className="rustoria-content" id="clan">
