@@ -25,7 +25,7 @@ import { persistCreatedVipOrder } from "./payment-order.js";
 import { createCarbonVipBridge, createStaleSafeSnapshotCache, isValidCarbonAck } from "./carbon-vip.js";
 import { parseFrontendOrigins, resolveFrontendOrigin, resolveDiscordFrontendOrigin } from "./frontend-origin.js";
 import { createDiscordBoostOrder, getDiscordBoostOrder, getDiscordBoostStock, extractHoldBoostOrder, validateDiscordBoostAmount, normalizeDiscordInvite } from "./holdboost.js";
-import { createUserActivityLog } from "./user-activity-log.js";
+import { createUserActivityLog, createSupabaseUserActivityLogAdapter } from "./user-activity-log.js";
 import { createUserDirectory } from "./user-directory.js";
 import { createSupabaseSteamOAuthStorage, registerSteamOAuthBridge } from "./steam-oauth-bridge.js";
 import { ensureSupabaseSteamProvider } from "./supabase-steam-provider.js";
@@ -72,7 +72,15 @@ const isOwnerUid = (uid) => uid === "steam_" + OWNER_STEAM_ID64;
 const CMS_OWNER_IDS = new Set([OWNER_STEAM_ID64]);
 const userActivityLog = createUserActivityLog();
 const userDirectory = createUserDirectory();
-const recordUserEvent = (event) => userActivityLog.record(event);
+let supabaseUserActivityLog = null;
+const recordUserEvent = (event) => {
+  const entry = userActivityLog.record(event);
+  if (supabaseUserActivityLog) {
+    void supabaseUserActivityLog.record(entry || event).catch((error) =>
+      console.error("Supabase user activity log write failed:", error?.message || "unknown error"));
+  }
+  return entry;
+};
 
 const DISCORD_CLIENT_ID = process.env.DISCORD_CLIENT_ID?.trim() || "";
 const DISCORD_CLIENT_SECRET = process.env.DISCORD_CLIENT_SECRET?.trim() || "";
@@ -153,6 +161,9 @@ const supabaseAuth = SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY && SUPABASE_SECRET
     secretKey: SUPABASE_SECRET_KEY,
     ownerSteamIds: [...CMS_OWNER_IDS],
   })
+  : null;
+supabaseUserActivityLog = SUPABASE_URL && SUPABASE_SECRET_KEY
+  ? createSupabaseUserActivityLogAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
   : null;
 const supabaseRustStats = SUPABASE_URL && SUPABASE_SECRET_KEY && process.env.SUPABASE_RUST_STATS_ENABLED === "true"
   ? createSupabaseRustStatsAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
@@ -599,7 +610,12 @@ app.get("/me/activity-log", async (req, res) => {
   try {
     const uid = await authenticatedSteamUid(req);
     res.setHeader("Cache-Control", "private, no-store");
-    return res.status(200).json({ events: userActivityLog.getLogs(uid.slice("steam_".length)) });
+    let events = userActivityLog.getLogs(uid.slice("steam_".length));
+    if (req.supabaseIdentity && supabaseUserActivityLog) {
+      try { events = await supabaseUserActivityLog.getLogs(req.supabaseIdentity.steamId64); }
+      catch (error) { console.error("Supabase user activity log read failed:", error?.message || "unknown error"); }
+    }
+    return res.status(200).json({ events });
   } catch {
     return res.status(401).json({ error: "unauthorized" });
   }
@@ -3152,7 +3168,7 @@ app.post("/internal/vip/reconcile", async (req, res) => {
 });
 
 registerAdminRoutes({
-  app, db, auth, supabaseAuth, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
+  app, db, auth, supabaseAuth, supabaseUserActivityLog, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
   ownerIds: CMS_OWNER_IDS, setBlockedIpCache: privateAccess.setBlockedIpCache, listRecentAccess: privateAccess.listRecent, onBanChanged: forgetBanCache, sendRconCommand, sendWebRconCommand, webRconEventStream, f7ServerToken: RUST_F7_SERVER_TOKEN,
   muteCommandTemplate: RCON_MUTE_COMMAND_TEMPLATE, unmuteCommandTemplate: RCON_UNMUTE_COMMAND_TEMPLATE,
   ensurePublicId: (uid) => ensurePublicId(db, FieldValue, uid),
