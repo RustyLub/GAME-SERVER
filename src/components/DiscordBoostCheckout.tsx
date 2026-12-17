@@ -40,6 +40,13 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
   const [message, setMessage] = useState("");
 
   useEffect(() => {
+    const candidate = invite.trim();
+    if (!candidate) return;
+    const timer = window.setTimeout(() => { void validateInvite(); }, 700);
+    return () => window.clearTimeout(timer);
+  }, [invite]);
+
+  useEffect(() => {
     let active = true;
     fetch(API_BASE + "/discord-boosts/config", { cache: "no-store" })
       .then((response) => response.json())
