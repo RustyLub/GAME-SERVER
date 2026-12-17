@@ -30,7 +30,8 @@ The inspected `app_users`, `bans`, `orders`, and `user_access` tables currently 
 
 - Steam OAuth2 bridge runtime and focused tests exist in `backend/src/steam-oauth-bridge.js`.
 - `backend/src/supabase-auth.js` now contains a server-side Supabase session verifier, Steam identity extractor, idempotent new-user registry writer, and PostgreSQL ban lookup.
-- `backend/src/supabase-auth.test.js` covers provider identity validation, duplicate/malformed identities, new-user mapping, role-preserving profile updates, ban lookup, and Auth API failure handling.
+- `backend/src/supabase-auth.test.js` covers provider identity validation, duplicate/malformed identities, new-user mapping, role-preserving profile updates, ban lookup, Auth API failure handling, and project-specific token issuer detection.
+- `backend/src/server.js` now has a dormant, opt-in Supabase authentication branch. It activates only when `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_SECRET_KEY` (or `SUPABASE_SERVICE_ROLE_KEY`) are all present. Supabase-issued tokens are validated against Auth, registered in `app_users`, checked against PostgreSQL bans, and mapped to the existing `steam_<SteamID64>` internal identifier so existing route contracts remain unchanged. Firebase tokens continue through the existing verifier. No production environment variables have been added.
 - The adapter is not yet connected to production request authentication. No Supabase Auth provider has been created or enabled, no Render secrets have been changed, and no frontend login flow has been switched.
 
 ## Remaining cutover work
