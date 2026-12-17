@@ -1714,7 +1714,7 @@ body.is-text-editing main :hover { outline: 1px dashed #c6402e; outline-offset: 
 .site-toast-copy:hover { background: #3b414a; color: #fff; }
 
 /* Clan system */
-.clans-page { max-width: 1160px; }
+.clans-page { width: min(100% - 36px, 1160px); max-width: 1160px; margin-inline: auto; }
 .clan-panel { min-width: 0; padding: 26px; border: 1px solid var(--line); border-radius: 8px; background: var(--slab); }
 .clan-panel h2 { margin: 0 0 16px; font-size: 30px; }
 .clan-panel > p { color: var(--muted); }
@@ -1722,8 +1722,11 @@ body.is-text-editing main :hover { outline: 1px dashed #c6402e; outline-offset: 
 .clan-form label, .clan-invite-form label { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-weight: 700; }
 .clan-form input, .clan-form textarea, .clan-invite-form input, .clan-invite-form select, .clan-created-invite input {
   width: 100%; min-width: 0; padding: 11px 13px; border: 1px solid #49433d; border-radius: 5px;
-  background: #100f0e; color: var(--silver);
+  background: #100f0e; color: #e6e3dd; color-scheme: dark;
 }
+.clan-form input::placeholder, .clan-form textarea::placeholder { color: #8b857c; opacity: 1; }
+.clan-logo-field input[type="file"] { padding: 8px; }
+
 .clan-form label small { color: var(--muted); font-size: 14px; font-weight: 400; }
 .clan-create-form { max-width: 680px; }
 .clan-hero { display: flex; align-items: center; gap: 24px; margin-bottom: 20px; }
