@@ -1,4 +1,4 @@
-const EVENT_TYPES = new Set(["wipe_start", "session_end", "player_kill", "player_death", "resource_gathered", "stats_batch"]);
+const EVENT_TYPES = new Set(["wipe_prepare", "wipe_start", "session_end", "player_kill", "player_death", "resource_gathered", "stats_batch"]);
 
 export function createSupabaseRustStatsAdapter({ projectUrl, secretKey, fetchImpl = fetch }) {
   const baseUrl = String(projectUrl || "").replace(/\/$/, "");
