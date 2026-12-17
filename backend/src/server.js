@@ -449,7 +449,8 @@ async function createOrUpdateSteamUser(steamId64) {
     createdAt: existingData.createdAt?.toDate?.()?.toISOString?.() || existingAuthUser?.metadata?.creationTime || now,
     lastSeenAt: now, updatedAt: now,
   });
-  recordUserEvent({ steamId64, personaName, status: "success", action: "profile_sync", message: "Профиль Steam сохранён." });
+  const profileSynced = Boolean(profile?.displayName && profile?.avatarUrl);
+  recordUserEvent({ steamId64, personaName, status: profileSynced ? "success" : "error", action: "profile_sync", message: profileSynced ? "Профиль Steam сохранён." : "Профиль Steam недоступен; сохранены резервные данные.", ...(!profileSynced ? { details: "steam_profile_unavailable_or_partial" } : {}) });
   const firestoreData = {
     steamId: steamId64, steamId64, authProvider: "steam", displayName: personaName, avatarUrl,
     role, updatedAt: FieldValue.serverTimestamp(), lastLoginAt: FieldValue.serverTimestamp(),
