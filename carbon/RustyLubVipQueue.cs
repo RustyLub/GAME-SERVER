@@ -18,6 +18,7 @@ namespace Oxide.Plugins
         private Timer _pollTimer;
         private Timer _localExpiryTimer;
         private bool _polling;
+        private int _pollFailures;
         private readonly HashSet<string> _processing = new HashSet<string>();
         private Dictionary<string, VipRecord> _records = new Dictionary<string, VipRecord>();
 
@@ -33,11 +34,11 @@ namespace Oxide.Plugins
         {
             public string ApiBaseUrl = "https://rustylub-auth.onrender.com";
             public string SharedSecret = "SET_A_RANDOM_SECRET_OF_AT_LEAST_32_CHARACTERS";
-            public int PollIntervalSeconds = 15;
+            public int PollIntervalSeconds = 60;
             public string VipChatNameColor = "#FFD700";
         }
 
-        private class JobResponse { public List<VipJob> jobs = new List<VipJob>(); public List<VipRecordDto> active = new List<VipRecordDto>(); }
+        private class JobResponse { public List<VipJob> jobs = new List<VipJob>(); public List<VipRecordDto> active = new List<VipRecordDto>(); public bool stale; public int retryAfterSeconds; }
         private class VipRecordDto
         {
             public string steamId64;
@@ -87,8 +88,8 @@ namespace Oxide.Plugins
                 _config = new PluginConfig();
             }
             if (_config == null) _config = new PluginConfig();
-            if (_config.PollIntervalSeconds < 10 || _config.PollIntervalSeconds > 300)
-                _config.PollIntervalSeconds = 15;
+            if (_config.PollIntervalSeconds < 30 || _config.PollIntervalSeconds > 300)
+                _config.PollIntervalSeconds = 60;
             SaveConfig();
         }
 
@@ -191,8 +192,7 @@ namespace Oxide.Plugins
                 return;
             }
 
-            _pollTimer = timer.Every(_config.PollIntervalSeconds, PollQueue);
-            timer.Once(3f, PollQueue);
+            SchedulePoll(3f);
             Puts("VIP Queue Pass Carbon bridge started. Poll interval: " + _config.PollIntervalSeconds + " seconds.");
         }
 
@@ -223,9 +223,27 @@ namespace Oxide.Plugins
             return !string.IsNullOrEmpty(value) && Guid.TryParse(value, out _);
         }
 
+        private void SchedulePoll(float seconds)
+        {
+            _pollTimer?.Destroy();
+            _pollTimer = timer.Once(Math.Max(1f, seconds), PollQueue);
+        }
+
+        private void ScheduleRetryPoll()
+        {
+            _pollFailures++;
+            var multiplier = Math.Pow(2, Math.Min(_pollFailures - 1, 3));
+            var delay = Math.Min(300f, _config.PollIntervalSeconds * (float)multiplier);
+            SchedulePoll(delay);
+        }
+
         private void PollQueue()
         {
-            if (_polling) return;
+            if (_polling)
+            {
+                SchedulePoll(5f);
+                return;
+            }
             _polling = true;
             var url = _config.ApiBaseUrl.TrimEnd('/') + "/internal/carbon/jobs";
             webrequest.Enqueue(url, null, (code, response) =>
@@ -233,13 +251,16 @@ namespace Oxide.Plugins
                 _polling = false;
                 if (code != 200 || string.IsNullOrEmpty(response))
                 {
-                    if (code != 204) PrintWarning("VIP queue poll failed: HTTP " + code);
+                    if (_pollFailures == 0 || (_pollFailures + 1) % 5 == 0)
+                        PrintWarning("VIP queue poll failed: HTTP " + code + ". Retrying with backoff.");
+                    ScheduleRetryPoll();
                     return;
                 }
                 try
                 {
                     var result = JsonConvert.DeserializeObject<JobResponse>(response);
-                    if (result == null) return;
+                    if (result == null) throw new Exception("Backend returned an empty response.");
+
                     if (result.jobs != null)
                     {
                         foreach (var job in result.jobs)
@@ -251,9 +272,24 @@ namespace Oxide.Plugins
                             ProcessJob(job, key);
                         }
                     }
+
+                    if (result.stale)
+                    {
+                        if (_pollFailures == 0 || (_pollFailures + 1) % 5 == 0)
+                            PrintWarning("VIP backend returned a stale Firestore snapshot. Keeping local VIP records unchanged and backing off.");
+                        ScheduleRetryPoll();
+                        return;
+                    }
+
                     SyncActiveRecords(result.active ?? new List<VipRecordDto>(), result.jobs ?? new List<VipJob>());
+                    _pollFailures = 0;
+                    SchedulePoll(_config.PollIntervalSeconds);
                 }
-                catch (Exception ex) { PrintError("Could not parse VIP queue response: " + ex.Message); }
+                catch (Exception ex)
+                {
+                    PrintError("Could not process VIP queue response: " + ex.Message);
+                    ScheduleRetryPoll();
+                }
             }, this, RequestMethod.GET, AuthHeaders(), 15f);
         }
 
