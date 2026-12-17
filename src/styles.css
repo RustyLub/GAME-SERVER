@@ -2235,3 +2235,6 @@ body.is-text-editing main :hover { outline: 1px dashed #c6402e; outline-offset: 
 .discord-invite-result { display: grid; gap: 5px; margin: 12px 0; padding: 12px 14px; border: 1px solid #b9d8c3; border-radius: 7px; background: #f0f8f2; color: #315b3c; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 .discord-invite-result strong { font-size: 14px; }
 .discord-invite-result small { color: #587362; }
+
+.discord-invite-confirm { display: flex; align-items: flex-start; gap: 9px; margin: 10px 0 14px; color: #566271; font-size: 13px; line-height: 1.4; }
+.discord-invite-confirm input { flex: 0 0 auto; margin-top: 3px; accent-color: #c6402e; }
