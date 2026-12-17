@@ -1123,6 +1123,7 @@ app.get("/auth/steam/profile", async (req, res) => {
         ok: true, steamId: steamId64, steamId64, publicId,
         personaName: displayName, displayName,
         avatar: avatarUrl, avatarUrl,
+        customDisplayName: typeof socialProfile.customDisplayName === "string" ? socialProfile.customDisplayName : null,
         discordId: socialProfile.discordId || null,
         discordUsername: socialProfile.discordUsername || null,
         discordAvatarUrl: socialProfile.discordAvatarUrl || null,
@@ -1715,6 +1716,11 @@ app.post("/auth/steam/profile", async (req, res) => {
     const displayName = typeof req.body?.customDisplayName === "string" ? req.body.customDisplayName.trim() : "";
     if (displayName.length < 2 || displayName.length > 24) {
       return res.status(400).json({ error: "invalid_display_name" });
+    }
+    if (req.supabaseIdentity) {
+      if (!supabaseAuth) return res.status(503).json({ error: "profile_unavailable" });
+      await supabaseAuth.updateAppUserProfile(req.supabaseIdentity.id, { customDisplayName: displayName });
+      return res.status(200).json({ ok: true, customDisplayName: displayName });
     }
     await db.collection("users").doc(uid).set({
       customDisplayName: displayName,
