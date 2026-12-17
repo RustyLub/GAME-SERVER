@@ -8,6 +8,63 @@ function millis(value) {
   return Number.NaN;
 }
 
+export function createStaleSafeSnapshotCache({
+  load,
+  now = Date.now,
+  ttlMs = 60_000,
+  retryBaseMs = 60_000,
+  maxRetryMs = 5 * 60_000,
+}) {
+  if (typeof load !== "function") throw new TypeError("load is required");
+  let value = [];
+  let hasSnapshot = false;
+  let refreshedAt = 0;
+  let retryAt = 0;
+  let retryDelayMs = retryBaseMs;
+  let inFlight = null;
+
+  async function get() {
+    const current = now();
+    if (hasSnapshot && current - refreshedAt < ttlMs) {
+      return { value, stale: false, retryAfterSeconds: 0 };
+    }
+    if (current < retryAt) {
+      return { value, stale: true, retryAfterSeconds: Math.ceil((retryAt - current) / 1000) };
+    }
+    if (inFlight) return inFlight;
+
+    inFlight = (async () => {
+      try {
+        value = await load();
+        hasSnapshot = true;
+        refreshedAt = now();
+        retryAt = 0;
+        retryDelayMs = retryBaseMs;
+        return { value, stale: false, retryAfterSeconds: 0 };
+      } catch (error) {
+        const delay = retryDelayMs;
+        retryAt = now() + delay;
+        retryDelayMs = Math.min(maxRetryMs, retryDelayMs * 2);
+        return { value, stale: true, error, retryAfterSeconds: Math.ceil(delay / 1000) };
+      } finally {
+        inFlight = null;
+      }
+    })();
+    return inFlight;
+  }
+
+  return {
+    get,
+    peek: () => value,
+    invalidate() {
+      hasSnapshot = false;
+      refreshedAt = 0;
+      retryAt = 0;
+      retryDelayMs = retryBaseMs;
+    },
+  };
+}
+
 export function isValidCarbonAck(value) {
   return Boolean(value && typeof value === "object" &&
     (value.type === "grant" || value.type === "expire") &&
@@ -52,9 +109,14 @@ export function createCarbonVipBridge({
   const EXPIRATION_SCAN_INTERVAL_MS = 5 * 60 * 1000;
   let nextExpirationScanAt = 0;
   let expirationScanFailures = 0;
+  let nextJobPollAt = 0;
+  let jobPollRetryDelayMs = 15_000;
 
   async function claimJobs(limit = 20) {
     const nowMs = now();
+    if (nowMs < nextJobPollAt) {
+      throw new Error("Carbon VIP job polling is backing off after a Firestore failure");
+    }
     // Expiration scanning is best-effort. A missing Firestore composite index
     // must never block already queued manual grants or revocations.
     if (nowMs >= nextExpirationScanAt) try {
@@ -88,12 +150,13 @@ export function createCarbonVipBridge({
         String(error?.message || error).slice(0, 500));
     }
 
-    const pending = await db.collection("entitlements")
-      .where("status", "in", ["grant_pending", "revoke_pending"])
-      .limit(Math.max(1, Math.min(50, limit))).get();
-    const jobs = [];
+    try {
+      const pending = await db.collection("entitlements")
+        .where("status", "in", ["grant_pending", "revoke_pending"])
+        .limit(Math.max(1, Math.min(50, limit))).get();
+      const jobs = [];
 
-    for (const doc of pending.docs) {
+      for (const doc of pending.docs) {
       const job = await db.runTransaction(async (transaction) => {
         const snapshot = await transaction.get(doc.ref);
         if (!snapshot.exists) return null;
@@ -139,10 +202,17 @@ export function createCarbonVipBridge({
           leaseToken,
         };
       });
-      if (job) jobs.push(job);
-    }
+        if (job) jobs.push(job);
+      }
 
-    return jobs;
+      nextJobPollAt = 0;
+      jobPollRetryDelayMs = 15_000;
+      return jobs;
+    } catch (error) {
+      nextJobPollAt = now() + jobPollRetryDelayMs;
+      jobPollRetryDelayMs = Math.min(5 * 60_000, jobPollRetryDelayMs * 2);
+      throw error;
+    }
   }
 
   async function listActive() {
