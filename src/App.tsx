@@ -223,7 +223,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
     <ToastViewport language={isEnglish ? "en" : "ru"} />
     <SiteBanner lang={isEnglish ? "en" : "ru"} />
     <TextOverrides />
-    <CookieConsent consent={analyticsConsent} onConsentChange={saveAnalyticsConsent} settingsOpen={cookieSettingsOpen} onSettingsClose={() => setCookieSettingsOpen(false)} language={isEnglish ? "en" : "ru"} />
+    <CookieConsent consent={analyticsConsent} onConsentChange={saveAnalyticsConsent} settingsOpen={cookieSettingsOpen} onSettingsOpen={() => setCookieSettingsOpen(true)} onSettingsClose={() => setCookieSettingsOpen(false)} language={isEnglish ? "en" : "ru"} />
     <a className="skip-link" href="#main-content">{isEnglish ? "Skip to content" : "Перейти к содержимому"}</a>
     <svg aria-hidden="true" focusable="false" width="0" height="0" style={{ position: "absolute", overflow: "hidden" }}>
       <filter id="rustylub-logo-cutout" colorInterpolationFilters="sRGB">
