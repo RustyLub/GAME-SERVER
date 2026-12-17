@@ -41,6 +41,8 @@ export const pageMeta: Record<string, { title: string; description: string }> = 
   "/en/link": { title: "Account Linking — Rusty.Lub", description: "Link Steam and community accounts on Rusty.Lub." },
   "/en/leaderboards": { title: "Player Statistics — Rusty.Lub", description: "Rusty.Lub EU Medium player statistics for the current wipe, previous wipes and all time." },
   "/en/store": { title: "Store — Rusty.Lub", description: "Information about Rusty.Lub store availability." },
+  "/en/store/vip": { title: "VIP Queue Pass — Rusty.Lub Store", description: "Priority access to the Rusty.Lub server queue and VIP Queue Pass checkout." },
+  "/en/store/discord-boosts": { title: "Discord Boosts — Rusty.Lub Store", description: "Order Discord boosts for the Rusty.Lub community." },
   "/en/clans": { title: "Clans — Rusty.Lub", description: "Create a clan, manage members, roles and invitations on Rusty.Lub." },
 };
 
