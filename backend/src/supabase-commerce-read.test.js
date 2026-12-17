@@ -99,3 +99,40 @@ test("reads and writes promo codes through the Supabase promo_codes table", asyn
   await adapter.deletePromoCode("NEWCODE");
   assert.equal(calls.at(-1).options.method, "DELETE");
 });
+
+test("writes and reads admin audit and punishment records in Supabase", async () => {
+  const calls = [];
+  const adapter = makeAdapter(async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    const path = new URL(url).pathname;
+    if (options.method === "POST" || options.method === "DELETE") return new Response(null, { status: 201 });
+    if (path.endsWith("/admin_audit")) return json([
+      { id: 11, actor_uid: "steam_76561199180387602", action: "page_update", target: "home", created_at: "2026-12-17T00:00:00Z", payload: { role: "owner", siteId: "rusty-lub-online", details: { fields: ["title"] } } },
+      { id: 12, actor_uid: "steam_76561199180387602", action: "user_activity:steam_login", target: "steam_76561199180387602", created_at: "2026-12-17T00:01:00Z", payload: {} },
+    ]);
+    if (path.endsWith("/punishments")) return json([
+      { id: "punish-1", legacy_user_uid: "steam_76561199180387602", steam_id64: "76561198000000000", status: "ban", created_at: "2026-12-17T00:02:00Z", payload: { siteId: "rusty-lub-online", nickname: "Player", reason: "Cheating", durationSeconds: 3600, permanent: false } },
+    ]);
+    return json([]);
+  });
+
+  await adapter.recordAdminAudit({
+    actorUid: "steam_76561199180387602", role: "owner", action: "page_update",
+    target: "home", details: { fields: ["title"] }, siteId: "rusty-lub-online",
+  });
+  const audit = await adapter.listAdminAudit({ siteId: "rusty-lub-online" });
+  assert.equal(audit.length, 1);
+  assert.equal(audit[0].action, "page_update");
+  assert.equal(audit[0].role, "owner");
+
+  await adapter.recordPunishment({
+    id: "punish-1", actor: "steam_76561199180387602", siteId: "rusty-lub-online",
+    steamId64: "76561198000000000", nickname: "Player", type: "ban",
+    reason: "Cheating", durationSeconds: 3600, permanent: false,
+  });
+  const punishments = await adapter.listPunishments("rusty-lub-online");
+  assert.equal(punishments[0].id, "punish-1");
+  assert.equal(punishments[0].steamId64, "76561198000000000");
+  assert.equal(punishments[0].type, "ban");
+  assert.equal(calls.filter((call) => call.options.method === "POST").length, 2);
+});
