@@ -229,7 +229,7 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
                 const leaseActive = Boolean(row.vipProcessingUntil && Date.parse(row.vipProcessingUntil) > Date.now());
                 const pending = row.vipStatus === "grant_pending" || row.vipStatus === "revoke_pending";
                 const vipActive = row.vipStatus === "active" &&
-                  (row.vipPermanent === true || (Boolean(row.vipExpiresAt) && Date.parse(row.vipExpiresAt!) > Date.now()));
+                  (row.vipPermanent === true || (Boolean(row.vipExpiresAt) && Date.parse(row.vipExpiresAt || "") > Date.now()));
                 const grantDisabled = grantingSteamId !== null || (pending && leaseActive);
                 const grantText = pending
                   ? (leaseActive ? (en ? "VIP operation in progress…" : "Операция с VIP выполняется…") : (en ? "Retry VIP delivery" : "Повторить выдачу VIP"))
@@ -253,7 +253,7 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
                     </>;
               })()}
               {!(row.vipStatus === "active" &&
-                (row.vipPermanent === true || (row.vipExpiresAt !== null && row.vipExpiresAt !== undefined && Date.parse(row.vipExpiresAt) > Date.now()))) && <>
+                (row.vipPermanent === true || (row.vipExpiresAt !== null && row.vipExpiresAt !== undefined && Date.parse(row.vipExpiresAt || "") > Date.now()))) && <>
                 <button className="btn admin-users-grant" type="button"
                   disabled={testOrderSteamId !== null}
                   onClick={() => void createTestOrder(row)}>
