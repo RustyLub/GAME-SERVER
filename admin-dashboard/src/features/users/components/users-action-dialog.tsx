@@ -225,6 +225,7 @@ export function UsersActionDialog({
                     <FormLabel className='col-span-2 text-end'>Email</FormLabel>
                     <FormControl>
                       <Input
+                        type='email'
                         placeholder='john.doe@gmail.com'
                         className='col-span-4'
                         {...field}
@@ -244,6 +245,7 @@ export function UsersActionDialog({
                     </FormLabel>
                     <FormControl>
                       <Input
+                        type='tel'
                         placeholder='+123456789'
                         className='col-span-4'
                         {...field}
