@@ -746,14 +746,19 @@ app.post("/me/profile-visibility", async (req, res) => {
   if (!["public", "private"].includes(visibility)) return res.status(400).json({ error: "invalid_visibility" });
   try {
     await authenticatedSteamUid(req);
-    if (!req.supabaseIdentity || !supabaseAuth?.updateAppUserProfile) {
-      return res.status(503).json({ error: "profile_settings_unavailable" });
-    }
+  } catch {
+    return res.status(401).json({ error: "unauthorized" });
+  }
+  if (!req.supabaseIdentity || !supabaseAuth?.updateAppUserProfile) {
+    return res.status(503).json({ error: "profile_settings_unavailable" });
+  }
+  try {
     await supabaseAuth.updateAppUserProfile(req.supabaseIdentity.id, { publicProfileVisibility: visibility });
     res.setHeader("Cache-Control", "private, no-store");
     return res.status(200).json({ visibility });
-  } catch {
-    return res.status(401).json({ error: "unauthorized" });
+  } catch (error) {
+    console.error("Public profile visibility update failed:", error?.message || "unknown error");
+    return res.status(503).json({ error: "profile_settings_unavailable" });
   }
 });
 
@@ -778,7 +783,7 @@ app.get("/public/profiles/:publicId", async (req, res) => {
         };
       }
     }
-    res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
+    res.setHeader("Cache-Control", "private, no-store");
     return res.status(200).json({
       publicId: publicFields.publicId,
       displayName: publicFields.displayName,
@@ -805,7 +810,7 @@ app.get("/public/profiles/:publicId/player-stats", async (req, res) => {
     if (!profile?.steamId64) return res.status(404).json({ error: "profile_not_found" });
     if (profile.profileVisibility === "private") return res.status(403).json({ error: "profile_private" });
     const stats = await supabaseRustStatsSessionRead.readPlayerStats(profile.steamId64);
-    res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=120");
+    res.setHeader("Cache-Control", "private, no-store");
     return res.status(200).json(stats);
   } catch (error) {
     console.error("Public player stats lookup failed:", error?.message || "unknown error");
