@@ -1,6 +1,6 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { Cookies, Privacy, Terms } from "../components/Legal";
-import { SITE_CONFIG, VIP_PRICE_RUB } from "../config/site";
+import { SITE_CONFIG, VIP_PRICE_RUB, VIP_SALE_PRICE_RUB, VIP_SALE_END_AT } from "../config/site";
 import { Home, NextWipe, ServerList, ServerShowcase, ServerOverview, WipeCountdown, UpcomingWipes, WipeDays } from "../components/Server";
 
 import PlayerLeaderboard from "../components/PlayerLeaderboard";
@@ -191,17 +191,18 @@ export function LeaderboardsPageEn() {
  return <section className="content-section page-section">{title("Player leaderboard","Live game-server statistics: current wipe, previous wipe archive and all-time player records.")}<OwnerLeaderboardEn /></section>;
 }
 export function StorePageEn() {
+ const vipSaleActive = Date.now() < Date.parse(VIP_SALE_END_AT);
  return <section className="content-section page-section">
   {title("Store","Services for Rusty.Lub and its community.")}
   <div className="store-layout">
-   <div className="server-card store-product-card">
-    <div className="store-product-heading"><h2>VIP Queue Pass</h2><span className="store-product-period">10 days</span></div>
-    <p className="vip-shop-price">{VIP_PRICE_RUB} ₽</p>
-    <p>Priority entry when all server slots are occupied.</p>
+   <div className="server-card store-product-card store-vip-product">
+    <div className="store-product-heading"><div><span className="store-product-eyebrow">RUSTY.LUB · SERVER ACCESS</span><h2>VIP Queue Pass</h2></div><span className="store-product-period">10 days</span></div>
+    <div className="store-price-row"><span className="store-price-current">{vipSaleActive ? VIP_SALE_PRICE_RUB : VIP_PRICE_RUB}<small>₽</small></span>{vipSaleActive && <span className="store-price-old"><s>{VIP_PRICE_RUB}<small>₽</small></s><em>OFFER ENDS 31 JANUARY</em></span>}</div>
+    <p className="store-product-description">Priority in the Rusty.Lub queue when the server is full. The pass is valid for 10 days and helps you join faster during busy hours.</p>
     <ul>
-     <li>Valid for 10 days.</li>
-     <li>No gameplay advantage or auto-renewal.</li>
-     <li>A free slot is not guaranteed.</li>
+     <li>10 days of access, with no auto-renewal.</li>
+     <li>No in-game advantages.</li>
+     <li>A free server slot is not guaranteed.</li>
     </ul>
     <p><a className="text-link" href="/en/terms">Purchase and refund terms</a></p>
     <Suspense fallback={<div className="page-panel" role="status">Loading…</div>}><AccountPanel language="en" storeMode /></Suspense>
