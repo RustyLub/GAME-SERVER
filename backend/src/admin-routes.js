@@ -52,6 +52,7 @@ export function registerAdminRoutes({
     const authUser = typeof auth.getUser === "function" ? await auth.getUser(uid).catch(() => null) : null;
     if (authUser?.customClaims?.role === "admin") return { uid, steamId, role: "admin" };
     if (authUser?.customClaims?.role === "moderator") return { uid, steamId, role: "moderator" };
+    if (authUser?.customClaims?.role === "user") throw new Error("forbidden");
     const snapshot = await userRef.get().catch((error) => {
       console.warn("Admin role Firestore lookup unavailable:", error?.message || "unknown error");
       return null;
@@ -805,6 +806,7 @@ export function registerAdminRoutes({
       updatedAt: null, lastIp: null, lastIpAt: authUser?.metadata?.lastSignInTime || directoryUser?.lastSeenAt || null,
       banned: authUser?.disabled === true || directoryUser?.banned === true, ban: null,
     };
+    row.role = profileRole;
     const [gameStats, access, orders, privateSecurity, entitlementSnapshot] = await Promise.all([
       db.collection("rustStatsPlayers").doc(steamId64).get().catch(() => null),
       db.collection("userAccess").doc(uid).get().catch(() => null),
