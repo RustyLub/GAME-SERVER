@@ -160,6 +160,7 @@ export function registerAdminRoutes({
       const punishmentMatch = /\/cms\/rust\/(?:players|bans)\/(\d{17})\/(kick|ban|mute|unmute|unban)$/.exec(req.path);
       if (punishmentMatch) recordUserEvent({ steamId64: punishmentMatch[1], personaName: cleanText(req.body?.nickname, 64) || "Steam Player", status: "error", action: "server_punishment", message: "Не удалось выполнить наказание на сервере.", details: error?.message || punishmentMatch[2] });
       console.error("Admin request failed:", req.method, req.path, error?.message || "unknown error");
+      if (error?.statusCode === 503) return res.status(503).json({ error: "supabase_commerce_unavailable" });
       if (isQuotaError(error)) {
         const cached = req.method === "GET" ? stateStore.get(stateCacheKey) : null;
         if (req.path === "/cms/overview") {
@@ -447,7 +448,8 @@ export function registerAdminRoutes({
     };
   };
   async function ensureDefaultSite(isSupabase = Boolean(supabaseCommerceRead)) {
-    if (isSupabase && supabaseCommerceRead) {
+    if (isSupabase && !supabaseCommerceRead) throw Object.assign(new Error("supabase_commerce_unavailable"), { statusCode: 503 });
+    if (isSupabase) {
       const existing = await supabaseCommerceRead.getCmsSite(DEFAULT_SITE.id);
       if (!existing) await supabaseCommerceRead.saveCmsSite(DEFAULT_SITE.id, { ...DEFAULT_SITE, createdAt: new Date().toISOString() }, { createOnly: true });
       return;
@@ -1823,7 +1825,7 @@ export function registerAdminRoutes({
     if (!pageSlug(snapshot.slug) || !cleanText(snapshot.title, 160) || !["draft", "published"].includes(snapshot.status) || !pageSections(snapshot.sections || [])) {
       return res.status(409).json({ error: "version_invalid" });
     }
-    const duplicate = await pageCollection(siteId).where("slug", "==", snapshot.slug).limit(1).get();
+    const duplicate = await pageCollection(siteId, context.isSupabase).where("slug", "==", snapshot.slug).limit(1).get();
     if (duplicate.docs.some((doc) => doc.id !== page.snapshot.id)) return res.status(409).json({ error: "page_slug_exists" });
     await savePageVersion(siteId, page.snapshot.id, page.data, context, "Перед откатом", context.isSupabase);
     await page.ref.update({
@@ -2910,7 +2912,7 @@ export function registerAdminRoutes({
     await ensurePrimaryPages(siteId);
     const requestedSlug = decodeURIComponent(req.params.slug);
     const slug = requestedSlug === "home" ? "/" : pageSlug(requestedSlug);
-    const match = await pageCollection(siteId, context.isSupabase).where("slug", "==", slug).where("status", "==", "published").limit(1).get();
+    const match = await pageCollection(siteId).where("slug", "==", slug).where("status", "==", "published").limit(1).get();
     if (match.empty) return res.status(404).json({ error: "published_page_not_found" });
     const settings = cleanSettings((await settingsRef(siteId).get()).data() || defaultSettings());
     const page = pageRow(match.docs[0]);
