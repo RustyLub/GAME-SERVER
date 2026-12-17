@@ -43,6 +43,17 @@ export function createSupabaseRustStatsReadAdapter({ projectUrl, secretKey, fetc
     return body ? JSON.parse(body) : [];
   }
 
+  async function requestPaged(path, { pageSize = 1000, maxRows = 20000 } = {}) {
+    const result = [];
+    for (let offset = 0; offset < maxRows; offset += pageSize) {
+      const page = await request(path, { headers: { Range: offset + "-" + (offset + pageSize - 1) } });
+      if (!Array.isArray(page)) throw new Error("supabase_rust_stats_read_failed");
+      result.push(...page);
+      if (page.length < pageSize) break;
+    }
+    return result;
+  }
+
   async function readPlayerStats(steamId64, { wipeLimit = 24 } = {}) {
     const id = encodeURIComponent(steamId64);
     const [lifetimeRows, metaRows, wipeRows] = await Promise.all([
@@ -190,7 +201,7 @@ export function createSupabaseRustStatsReadAdapter({ projectUrl, secretKey, fetc
     const selectedWipeId = scope === "alltime" ? null : (wipeId || metaRows[0]?.payload?.currentWipeId || null);
     const empty = { scope, wipeId: selectedWipeId, consentRequired: true, consentVersion: "public-stats-2026-12-15-v4", players: [] };
     if (scope !== "alltime" && !selectedWipeId) return empty;
-    const consentRows = await request("public_stats_consents?select=legacy_user_uid,payload&enabled=eq.true&limit=10000");
+    const consentRows = await requestPaged("public_stats_consents?select=legacy_user_uid,payload&enabled=eq.true&order=legacy_user_uid.asc");
     const consentById = new Map();
     for (const row of consentRows || []) {
       const steamId64 = row.payload?.steamId64 ||
@@ -201,10 +212,15 @@ export function createSupabaseRustStatsReadAdapter({ projectUrl, secretKey, fetc
     const ids = [...consentById.keys()];
     if (!ids.length) return empty;
     const table = scope === "alltime" ? "rust_stats_lifetime" : "rust_stats_players";
-    const query = table + "?select=steam_id64,display_name,stats" +
-      (scope === "alltime" ? "" : "&wipe_id=eq." + encodeURIComponent(selectedWipeId)) +
-      "&steam_id64=in.(" + ids.map((id) => encodeURIComponent(id)).join(",") + ")&limit=10000";
-    const rows = await request(query);
+    const rowGroups = [];
+    for (let offset = 0; offset < ids.length; offset += 200) {
+      const chunk = ids.slice(offset, offset + 200);
+      const query = table + "?select=steam_id64,display_name,stats" +
+        (scope === "alltime" ? "" : "&wipe_id=eq." + encodeURIComponent(selectedWipeId)) +
+        "&steam_id64=in.(" + chunk.map((id) => encodeURIComponent(id)).join(",") + ")&limit=1000";
+      rowGroups.push(request(query));
+    }
+    const rows = (await Promise.all(rowGroups)).flat();
     const players = (rows || []).flatMap((row) => {
       const categories = consentById.get(row.steam_id64);
       if (!categories) return [];
