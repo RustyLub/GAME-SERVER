@@ -1657,7 +1657,7 @@ export function registerAdminRoutes({
       ],
       server: [
         { id: "server-hero", type: "hero", title: "Rusty.Lub EU Medium", visible: true, content: { eyebrow: "ЕВРОПА · VANILLA X1", text: "Европейский Vanilla x1 без игровых плагинов. Без доната. Кланы и альянсы разрешены.", buttonText: "Подключиться", buttonUrl: "/servers" } },
-        { id: "server-facts", type: "cards", title: "Параметры сервера", visible: true, content: { items: [{ title: "Режим", text: "Vanilla x1" }, { title: "Карта", text: "Процедурная" }, { title: "Команда", text: "До 12 игроков" }, { title: "Слоты", text: "200" }, { title: "Регион", text: "Европа" }, { title: "Подключение", text: "202.36.95.233:26536" }, { title: "BattleMetrics", text: "Мониторинг сервера", value: "https://battlemetrics.com/servers/rust/54724752" }, { title: "RustMaps", text: "Карта сервера", value: "https://rustmaps.com/map/3750_1016260499" }] } },
+        { id: "server-facts", type: "cards", title: "Параметры сервера", visible: true, content: { items: [{ title: "Режим", text: "Vanilla x1" }, { title: "Карта", text: "Процедурная" }, { title: "Команда", text: "До 12 игроков" }, { title: "Слоты", text: "200" }, { title: "Регион", text: "Европа" }, { title: "Подключение", text: "202.36.95.233:26536" }, { title: "BattleMetrics", text: "Мониторинг сервера", value: "https://battlemetrics.com/servers/rust/54724752" }, { title: "RustMaps", text: "Карта сервера", value: "https://rustmaps.com/map/3750_473176266" }] } },
       ],
       rules: [
         { id: "rules-list", type: "cards", title: "Правила Rusty.Lub", visible: true, content: { items: [{ title: "Без читов", text: "Читы и сторонние программы, дающие нечестное преимущество, запрещены." }, { title: "Без травли", text: "Нельзя травить, угрожать и целенаправленно оскорблять игроков." }, { title: "Команда до 12", text: "Кланы и альянсы разрешены, в одной команде не больше 12 человек." }] } },
@@ -2644,7 +2644,7 @@ export function registerAdminRoutes({
   };
   const defaultSettings = () => ({
     seo: { title: "Rusty.Lub — европейский сервер Rust Vanilla x1", description: "Сервер Rusty.Lub EU Medium: классический Rust x1, адрес подключения, расписание вайпов и правила.", keywords: "Rusty.Lub, Rust, Vanilla x1, EU Medium, сервер Rust", ogTitle: "Rusty.Lub — EU Medium", ogDescription: "Европейский сервер Rust Vanilla x1.", ogImage: "/brand/rustylub-logo.jpeg", favicon: "/favicon.ico" },
-    public: { logoUrl: "/brand/rustylub-logo.jpeg", contactEmail: "rusty.lub-slq@inbox.ru", discordUrl: "https://discord.gg/rustylub", telegramUrl: "https://t.me/rustylub", battleMetricsUrl: "https://battlemetrics.ru/game/rust/server/54724752?from=widget", rustMapsUrl: "https://rustmaps.com/map/3750_1016260499", serverName: "Rusty.Lub EU Medium", serverAddress: "202.36.95.233:26536", serverHost: "202.36.95.233", serverPort: 26536, serverMode: "Vanilla x1", teamLimit: 12, maxPlayers: 200, region: "Europe", map: "Procedural" },
+    public: { logoUrl: "/brand/rustylub-logo.jpeg", contactEmail: "rusty.lub-slq@inbox.ru", discordUrl: "https://discord.gg/rustylub", telegramUrl: "https://t.me/rustylub", battleMetricsUrl: "https://battlemetrics.ru/game/rust/server/54724752?from=widget", rustMapsUrl: "https://rustmaps.com/map/3750_473176266", serverName: "Rusty.Lub EU Medium", serverAddress: "202.36.95.233:26536", serverHost: "202.36.95.233", serverPort: 26536, serverMode: "Vanilla x1", teamLimit: 12, maxPlayers: 200, region: "Europe", map: "Procedural" },
     maintenanceMode: false, maintenanceMessage: "Сайт временно на техническом обслуживании.",
     webhooks: [],
     activityPoints: { enabled: true, baseRate: 100, multiplier: 1 },
@@ -2665,7 +2665,7 @@ export function registerAdminRoutes({
       discordUrl: safePublicUrl(value?.public?.discordUrl || "https://discord.gg/rustylub"),
       telegramUrl: safePublicUrl(value?.public?.telegramUrl || "https://t.me/rustylub"),
       battleMetricsUrl: safePublicUrl(value?.public?.battleMetricsUrl || "https://battlemetrics.ru/game/rust/server/54724752?from=widget"),
-      rustMapsUrl: safePublicUrl(value?.public?.rustMapsUrl || "https://rustmaps.com/map/3750_1016260499"),
+      rustMapsUrl: safePublicUrl(value?.public?.rustMapsUrl || "https://rustmaps.com/map/3750_473176266"),
       serverName: cleanText(value?.public?.serverName || "Rusty.Lub EU Medium", 120),
       serverAddress: cleanText(value?.public?.serverAddress || "202.36.95.233:26536", 64),
       serverHost: cleanText(value?.public?.serverHost || "202.36.95.233", 64),
