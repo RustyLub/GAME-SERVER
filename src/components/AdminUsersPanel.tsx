@@ -228,17 +228,19 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
               {(() => {
                 const leaseActive = Boolean(row.vipProcessingUntil && Date.parse(row.vipProcessingUntil) > Date.now());
                 const pending = row.vipStatus === "grant_pending" || row.vipStatus === "revoke_pending";
-                const vipActive = row.vipStatus === "active" &&
-                  (row.vipPermanent === true || (Boolean(row.vipExpiresAt) && Date.parse(row.vipExpiresAt || "") > Date.now()));
+                const vipActive = row.vipStatus === "revoke_pending" || (row.vipStatus === "active" &&
+                  (row.vipPermanent === true || (Boolean(row.vipExpiresAt) && Date.parse(row.vipExpiresAt || "") > Date.now())));
                 const grantDisabled = grantingSteamId !== null || (pending && leaseActive);
                 const grantText = pending
                   ? (leaseActive ? (en ? "VIP operation in progress…" : "Операция с VIP выполняется…") : (en ? "Retry VIP delivery" : "Повторить выдачу VIP"))
                   : null;
                 return vipActive
                   ? <button className="btn admin-users-grant admin-users-revoke" type="button"
-                      disabled={grantingSteamId !== null}
+                      disabled={grantingSteamId !== null || row.vipStatus === "revoke_pending"}
                       onClick={() => void revokeVip(row)}>
-                      {grantingSteamId === row.steamId64 ? (en ? "Sending…" : "Отправка…") : (en ? "Remove VIP" : "Снять VIP")}
+                      {row.vipStatus === "revoke_pending"
+                        ? (en ? "VIP removal in progress…" : "Снятие VIP выполняется…")
+                        : grantingSteamId === row.steamId64 ? (en ? "Sending…" : "Отправка…") : (en ? "Remove VIP" : "Снять VIP")}
                     </button>
                   : <>
                       <button className="btn btn-red admin-users-grant" type="button"
@@ -252,8 +254,8 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
                       </button>
                     </>;
               })()}
-              {!(row.vipStatus === "active" &&
-                (row.vipPermanent === true || (row.vipExpiresAt !== null && row.vipExpiresAt !== undefined && Date.parse(row.vipExpiresAt || "") > Date.now()))) && <>
+              {!(row.vipStatus === "revoke_pending" || (row.vipStatus === "active" &&
+                (row.vipPermanent === true || (row.vipExpiresAt !== null && row.vipExpiresAt !== undefined && Date.parse(row.vipExpiresAt || "") > Date.now())))) && <>
                 <button className="btn admin-users-grant" type="button"
                   disabled={testOrderSteamId !== null}
                   onClick={() => void createTestOrder(row)}>
