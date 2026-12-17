@@ -152,7 +152,7 @@ A separate custom OIDC issuer that supplies JWTs directly to Supabase Data API i
 ## Implemented additive foundation (2026-12-17)
 
 The first non-destructive schema foundation is now committed at
-`supabase/migrations/20261217000100_initial_migration_foundation.sql`
+`supabase/migrations/20261217035221_initial_migration_foundation.sql`
 and applied to Supabase project `xmpgtaolfikithgkttye`.
 
 Created backend-only tables:
@@ -207,7 +207,7 @@ Planned bridge contract:
 No bridge runtime code or provider configuration has been changed yet. The bridge must be implemented and tested alongside a server-side Supabase identity adapter before changing the current Steam login route.
 
 
-## Steam OAuth bridge persistence layer (2026-12-17)
+## Steam OAuth bridge persistence and first runtime implementation (2026-12-17)
 
 A third additive migration is applied and committed as
 `supabase/migrations/20261217035558_steam_oauth_bridge.sql`.
@@ -217,8 +217,26 @@ It adds three dedicated backend-only tables:
 - `steam_oauth_codes`: stores short-lived, single-use authorization codes bound to SteamID64, callback URI, and PKCE challenge.
 - `steam_oauth_access_tokens`: stores short-lived opaque bearer-token hashes used by the provider UserInfo endpoint.
 
-All three have RLS enabled, no privileges for browser roles, and service-role-only access. These tables are scaffolding only; no OAuth endpoints are enabled and no login flow has changed yet.
+All three have RLS enabled, no privileges for browser roles, and service-role-only access.
+
+The first isolated runtime bridge is now committed:
+- `backend/src/steam-oauth-bridge.js` implements authorization, Steam callback, token exchange, and UserInfo endpoints under `/auth/steam/oauth/*`.
+- `backend/src/server.js` registers the bridge and reuses the existing Steam OpenID signature verifier. The verifier accepts an injected callback URL and nonce-consumption function; the legacy route continues to use its existing Firestore nonce store.
+- The bridge stores only hashes of one-time authorization codes and bearer tokens. OAuth state, codes, and Steam OpenID nonces are consumed atomically through Supabase REST operations.
+- PKCE S256 is checked at token exchange; client credentials and exact callback URI are validated; active bans are checked both after Steam callback and again at UserInfo.
+- `backend/src/steam-oauth-bridge.test.js` covers the authorization-code flow, PKCE rejection, one-time code consumption, callback/client validation, and SteamID64 validation.
+
+The bridge is fail-closed and returns `503 steam_oauth_bridge_not_configured` until its server-side environment variables are supplied. It is not yet configured as a Supabase Auth provider and is not the website's active sign-in route. Firebase remains the production identity source. The current bridge checks active bans through the existing Firestore helper; that dependency must move to PostgreSQL before Firebase can be retired.
+
+Expected Render-only configuration, to be added only after the code and provider setup are reviewed:
+- `SUPABASE_URL`
+- `SUPABASE_SECRET_KEY` (or the existing legacy `SUPABASE_SERVICE_ROLE_KEY` name)
+- `SUPABASE_STEAM_CLIENT_ID`
+- `SUPABASE_STEAM_CLIENT_SECRET`
+- `SUPABASE_STEAM_REDIRECT_URI` (the exact callback URL shown by Supabase Auth)
+
+No secrets have been added to source control or changed in Render. The Supabase provider has not been created or enabled.
 
 ## Current change boundary
 
-Only the additive Supabase schema migration and this audit document have been changed. Runtime code, dependency manifests, lockfiles, Firebase configuration, Render settings, credentials, and production Firebase data remain untouched. Do not remove Firebase or switch production traffic until the remaining schema, Steam Auth bridge, data migration, API migration, and regression checks are complete.
+Runtime changes are limited to the new bridge module, its focused tests, and the optional registration/injected verifier hooks in `backend/src/server.js`. The legacy Firebase Steam login route, frontend session code, admin dashboard auth, Firebase configuration/data, dependencies, lockfiles, Render settings, and Supabase provider settings remain unchanged. The new bridge is dormant until configured and does not switch production traffic. Do not remove Firebase or switch production traffic until the full identity/session adapter, PostgreSQL data migration, API migration, and regression checks are complete.
