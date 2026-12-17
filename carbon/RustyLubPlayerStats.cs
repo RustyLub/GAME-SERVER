@@ -501,25 +501,27 @@ namespace Oxide.Plugins
 
                     string detail = string.IsNullOrEmpty(response) ? "no response body" : response;
                     if (detail.Length > 400) detail = detail.Substring(0, 400);
-                    ScheduleRetry();
-                    PrintError("Statistics delivery failed for event " + eventId + ": HTTP/status " + code + ". Event retained for retry. Next retry in " + _nextRetryDelaySeconds + " seconds. " + detail);
+                    float retryIn = ScheduleRetry();
+                    PrintError("Statistics delivery failed for event " + eventId + ": HTTP/status " + code + ". Event retained for retry. Next retry in " + retryIn + " seconds. " + detail);
                 }, this, RequestMethod.POST, headers, 20f);
             }
             catch (Exception ex)
             {
                 _sending = false;
-                ScheduleRetry();
-                PrintError("Could not start statistics HTTP request for event " + eventId + ": " + ex.Message + ". Event retained for retry. Next retry in " + _nextRetryDelaySeconds + " seconds.");
+                float retryIn = ScheduleRetry();
+                PrintError("Could not start statistics HTTP request for event " + eventId + ": " + ex.Message + ". Event retained for retry. Next retry in " + retryIn + " seconds.");
             }
         }
 
-        private void ScheduleRetry()
+        private float ScheduleRetry()
         {
             if (_nextRetryDelaySeconds < _config.RetryInterval)
                 _nextRetryDelaySeconds = _config.RetryInterval;
 
-            _nextRetryUtc = DateTime.UtcNow.AddSeconds(_nextRetryDelaySeconds);
-            _nextRetryDelaySeconds = Math.Min(_nextRetryDelaySeconds * 2f, 900f);
+            float retryIn = _nextRetryDelaySeconds;
+            _nextRetryUtc = DateTime.UtcNow.AddSeconds(retryIn);
+            _nextRetryDelaySeconds = Math.Min(retryIn * 2f, 900f);
+            return retryIn;
         }
 
         private void OnEntityDeath(BaseCombatEntity entity, HitInfo info)
