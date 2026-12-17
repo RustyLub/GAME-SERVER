@@ -236,3 +236,17 @@ test("Carbon heartbeat goes offline after the configured TTL", async () => {
   clock += 90_001;
   assert.equal(await bridge.isOnline(), false);
 });
+
+test("The expiry scan runs at most every 5 minutes and backs off after a failure", async () => {
+  let clock = 1_000_000;
+  const { db, FieldValue, Timestamp } = createMemoryFirestore({}, { failExpiryQuery: true });
+  const errors = [];
+  const bridge = createCarbonVipBridge({ db, FieldValue, Timestamp, now: () => clock, onError: (message) => errors.push(message) });
+  await bridge.claimJobs();
+  assert.equal(errors.length, 1);
+  clock += 60_000; await bridge.claimJobs();
+  clock += 5 * 60_000; await bridge.claimJobs(); // still inside the failure backoff (10 minutes)
+  assert.equal(errors.length, 1);
+  clock += 6 * 60_000; await bridge.claimJobs();
+  assert.equal(errors.length, 2);
+});

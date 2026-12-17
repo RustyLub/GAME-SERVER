@@ -150,20 +150,28 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     let active = true;
     setBusy(true);
     setError("");
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 12000);
+    const timedOut = (promise: Promise<unknown>) => Promise.race([promise, new Promise((_, reject) => window.setTimeout(() => reject(new Error("timeout")), 12000))]);
     fetch(apiBase + "/auth/steam/exchange", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ code }),
+      signal: controller.signal,
     }).then(async (response) => {
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || typeof payload.customToken !== "string") {
         throw new Error(t("Не удалось обменять одноразовый код Steam.", "Could not exchange the one-time Steam code."));
       }
-      await signInWithCustomToken(firebaseAuth, payload.customToken);
+      await timedOut(signInWithCustomToken(firebaseAuth, payload.customToken));
       if (active) setMessage(t("Вход через Steam выполнен.", "Signed in through Steam."));
     }).catch((cause: unknown) => {
-      if (active) setError(cause instanceof Error ? cause.message : t("Ошибка входа через Steam.", "Steam sign-in error."));
+      const slow = (cause instanceof DOMException && cause.name === "AbortError") || (cause instanceof Error && cause.message === "timeout");
+      if (active) setError(slow
+        ? t("Вход занял слишком много времени. Нажми «Повторить», чтобы войти через Steam ещё раз.", "Sign-in took too long. Press Retry to sign in with Steam again.")
+        : cause instanceof Error ? cause.message : t("Ошибка входа через Steam.", "Steam sign-in error."));
     }).finally(() => {
+      window.clearTimeout(timeout);
       if (active) setBusy(false);
     });
     return () => { active = false; };
@@ -499,6 +507,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     return <div className="account-panel">
       <p role="status">{busy ? t("Выполняем действие…", "Working…") : t("Проверяем состояние аккаунта…", "Checking account status…")}</p>
       {error && <p className="form-message form-error" role="alert">{error}</p>}
+      {error && <button className="btn btn-steam" type="button" onClick={loginWithSteam}>{t("Повторить", "Retry")}</button>}
     </div>;
   }
 

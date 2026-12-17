@@ -47,11 +47,18 @@ export function createCarbonVipBridge({
     return Number.isFinite(seenAt) && seenAt >= now() - heartbeatTtlMs;
   }
 
+  // The expiry scan costs Firestore reads, so it runs at most every 5 minutes
+  // (not on every plugin poll) and backs off further after errors such as quota exhaustion.
+  const EXPIRATION_SCAN_INTERVAL_MS = 5 * 60 * 1000;
+  let nextExpirationScanAt = 0;
+  let expirationScanFailures = 0;
+
   async function claimJobs(limit = 20) {
     const nowMs = now();
     // Expiration scanning is best-effort. A missing Firestore composite index
     // must never block already queued manual grants or revocations.
-    try {
+    if (nowMs >= nextExpirationScanAt) try {
+      nextExpirationScanAt = nowMs + EXPIRATION_SCAN_INTERVAL_MS;
       const due = await db.collection("entitlements")
         .where("status", "==", "active")
         .where("expiresAt", "<=", Timestamp.fromMillis(nowMs))
@@ -73,7 +80,10 @@ export function createCarbonVipBridge({
           });
         });
       }
+      expirationScanFailures = 0;
     } catch (error) {
+      expirationScanFailures += 1;
+      nextExpirationScanAt = nowMs + Math.min(30 * 60 * 1000, EXPIRATION_SCAN_INTERVAL_MS * 2 ** Math.min(expirationScanFailures, 3));
       onError("Carbon VIP expiration scan failed; pending jobs will still be processed: " +
         String(error?.message || error).slice(0, 500));
     }

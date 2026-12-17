@@ -706,8 +706,17 @@ function frontendError(res, frontendOrigin = FRONTEND_ORIGIN) {
 
 app.get("/health", (_req, res) => res.status(200).json({ ok: true }));
 
+// Visit tracking costs several Firestore operations per call, so it is throttled
+  // in memory: one record per visitor/session/path per 10 minutes, and no
+  // tracking at all for 10 minutes after Firestore reports an exhausted quota.
+const trackedVisits = new Map();
+let trackingPausedUntil = 0;
 app.post("/public/track", async (req, res) => {
   if (!requestFrontendOrigin(req)) return res.sendStatus(403);
+  const trackKey = [clientIp(req), req.headers["x-visitor-session"] || "", String(req.body?.path || "").slice(0, 200)].join("|");
+  if (Date.now() < trackingPausedUntil || (trackedVisits.get(trackKey) || 0) > Date.now() - 10 * 60 * 1000) return res.sendStatus(204);
+  if (trackedVisits.size > 5000) trackedVisits.clear();
+  trackedVisits.set(trackKey, Date.now());
   try {
     await privateAccess.record(req, {
       path: req.body?.path,
@@ -721,9 +730,24 @@ app.post("/public/track", async (req, res) => {
     return res.sendStatus(204);
   } catch (error) {
     console.error("Public visit tracking failed:", error?.message || "unknown error");
+    if (error?.code === 8 || /RESOURCE_EXHAUSTED|quota/i.test(String(error?.message || ""))) trackingPausedUntil = Date.now() + 10 * 60 * 1000;
     return res.sendStatus(204);
   }
 });
+
+// Steam sign-in must not hang on Firestore: slow or quota-exhausted writes are
+// bounded, and the one-time exchange codes also live in memory (2 minutes).
+const withTimeout = (promise, ms, label) => Promise.race([
+  promise,
+  new Promise((_, reject) => { const timer = setTimeout(() => reject(new Error(label + " timed out")), ms); timer.unref?.(); }),
+]);
+const steamExchangeCodes = new Map();
+const steamLoginStates = new Map();
+const rememberInMemory = (map, key, value, ttlMs) => {
+  const now = Date.now();
+  for (const [k, v] of map) if (v.expiresAt <= now) map.delete(k);
+  map.set(key, { ...value, expiresAt: now + ttlMs });
+};
 
 app.get("/auth/steam", async (req, res) => {
   const frontendOrigin = req.query.origin === undefined
@@ -743,14 +767,15 @@ app.get("/auth/steam", async (req, res) => {
   }
 
   const state = crypto.randomBytes(32).toString("base64url");
+  rememberInMemory(steamLoginStates, sha256(state), { frontendOrigin }, 5 * 60 * 1000);
   try {
-    await db.collection("steamAuthStates").doc(sha256(state)).create({
+    await withTimeout(db.collection("steamAuthStates").doc(sha256(state)).create({
       frontendOrigin,
       expiresAt: Timestamp.fromMillis(Date.now() + 5 * 60 * 1000),
-    });
+    }), 3000, "Steam auth state write");
   } catch (error) {
-    console.error("Steam auth state creation failed:", error?.code || "", error?.message || "unknown error");
-    return res.sendStatus(503);
+    // The in-memory copy is enough for this instance; do not block sign-in on Firestore.
+    console.warn("Steam auth state not stored in Firestore; continuing with memory only:", error?.code || "", error?.message || "unknown error");
   }
   setStateCookie(res, state);
   return res.redirect(302, buildSteamOpenIdUrl(state));
@@ -764,7 +789,11 @@ app.get("/auth/steam/callback", async (req, res) => {
       return frontendError(res, frontendOrigin);
     }
     const stateRef = db.collection("steamAuthStates").doc(sha256(state));
-    const stateData = await db.runTransaction(async (transaction) => {
+    const memoryState = steamLoginStates.get(sha256(state));
+    steamLoginStates.delete(sha256(state));
+    const stateData = memoryState && memoryState.expiresAt > Date.now() && FRONTEND_ORIGINS.includes(memoryState.frontendOrigin)
+      ? (stateRef.delete().catch(() => {}), memoryState)
+      : await withTimeout(db.runTransaction(async (transaction) => {
       const snapshot = await transaction.get(stateRef);
       if (!snapshot.exists) return null;
       const data = snapshot.data();
@@ -773,17 +802,23 @@ app.get("/auth/steam/callback", async (req, res) => {
       if (!data?.expiresAt || data.expiresAt.toMillis() <= Date.now() ||
           !FRONTEND_ORIGINS.includes(data.frontendOrigin)) return null;
       return data;
-    });
+    }), 5000, "Steam auth state read");
     if (!stateData) return frontendError(res, frontendOrigin);
     frontendOrigin = stateData.frontendOrigin;
 
     const params = new URL(req.originalUrl, BACKEND_PUBLIC_URL).searchParams;
     const steamId64 = await verifySteamAssertion(params, state);
-    if (await getActiveBan(db, "steam_" + steamId64)) {
+    if (await hasActiveBan("steam_" + steamId64)) {
       clearStateCookie(res);
       return res.redirect(303, frontendOrigin + "/account?steamError=banned");
     }
-    const registration = await createOrUpdateSteamUser(steamId64);
+    let registration;
+    try { registration = await withTimeout(createOrUpdateSteamUser(steamId64), 3000, "Steam profile update"); }
+    catch (profileError) {
+      // Do not keep the player waiting on Firestore: sign in now, sync the profile later.
+      console.warn("Steam profile update skipped during sign-in:", profileError?.message || "unknown error");
+      registration = { uid: "steam_" + steamId64, isNewUser: false, displayName: null, avatarUrl: null };
+    }
     const { uid, isNewUser, displayName, avatarUrl } = registration;
     if (isNewUser) {
       let accountCount = null;
@@ -795,19 +830,21 @@ app.get("/auth/steam/callback", async (req, res) => {
       }
       await sendRegistrationWebhook({ steamId64, displayName, avatarUrl, accountCount });
     }
-    await ensurePublicId(db, FieldValue, uid).catch((error) => console.error("Public ID assignment failed:", error?.message));
-    await recordAccess(db, FieldValue, uid, clientIp(req)).catch((error) => console.error("Access record failed:", error?.message));
+    // Bookkeeping runs in the background so a slow or exhausted Firestore never delays sign-in.
+    void ensurePublicId(db, FieldValue, uid).catch((error) => console.error("Public ID assignment failed:", error?.message));
+    void recordAccess(db, FieldValue, uid, clientIp(req)).catch((error) => console.error("Access record failed:", error?.message));
     // A finished temporary ban leaves the Firebase user disabled until the next sign-in.
-    await db.collection("bans").doc(uid).delete().catch(() => {});
-    await auth.updateUser(uid, { disabled: false }).catch(() => {});
+    void db.collection("bans").doc(uid).delete().catch(() => {});
+    await withTimeout(auth.updateUser(uid, { disabled: false }), 3000, "Firebase user enable").catch(() => {});
     const customToken = await auth.createCustomToken(uid, { provider: "steam", steamId64, ...(isOwnerUid(uid) ? { role: "owner" } : {}) });
     const code = crypto.randomBytes(32).toString("base64url");
 
-    await db.collection(EXCHANGE_COLLECTION).doc(sha256(code)).create({
+    rememberInMemory(steamExchangeCodes, sha256(code), { customToken }, 2 * 60 * 1000);
+    void db.collection(EXCHANGE_COLLECTION).doc(sha256(code)).create({
       customToken,
       createdAt: FieldValue.serverTimestamp(),
       expiresAt: Timestamp.fromMillis(Date.now() + 2 * 60 * 1000),
-    });
+    }).catch((error) => console.warn("Steam exchange code kept in memory only:", error?.message || "unknown error"));
 
     clearStateCookie(res);
     return res.redirect(303, frontendOrigin + "/account?steamCode=" + encodeURIComponent(code));
@@ -1253,8 +1290,16 @@ app.post("/auth/steam/exchange", async (req, res) => {
   }
 
   const ref = db.collection(EXCHANGE_COLLECTION).doc(sha256(code));
+  const memoryEntry = steamExchangeCodes.get(sha256(code));
+  if (memoryEntry) {
+    // Keep the entry (marked used) so the Firestore copy cannot be replayed.
+    const usable = !memoryEntry.used && memoryEntry.expiresAt > Date.now();
+    memoryEntry.used = true;
+    void ref.delete().catch(() => {});
+    return usable ? res.status(200).json({ customToken: memoryEntry.customToken }) : res.status(401).json({ error: "code_expired_or_used" });
+  }
   try {
-    const customToken = await db.runTransaction(async (transaction) => {
+    const customToken = await withTimeout(db.runTransaction(async (transaction) => {
       const snapshot = await transaction.get(ref);
       if (!snapshot.exists) return null;
       const data = snapshot.data();
@@ -1265,7 +1310,7 @@ app.post("/auth/steam/exchange", async (req, res) => {
       }
       transaction.delete(ref);
       return data.customToken;
-    });
+    }), 5000, "Steam code exchange");
 
     if (!customToken) return res.status(401).json({ error: "code_expired_or_used" });
     return res.status(200).json({ customToken });
