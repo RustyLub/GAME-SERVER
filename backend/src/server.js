@@ -425,7 +425,7 @@ async function createOrUpdateSteamUser(steamId64) {
   const storedAvatar = typeof existingData.avatarUrl === "string" && existingData.avatarUrl.startsWith("https://") ? existingData.avatarUrl : null;
   const avatarUrl = profile?.avatarUrl || storedAvatar ||
     "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/avatars/00/0000000000000000000000000000000000000000_full.jpg";
-  const storedRole = existingData.role || existingAuthUser?.customClaims?.role;
+  const storedRole = existingAuthUser?.customClaims?.role || existingData.role;
   const role = CMS_OWNER_IDS.has(steamId64) ? "owner" :
     (["admin", "moderator"].includes(storedRole) ? storedRole : "user");
   const isNewUser = !existingAuthUser;

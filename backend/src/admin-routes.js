@@ -870,7 +870,7 @@ export function registerAdminRoutes({
         game = "done";
       } catch { game = "failed"; }
     }
-    if (context.siteId) await auditSite(context, context.siteId, "ban", target.uid, { reason, days, game }); else await audit(context, "ban", target.uid, { reason, days, game });
+    if (context.siteId) await auditSite(context, context.siteId, "ban", target.uid, { reason, days, game }).catch((error) => console.warn("Ban audit write deferred:", error?.message || "unknown error")); else await audit(context, "ban", target.uid, { reason, days, game }).catch((error) => console.warn("Ban audit write deferred:", error?.message || "unknown error"));
     return res.json({ ok: true, game });
   }));
 
@@ -888,7 +888,7 @@ export function registerAdminRoutes({
     if (req.body?.gameBan === true) {
       try { await sendRconCommand("unban " + target.steamId); game = "done"; } catch { game = "failed"; }
     }
-    if (context.siteId) await auditSite(context, context.siteId, "unban", target.uid, { game }); else await audit(context, "unban", target.uid, { game });
+    if (context.siteId) await auditSite(context, context.siteId, "unban", target.uid, { game }).catch((error) => console.warn("Unban audit write deferred:", error?.message || "unknown error")); else await audit(context, "unban", target.uid, { game }).catch((error) => console.warn("Unban audit write deferred:", error?.message || "unknown error"));
     return res.json({ ok: true, game });
   }));
 
