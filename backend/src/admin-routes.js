@@ -67,6 +67,41 @@ export function registerAdminRoutes({
     })), next: null };
     return exact[path] || null;
   };
+  const buildOverviewQuotaFallback = async () => {
+    const fallback = quotaFallback("/cms/overview");
+    const now = Date.now();
+    const recent = listRecentAccess(DEFAULT_SITE.id, 2000) || [];
+    const liveRows = recent.filter((row) => Date.parse(row.lastSeenAt || 0) >= now - 5 * 60_000);
+    const sessions = new Map();
+    for (const row of liveRows) { const previous = sessions.get(row.sessionHash); if (!previous || Date.parse(row.lastSeenAt || 0) > Date.parse(previous.lastSeenAt || 0)) sessions.set(row.sessionHash, row); }
+    const visitors = [...sessions.values()];
+    const ips = new Map();
+    for (const row of recent) if (row.ip && row.steamId64) { const ids = ips.get(row.ip) || new Set(); ids.add(row.steamId64); ips.set(row.ip, ids); }
+    const pageCounts = new Map();
+    for (const row of recent) if (row.path) pageCounts.set(row.path, (pageCounts.get(row.path) || 0) + 1);
+    const sessionEntries = visitors.filter((row) => configuredOwnerIds.has(row.steamId64)).map((row) => ({ id: "session-" + row.id, actor: row.uid || "steam_" + row.steamId64, role: "owner", action: "admin_session", target: "/admin-v2", at: row.lastSeenAt }));
+    let rust = { available: false, online: null, slots: null, fps: null, status: "offline", players: [], lastWipeAt: null, nextWipeAt: "2026-12-17T19:00:00.000Z" };
+    try {
+      const raw = await sendRconCommand("serverinfo", 4500);
+      const info = typeof raw === "string" ? JSON.parse(raw) : raw;
+      const online = Number(info?.Players ?? info?.players);
+      const slots = Number(info?.MaxPlayers ?? info?.maxPlayers ?? info?.maxplayers);
+      if (Number.isInteger(online) && online >= 0 && Number.isInteger(slots) && slots > 0 && online <= slots) rust = { ...rust, available: true, online, slots, fps: Number(info?.Framerate ?? info?.fps) || null, status: "online" };
+    } catch {}
+    try {
+      const raw = await sendRconCommand("playerlist", 4500);
+      const players = typeof raw === "string" ? JSON.parse(raw) : raw;
+      if (Array.isArray(players)) { rust.players = players; if (rust.online === null) rust.online = players.length; }
+    } catch {}
+    fallback.counts = { ...fallback.counts, users: configuredOwnerIds.size, activeUsers: configuredOwnerIds.size, pages: 5, publishedPages: 4, drafts: 1 };
+    fallback.recentActivity = sessionEntries;
+    fallback.recentUsers = [...configuredOwnerIds].map((steamId64) => ({ uid: "steam_" + steamId64, name: steamId64 === "76561199180387602" ? "[EAC]{CHEATER} Rusty.Lub" : "Owner", steamId64, at: null }));
+    fallback.rust = rust;
+    fallback.services = { backend: "online", firestore: "offline", steamAuth: "unknown", rust: rust.status };
+    fallback.privateMetrics = { live: { total: visitors.length, steam: visitors.filter((row) => Boolean(row.steamId64)).length, guests: visitors.filter((row) => !row.steamId64).length }, popularPages: [...pageCounts].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([path, views]) => ({ path, views })), newIpMatches: [...ips.values()].filter((ids) => ids.size > 1).length, anomalies1h: recent.filter((row) => Number(row.statusCode) === 403 || Number(row.statusCode) === 404).filter((row) => Date.parse(row.lastSeenAt || 0) >= now - 3600_000).length };
+    return fallback;
+  };
+
   const guard = (minimum, handler) => async (req, res) => {
     if (!requestFrontendOrigin(req)) return res.sendStatus(403);
     res.setHeader("Cache-Control", "no-store");
