@@ -1,8 +1,7 @@
 import { VIP_PRICE_RUB } from "./config/site";
 import { useEffect, useState } from "react";
 import { onAuthStateChanged, signInWithCustomToken, signOut, type User } from "firebase/auth";
-import { collection, getDocs, limit, orderBy, query, where } from "firebase/firestore/lite";
-import { auth, db } from "./lib/firebase";
+import { auth } from "./lib/firebase";
 import { sanitizeInputValue } from "./lib/inputValidation";
 import RustoriaProfile from "./components/RustoriaProfile";
 
@@ -16,6 +15,43 @@ type OrderRow = {
   vipPeriodStartsAt?: { toDate?: () => Date };
   vipPeriodEndsAt?: { toDate?: () => Date };
 };
+function timestampLike(value: unknown): { toDate: () => Date } | null {
+  if (!value) return null;
+  let date: Date | null = null;
+  if (typeof value === "string" || typeof value === "number" || value instanceof Date) date = new Date(value);
+  else if (typeof value === "object") {
+    const item = value as { toDate?: () => Date; seconds?: number; _seconds?: number };
+    if (typeof item.toDate === "function") date = item.toDate();
+    else if (Number.isFinite(item.seconds)) date = new Date(Number(item.seconds) * 1000);
+    else if (Number.isFinite(item._seconds)) date = new Date(Number(item._seconds) * 1000);
+  }
+  return date && Number.isFinite(date.getTime()) ? { toDate: () => date! } : null;
+}
+
+function normalizeOrderRow(value: Record<string, unknown>): OrderRow {
+  const replies = Array.isArray(value.customerReplies) ? value.customerReplies : [];
+  return {
+    ...value,
+    createdAt: timestampLike(value.createdAt) || undefined,
+    vipExpiresAt: timestampLike(value.vipExpiresAt),
+    vipPeriodStartsAt: timestampLike(value.vipPeriodStartsAt) || undefined,
+    vipPeriodEndsAt: timestampLike(value.vipPeriodEndsAt) || undefined,
+    customerReplies: replies.filter((item): item is Record<string, unknown> => !!item && typeof item === "object")
+      .map((item) => ({ message: String(item.message || ""), createdAt: timestampLike(item.createdAt) })),
+  } as OrderRow;
+}
+
+async function fetchAccountOrders(user: User, limit = 30): Promise<OrderRow[]> {
+  const token = await user.getIdToken();
+  const response = await fetch(apiBase + "/me/orders?limit=" + Math.max(1, Math.min(100, limit)), {
+    headers: { Authorization: "Bearer " + token },
+    cache: "no-store",
+  });
+  if (!response.ok) throw new Error("orders_unavailable");
+  const data = await response.json().catch(() => ({}));
+  return Array.isArray(data.orders) ? data.orders.map(normalizeOrderRow) : [];
+}
+
 type VipConfig = { enabled: boolean; price: number | null; currency: string; durationDays: number };
 type VipEntitlement = { id: string; status: string; expiresAt: string | null; permanent?: boolean };
 function statusLabel(status: string | undefined, english: boolean) {
@@ -202,7 +238,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   }, []);
 
   useEffect(() => {
-    if (!user || !db) {
+    if (!user) {
       setProfile({}); setOrders([]); setVipEntitlement(null); setPublicStatsConsent(null);
       setPublicStatsCategories([]); setPublicStatsCategoriesDirty(false);
       return;
@@ -244,8 +280,8 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
         setError(t("Не удалось загрузить Steam-профиль с сервера.", "Could not load the Steam profile from the server."));
       }
     });
-    getDocs(query(collection(db, "orders"), where("userId", "==", user.uid), orderBy("createdAt", "desc"), limit(10)))
-      .then((snapshot) => { if (active) setOrders(snapshot.docs.map((item) => ({ id: item.id, ...item.data() } as OrderRow))); })
+    fetchAccountOrders(user, 10)
+      .then((items) => { if (active) setOrders(items); })
       .catch(() => { if (active) setOrders([]); });
     user.getIdToken().then((token) => fetch(apiBase + "/vip/me", { headers: { Authorization: "Bearer " + token } }))
       .then((response) => response.ok ? response.json() : null)
@@ -274,28 +310,24 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   }, [user]);
 
   useEffect(() => {
-    const firestore = db;
-    if (!user || !firestore || !apiBase) return;
+    if (!user || !apiBase) return;
     let active = true;
     let running = false;
     const refreshBoostOrders = async () => {
       if (running) return;
       running = true;
       try {
-        const current = await getDocs(query(collection(firestore, "orders"), where("userId", "==", user.uid), orderBy("createdAt", "desc"), limit(30)));
-        const pending = current.docs.filter((item) => {
-          const data = item.data();
-          return data.product === "discord_boosts_month1" && data.status === "paid" &&
-            !["COMPLETED", "FAILED"].includes(String(data.boostStatus || ""));
-        }).slice(0, 5);
+        const current = await fetchAccountOrders(user, 30);
+        const pending = current.filter((item) => item.product === "discord_boosts_month1" && item.status === "paid" &&
+          !["COMPLETED", "FAILED"].includes(String(item.boostStatus || ""))).slice(0, 5);
         if (!pending.length) return;
         const token = await user.getIdToken();
         await Promise.all(pending.map((item) => fetch(apiBase + "/discord-boosts/orders/" + encodeURIComponent(item.id), {
           headers: { Authorization: "Bearer " + token }, cache: "no-store",
         }).catch(() => null)));
         if (!active) return;
-        const refreshed = await getDocs(query(collection(firestore, "orders"), where("userId", "==", user.uid), orderBy("createdAt", "desc"), limit(10)));
-        setOrders(refreshed.docs.map((item) => ({ id: item.id, ...item.data() } as OrderRow)));
+        const refreshed = await fetchAccountOrders(user, 10);
+        setOrders(refreshed);
       } catch {
         // Keep the last known order state visible if a status refresh is temporarily unavailable.
       } finally { running = false; }
@@ -306,21 +338,16 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   }, [user]);
 
   useEffect(() => {
-    if (!user || !db || !apiBase || !paymentReturn) return;
-    const firestore = db;
-    let active = true;
+    if (!user || !apiBase || !paymentReturn) return;
+        let active = true;
     let running = false;
     const startedAt = Date.now();
     const refreshPayment = async () => {
       if (running || !active) return;
       running = true;
       try {
-        const [token, snapshot] = await Promise.all([
-          user.getIdToken(),
-          getDocs(query(collection(firestore, "orders"), where("userId", "==", user.uid), orderBy("createdAt", "desc"), limit(10))),
-        ]);
+        const [token, refreshedOrders] = await Promise.all([user.getIdToken(), fetchAccountOrders(user, 10)]);
         if (!active) return;
-        const refreshedOrders = snapshot.docs.map((item) => ({ id: item.id, ...item.data() } as OrderRow));
         setOrders(refreshedOrders);
         const [vipResponse] = await Promise.all([
           fetch(apiBase + "/vip/me", { headers: { Authorization: "Bearer " + token }, cache: "no-store" }),
