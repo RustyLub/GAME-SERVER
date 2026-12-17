@@ -332,12 +332,18 @@ async function recordRegistrationIp(uid, req) {
 }
 
 async function getCmsDiscordWebhookUrl(name) {
-  const settings = supabaseAdminOverviewRead?.getCmsPrivateData
+  let settings = supabaseAdminOverviewRead?.getCmsPrivateData
     ? await supabaseAdminOverviewRead.getCmsPrivateData(CMS_WEBHOOK_SITE_ID, "settings")
-    : (await db.collection("cmsSites").doc(CMS_WEBHOOK_SITE_ID).collection("private").doc("settings").get()).data();
-  const webhook = Array.isArray(settings?.webhooks)
+    : null;
+  let webhook = Array.isArray(settings?.webhooks)
     ? settings.webhooks.find((item) => item?.enabled !== false && String(item?.name || "").trim().toLowerCase() === name)
     : null;
+  if (!webhook?.url) {
+    const legacySettings = (await db.collection("cmsSites").doc(CMS_WEBHOOK_SITE_ID).collection("private").doc("settings").get()).data();
+    webhook = Array.isArray(legacySettings?.webhooks)
+      ? legacySettings.webhooks.find((item) => item?.enabled !== false && String(item?.name || "").trim().toLowerCase() === name)
+      : null;
+  }
   if (!webhook?.url) return "";
   const url = new URL(webhook.url);
   if (url.protocol !== "https:" ||
