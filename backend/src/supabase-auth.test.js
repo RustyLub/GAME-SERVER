@@ -61,7 +61,7 @@ test("creates a fresh app_users row and never sends profile role changes on upda
   const calls = [];
   const adapter = makeAdapter(async (url, options) => {
     calls.push({ url: String(url), options });
-    if (options.method === "POST") return new Response(null, { status: 201 });
+    if (options.method === "POST") return jsonResponse([{ id: userId, steam_id64: steamId64 }], 201);
     if (!options.method) return jsonResponse([{
       id: userId, steam_id64: steamId64, role: "user", disabled_at: null,
     }]);
@@ -80,6 +80,57 @@ test("creates a fresh app_users row and never sends profile role changes on upda
   const patch = JSON.parse(calls[2].options.body);
   assert.equal("role" in patch, false);
   assert.equal(row.id, userId);
+  assert.equal(row.isNewUser, true);
+});
+
+
+test("records a privacy-preserving registration IP bucket and flags repeated account creation", async () => {
+  const calls = [];
+  const adapter = makeAdapter(async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    if (String(url).endsWith("/rpc/record_registration_ip")) return jsonResponse(3);
+    if (new URL(String(url)).pathname.endsWith("/app_users") && !options.method) {
+      return jsonResponse([{ profile: { locale: "ru" } }]);
+    }
+    if (options.method === "PATCH") return new Response(null, { status: 204 });
+    throw new Error("Unexpected request");
+  }, {
+    registrationIpHashSecret: "test-registration-ip-secret-32-chars",
+    now: () => new Date("2026-12-17T00:00:00.000Z"),
+  });
+  const result = await adapter.recordRegistrationIp(userId, "203.0.113.9");
+  assert.deepEqual(result, { accountCount: 3, possibleMultiAccount: true });
+  assert.equal(calls.length, 3);
+  assert.match(calls[0].url, /rpc\/record_registration_ip$/);
+  const rpc = JSON.parse(calls[0].options.body);
+  assert.equal(rpc.p_user_id, userId);
+  assert.equal(rpc.p_window_ms, 180 * 24 * 60 * 60 * 1000);
+  assert.match(rpc.p_bucket_key, /^[a-f0-9]{64}$/);
+  assert.equal(rpc.p_bucket_key.includes("203.0.113.9"), false);
+  const profilePatch = JSON.parse(calls[2].options.body);
+  assert.equal(profilePatch.profile.locale, "ru");
+  assert.equal(profilePatch.profile.registrationIpAccountCount, 3);
+  assert.equal(profilePatch.profile.possibleMultiAccount, true);
+});
+
+test("resolves a Supabase ban by SteamID without treating an unregistered SteamID as banned", async () => {
+  let banLookup = false;
+  const adapter = makeAdapter(async (url) => {
+    const parsed = new URL(String(url));
+    if (parsed.pathname.endsWith("/app_users")) {
+      return parsed.searchParams.get("steam_id64") === "eq." + steamId64
+        ? jsonResponse([{ id: userId }]) : jsonResponse([]);
+    }
+    if (parsed.pathname.endsWith("/bans")) {
+      banLookup = true;
+      return jsonResponse([{ user_id: userId, status: "active", expires_at: null }]);
+    }
+    throw new Error("Unexpected request: " + parsed.pathname);
+  });
+  assert.equal(await adapter.hasActiveBanBySteamId("76561198000000001"), null);
+  assert.equal(banLookup, false);
+  assert.equal(await adapter.hasActiveBanBySteamId(steamId64), true);
+  assert.equal(banLookup, true);
 });
 
 test("rejects a SteamID mapping that belongs to another Supabase UUID", async () => {

@@ -161,6 +161,7 @@ const supabaseAuth = SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY && SUPABASE_SECRET
     publishableKey: SUPABASE_PUBLISHABLE_KEY,
     secretKey: SUPABASE_SECRET_KEY,
     ownerSteamIds: [...CMS_OWNER_IDS],
+    registrationIpHashSecret: IP_HASH_SECRET,
   })
   : null;
 supabaseUserActivityLog = SUPABASE_URL && SUPABASE_SECRET_KEY
@@ -582,6 +583,18 @@ async function hasActiveBan(uid) {
   const cached = banCache.get(uid);
   if (cached && cached.expiresAt > Date.now()) return cached.banned;
   try {
+    if (supabaseAuth && /^steam_7\d{16}$/.test(uid)) {
+      try {
+        const supabaseBan = await supabaseAuth.hasActiveBanBySteamId(uid.slice("steam_".length));
+        if (supabaseBan !== null) {
+          if (banCache.size > 5000) banCache.clear();
+          banCache.set(uid, { banned: supabaseBan, expiresAt: Date.now() + BAN_CACHE_TTL_MS });
+          return supabaseBan;
+        }
+      } catch (error) {
+        console.warn("Supabase ban lookup unavailable; checking legacy ban state:", error?.message || "unknown error");
+      }
+    }
     const banned = !!(await Promise.race([
       getActiveBan(db, uid),
       new Promise((_, reject) => setTimeout(() => reject(new Error("ban lookup timed out")), 3000).unref?.()),
@@ -605,6 +618,10 @@ async function authenticatedSteamUid(req, allowFormToken = false) {
       const identity = await supabaseAuth.verifyAccessToken(token);
       const appUser = await supabaseAuth.ensureAppUser(identity);
       if (await supabaseAuth.hasActiveBan(identity.id)) throw new Error("banned");
+      if (appUser.isNewUser && IP_HASH_SECRET) {
+        void supabaseAuth.recordRegistrationIp(identity.id, req.ip).catch((error) =>
+          console.error("Supabase registration IP correlation failed:", error?.message || "unknown error"));
+      }
       req.supabaseIdentity = identity;
       req.supabaseAppUser = appUser;
       return "steam_" + identity.steamId64;

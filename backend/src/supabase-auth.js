@@ -1,4 +1,6 @@
 import { URLSearchParams } from "node:url";
+import { createHmac } from "node:crypto";
+import net from "node:net";
 import { generatePublicId, isPublicId } from "./admin-tools.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -29,6 +31,7 @@ export function createSupabaseAuthAdapter({
   publishableKey,
   secretKey,
   ownerSteamIds = [],
+  registrationIpHashSecret = "",
   fetchImpl = fetch,
   now = () => new Date(),
 }) {
@@ -105,11 +108,12 @@ export function createSupabaseAuthAdapter({
       ...(identity.displayName ? { display_name: identity.displayName } : {}),
       ...(identity.avatarUrl ? { avatar_url: identity.avatarUrl } : {}),
     };
-    await request("app_users?on_conflict=id", {
+    const insertedRows = await request("app_users?on_conflict=id", {
       method: "POST",
-      headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
+      headers: { Prefer: "resolution=ignore-duplicates,return=representation" },
       body: JSON.stringify(initial),
     });
+    const isNewUser = Array.isArray(insertedRows) && insertedRows.some((item) => item?.id === identity.id);
     const query = new URLSearchParams({
       select: "id,steam_id64,role,disabled_at",
       id: "eq." + identity.id,
@@ -134,7 +138,7 @@ export function createSupabaseAuthAdapter({
         body: JSON.stringify(profileUpdate),
       });
     }
-    return { ...row, ...profileUpdate };
+    return { ...row, ...profileUpdate, isNewUser };
   }
 
   async function getAppUserProfile(userId) {
@@ -212,6 +216,31 @@ export function createSupabaseAuthAdapter({
         updated_at: timestamp.toISOString(),
       }),
     });
+  }
+
+  async function recordRegistrationIp(userId, ip) {
+    if (!UUID_PATTERN.test(userId || "")) throw new Error("invalid_supabase_user_id");
+    const normalizedIp = typeof ip === "string" ? ip.trim().replace(/^::ffff:/i, "") : "";
+    if (!registrationIpHashSecret || registrationIpHashSecret.length < 32 || net.isIP(normalizedIp) === 0) {
+      return { accountCount: null, possibleMultiAccount: false };
+    }
+    const bucketKey = createHmac("sha256", registrationIpHashSecret).update(normalizedIp).digest("hex");
+    const result = await request("rpc/record_registration_ip", {
+      method: "POST",
+      body: JSON.stringify({
+        p_bucket_key: bucketKey,
+        p_user_id: userId,
+        p_window_ms: 180 * 24 * 60 * 60 * 1000,
+        p_now: now().toISOString(),
+      }),
+    });
+    const accountCount = Number(result);
+    if (!Number.isInteger(accountCount) || accountCount < 1) throw new Error("invalid_registration_ip_result");
+    await updateAppUserProfile(userId, {
+      registrationIpAccountCount: accountCount,
+      possibleMultiAccount: accountCount >= 3,
+    });
+    return { accountCount, possibleMultiAccount: accountCount >= 3 };
   }
 
   async function listAdminUsers() {
@@ -456,6 +485,17 @@ export function createSupabaseAuthAdapter({
     return result;
   }
 
+  async function hasActiveBanBySteamId(steamId64) {
+    if (!validSteamId64(steamId64)) throw new Error("invalid_steam_id");
+    const rows = await request("app_users?" + new URLSearchParams({
+      select: "id",
+      steam_id64: "eq." + steamId64,
+      limit: "1",
+    }).toString());
+    if (!rows[0]) return null;
+    return hasActiveBan(rows[0].id);
+  }
+
   async function hasActiveBan(userId) {
     if (!UUID_PATTERN.test(userId || "")) throw new Error("invalid_supabase_user_id");
     const query = new URLSearchParams({
@@ -469,7 +509,7 @@ export function createSupabaseAuthAdapter({
     return rows.length > 0;
   }
 
-  return { verifyAccessToken, ensureAppUser, ensurePublicId, recordAccess, getAppUserProfile, updateAppUserProfile, listAdminUsers, getAdminUserDetails, updateAppUserRole, setAdminBan, revokeAdminBan, hasActiveBan, linkDiscordAccount, unlinkDiscordAccount };
+  return { verifyAccessToken, ensureAppUser, ensurePublicId, recordAccess, recordRegistrationIp, getAppUserProfile, updateAppUserProfile, listAdminUsers, getAdminUserDetails, updateAppUserRole, setAdminBan, revokeAdminBan, hasActiveBan, hasActiveBanBySteamId, linkDiscordAccount, unlinkDiscordAccount };
 }
 
 export function isSupabaseAccessToken(token, projectUrl) {
