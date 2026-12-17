@@ -61,6 +61,7 @@ jobs:
           tar -xzf /tmp/rustylub-restore/backup.tar.gz -C /tmp/rustylub-restore/extracted
           test -s /tmp/rustylub-restore/extracted/rustylub-backup/public.dump
           test -s /tmp/rustylub-restore/extracted/rustylub-backup/auth-users.dump
+          test -s /tmp/rustylub-restore/extracted/rustylub-backup/storage-manifest.json
       - name: Restore Auth then public schema
         env:
           RESTORE_DB_URL: ${{ secrets.RESTORE_DB_URL }}
