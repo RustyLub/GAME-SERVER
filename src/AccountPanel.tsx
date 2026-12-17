@@ -1,4 +1,4 @@
-import { VIP_PRICE_RUB } from "./config/site";
+import { VIP_PRICE_RUB, VIP_SALE_PRICE_RUB, VIP_SALE_END_AT } from "./config/site";
 import { useEffect, useState } from "react";
 import { auth, onAuthStateChanged, signOut, startSteamSignIn, type User } from "./lib/auth";
 import { sanitizeInputValue } from "./lib/inputValidation";
@@ -78,6 +78,7 @@ const apiBase = (import.meta.env.VITE_API_BASE_URL?.trim() || "https://rustylub-
 export default function AccountPanel({ language = "ru", storeMode = false }: { language?: "ru" | "en"; stats?: boolean; storeMode?: boolean }) {
   const en = language === "en";
   const t = (ru: string, english: string) => en ? english : ru;
+  const fallbackVipPrice = Date.now() < Date.parse(VIP_SALE_END_AT) ? VIP_SALE_PRICE_RUB : VIP_PRICE_RUB;
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<SteamProfile>({});
   const [orders, setOrders] = useState<OrderRow[]>([]);
@@ -554,13 +555,13 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
             : <p className="store-checkout-copy">{t("Для оформления покупки войди через Steam.", "Sign in through Steam to complete your purchase.")}</p>}
       <div className="store-promo"><input type="text" value={promoInput} onChange={(event) => { setPromoInput(sanitizeInputValue(event.target.value, 'code')); setPromo(null); }} placeholder={t("Промокод", "Promo code")} maxLength={32} aria-label={t("Промокод", "Promo code")} /><button className="btn btn-ghost" type="button" onClick={applyPromo}>{t("Применить", "Apply")}</button></div>
       {!vipEntitlement?.permanent && <label className="store-terms-acceptance"><input type="checkbox" checked={vipTermsAccepted} onChange={(event) => setVipTermsAccepted(event.target.checked)} /><span>{t("Принимаю", "I accept")} <a href="/terms#store" target="_blank" rel="noreferrer">{t("условия покупки VIP Queue Pass", "the VIP Queue Pass purchase terms")}</a>.</span></label>}
-      {!vipEntitlement?.permanent && <button className="btn btn-red store-buy-button" type="button" onClick={purchaseVip} disabled={busy || !vipTermsAccepted || ["grant_pending", "revoke_pending"].includes(String(vipEntitlement?.status || ""))}>{vipEntitlement?.status === "active" ? t("ПРОДЛИТЬ НА 10 ДНЕЙ · ", "RENEW FOR 10 DAYS · ") : t("КУПИТЬ ЗА ", "BUY FOR ")}{promo?.price ?? vipConfig?.price ?? VIP_PRICE_RUB} ₽</button>}
+      {!vipEntitlement?.permanent && <button className="btn btn-red store-buy-button" type="button" onClick={purchaseVip} disabled={busy || !vipTermsAccepted || ["grant_pending", "revoke_pending"].includes(String(vipEntitlement?.status || ""))}>{vipEntitlement?.status === "active" ? t("ПРОДЛИТЬ НА 10 ДНЕЙ · ", "RENEW FOR 10 DAYS · ") : t("КУПИТЬ ЗА ", "BUY FOR ")}{promo?.price ?? vipConfig?.price ?? fallbackVipPrice} ₽</button>}
       {orders.length > 0 && <div className="store-order-history"><small>{t("ПОСЛЕДНИЕ ЗАКАЗЫ", "RECENT ORDERS")}</small>{orders.slice(0,3).map((order) => <div className="account-order" key={order.id}><span>#{order.id.slice(0,10)}</span><b>{order.amount != null ? order.amount + " " + (order.currency || "RUB") : "—"}</b><em>{statusLabel(order.status,en)}</em></div>)}</div>}
     </> : <>
       <p className="store-checkout-copy">{t("Войди через Steam, чтобы оформить VIP Queue Pass.", "Sign in through Steam to purchase the VIP Queue Pass.")}</p>
       <div className="store-promo"><input type="text" value={promoInput} onChange={(event) => { setPromoInput(sanitizeInputValue(event.target.value, 'code')); setPromo(null); }} placeholder={t("Промокод", "Promo code")} maxLength={32} aria-label={t("Промокод", "Promo code")} /><button className="btn btn-ghost" type="button" onClick={applyPromo}>{t("Применить", "Apply")}</button></div>
       <label className="store-terms-acceptance"><input type="checkbox" checked={vipTermsAccepted} onChange={(event) => setVipTermsAccepted(event.target.checked)} /><span>{t("Принимаю", "I accept")} <a href="/terms#store" target="_blank" rel="noreferrer">{t("условия покупки VIP Queue Pass", "the VIP Queue Pass purchase terms")}</a>.</span></label>
-      <button className="btn btn-red store-buy-button" type="button" onClick={purchaseVip} disabled={!vipTermsAccepted}>{t("КУПИТЬ ЗА ", "BUY FOR ")}{promo?.price ?? vipConfig?.price ?? VIP_PRICE_RUB} ₽</button>
+      <button className="btn btn-red store-buy-button" type="button" onClick={purchaseVip} disabled={!vipTermsAccepted}>{t("КУПИТЬ ЗА ", "BUY FOR ")}{promo?.price ?? vipConfig?.price ?? fallbackVipPrice} ₽</button>
       <button className="btn btn-steam store-buy-button" type="button" onClick={loginWithSteam}>{t("ВОЙТИ ЧЕРЕЗ STEAM", "SIGN IN WITH STEAM")}</button>
     </>}
     {error && <p className="form-message form-error" role="alert">{error}</p>}
