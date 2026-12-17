@@ -1326,7 +1326,8 @@ export function registerAdminRoutes({
     context.siteId ? auditSite(context, context.siteId, action, orderId, details) : audit(context, action, orderId, details);
   app.get("/cms/orders", guard("moderator", async (req, res) => {
     const limit = Math.max(1, Math.min(100, Number.parseInt(String(req.query.limit || "100"), 10) || 100));
-    if (req.supabaseIdentity && supabaseAdminOrders) {
+    if (req.supabaseIdentity) {
+      if (!supabaseAdminOrders) return res.status(503).json({ error: "supabase_admin_orders_unavailable" });
       const orders = await supabaseAdminOrders.listOrders({ limit });
       return res.json({ orders });
     }
@@ -1336,7 +1337,8 @@ export function registerAdminRoutes({
   }));
   app.get("/cms/orders/:orderId", guard("moderator", async (req, res, context) => {
     if (!orderIdIsValid(req.params.orderId)) return res.status(400).json({ error: "invalid_order_id" });
-    if (req.supabaseIdentity && supabaseAdminOrders) {
+    if (req.supabaseIdentity) {
+      if (!supabaseAdminOrders) return res.status(503).json({ error: "supabase_admin_orders_unavailable" });
       const detail = await supabaseAdminOrders.getOrderDetail(req.params.orderId);
       if (!detail) return res.status(404).json({ error: "order_not_found" });
       return res.json({ ...detail, permissions: { canReply: true, canManage: context.role !== "moderator", role: context.role } });
@@ -1395,7 +1397,8 @@ export function registerAdminRoutes({
     if (!["public", "internal"].includes(type)) return res.status(400).json({ error: "invalid_reply_type" });
     const message = cleanText(req.body?.message, 2000);
     if (message.length < 1) return res.status(400).json({ error: "message_required" });
-    if (req.supabaseIdentity && supabaseAdminOrders) {
+    if (req.supabaseIdentity) {
+      if (!supabaseAdminOrders) return res.status(503).json({ error: "supabase_admin_orders_unavailable" });
       const result = await supabaseAdminOrders.addMessage({ orderId: req.params.orderId, authorUid: context.uid, role: context.role, type, message });
       if (!result?.ok) return res.status(result?.error === "order_not_found" ? 404 : 409).json({ error: result?.error || "order_message_failed" });
       return res.status(201).json({ ok: true, type });
@@ -1415,7 +1418,8 @@ export function registerAdminRoutes({
   app.patch("/cms/orders/:orderId", guard("admin", async (req, res, context) => {
     if (!orderIdIsValid(req.params.orderId)) return res.status(400).json({ error: "invalid_order_id" });
     const body = req.body || {};
-    if (req.supabaseIdentity && supabaseAdminOrders) {
+    if (req.supabaseIdentity) {
+      if (!supabaseAdminOrders) return res.status(503).json({ error: "supabase_admin_orders_unavailable" });
       if (body.retryDelivery === true) {
         const result = await supabaseAdminOrders.retryDelivery({ orderId: req.params.orderId, actorUid: context.uid });
         if (!result?.ok) {
