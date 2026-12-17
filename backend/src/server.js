@@ -740,6 +740,23 @@ app.get("/me/activity-log", async (req, res) => {
   }
 });
 
+app.post("/me/profile-visibility", async (req, res) => {
+  if (!requestFrontendOrigin(req)) return res.sendStatus(403);
+  const visibility = req.body?.visibility;
+  if (!["public", "private"].includes(visibility)) return res.status(400).json({ error: "invalid_visibility" });
+  try {
+    await authenticatedSteamUid(req);
+    if (!req.supabaseIdentity || !supabaseAuth?.updateAppUserProfile) {
+      return res.status(503).json({ error: "profile_settings_unavailable" });
+    }
+    await supabaseAuth.updateAppUserProfile(req.supabaseIdentity.id, { publicProfileVisibility: visibility });
+    res.setHeader("Cache-Control", "private, no-store");
+    return res.status(200).json({ visibility });
+  } catch {
+    return res.status(401).json({ error: "unauthorized" });
+  }
+});
+
 app.get("/public/profiles/:publicId", async (req, res) => {
   const publicId = String(req.params.publicId || "");
   if (!/^RL-\d{6,}$/.test(publicId) || !supabaseAuth?.getPublicPlayerProfile) {
@@ -750,7 +767,7 @@ app.get("/public/profiles/:publicId", async (req, res) => {
     if (!profile) return res.status(404).json({ error: "profile_not_found" });
     const { userId, steamId64, ...publicFields } = profile;
     let clan = null;
-    if (supabaseClans && userId) {
+    if (profile.profileVisibility === "public" && supabaseClans && userId) {
       const membership = await supabaseClans.getMembership(userId);
       if (membership) {
         const clanRow = await supabaseClans.getClan(membership.clan_id);
@@ -761,8 +778,17 @@ app.get("/public/profiles/:publicId", async (req, res) => {
         };
       }
     }
-    res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
-    return res.status(200).json({ ...publicFields, clan });
+    res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
+    return res.status(200).json({
+      publicId: publicFields.publicId,
+      displayName: publicFields.displayName,
+      avatarUrl: publicFields.avatarUrl,
+      profileVisibility: publicFields.profileVisibility,
+      discordUsername: publicFields.discordUsername,
+      createdAt: publicFields.createdAt,
+      vip: publicFields.profileVisibility === "public" ? publicFields.vip : { active: false, permanent: false, expiresAt: null },
+      clan: publicFields.profileVisibility === "public" ? clan : null,
+    });
   } catch (error) {
     console.error("Public player profile lookup failed:", error?.message || "unknown error");
     return res.status(503).json({ error: "profile_unavailable" });
@@ -777,6 +803,7 @@ app.get("/public/profiles/:publicId/player-stats", async (req, res) => {
   try {
     const profile = await supabaseAuth.getPublicPlayerProfile(publicId);
     if (!profile?.steamId64) return res.status(404).json({ error: "profile_not_found" });
+    if (profile.profileVisibility === "private") return res.status(403).json({ error: "profile_private" });
     const stats = await supabaseRustStatsSessionRead.readPlayerStats(profile.steamId64);
     res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=120");
     return res.status(200).json(stats);
@@ -1229,6 +1256,7 @@ app.get("/auth/steam/profile", async (req, res) => {
         discordUsername: socialProfile.discordUsername || null,
         discordAvatarUrl: socialProfile.discordAvatarUrl || null,
         discordGuildJoinStatus: socialProfile.discordGuildJoinStatus || null,
+        publicProfileVisibility: socialProfile.publicProfileVisibility === "private" ? "private" : "public",
         role: accessRole, isOwner, cmsAccess: isOwner || ["admin", "moderator"].includes(accessRole),
       });
     }
