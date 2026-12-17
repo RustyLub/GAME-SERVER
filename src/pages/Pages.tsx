@@ -67,7 +67,7 @@ function OwnerLeaderboard() {
     try {
      if (!user) { if (active) setAllowed(false); return; }
      const token = await user.getIdToken();
-     const response = await fetch((import.meta.env.VITE_API_BASE_URL || "").replace(/\\/$/, "") + "/auth/steam/profile", {
+     const response = await fetch((import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "") + "/auth/steam/profile", {
       headers: { Authorization: "Bearer " + token }, cache: "no-store",
      });
      if (!response.ok) throw new Error("owner_check_failed");
