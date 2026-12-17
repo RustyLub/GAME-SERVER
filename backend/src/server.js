@@ -8,7 +8,7 @@ import { applicationDefault, cert, getApps, initializeApp } from "firebase-admin
 import { verifyFirebaseIdToken } from "./auth-security.js";
 import { getAuth } from "firebase-admin/auth";
 import { FieldPath, FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
-import { buildPlategaCreateRequest, constantTimeEqual, isFullyRefunded, paymentEventKey, validatePlategaTransaction, VIP_DURATION_MS, isSafePlategaRedirect, isCheckoutLockActive, isValidVipRuntimeConfig, calculateVipPeriod, restoreVipPeriod } from "./payments.js";
+import { buildPlategaCreateRequest, constantTimeEqual, isFullyRefunded, paymentEventKey, validatePlategaTransaction, isSafePlategaRedirect, isCheckoutLockActive, isValidVipRuntimeConfig, calculateVipPeriod, restoreVipPeriod } from "./payments.js";
 import { createCachedServerStatusReader } from "./server-status.js";
 import { readPlayerStats, readPlayerRank, emptyPlayerStats } from "./my-stats.js";
 import { cleanPlayerStats } from "./stat-keys.js";
@@ -1324,7 +1324,7 @@ app.post("/admin/orders/test-vip", async (req, res) => {
     if (req.supabaseIdentity && supabasePayments) {
       const grantId = crypto.randomUUID();
       const grant = await supabasePayments.adminGrantVip({
-        steamId64, actorUid: adminUid, grantId, duration, reason, durationMs: VIP_DURATION_MS,
+        steamId64, actorUid: adminUid, grantId, duration, reason, durationMs: getVipDurationMs(),
       });
       if (grant.error === "user_not_found") return res.status(404).json({ error: "user_not_found" });
       if (grant.error) {
@@ -1367,7 +1367,7 @@ app.post("/admin/orders/test-vip", async (req, res) => {
       }
       const currentExpiry = current.expiresAt?.toMillis?.();
       const permanent = current.permanent === true;
-      const period = permanent ? null : calculateVipPeriod(currentExpiry, Date.now(), VIP_DURATION_MS);
+      const period = permanent ? null : calculateVipPeriod(currentExpiry, Date.now(), getVipDurationMs());
       const periodStartsAt = period ? Timestamp.fromMillis(period.startsAtMs) : null;
       const expiry = period ? Timestamp.fromMillis(period.endsAtMs) : null;
       transaction.create(orderRef, {
@@ -1380,7 +1380,7 @@ app.post("/admin/orders/test-vip", async (req, res) => {
       transaction.set(entitlementRef, {
         userId: uid, steamId64, displayName, orderId, lastOrderId: orderId,
         status: "grant_pending", ...(permanent ? { expiresAt: FieldValue.delete() } : { expiresAt: expiry }), permanent, source: "owner_test_order",
-        actionType: "grant", actionReason: reason, actionActor: adminUid, actionId: orderId, actionDurationDays: permanent ? null : 10,
+        actionType: "grant", actionReason: reason, actionActor: adminUid, actionId: orderId, actionDurationDays: permanent ? null : getVipDurationDays(),
         revokeToStatus: FieldValue.delete(), processingToken: FieldValue.delete(),
         processingUntil: FieldValue.delete(), lastDeliveryError: FieldValue.delete(),
         updatedAt: FieldValue.serverTimestamp(),
@@ -1591,7 +1591,7 @@ app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
     if (req.supabaseIdentity) {
       const grantId = crypto.randomUUID();
       const grant = await supabasePayments.adminGrantVip({
-        steamId64, actorUid: adminUid, grantId, duration, reason, durationMs: duration === "permanent" ? VIP_DURATION_MS : getVipDurationDays() * 86400000,
+        steamId64, actorUid: adminUid, grantId, duration, reason, durationMs: getVipDurationMs(),
       });
       if (grant.error === "user_not_found") return res.status(404).json({ error: "user_not_found" });
       if (grant.error) {
@@ -1747,7 +1747,7 @@ app.post("/admin/users/:steamId64/vip-revoke", async (req, res) => {
         transaction.update(ref, {
           status: "revoke_pending", revokeToStatus: "revoked",
           actionDurationLabel: current.permanent === true ? "Навсегда" :
-            (Number(current.actionDurationDays) > 0 ? Number(current.actionDurationDays) + " дней" : "10 дней"),
+            (Number(current.actionDurationDays) > 0 ? Number(current.actionDurationDays) + " дней" : getVipDurationDays() + " дней"),
           permanent: false, actionType: index === 0 ? "revoke" : "revoke_linked", actionReason: reason,
           actionActor: adminUid, actionId, displayName, steamId64,
           processingToken: FieldValue.delete(), processingUntil: FieldValue.delete(),
@@ -2697,9 +2697,9 @@ async function plategaRequest(url, options = {}) {
   return payload;
 }
 
-const legacyCarbonVipBridge = createCarbonVipBridge({ db, FieldValue, Timestamp, durationMs: VIP_DURATION_MS });
+const legacyCarbonVipBridge = createCarbonVipBridge({ db, FieldValue, Timestamp, durationMs: getVipDurationMs() });
 const supabaseCarbonVipBridge = SUPABASE_URL && SUPABASE_SECRET_KEY
-  ? createSupabaseCarbonVipBridge({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY, durationMs: VIP_DURATION_MS })
+  ? createSupabaseCarbonVipBridge({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY, durationMs: getVipDurationMs() })
   : null;
 const carbonVipBridge = {
   recordHeartbeat: async () => {
@@ -3224,7 +3224,7 @@ app.post("/internal/carbon/ack", async (req, res) => {
           const action = result.status === "active" ? "VIP выдан" : result.status === "revoked" ? "VIP снят" : "VIP истёк автоматически";
           const duration = entitlement.actionDurationLabel ||
             (entitlement.permanent === true ? "Навсегда" :
-            (Number(entitlement.actionDurationDays) > 0 ? Number(entitlement.actionDurationDays) + " дней" : "10 дней"));
+            (Number(entitlement.actionDurationDays) > 0 ? Number(entitlement.actionDurationDays) + " дней" : getVipDurationDays() + " дней"));
           const sent = await sendVipDiscordLog({
             action, steamId64: entitlement.steamId64, displayName: entitlement.displayName,
             duration, reason: entitlement.actionReason || (entitlement.source === "payment" || entitlement.source === "owner_test_order" ? "Оплата VIP-заказа" : "Истечение срока"),
@@ -3290,6 +3290,7 @@ app.post("/payments/orders", async (req, res) => {
         const createRequest = buildPlategaCreateRequest({
           amount: reservation.amount, orderId: reservation.orderId, steamId64, displayName,
           paymentMethod: PLATEGA_PAYMENT_METHOD, frontendOrigin,
+          description: `Rusty.Lub VIP Queue Pass — ${getVipDurationDays()} days`,
         });
         const providerResponse = await plategaRequest(PLATEGA_API_BASE.replace(/\/$/, "") + "/transaction/process", {
           method: "POST", body: JSON.stringify(createRequest),
@@ -3403,6 +3404,7 @@ app.post("/payments/orders", async (req, res) => {
     const createRequest = buildPlategaCreateRequest({
       amount: reservation.amount, orderId, steamId64, displayName,
       paymentMethod: PLATEGA_PAYMENT_METHOD, frontendOrigin,
+      description: `Rusty.Lub VIP Queue Pass — ${getVipDurationDays()} days`,
     });
     try {
       const providerResponse = await plategaRequest(PLATEGA_API_BASE.replace(/\/$/, "") + "/transaction/process", {
@@ -3670,7 +3672,7 @@ app.post("/payments/platega/callback", async (req, res) => {
             orderUpdate.vipStatus = "delivery_review_required";
           } else {
             const period = disputeResolved
-              ? restoreVipPeriod(currentExpiry, currentOrder.data()?.vipPeriodStartsAt?.toMillis?.(), Date.now())
+              ? restoreVipPeriod(currentExpiry, currentOrder.data()?.vipPeriodStartsAt?.toMillis?.(), Date.now(), Number(order.vipDurationDays || getVipDurationDays()) * 86400000)
               : calculateVipPeriod(currentExpiry, Date.now(), Number(order.vipDurationDays || getVipDurationDays()) * 86400000);
             if (!period) {
               orderUpdate.vipStatus = "expired";
