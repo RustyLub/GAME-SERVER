@@ -185,7 +185,7 @@ const supabaseAdminOverviewRead = supabaseAdminData ||
   (SUPABASE_URL && SUPABASE_SECRET_KEY
     ? createSupabaseCommerceReadAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
     : null);
-const supabaseAdminOrders = supabaseAdminData
+const supabaseAdminOrders = SUPABASE_URL && SUPABASE_SECRET_KEY
   ? createSupabaseAdminOrdersAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
   : null;
 const supabaseCommerceRead = SUPABASE_URL && SUPABASE_SECRET_KEY && process.env.SUPABASE_COMMERCE_READ_ENABLED === "true"
