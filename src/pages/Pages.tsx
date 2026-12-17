@@ -25,6 +25,8 @@ export const pageMeta: Record<string, { title: string; description: string }> = 
   "/link": { title: "Привязка аккаунтов — Rusty.Lub", description: "Связь игровых и community-аккаунтов Rusty.Lub." },
   "/leaderboards": { title: "Статистика игроков — Rusty.Lub", description: "Рейтинг игроков Rusty.Lub EU Medium за текущий вайп, прошлые вайпы и всё время." },
   "/store": { title: "Магазин — Rusty.Lub", description: "VIP Queue Pass и Discord Boosts для сообщества Rusty.Lub." },
+  "/store/vip": { title: "VIP Queue Pass — Магазин Rusty.Lub", description: "Приоритетный вход на сервер Rusty.Lub и оформление VIP Queue Pass." },
+  "/store/discord-boosts": { title: "Discord Boosts — Магазин Rusty.Lub", description: "Оформление бустов для Discord-сообщества Rusty.Lub." },
   "/clans": { title: "Кланы — Rusty.Lub", description: "Создание клана, состав, роли и приглашения на Rusty.Lub." },
   "/en": { title: "Rusty.Lub — Rust server network and gaming community", description: "Rusty.Lub EU Medium: classic vanilla Rust, connection address, wipe schedule and rules." },
   "/en/servers": { title: "Rusty.Lub Servers — Game Server Directory", description: "Browse the Rusty.Lub server network and choose a game server." },
@@ -238,7 +240,46 @@ export function StorePage() {
  return <section className="content-section page-section">
   <PageTitle title={"Магазин"} subtitle="Услуги Rusty.Lub и сообщества." />
   <div className="store-layout">
-   <div className="server-card store-product-card store-vip-product">
+   <a className="server-card store-product-card store-product-link store-vip-product" href="/store/vip">
+    <div className="store-product-link-main">
+     <div className="store-product-heading">
+      <div className="store-product-title-group">
+       <span className="store-product-icon store-vip-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M3 8l4.2 3.2L12 4l4.8 7.2L21 8l-2 11H5L3 8z" /><path d="M5 21h14" /></svg></span>
+       <div><span className="store-product-eyebrow">RUSTY.LUB · SERVER ACCESS</span><h2>VIP Queue Pass</h2></div>
+      </div>
+      <span className="store-product-period">{vipDurationDays} дней</span>
+     </div>
+     <p className="store-product-description">Приоритетный вход в очередь Rusty.Lub, когда сервер заполнен. {vipDurationDays} дней доступа без автопродления.</p>
+    </div>
+    <div className="store-product-link-action">
+     <span className="store-price-current">{vipSaleActive ? VIP_SALE_PRICE_RUB : VIP_PRICE_RUB}<small> ₽</small></span>
+     <span className="btn btn-red">Купить</span>
+    </div>
+   </a>
+   <a className="server-card store-product-card store-product-link store-discord-product" href="/store/discord-boosts">
+    <div className="store-product-link-main">
+     <div className="store-product-heading">
+      <div className="store-product-title-group"><div><span className="store-product-eyebrow">RUSTY.LUB · COMMUNITY</span><h2>Discord Boosts</h2></div></div>
+      <span className="store-product-period">1 месяц</span>
+     </div>
+     <p className="store-product-description">Поддержи Discord-сообщество бустами. Выбери количество и подтверди нужный сервер перед оплатой.</p>
+    </div>
+    <div className="store-product-link-action">
+     <span className="store-product-period">От 2 бустов</span>
+     <span className="btn btn-red">Выбрать</span>
+    </div>
+   </a>
+  </div>
+ </section>;
+}
+export function StoreVipPage() {
+ const vipSaleActive = Date.now() < Date.parse(VIP_SALE_END_AT);
+ const vipDurationDays = vipSaleActive ? 14 : 10;
+ return <section className="content-section page-section">
+  <PageTitle title={"Оформление VIP Queue Pass"} subtitle="Приоритетный вход в очередь сервера Rusty.Lub." />
+  <div className="store-detail-layout">
+   <a className="text-link store-back-link" href="/store">← Назад в магазин</a>
+   <div className="server-card store-product-card store-detail-card store-vip-product">
     <div className="store-product-heading">
      <div className="store-product-title-group">
       <span className="store-product-icon store-vip-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M3 8l4.2 3.2L12 4l4.8 7.2L21 8l-2 11H5L3 8z" /><path d="M5 21h14" /></svg></span>
@@ -257,10 +298,19 @@ export function StorePage() {
     <p className="store-terms-link"><a className="text-link" href="/terms">Условия покупки и возврата</a></p>
     <Suspense fallback={<div className="page-panel" role="status">Загрузка…</div>}><AccountPanel storeMode /></Suspense>
    </div>
+  </div>
+ </section>;
+}
+export function StoreDiscordBoostsPage() {
+ return <section className="content-section page-section">
+  <PageTitle title={"Оформление Discord Boosts"} subtitle="Поддержка Discord-сообщества Rusty.Lub." />
+  <div className="store-detail-layout">
+   <a className="text-link store-back-link" href="/store">← Назад в магазин</a>
    <DiscordBoostCheckout />
   </div>
  </section>;
 }
+
 export function NotFoundPage() {
  return <section className="content-section page-section"><PageTitle title={"Страница не найдена"} subtitle="Такого адреса нет на сайте Rusty.Lub." /><a className="btn btn-red" href="/">На главную</a></section>;
 }
