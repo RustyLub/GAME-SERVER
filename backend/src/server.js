@@ -2763,7 +2763,7 @@ app.get("/public/player-stats/wipes", async (req, res) => {
     if (req.supabaseIdentity) {
       if (!supabaseRustStatsSessionRead) return res.status(503).json({ error: "stats_unavailable" });
       const result = await supabaseRustStatsSessionRead.listWipes({ limit: 30 });
-      res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=60");
+      res.setHeader("Cache-Control", "private, no-store");
       return res.status(200).json(result);
     }
     const [snapshot, meta] = await Promise.all([
@@ -2780,7 +2780,7 @@ app.get("/public/player-stats/wipes", async (req, res) => {
         startedAt: data.startedAt?.toDate?.().toISOString() || null,
       };
     });
-    res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=60");
+    res.setHeader("Cache-Control", "private, no-store");
     return res.status(200).json({ wipes });
   } catch (error) {
     console.error("Rust wipe history read failed:", error?.message || "unknown error");
