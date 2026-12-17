@@ -16,6 +16,7 @@ import { queueActivityReward, serializeActivityLeaderboard } from "./activity-po
 import { clientIp, createFirestoreRateLimiter, normalizePromoCode, parseOwnerIds, promoPrice, promoProblem, sanitizeSiteContent } from "./admin-tools.js";
 import { ensurePublicId, getActiveBan, recordAccess } from "./user-registry.js";
 import { registerAdminRoutes } from "./admin-routes.js";
+import { validateInputMiddleware } from "./input-validation.js";
 import { createWebRconClient } from "./web-rcon-client.js";
 import { createWebRconEventStream } from "./web-rcon-events.js";
 import { createPrivateAccessTools } from "./private-access.js";
@@ -152,6 +153,7 @@ app.use("/api/integrations/rust/f7-report", express.json({ limit: "16kb", type: 
 app.use("/api/server/reports", express.json({ limit: "16kb", type: "application/json" }));
 app.use(express.json({ limit: "2kb", type: "application/json" }));
 app.use(express.urlencoded({ extended: false, limit: "2kb", type: "application/x-www-form-urlencoded" }));
+app.use(validateInputMiddleware);
 app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");
