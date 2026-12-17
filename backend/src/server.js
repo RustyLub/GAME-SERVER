@@ -330,7 +330,7 @@ async function verifySteamAssertion(params, expectedState) {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "text/plain" },
     body: verification,
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(2500),
   });
   if (!response.ok) throw new Error("Steam assertion verification request failed");
   const body = await response.text();
@@ -876,7 +876,7 @@ app.get("/auth/steam/callback", async (req, res) => {
       return res.redirect(303, frontendOrigin + "/account?steamError=banned");
     }
     let registration;
-    try { registration = await withTimeout(createOrUpdateSteamUser(steamId64), 3000, "Steam profile update"); }
+    try { registration = await withTimeout(createOrUpdateSteamUser(steamId64), 9000, "Steam profile update"); }
     catch (profileError) {
       // Do not keep the player waiting on Firestore: sign in now, sync the profile later.
       console.warn("Steam profile update skipped during sign-in:", profileError?.message || "unknown error");
