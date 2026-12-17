@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import type { User } from "firebase/auth";
+import type { User } from "../lib/auth";
 import MyStats from "./MyStats";
 
 
