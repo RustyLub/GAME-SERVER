@@ -214,3 +214,22 @@ test("Steam identity validation rejects malformed and out-of-range SteamID64 val
   assert.equal(steamOAuthInternals.validSteamId64("12345"), false);
   assert.equal(steamOAuthInternals.validSteamId64("76561190000000000"), false);
 });
+
+test("Steam OAuth userinfo refuses an account that becomes banned after token issuance", async () => {
+  const storage = createStorage();
+  const token = "opaque-test-access-token-12345678901234567890";
+  storage.tokens.set(steamOAuthInternals.sha256(token), {
+    steam_id64: STEAM_ID,
+    expires_at: new Date(Date.now() + 60_000).toISOString(),
+  });
+  const server = await startBridge(storage, { hasActiveBan: async () => true });
+  try {
+    const response = await fetch(server.base + "/auth/steam/oauth/userinfo", {
+      headers: { Authorization: "Bearer " + token },
+    });
+    assert.equal(response.status, 403);
+    assert.deepEqual(await response.json(), { error: "access_denied" });
+  } finally {
+    await server.close();
+  }
+});
