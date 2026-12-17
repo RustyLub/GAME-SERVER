@@ -3,7 +3,7 @@ import { apiBase } from '../lib/api'
 import { loadPublicSiteConfig } from '../lib/publicSiteConfig'
 
 type Section={id:string;type:'hero'|'text'|'cards'|'table'|'gallery'|'html';title:string;visible:boolean;content:{text?:string;eyebrow?:string;buttonText?:string;buttonUrl?:string;image?:string;html?:string;items?:{title?:string;text?:string;image?:string;value?:string}[]}}
-type CmsResult={page:{title:string;seo:{title:string;description:string;image:string};sections:Section[]};settings:{maintenanceMode:boolean;maintenanceMessage:string;seo?:{title:string;description:string;keywords:string;ogTitle:string;ogDescription:string;ogImage:string;favicon:string}}}
+type CmsResult={page:{title:string;seo:{title:string;description:string;image:string};sections:Section[]};settings:{maintenanceMode?:boolean;maintenanceMessage?:string;seo?:{title:string;description:string;keywords:string;ogTitle:string;ogDescription:string;ogImage:string;favicon:string}}}
 function SectionView({section}:{section:Section}){
  const c=section.content||{}
  if(section.type==='hero')return <section className="content-section page-section"><div className="server-card" style={c.image?{backgroundImage:'linear-gradient(90deg,rgba(0,0,0,.78),rgba(0,0,0,.25)),url("'+c.image.replace(/["'()]/g,'')+'")',backgroundSize:'cover',backgroundPosition:'center'}:{}}><p className="eyebrow">{c.eyebrow}</p><h1>{section.title}</h1><p>{c.text}</p>{c.buttonText&&<a className="steam-button" href={c.buttonUrl||'#'}>{c.buttonText}</a>}</div></section>
