@@ -23,7 +23,7 @@ export function SiteManager({ role }: { role: 'owner' | 'admin' | 'moderator' })
   const { theme, setTheme } = useTheme()
   const { activeSiteId, setActiveSiteId } = useSite()
   const activeId = activeSiteId
-  const activeSite = sites.find(site => site.id === activeId) || DEFAULT_SITE
+  const activeSite = sites.find(site => site.id === activeId) || sites[0] || DEFAULT_SITE
   const user = auth.currentUser
   const steamId = user?.uid.startsWith('steam_') ? user.uid.slice(6) : ''
   const displayName = user?.displayName || (steamId ? 'Steam ' + steamId : 'Администратор')
