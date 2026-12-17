@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Please report suspected security issues privately to rusty.lub-slq@inbox.ru. Include the affected page or component, reproduction steps, and impact. Do not publish exploit details or access other users' data while investigating.
+Please report suspected security issues privately to contact.rustylub@gmail.com. Include the affected page or component, reproduction steps, and impact. Do not publish exploit details or access other users' data while investigating.
 
 ## Security boundaries
 
