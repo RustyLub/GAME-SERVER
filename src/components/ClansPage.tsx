@@ -40,6 +40,7 @@ export default function ClansPage({ language = "ru" }: Props) {
   const [name, setName] = useState("");
   const [tag, setTag] = useState("");
   const [description, setDescription] = useState("");
+  const [logoFile, setLogoFile] = useState<File | null>(null);
   const [inviteHours, setInviteHours] = useState("168");
   const [inviteUses, setInviteUses] = useState("10");
   const [createdInvite, setCreatedInvite] = useState("");
@@ -123,9 +124,20 @@ export default function ClansPage({ language = "ru" }: Props) {
         setNotice(t("Информация о клане обновлена.", "Clan details updated."));
         setEditing(false);
       } else {
-        await request("/clans", { method: "POST", body: JSON.stringify({ name, tag, description }) });
-        setNotice(t("Клан создан.", "Clan created."));
+        const created = await request("/clans", { method: "POST", body: JSON.stringify({ name, tag, description }) }) as { clan?: Clan };
+        let logoError: unknown = null;
+        if (logoFile && created?.clan?.id) {
+          try { await uploadLogoForClan(created.clan.id, logoFile); }
+          catch (e) { logoError = e; }
+        }
+        setLogoFile(null);
+        setNotice(logoError
+          ? t("Клан создан, но логотип загрузить не удалось.", "Clan created, but the logo could not be uploaded.")
+          : t("Клан создан.", "Clan created."));
         setActiveTab("manage");
+        await load();
+        if (logoError) setError(errorText(logoError, en));
+        return;
       }
       await load();
     } catch (e) { setError(errorText(e, en)); }
@@ -186,23 +198,26 @@ export default function ClansPage({ language = "ru" }: Props) {
     finally { setBusy(false); }
   }
 
+  async function uploadLogoForClan(clanId: string, file: File) {
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 1024 * 1024) {
+      throw new Error("clan_logo_invalid");
+    }
+    const data = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+      reader.onerror = () => reject(new Error("clan_logo_invalid"));
+      reader.readAsDataURL(file);
+    });
+    await request("/clans/" + clanId + "/logo", { method: "POST", body: JSON.stringify({ mimeType: file.type, data }) });
+  }
+
   async function uploadLogo(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file || !overview.clan) return;
-    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 1024 * 1024) {
-      setError(t("Выбери PNG, JPG или WebP размером до 1 МБ.", "Choose a PNG, JPG or WebP image up to 1 MB."));
-      return;
-    }
     setBusy(true); setError("");
     try {
-      const data = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
-        reader.onerror = () => reject(new Error("clan_logo_invalid"));
-        reader.readAsDataURL(file);
-      });
-      await request("/clans/" + overview.clan.id + "/logo", { method: "POST", body: JSON.stringify({ mimeType: file.type, data }) });
+      await uploadLogoForClan(overview.clan.id, file);
       setNotice(t("Логотип обновлён.", "Clan logo updated."));
       await load();
     } catch (e) { setError(errorText(e, en)); }
@@ -324,6 +339,7 @@ export default function ClansPage({ language = "ru" }: Props) {
           <label>{t("Название клана", "Clan name")}<input value={name} onChange={(e) => setName(e.target.value)} minLength={3} maxLength={32} placeholder={t("Например, Rusty Squad", "For example, Rusty Squad")} required /></label>
           <label>{t("Тег клана", "Clan tag")}<input value={tag} onChange={(e) => setTag(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} minLength={2} maxLength={6} placeholder="RUST" required /><small>{t("От 2 до 6 латинских букв или цифр.", "2–6 Latin letters or numbers.")}</small></label>
           <label>{t("Описание", "Description")}<textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={500} rows={4} placeholder={t("Расскажи о своём клане…", "Tell players about your clan…")} /></label>
+          <label className="clan-logo-field">{t("Логотип (необязательно)", "Logo (optional)")}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setLogoFile(e.target.files?.[0] || null)} disabled={busy} /><small>{logoFile?.name || t("PNG, JPG или WebP, до 1 МБ.", "PNG, JPG or WebP, up to 1 MB.")}</small></label>
           <button className="btn btn-primary" disabled={busy}>{t("Создать клан", "Create clan")}</button>
         </form>)}
     </>}
