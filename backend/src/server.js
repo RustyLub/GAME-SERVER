@@ -113,6 +113,9 @@ const PLATEGA_SECRET = process.env.PLATEGA_SECRET || "";
 const VIP_PRICE_RUB = Number(process.env.VIP_PRICE_RUB || 0);
 const VIP_SALE_PRICE_RUB = 150;
 const VIP_SALE_END_AT = Date.parse("2027-02-01T00:00:00+03:00");
+const VIP_SALE_DURATION_DAYS = 14;
+const getVipDurationDays = () => Date.now() < VIP_SALE_END_AT ? VIP_SALE_DURATION_DAYS : 10;
+const getVipDurationMs = () => getVipDurationDays() * 86400000;
 const getVipPriceRub = () => Number.isInteger(VIP_PRICE_RUB) && VIP_PRICE_RUB > 0
   ? (Date.now() < VIP_SALE_END_AT ? Math.min(VIP_PRICE_RUB, VIP_SALE_PRICE_RUB) : VIP_PRICE_RUB)
   : 0;
@@ -1360,7 +1363,7 @@ app.post("/admin/orders/test-vip", async (req, res) => {
       }
       const currentExpiry = current.expiresAt?.toMillis?.();
       const permanent = current.permanent === true;
-      const period = permanent ? null : calculateVipPeriod(currentExpiry, Date.now(), VIP_DURATION_MS);
+      const period = permanent ? null : calculateVipPeriod(currentExpiry, Date.now(), Number(order.vipDurationDays || getVipDurationDays()) * 86400000);
       const periodStartsAt = period ? Timestamp.fromMillis(period.startsAtMs) : null;
       const expiry = period ? Timestamp.fromMillis(period.endsAtMs) : null;
       transaction.create(orderRef, {
@@ -3079,7 +3082,7 @@ app.get("/vip/config", async (_req, res) => {
     listPrice: Number.isInteger(VIP_PRICE_RUB) && VIP_PRICE_RUB > 0 ? VIP_PRICE_RUB : null,
     saleEndsAt: saleActive ? new Date(VIP_SALE_END_AT).toISOString() : null,
     currency: "RUB",
-    durationDays: 10,
+    durationDays: getVipDurationDays(),
   });
 });
 
@@ -3499,7 +3502,7 @@ app.post("/payments/platega/callback", async (req, res) => {
         try {
           await sendVipDiscordLog({
             action: "VIP куплен", steamId64: supabaseOrder.steamId64, displayName: supabaseOrder.displayName,
-            duration: "10 дней", reason: "Оплата VIP-заказа", amount: supabaseOrder.amount,
+            duration: `${getVipDurationDays()} дней`, reason: "Оплата VIP-заказа", amount: supabaseOrder.amount,
             orderId: supabaseOrder.id, paymentMethod: supabaseOrder.paymentMethod || "Platega",
           });
         } catch (discordError) {
@@ -3682,7 +3685,7 @@ app.post("/payments/platega/callback", async (req, res) => {
                 lastOrderId: order.id, steamId64: order.steamId64, displayName: order.displayName,
                 status: "grant_pending", expiresAt: periodEndsAt, permanent: false,
                 source: "payment", actionType: "grant", actionReason: "Оплата VIP-заказа",
-                actionActor: "payment", actionId: order.id, actionDurationDays: 10,
+                actionActor: "payment", actionId: order.id, actionDurationDays: Number(order.vipDurationDays || getVipDurationDays()),
                 revokeToStatus: FieldValue.delete(), processingToken: FieldValue.delete(),
                 processingUntil: FieldValue.delete(), lastDeliveryError: FieldValue.delete(),
                 updatedAt: FieldValue.serverTimestamp(),
@@ -3717,7 +3720,7 @@ app.post("/payments/platega/callback", async (req, res) => {
       try {
         await sendVipDiscordLog({
           action: paymentLogAction, steamId64: order.steamId64, displayName: order.displayName,
-          duration: "10 дней", reason: "Изменение статуса VIP-платежа",
+          duration: `${getVipDurationDays()} дней`, reason: "Изменение статуса VIP-платежа",
           amount: status === "CONFIRMED" ? order.amount : verified.refundedAmount,
           orderId: order.id, paymentMethod: order.paymentMethod || "Platega",
         });
