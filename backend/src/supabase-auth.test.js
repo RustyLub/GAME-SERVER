@@ -238,6 +238,25 @@ test("returns only public profile fields and active VIP status by public ID", as
   assert.equal(calls.length, 2);
 });
 
+test("returns only identity fields for a private public profile and skips VIP lookup", async () => {
+  const calls = [];
+  const adapter = makeAdapter(async (url) => {
+    calls.push(String(url));
+    const parsed = new URL(String(url));
+    if (parsed.pathname.endsWith("/app_users")) return jsonResponse([{
+      id: userId, steam_id64: steamId64, public_id: "RL-000005", display_name: "Private Player",
+      avatar_url: "https://cdn.example/avatar.png", created_at: "2026-12-01T00:00:00.000Z",
+      profile: { publicProfileVisibility: "private", discordUsername: "private.discord" },
+    }]);
+    throw new Error("Private profiles must not query entitlements");
+  });
+  const profile = await adapter.getPublicPlayerProfile("RL-000005");
+  assert.equal(profile.profileVisibility, "private");
+  assert.equal(profile.discordUsername, "private.discord");
+  assert.deepEqual(profile.vip, { active: false, permanent: false, expiresAt: null });
+  assert.equal(calls.length, 1);
+});
+
 test("records the last 20 distinct IPs and skips repeated access within 30 minutes", async () => {
   const calls = [];
   const adapter = makeAdapter(async (url, options) => {
