@@ -197,7 +197,31 @@ export function StorePageEn() {
  return <section className="content-section page-section">
   {title("Store","Services for Rusty.Lub and its community.")}
   <div className="store-layout">
-   <div className="server-card store-product-card store-vip-product">
+   <a className="server-card store-product-card store-product-link store-vip-product" href="/en/store/vip">
+    <div className="store-product-link-main">
+     <div className="store-product-heading"><div><span className="store-product-eyebrow">RUSTY.LUB · SERVER ACCESS</span><h2>VIP Queue Pass</h2></div><span className="store-product-period">{vipDurationDays} days</span></div>
+     <p className="store-product-description">Priority in the Rusty.Lub queue when the server is full. {vipDurationDays} days of access with no auto-renewal.</p>
+    </div>
+    <div className="store-product-link-action"><span className="store-price-current">{vipSaleActive ? VIP_SALE_PRICE_RUB : VIP_PRICE_RUB}<small> ₽</small></span><span className="btn btn-red">Buy</span></div>
+   </a>
+   <a className="server-card store-product-card store-product-link store-discord-product" href="/en/store/discord-boosts">
+    <div className="store-product-link-main">
+     <div className="store-product-heading"><div><span className="store-product-eyebrow">RUSTY.LUB · COMMUNITY</span><h2>Discord Boosts</h2></div><span className="store-product-period">1 month</span></div>
+     <p className="store-product-description">Support the Discord community with boosts. Choose the amount and confirm the correct server before payment.</p>
+    </div>
+    <div className="store-product-link-action"><span className="store-product-period">From 2 boosts</span><span className="btn btn-red">Choose</span></div>
+   </a>
+  </div>
+ </section>;
+}
+export function StoreVipPageEn() {
+ const vipSaleActive = Date.now() < Date.parse(VIP_SALE_END_AT);
+ const vipDurationDays = vipSaleActive ? 14 : 10;
+ return <section className="content-section page-section">
+  {title("VIP Queue Pass checkout","Priority access to the Rusty.Lub server queue.")}
+  <div className="store-detail-layout">
+   <a className="text-link store-back-link" href="/en/store">← Back to store</a>
+   <div className="server-card store-product-card store-detail-card store-vip-product">
     <div className="store-product-heading"><div><span className="store-product-eyebrow">RUSTY.LUB · SERVER ACCESS</span><h2>VIP Queue Pass</h2></div><span className="store-product-period">{vipDurationDays} days</span></div>
     <div className="store-price-row"><span className="store-price-current">{vipSaleActive ? VIP_SALE_PRICE_RUB : VIP_PRICE_RUB}<small>₽</small></span>{vipSaleActive && <span className="store-price-old"><s>{VIP_PRICE_RUB}<small>₽</small></s><em>OFFER ENDS 31 JANUARY</em></span>}</div>
     <p className="store-product-description">Priority in the Rusty.Lub queue when the server is full. The pass is valid for {vipDurationDays} days and helps you join faster during busy hours.</p>
@@ -209,10 +233,19 @@ export function StorePageEn() {
     <p><a className="text-link" href="/en/terms">Purchase and refund terms</a></p>
     <Suspense fallback={<div className="page-panel" role="status">Loading…</div>}><AccountPanel language="en" storeMode /></Suspense>
    </div>
+  </div>
+ </section>;
+}
+export function StoreDiscordBoostsPageEn() {
+ return <section className="content-section page-section">
+  {title("Discord Boosts checkout","Support the Rusty.Lub Discord community.")}
+  <div className="store-detail-layout">
+   <a className="text-link store-back-link" href="/en/store">← Back to store</a>
    <DiscordBoostCheckout language="en" />
   </div>
  </section>;
 }
+
 export function NotFoundPageEn() {
  return <section className="content-section page-section">{title("Page not found","This address does not exist on the Rusty.Lub website.")}<a className="btn btn-red" href="/en">Back to home</a></section>;
 }
