@@ -32,7 +32,7 @@ export default function ClanDirectory({ language, request, membership, onRefresh
       setClans(Array.isArray(data?.clans) ? data.clans : []);
       setError("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "clans_request_failed");
+      setError(directoryError(e, en));
     } finally {
       setLoading(false);
     }
@@ -47,7 +47,7 @@ export default function ClanDirectory({ language, request, membership, onRefresh
       await request("/clans/" + clanId + "/requests", { method: "POST", body: JSON.stringify({ message: "" }) });
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "clans_request_failed");
+      setError(directoryError(e, en));
     } finally {
       setBusyId("");
     }
@@ -60,7 +60,7 @@ export default function ClanDirectory({ language, request, membership, onRefresh
       await request("/clans/" + clanId + "/requests/" + requestId, { method: "DELETE" });
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "clans_request_failed");
+      setError(directoryError(e, en));
     } finally {
       setBusyId("");
     }
@@ -100,4 +100,15 @@ export default function ClanDirectory({ language, request, membership, onRefresh
     {error && <p className="clan-message clan-error" role="alert">{t("Не удалось выполнить действие: ", "Action failed: ")}{error}</p>}
     <button className="btn clan-directory-refresh" type="button" disabled={loading || !!busyId} onClick={() => { void load(); void onRefresh(); }}>{t("Обновить список", "Refresh list")}</button>
   </section>;
+}
+
+function directoryError(error: unknown, en: boolean) {
+  const code = error instanceof Error ? error.message : "clans_request_failed";
+  const messages: Record<string, [string, string]> = {
+    clan_already_member: ["Ты уже состоишь в клане.", "You are already in a clan."],
+    clan_request_pending: ["Заявка уже отправлена.", "A request has already been sent."],
+    clan_request_not_found: ["Заявка уже обработана или не найдена.", "The request was already handled or could not be found."],
+    clan_permission_denied: ["Недостаточно прав для этого действия.", "You do not have permission to do that."],
+  };
+  return messages[code]?.[en ? 1 : 0] || (en ? "Could not load the clan list. Please try again." : "Не удалось загрузить список кланов. Попробуй ещё раз.");
 }
