@@ -1883,13 +1883,14 @@ export function registerAdminRoutes({
     return res.json({ ok: true, ip, active: false });
   }));
 
-  app.get("/cms/audit", guard("admin", async (req, res) => {
+  app.get("/cms/audit", guard("admin", async (req, res, context) => {
+    const siteId = context.siteId || DEFAULT_SITE.id;
     let query = db.collection("adminAudit").orderBy("at", "desc");
-    if (contextSiteFilter(req.query.siteId)) query = query.where("siteId", "==", contextSiteFilter(req.query.siteId));
     if (req.query.action) query = query.where("action", "==", cleanText(req.query.action, 80));
-    const snapshot = await query.limit(200).get();
+    const snapshot = await query.limit(500).get();
     const actor = cleanText(req.query.actor || "", 128);
-    const entries = snapshot.docs.map((doc) => ({ ...doc.data(), id: doc.id, at: iso(doc.data().at) })).filter((entry) => !actor || entry.actor === actor);
+    const entries = snapshot.docs.map((doc) => ({ ...doc.data(), id: doc.id, at: iso(doc.data().at) }))
+      .filter((entry) => (entry.siteId === siteId || (!entry.siteId && siteId === DEFAULT_SITE.id)) && (!actor || entry.actor === actor)).slice(0, 200);
     return res.json({ entries });
   }));
 }
