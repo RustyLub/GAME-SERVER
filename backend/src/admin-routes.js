@@ -1929,7 +1929,7 @@ export function registerAdminRoutes({
       const settings = cleanSettings(settingsSnapshot.data() || defaultSettings());
       const now = Date.now();
       const activePromos = promosSnapshot.docs.map((doc) => ({ code: doc.id, type: doc.data().type, value: doc.data().value, expiresAt: iso(doc.data().expiresAt) }))
-        .filter((promo, index) => { const data = promosSnapshot.docs[index].data(); return (data.siteId || DEFAULT_SITE.id) === siteId && data.active !== false && (!data.expiresAt || (data.expiresAt.toMillis?.() || Date.parse(data.expiresAt)) > now) && Number(data.usedCount || 0) < Number(data.maxUses || 0); });
+        .filter((promo, index) => { const data = promosSnapshot.docs[index].data(); return (data.siteId || DEFAULT_SITE.id) === siteId && data.active !== false && (!data.expiresAt || (data.expiresAt.toMillis?.() || Date.parse(data.expiresAt)) > now) && (!Number(data.maxUses) || Number(data.usedCount || 0) < Number(data.maxUses)); });
       const wipes = wipesSnapshot.docs.map((doc) => ({ wipeId: doc.id, kind: doc.data().kind || "map", label: doc.data().label || doc.id, startedAt: iso(doc.data().startedAt) }))
         .filter((wipe, index) => { const data = wipesSnapshot.docs[index].data(); return !data.siteId || data.siteId === siteId; });
       const pages = pagesSnapshot.docs.map(pageRow).filter((page) => page.status === "published").map((page) => ({
