@@ -1,4 +1,4 @@
-import { auth } from "./firebase";
+import { auth } from "./auth";
 
 export const apiBase = (import.meta.env.VITE_API_BASE_URL?.trim() || "https://rustylub-auth.onrender.com").replace(/\/$/, "");
 
