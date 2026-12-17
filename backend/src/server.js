@@ -740,6 +740,36 @@ app.get("/me/activity-log", async (req, res) => {
   }
 });
 
+app.get("/public/profiles/:publicId", async (req, res) => {
+  if (!requestFrontendOrigin(req)) return res.sendStatus(403);
+  const publicId = String(req.params.publicId || "");
+  if (!/^RL-\d{6,}$/.test(publicId) || !supabaseAuth?.getPublicPlayerProfile) {
+    return res.status(404).json({ error: "profile_not_found" });
+  }
+  try {
+    const profile = await supabaseAuth.getPublicPlayerProfile(publicId);
+    if (!profile) return res.status(404).json({ error: "profile_not_found" });
+    const { userId, ...publicFields } = profile;
+    let clan = null;
+    if (supabaseClans && userId) {
+      const membership = await supabaseClans.getMembership(userId);
+      if (membership) {
+        const clanRow = await supabaseClans.getClan(membership.clan_id);
+        if (clanRow) clan = {
+          name: clanRow.name, tag: clanRow.tag,
+          logoUrl: supabaseClans.logoUrl(clanRow.logo_path),
+          role: membership.role,
+        };
+      }
+    }
+    res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+    return res.status(200).json({ ...publicFields, clan });
+  } catch (error) {
+    console.error("Public player profile lookup failed:", error?.message || "unknown error");
+    return res.status(503).json({ error: "profile_unavailable" });
+  }
+});
+
 app.get("/me/social-links", async (req, res) => {
   if (!requestFrontendOrigin(req)) return res.sendStatus(403);
   try {
