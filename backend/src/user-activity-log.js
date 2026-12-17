@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 export function createUserActivityLog({
@@ -10,9 +10,16 @@ export function createUserActivityLog({
   const append = (entry) => {
     const rows = bySteamId.get(entry.steamId64) || [];
     rows.push(entry);
-    if (rows.length > 100) rows.splice(0, rows.length - 100);
+    const trimmed = rows.length > 100;
+    if (trimmed) rows.splice(0, rows.length - 100);
     bySteamId.set(entry.steamId64, rows);
+    return trimmed;
   };
+  const compactBackup = () => {
+    const content = [...bySteamId.values()].flat().map((entry) => JSON.stringify(entry)).join("\n");
+    writeFileSync(backupPath, content ? content + "\n" : "", { encoding: "utf8", mode: 0o600 });
+  };
+  let needsCompaction = false;
   try {
     for (const line of readFileSync(backupPath, "utf8").split("\n")) {
       if (!line.trim()) continue;
@@ -20,10 +27,13 @@ export function createUserActivityLog({
         const entry = JSON.parse(line);
         if (validSteamId(entry?.steamId64) && typeof entry.id === "string" &&
             ["success", "error"].includes(entry.status) && typeof entry.action === "string" &&
-            typeof entry.message === "string" && typeof entry.timestamp === "string") append(entry);
+            typeof entry.message === "string" && typeof entry.timestamp === "string") needsCompaction = append(entry) || needsCompaction;
       } catch { /* Skip malformed lines. */ }
     }
   } catch { /* First start: there is no backup yet. */ }
+  if (needsCompaction) {
+    try { compactBackup(); } catch (error) { console.warn("User activity JSONL compaction failed:", error?.message || "unknown error"); }
+  }
   function record({ steamId64, personaName, status, action, message, details = null }) {
     if (!validSteamId(steamId64)) return null;
     const entry = {
@@ -35,10 +45,11 @@ export function createUserActivityLog({
       details: details == null ? null : (typeof details === "string" ? details.slice(0, 2000) : JSON.stringify(details).slice(0, 2000)),
       timestamp: new Date().toISOString(),
     };
-    append(entry);
+    const trimmed = append(entry);
     try {
       mkdirSync(dirname(backupPath), { recursive: true });
-      appendFileSync(backupPath, JSON.stringify(entry) + "\n", { encoding: "utf8", mode: 0o600 });
+      if (trimmed) compactBackup();
+      else appendFileSync(backupPath, JSON.stringify(entry) + "\n", { encoding: "utf8", mode: 0o600 });
     } catch (error) {
       console.warn("User activity JSONL backup failed:", error?.message || "unknown error");
     }

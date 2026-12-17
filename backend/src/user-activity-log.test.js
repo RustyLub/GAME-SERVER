@@ -22,7 +22,7 @@ test("keeps at most 100 events per SteamID64 and isolates users", (t) => {
   assert.equal(logs.getLogs("76561199180387602")[0].details, "104");
   assert.equal(logs.getLogs("76561198000000000").length, 1);
   assert.equal(logs.getLogs("76561198000000000", "success").length, 0);
-  assert.equal(readFileSync(path, "utf8").trim().split("\n").length, 106);
+  assert.equal(readFileSync(path, "utf8").trim().split("\n").length, 101);
   const restored = createUserActivityLog({ backupPath: path });
   assert.equal(restored.getLogs("76561199180387602").length, 100);
   assert.equal(restored.getLogs("76561198000000000")[0].status, "error");
