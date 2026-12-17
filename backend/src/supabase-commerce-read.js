@@ -498,6 +498,28 @@ export function createSupabaseCommerceReadAdapter({ projectUrl, secretKey, fetch
     });
   }
 
+  async function purgeExpiredPrivateAccess({ cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(), limit = 400 } = {}) {
+    const rows = await request("cms_private_access_logs?" + new URLSearchParams({
+      select: "site_id,log_id",
+      created_at: "lt." + cutoff,
+      order: "created_at.asc",
+      limit: String(Math.max(1, Math.min(1000, Number(limit) || 400))),
+    }).toString());
+    const bySite = new Map();
+    for (const row of rows || []) {
+      const ids = bySite.get(row.site_id) || [];
+      ids.push(row.log_id);
+      bySite.set(row.site_id, ids);
+    }
+    for (const [siteId, ids] of bySite) {
+      await request("cms_private_access_logs?" + new URLSearchParams({
+        site_id: "eq." + siteId,
+        log_id: "in.(" + ids.map((id) => '"' + String(id).replace(/"/g, "") + '"').join(",") + ")",
+      }).toString(), { method: "DELETE", headers: { Prefer: "return=minimal" } });
+    }
+    return (rows || []).length;
+  }
+
   async function getPrivateAccess(siteId, logId) {
     const rows = await request("cms_private_access_logs?" + new URLSearchParams({
       select: "site_id,log_id,expires_at,hits,created_at,payload",
@@ -674,7 +696,7 @@ export function createSupabaseCommerceReadAdapter({ projectUrl, secretKey, fetch
     }).filter((row) => !siteId || (row.siteId || "rusty-lub-online") === siteId);
   }
 
-  return { listUserOrders, getVipEntitlement, getCmsSite, listCmsSites, findCmsSiteByDomain, saveCmsSite, listCmsPages, getCmsPage, saveCmsPage, deleteCmsPage, listCmsPageVersions, createCmsPageVersion, getCmsPageVersion, deleteCmsPageVersions, deleteCmsPageVersion, getCmsPrivateData, saveCmsPrivateData, listCmsApiKeys, createCmsApiKey, revokeCmsApiKey, findCmsApiKeyByHash, getSiteContent, saveSiteContent, getPromoCode, listPromoCodes, savePromoCode, deletePromoCode, recordAdminAudit, listAdminAudit, getPrivateAccess, upsertPrivateAccess, listPrivateAccess, isIpBlocked, setIpBlocked, getUserPrivateSecurity, saveUserPrivateSecurity, createF7Report, listF7Reports, updateF7Report, recordPunishment, listPunishments };
+  return { listUserOrders, getVipEntitlement, getCmsSite, listCmsSites, findCmsSiteByDomain, saveCmsSite, listCmsPages, getCmsPage, saveCmsPage, deleteCmsPage, listCmsPageVersions, createCmsPageVersion, getCmsPageVersion, deleteCmsPageVersions, deleteCmsPageVersion, getCmsPrivateData, saveCmsPrivateData, listCmsApiKeys, createCmsApiKey, revokeCmsApiKey, findCmsApiKeyByHash, getSiteContent, saveSiteContent, getPromoCode, listPromoCodes, savePromoCode, deletePromoCode, recordAdminAudit, listAdminAudit, getPrivateAccess, upsertPrivateAccess, listPrivateAccess, isIpBlocked, setIpBlocked, getUserPrivateSecurity, saveUserPrivateSecurity, purgeExpiredPrivateAccess, createF7Report, listF7Reports, updateF7Report, recordPunishment, listPunishments };
 }
 
 export const supabaseCommerceReadInternals = { iso, validSteamId64 };
