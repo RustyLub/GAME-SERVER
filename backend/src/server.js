@@ -2925,7 +2925,7 @@ app.post("/discord-boosts/orders", async (req, res) => {
       transaction.create(orderRef, {
         userId: uid, steamId64, displayName, product: "discord_boosts_month1",
         amount: total, currency: "RUB", boostAmount: amount, boostMonths: 1, guildInvite,
-        status: "creating", createdAt: FieldValue.serverTimestamp(), expiresAt,
+        status: "creating", createdAt: FieldValue.serverTimestamp(), expiresAt, vipDurationDays: getVipDurationDays(),
       });
       transaction.set(orderLockRef, { userId: uid, orderId, status: "creating", expiresAt, updatedAt: FieldValue.serverTimestamp() });
       return { existing: false, orderId };
@@ -3495,7 +3495,7 @@ app.post("/payments/platega/callback", async (req, res) => {
         refundId: callback.refundId || null,
         refundedAmount: verified.refundedAmount,
         fullyRefunded,
-        durationMs: VIP_DURATION_MS,
+        durationMs: getVipDurationMs(),
       });
       if (!result?.ok) return res.status(result?.error === "order_not_found" ? 404 : 409).json({ error: result?.error || "payment_order_rejected" });
       if (result.duplicate !== true && verified.status === "CONFIRMED") {
