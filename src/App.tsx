@@ -91,7 +91,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
   const publicConfig = usePublicSiteConfig();
   const isEnglish = path === "/en" || path.startsWith("/en/");
   const routePath = isEnglish ? path.slice(3) || "/" : path;
-  const publicProfileId = /^\/profile\/(RL-\d{6,})$/.exec(routePath)?.[1] || "";
+  const publicProfileId = /^\/account\/(RL-\d{6,})$/.exec(routePath)?.[1] || "";
   const isKnownPublicPath = new Set(["/", "/servers", "/community", "/wipes", "/rules", "/support", "/privacy", "/cookies", "/terms", "/account", "/link", "/leaderboards", "/store", "/store/vip", "/store/discord-boosts", "/clans"]).has(routePath) || /^\/servers\/[a-z0-9-]+$/.test(routePath) || Boolean(publicProfileId);
   const nav = isEnglish ? enNav : ruNav;
   const localize = (route: string) => isEnglish
