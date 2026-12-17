@@ -100,15 +100,97 @@ export function createSupabaseClansAdapter({ projectUrl, secretKey, fetchImpl = 
     if (!clan) throw new Error("clan_not_found");
     const members = await getMembers(clan.id);
     let invites = [];
+    let joinRequests = [];
     if (["owner", "deputy"].includes(membership.role)) {
-      invites = await request("clan_invites?" + new URLSearchParams({
-        select: "id,created_at,expires_at,max_uses,uses,revoked_at,created_by",
-        clan_id: "eq." + clan.id,
-        order: "created_at.desc",
-        limit: "100",
-      }));
+      [invites, joinRequests] = await Promise.all([
+        request("clan_invites?" + new URLSearchParams({
+          select: "id,created_at,expires_at,max_uses,uses,revoked_at,created_by",
+          clan_id: "eq." + clan.id,
+          order: "created_at.desc",
+          limit: "100",
+        })),
+        getJoinRequests(userId, clan.id),
+      ]);
     }
-    return { membership, clan, members, invites };
+    return { membership, clan, members, invites, joinRequests };
+  }
+
+  async function listClans(userId) {
+    const [clans, requests, membership] = await Promise.all([
+      request("clans?" + new URLSearchParams({
+        select: "id,name,tag,description,logo_path,owner_user_id,created_at,updated_at,clan_members(count)",
+        order: "created_at.desc",
+        limit: "200",
+      })),
+      request("clan_join_requests?" + new URLSearchParams({
+        select: "id,clan_id,status,message,created_at",
+        user_id: "eq." + userId,
+        order: "created_at.desc",
+        limit: "500",
+      })),
+      getMembership(userId),
+    ]);
+    const latestRequestByClan = new Map();
+    for (const row of requests) {
+      if (!latestRequestByClan.has(row.clan_id)) latestRequestByClan.set(row.clan_id, row);
+    }
+    return {
+      membership,
+      clans: clans.map((row) => ({
+        ...row,
+        memberCount: Number(row.clan_members?.[0]?.count) || 0,
+        logoUrl: logoUrl(row.logo_path),
+        myRequest: latestRequestByClan.get(row.id) || null,
+      })),
+    };
+  }
+
+  async function getJoinRequests(userId, clanId) {
+    await requireMembership(userId, clanId, ["owner", "deputy"]);
+    const rows = await request("clan_join_requests?" + new URLSearchParams({
+      select: "id,clan_id,user_id,message,status,created_at,app_users(display_name,avatar_url,steam_id64,public_id)",
+      clan_id: "eq." + clanId,
+      status: "eq.pending",
+      order: "created_at.asc",
+      limit: "200",
+    }));
+    return rows.map((row) => ({
+      id: row.id,
+      clanId: row.clan_id,
+      userId: row.user_id,
+      message: row.message || "",
+      status: row.status,
+      createdAt: row.created_at,
+      displayName: row.app_users?.display_name || "Игрок",
+      avatarUrl: row.app_users?.avatar_url || null,
+      steamId64: row.app_users?.steam_id64 || null,
+      publicId: row.app_users?.public_id || null,
+    }));
+  }
+
+  async function createJoinRequest(userId, clanId, input) {
+    const message = typeof input.message === "string" ? input.message.trim() : "";
+    if (message.length > 300) throw new Error("clan_request_message_invalid");
+    const id = await rpc("clan_request_join", {
+      p_user_id: userId, p_clan_id: clanId, p_message: message,
+    });
+    return { id };
+  }
+
+  async function reviewJoinRequest(userId, clanId, requestId, action) {
+    if (!UUID.test(requestId) || !["accept", "reject"].includes(action)) {
+      throw new Error("clan_request_action_invalid");
+    }
+    await rpc("clan_review_join_request", {
+      p_actor_id: userId, p_clan_id: clanId, p_request_id: requestId, p_action: action,
+    });
+  }
+
+  async function cancelJoinRequest(userId, clanId, requestId) {
+    if (!UUID.test(requestId)) throw new Error("clan_request_not_found");
+    await rpc("clan_cancel_join_request", {
+      p_user_id: userId, p_clan_id: clanId, p_request_id: requestId,
+    });
   }
 
   async function createClan(userId, input) {
@@ -259,7 +341,8 @@ export function createSupabaseClansAdapter({ projectUrl, secretKey, fetchImpl = 
   }
 
   return {
-    getMembership, getClan, getMembers, getOverview, createClan, updateClan, createInvite,
+    getMembership, getClan, getMembers, getOverview, listClans, getJoinRequests, createJoinRequest,
+    reviewJoinRequest, cancelJoinRequest, createClan, updateClan, createInvite,
     acceptInvite, changeMemberRole, removeMember, transferOwnership, listInvites, revokeInvite,
     uploadLogo, logoUrl,
   };
@@ -281,10 +364,10 @@ export function registerClansRoutes({ app, adapter, authenticatedSteamUid, reque
   const fail = (res, error) => {
     const code = error?.message || "clans_request_failed";
     const status = code === "clan_permission_denied" || code === "clan_owner_required" ? 403
-      : code === "clan_already_member" || code === "clan_deputy_limit_reached" ? 409
-      : code === "clan_not_found" || code === "clan_member_not_found" || code === "clan_invite_not_found" ? 404
+      : code === "clan_already_member" || code === "clan_deputy_limit_reached" || code === "clan_request_pending" ? 409
+      : code === "clan_not_found" || code === "clan_member_not_found" || code === "clan_invite_not_found" || code === "clan_request_not_found" ? 404
       : code === "clan_service_unavailable" ? 503
-      : code === "clan_input_invalid" || code === "clan_role_invalid" || code === "clan_invite_options_invalid" || code === "clan_logo_invalid" ? 400
+      : code === "clan_input_invalid" || code === "clan_role_invalid" || code === "clan_invite_options_invalid" || code === "clan_logo_invalid" || code === "clan_request_message_invalid" || code === "clan_request_action_invalid" ? 400
       : 400;
     return res.status(status).json({ error: code });
   };
@@ -295,6 +378,10 @@ export function registerClansRoutes({ app, adapter, authenticatedSteamUid, reque
     try { return await handler(req, res, userId); }
     catch (error) { return fail(res, error); }
   };
+
+  app.get("/clans", withUser(async (_req, res, userId) => {
+    return res.json(await adapter.listClans(userId));
+  }));
 
   app.get("/clans/me", withUser(async (_req, res, userId) => {
     const data = await adapter.getOverview(userId);
@@ -320,6 +407,29 @@ export function registerClansRoutes({ app, adapter, authenticatedSteamUid, reque
     if (!clanId(req.params.id)) return res.status(404).json({ error: "clan_not_found" });
     const clan = await adapter.updateClan(userId, req.params.id, req.body || {});
     return res.json({ clan: { ...clan, logoUrl: adapter.logoUrl(clan.logo_path) } });
+  }));
+
+  app.post("/clans/:id/requests", withUser(async (req, res, userId) => {
+    if (!clanId(req.params.id)) return res.status(404).json({ error: "clan_not_found" });
+    const result = await adapter.createJoinRequest(userId, req.params.id, req.body || {});
+    return res.status(201).json(result);
+  }));
+
+  app.get("/clans/:id/requests", withUser(async (req, res, userId) => {
+    if (!clanId(req.params.id)) return res.status(404).json({ error: "clan_not_found" });
+    return res.json({ requests: await adapter.getJoinRequests(userId, req.params.id) });
+  }));
+
+  app.patch("/clans/:id/requests/:requestId", withUser(async (req, res, userId) => {
+    if (!clanId(req.params.id) || !clanId(req.params.requestId)) return res.status(404).json({ error: "clan_request_not_found" });
+    await adapter.reviewJoinRequest(userId, req.params.id, req.params.requestId, req.body?.action);
+    return res.sendStatus(204);
+  }));
+
+  app.delete("/clans/:id/requests/:requestId", withUser(async (req, res, userId) => {
+    if (!clanId(req.params.id) || !clanId(req.params.requestId)) return res.status(404).json({ error: "clan_request_not_found" });
+    await adapter.cancelJoinRequest(userId, req.params.id, req.params.requestId);
+    return res.sendStatus(204);
   }));
 
   app.post("/clans/:id/invites", withUser(async (req, res, userId) => {
