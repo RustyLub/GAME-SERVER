@@ -93,7 +93,7 @@ export default function RustoriaProfile({
         </div>
       </section>
 
-      <section className="rustoria-status-strip" aria-label={t("Статус игрока", "Player status")}>
+      <section className={"rustoria-status-strip" + (publicMode ? " is-public-profile" : "")} aria-label={t("Статус игрока", "Player status")}>
         <div className="rustoria-status-item">
           <small>VIP</small>
           <strong className={vipActive ? "is-active" : ""}>{vipPermanent ? t("Навсегда", "Permanent") : vipActive ? t("Активен", "Active") : t("Не активен", "Inactive")}</strong>
