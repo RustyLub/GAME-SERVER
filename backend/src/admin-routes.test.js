@@ -89,7 +89,14 @@ test("private monitoring falls back to current RAM visitor events during Firesto
   try {
     const originalCollection = t.db.collection;
     t.db.collection = (name) => {
-      if (name === "cmsSites") return { doc: () => ({ get: async () => { throw Object.assign(new Error("8 RESOURCE_EXHAUSTED: Quota exceeded"), { code: 8 }); }, set: async () => { throw Object.assign(new Error("8 RESOURCE_EXHAUSTED: Quota exceeded"), { code: 8 }); } }) };
+      if (name === "cmsSites") return { doc: () => ({
+        get: async () => { throw Object.assign(new Error("8 RESOURCE_EXHAUSTED: Quota exceeded"), { code: 8 }); },
+        set: async () => { throw Object.assign(new Error("8 RESOURCE_EXHAUSTED: Quota exceeded"), { code: 8 }); },
+        collection: () => ({
+          orderBy: () => ({ limit: () => ({ get: async () => { throw Object.assign(new Error("8 RESOURCE_EXHAUSTED: Quota exceeded"), { code: 8 }); } }) }),
+          where: () => ({ orderBy: () => ({ limit: () => ({ get: async () => { throw Object.assign(new Error("8 RESOURCE_EXHAUSTED: Quota exceeded"), { code: 8 }); } }) }) }),
+        }),
+      }) };
       return originalCollection(name);
     };
     const logs = await t.call(OWNER, "GET", "/cms/private-logs");
