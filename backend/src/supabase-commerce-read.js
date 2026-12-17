@@ -171,7 +171,83 @@ export function createSupabaseCommerceReadAdapter({ projectUrl, secretKey, fetch
     return items[0] || null;
   }
 
-  return { listUserOrders, getVipEntitlement, getPromoCode, listPromoCodes, savePromoCode, deletePromoCode };
+  async function recordAdminAudit({ actorUid, role, action, target, details = {}, siteId = null }) {
+    const createdAt = new Date().toISOString();
+    await request("admin_audit", {
+      method: "POST",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({
+        actor_uid: String(actorUid || "").slice(0, 128) || null,
+        action: String(action || "admin_action").slice(0, 80),
+        target: String(target || "").slice(0, 256) || null,
+        created_at: createdAt,
+        payload: { role: String(role || "user").slice(0, 24), details, siteId: siteId || null },
+      }),
+    });
+    return { actor: actorUid, role, action, target, details, siteId, at: createdAt };
+  }
+
+  async function listAdminAudit({ siteId, action, actor, limit = 500 } = {}) {
+    const query = new URLSearchParams({
+      select: "id,actor_uid,action,target,created_at,payload",
+      order: "created_at.desc",
+      limit: String(Math.max(1, Math.min(1000, Number(limit) || 500))),
+    });
+    query.set("action", "not.like.user_activity:*");
+    if (action) query.set("action", "eq." + String(action).slice(0, 80));
+    const rows = await request("admin_audit?" + query.toString());
+    return (rows || []).filter((row) => {
+      const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
+      return !String(row.action || "").startsWith("user_activity:") &&
+        (!siteId || payload.siteId === siteId || (!payload.siteId && siteId === "rusty-lub-online")) &&
+        (!actor || row.actor_uid === actor);
+    }).map((row) => {
+      const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
+      return {
+        id: String(row.id),
+        actor: row.actor_uid || null,
+        role: payload.role || "user",
+        action: row.action,
+        target: row.target || null,
+        details: payload.details || {},
+        siteId: payload.siteId || null,
+        at: iso(row.created_at),
+      };
+    });
+  }
+
+  async function recordPunishment({ id, actor, siteId, steamId64, nickname, type, reason, durationSeconds = 0, permanent = false }) {
+    const createdAt = new Date().toISOString();
+    const rowId = String(id || crypto.randomUUID());
+    const payload = { actor, administrator: actor, siteId: siteId || "rusty-lub-online", steamId64, nickname, type, reason, durationSeconds, permanent, at: createdAt };
+    await request("punishments", {
+      method: "POST",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({
+        id: rowId,
+        legacy_user_uid: actor || null,
+        steam_id64: steamId64,
+        status: String(type || "recorded").slice(0, 32),
+        created_at: createdAt,
+        payload,
+      }),
+    });
+    return { id: rowId, ...payload };
+  }
+
+  async function listPunishments(siteId, { limit = 500 } = {}) {
+    const rows = await request("punishments?" + new URLSearchParams({
+      select: "id,legacy_user_uid,steam_id64,status,created_at,payload",
+      order: "created_at.desc",
+      limit: String(Math.max(1, Math.min(1000, Number(limit) || 500))),
+    }).toString());
+    return (rows || []).map((row) => {
+      const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
+      return { id: row.id, ...payload, actor: payload.actor || row.legacy_user_uid || null, steamId64: row.steam_id64 || payload.steamId64, type: payload.type || row.status, at: iso(row.created_at) || payload.at || null };
+    }).filter((row) => !siteId || (row.siteId || "rusty-lub-online") === siteId);
+  }
+
+  return { listUserOrders, getVipEntitlement, getPromoCode, listPromoCodes, savePromoCode, deletePromoCode, recordAdminAudit, listAdminAudit, recordPunishment, listPunishments };
 }
 
 export const supabaseCommerceReadInternals = { iso, validSteamId64 };
