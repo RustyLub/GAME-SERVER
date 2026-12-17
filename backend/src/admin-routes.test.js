@@ -150,9 +150,13 @@ test("first overview request provisions the default site pages and counts them i
     assert.equal(overview.status, 200);
     assert.equal(overview.body.siteId, "rusty-lub-online");
     assert.equal(overview.body.counts.pages, 5);
-    assert.equal(overview.body.counts.drafts, 5);
+    assert.equal(overview.body.counts.drafts, 1);
     const pages = await t.call(OWNER, "GET", "/cms/pages", undefined, "rusty-lub-online");
     assert.deepEqual(pages.body.pages.map((page) => page.title), ["Главная", "Сервер", "Правила", "Вайпы", "Новости"]);
+    assert.equal(pages.body.pages.find((page) => page.id === "home").sections.length >= 4, true);
+    assert.equal(pages.body.pages.find((page) => page.id === "home").status, "published");
+    assert.equal(pages.body.pages.find((page) => page.id === "server").slug, "servers");
+    assert.equal(pages.body.pages.find((page) => page.id === "wipe").slug, "wipes");
     assert.equal((await t.db.collection("cmsSites").doc("rusty-lub-online").get()).exists, true);
   } finally { await t.close(); }
 });
