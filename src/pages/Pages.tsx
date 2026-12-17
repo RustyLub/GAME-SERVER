@@ -5,7 +5,7 @@ import { Home, NextWipe, ServerList, ServerShowcase, ServerOverview, WipeCountdo
 
 import PlayerLeaderboard from "../components/PlayerLeaderboard";
 import DiscordBoostCheckout from "../components/DiscordBoostCheckout";
-import { auth } from "../lib/firebase";
+import { auth, onAuthStateChanged } from "../lib/auth";
 import { usePublicSiteConfig } from "../lib/publicSiteConfig";
 import { useEffect, useState } from "react";
 const AccountPanel = lazy(() => import("../AccountPanel"));
@@ -62,16 +62,22 @@ function OwnerLeaderboard() {
  const [allowed, setAllowed] = useState<boolean | null>(null);
  useEffect(() => {
   let active = true;
-  const check = async () => {
-   try {
-    const user = auth?.currentUser;
-    if (!user) { if (active) setAllowed(false); return; }
-    const token = await user.getIdTokenResult();
-    if (active) setAllowed(token.claims.role === "owner");
-   } catch { if (active) setAllowed(false); }
-  };
-  void check();
-  return () => { active = false; };
+  const unsubscribe = onAuthStateChanged(auth, (user) => {
+   const check = async () => {
+    try {
+     if (!user) { if (active) setAllowed(false); return; }
+     const token = await user.getIdToken();
+     const response = await fetch((import.meta.env.VITE_API_BASE_URL || "").replace(/\\/$/, "") + "/auth/steam/profile", {
+      headers: { Authorization: "Bearer " + token }, cache: "no-store",
+     });
+     if (!response.ok) throw new Error("owner_check_failed");
+     const profile = await response.json() as { isOwner?: boolean };
+     if (active) setAllowed(profile.isOwner === true);
+    } catch { if (active) setAllowed(false); }
+   };
+   void check();
+  });
+  return () => { active = false; unsubscribe(); };
  }, []);
  if (allowed === null) return <div className="page-panel" role="status">Проверяем права доступа…</div>;
  if (!allowed) return <div className="server-card"><h2>Раздел временно закрыт</h2><p>Доступ к статистике игроков пока открыт только владельцу сайта.</p></div>;
