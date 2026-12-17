@@ -526,6 +526,7 @@ test("CMS sites, pages, content, settings and API keys follow the admin session 
 
 test("promo codes use PostgreSQL for Supabase sessions and keep Firestore for legacy sessions", async () => {
   const adapter = {
+    getCmsSite: async (siteId) => siteId === "rusty-lub-online" ? { id: siteId, status: "active" } : null,
     promoCodes: new Map(),
     audits: [],
     listPromoCodes: async (siteId) => [...adapter.promoCodes.values()].filter((row) => row.siteId === siteId),
