@@ -38,7 +38,7 @@ function ToastViewport({ language }: { language: "ru" | "en" }) {
       if (!detail?.message) return;
       const id = ++nextId.current;
       setToasts((current) => [...current.slice(-3), { id, type: detail.type === "error" ? "error" : "success", message: detail.message! }]);
-      const timer = window.setTimeout(() => removeToast(id), 2740);
+      const timer = window.setTimeout(() => removeToast(id), 9740);
       timers.current.set(id, [timer]);
     };
     window.addEventListener("rustylub:toast", receive);
@@ -53,6 +53,7 @@ function ToastViewport({ language }: { language: "ru" | "en" }) {
     {toasts.map((toast) => <div key={toast.id} className={"site-toast site-toast-" + toast.type + (toast.closing ? " is-closing" : "")} role={toast.type === "error" ? "alert" : "status"}>
       <span className="site-toast-mark" aria-hidden="true">{toast.type === "error" ? "!" : "✓"}</span>
       <span className="site-toast-message">{toast.message}</span>
+      <button type="button" className="site-toast-copy" onClick={() => { void navigator.clipboard.writeText(toast.message).catch(() => {}); }} aria-label={language === "en" ? "Copy notification" : "Копировать уведомление"}>{language === "en" ? "Copy" : "Копировать"}</button>
       <button type="button" className="site-toast-close" onClick={() => removeToast(toast.id)} aria-label={language === "en" ? "Close notification" : "Закрыть уведомление"}>×</button>
       <span className="site-toast-progress" aria-hidden="true" />
     </div>)}
