@@ -498,6 +498,65 @@ export function createSupabaseCommerceReadAdapter({ projectUrl, secretKey, fetch
     });
   }
 
+  async function createF7Report(report) {
+    const id = randomUUID();
+    const createdAt = new Date().toISOString();
+    const payload = {
+      reporterName: report.reporterName,
+      reporterSteamId: report.reporterSteamId,
+      targetName: report.targetName,
+      targetSteamId: report.targetSteamId,
+      subject: report.subject,
+      message: report.message,
+      reportType: report.reportType,
+      sourceTimestamp: report.sourceTimestamp || null,
+    };
+    await request("rust_f7_reports", {
+      method: "POST",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({
+        id, status: "new", steam_id64: report.targetSteamId,
+        created_at: createdAt, handled_by: null, payload,
+      }),
+    });
+    return { id, status: "new", createdAt };
+  }
+
+  async function listF7Reports({ limit = 300 } = {}) {
+    const rows = await request("rust_f7_reports?" + new URLSearchParams({
+      select: "id,status,steam_id64,created_at,handled_by,payload",
+      order: "created_at.desc",
+      limit: String(Math.max(1, Math.min(1000, Number(limit) || 300))),
+    }).toString());
+    return (rows || []).map((row) => {
+      const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
+      return {
+        id: row.id, status: row.status || "new", targetSteamId: row.steam_id64 || payload.targetSteamId,
+        reporterName: payload.reporterName || "—", reporterSteamId: payload.reporterSteamId || "",
+        targetName: payload.targetName || "—", subject: payload.subject || "", message: payload.message || "",
+        reportType: payload.reportType || "F7 / report", createdAt: iso(row.created_at),
+        handledBy: row.handled_by || null,
+      };
+    });
+  }
+
+  async function updateF7Report(reportId, status, handledBy) {
+    const rows = await request("rust_f7_reports?" + new URLSearchParams({
+      select: "id,status,steam_id64,created_at,handled_by,payload",
+      id: "eq." + String(reportId),
+      limit: "1",
+    }).toString());
+    const row = rows?.[0];
+    if (!row) return null;
+    const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
+    await request("rust_f7_reports?id=eq." + encodeURIComponent(String(reportId)), {
+      method: "PATCH",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ status, handled_by: handledBy, payload: { ...payload, handledBy } }),
+    });
+    return { id: row.id, status, targetSteamId: row.steam_id64 || payload.targetSteamId };
+  }
+
   async function recordPunishment({ id, actor, siteId, steamId64, nickname, type, reason, durationSeconds = 0, permanent = false }) {
     const createdAt = new Date().toISOString();
     const rowId = String(id || randomUUID());
@@ -529,7 +588,7 @@ export function createSupabaseCommerceReadAdapter({ projectUrl, secretKey, fetch
     }).filter((row) => !siteId || (row.siteId || "rusty-lub-online") === siteId);
   }
 
-  return { listUserOrders, getVipEntitlement, getCmsSite, listCmsSites, findCmsSiteByDomain, saveCmsSite, listCmsPages, getCmsPage, saveCmsPage, deleteCmsPage, listCmsPageVersions, createCmsPageVersion, getCmsPageVersion, deleteCmsPageVersions, deleteCmsPageVersion, getCmsPrivateData, saveCmsPrivateData, listCmsApiKeys, createCmsApiKey, revokeCmsApiKey, findCmsApiKeyByHash, getSiteContent, saveSiteContent, getPromoCode, listPromoCodes, savePromoCode, deletePromoCode, recordAdminAudit, listAdminAudit, recordPunishment, listPunishments };
+  return { listUserOrders, getVipEntitlement, getCmsSite, listCmsSites, findCmsSiteByDomain, saveCmsSite, listCmsPages, getCmsPage, saveCmsPage, deleteCmsPage, listCmsPageVersions, createCmsPageVersion, getCmsPageVersion, deleteCmsPageVersions, deleteCmsPageVersion, getCmsPrivateData, saveCmsPrivateData, listCmsApiKeys, createCmsApiKey, revokeCmsApiKey, findCmsApiKeyByHash, getSiteContent, saveSiteContent, getPromoCode, listPromoCodes, savePromoCode, deletePromoCode, recordAdminAudit, listAdminAudit, createF7Report, listF7Reports, updateF7Report, recordPunishment, listPunishments };
 }
 
 export const supabaseCommerceReadInternals = { iso, validSteamId64 };
