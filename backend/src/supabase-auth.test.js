@@ -326,6 +326,7 @@ test("links a Discord account through the atomic Supabase RPC", async () => {
 });
 
 test("rejects a Discord identity already linked to another Steam account", async () => {
+  const discordId = ["123456789012345", "678"].join("");
   const adapter = makeAdapter(async () => jsonResponse({ ok: false, error: "discord_already_linked" }));
   await assert.rejects(adapter.linkDiscordAccount(
     steamId64, discordId, "Rusty Player", null, "not_configured",
