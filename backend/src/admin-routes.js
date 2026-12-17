@@ -2379,10 +2379,12 @@ export function registerAdminRoutes({
     const siteId = context.siteId;
     if (!siteId) return res.status(400).json({ error: "site_context_required" });
     const [site, pages, settings] = await Promise.all([
-      db.collection("cmsSites").doc(siteId).get(), pageCollection(siteId).get(), settingsRef(siteId).get(),
+      supabaseCommerceRead ? supabaseCommerceRead.getCmsSite(siteId) : db.collection("cmsSites").doc(siteId).get(),
+      pageCollection(siteId).get(), settingsRef(siteId).get(),
     ]);
+    const siteData = supabaseCommerceRead ? (site || {}) : (site.data() || {});
     const backup = {
-      schemaVersion: 1, exportedAt: new Date().toISOString(), site: { id: siteId, domain: site.data()?.domain || "" },
+      schemaVersion: 1, exportedAt: new Date().toISOString(), site: { id: siteId, domain: siteData.domain || "" },
       settings: cleanSettings(settings.data() || defaultSettings()),
       pages: pages.docs.map((doc) => ({ id: doc.id, ...doc.data(), createdAt: iso(doc.data().createdAt), updatedAt: iso(doc.data().updatedAt) })),
     };
