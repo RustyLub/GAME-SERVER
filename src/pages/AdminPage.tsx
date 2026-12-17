@@ -5,6 +5,7 @@ import { ApiError, authedFetch } from "../lib/api";
 import AdminUsersPanel from "../components/AdminUsersPanel";
 import AdminOrdersPanel from "../components/AdminOrdersPanel";
 import type { NewsItem, SiteContent } from "../lib/siteContent";
+import { sanitizeInputValue, type InputProfile } from "../lib/inputValidation";
 
 type Me = { role: "owner" | "admin"; steamId64: string; publicId: string | null };
 type Row = {
@@ -94,7 +95,7 @@ function Users({ me }: { me: Me }) {
   const user = detail?.user;
   return <>
     <form className="admin-toolbar" onSubmit={(event) => { event.preventDefault(); setDetail(null); void load(query.trim()); }}>
-      <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Ник, SteamID64 или ID из 32 символов" aria-label="Поиск участника" />
+      <input value={query} onChange={(event) => setQuery(sanitizeInputValue(event.target.value))} placeholder="Ник, SteamID64 или ID из 32 символов" aria-label="Поиск участника" />
       <button className="btn btn-red" type="submit">Найти</button>
       {query && <button className="btn btn-ghost" type="button" onClick={() => { setQuery(""); setDetail(null); void load(""); }}>Сбросить</button>}
     </form>
@@ -116,7 +117,7 @@ function Users({ me }: { me: Me }) {
           <label className="admin-check"><input type="checkbox" checked={gameBan} onChange={(event) => setGameBan(event.target.checked)} /> снять бан и на игровом сервере (RCON)</label>
           <button className="btn btn-red" type="button" onClick={() => void act("/cms/users/" + user.uid + "/unban", { gameBan }, "Бан снят.")}>Разбанить</button>
         </> : <>
-          <input value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Причина бана" maxLength={200} aria-label="Причина бана" />
+          <input value={reason} onChange={(event) => setReason(sanitizeInputValue(event.target.value))} placeholder="Причина бана" maxLength={200} aria-label="Причина бана" />
           <input value={days} onChange={(event) => setDays(event.target.value.replace(/\D/g, ""))} inputMode="numeric" aria-label="Дней бана" className="admin-days" />
           <span className="admin-hint">дней (0 — навсегда)</span>
           <label className="admin-check"><input type="checkbox" checked={gameBan} onChange={(event) => setGameBan(event.target.checked)} /> забанить и на игровом сервере (RCON)</label>
@@ -162,12 +163,12 @@ function Promos() {
   }
   return <>
     <form className="admin-form" onSubmit={create}>
-      <label>Код<input value={form.code} onChange={(event) => set("code", event.target.value.toUpperCase())} placeholder="пусто — создать случайный" maxLength={32} /></label>
+      <label>Код<input value={form.code} onChange={(event) => set("code", sanitizeInputValue(event.target.value, "code").toUpperCase())} placeholder="пусто — создать случайный" maxLength={32} /></label>
       <label>Тип<select value={form.type} onChange={(event) => set("type", event.target.value)}><option value="percent">Скидка в процентах</option><option value="fixed_price">Фиксированная цена</option></select></label>
       <label>{form.type === "percent" ? "Скидка, %" : "Цена, ₽"}<input value={form.value} onChange={(event) => set("value", event.target.value.replace(/\D/g, ""))} inputMode="numeric" /></label>
       <label>Сколько раз можно использовать<input value={form.maxUses} onChange={(event) => set("maxUses", event.target.value.replace(/\D/g, ""))} inputMode="numeric" /></label>
       <label>Действует до<input type="date" value={form.expiresAt} onChange={(event) => set("expiresAt", event.target.value)} /></label>
-      <label>Заметка (видна только вам)<input value={form.note} onChange={(event) => set("note", event.target.value)} maxLength={120} /></label>
+      <label>Заметка (видна только вам)<input value={form.note} onChange={(event) => set("note", sanitizeInputValue(event.target.value))} maxLength={120} /></label>
       <button className="btn btn-red" type="submit">Создать промокод</button>
     </form>
     <Notice error={error} ok={ok} />
@@ -191,8 +192,8 @@ function Content() {
   if (!content) return <><Notice error={error} ok="" />{!error && <p className="admin-note">Загружаем…</p>}</>;
   const patch = (part: Partial<SiteContent>) => setContent({ ...content, ...part });
   const setNews = (index: number, part: Partial<NewsItem>) => patch({ news: content.news.map((item, position) => position === index ? { ...item, ...part } : item) });
-  const text = (value: string, onChange: (value: string) => void, label: string, max: number, area = false) =>
-    <label>{label}{area ? <textarea value={value} onChange={(event) => onChange(event.target.value)} maxLength={max} rows={4} /> : <input value={value} onChange={(event) => onChange(event.target.value)} maxLength={max} />}</label>;
+  const text = (value: string, onChange: (value: string) => void, label: string, max: number, area = false, profile: InputProfile = area ? "multilineText" : "generalText") =>
+    <label>{label}{area ? <textarea value={value} onChange={(event) => onChange(sanitizeInputValue(event.target.value, profile))} maxLength={max} rows={4} /> : <input value={value} onChange={(event) => onChange(sanitizeInputValue(event.target.value, profile))} maxLength={max} />}</label>;
   async function save() {
     setError(""); setOk("");
     try { const data = await authedFetch<{ content: SiteContent }>("/cms/content", { method: "PUT", body: content }); setContent(data.content); setOk("Сохранено. На сайте изменения появятся в течение минуты."); }
@@ -205,7 +206,7 @@ function Content() {
       <div className="admin-form">
         {text(content.banner.ru, (value) => patch({ banner: { ...content.banner, ru: value } }), "Текст (русский)", 300)}
         {text(content.banner.en, (value) => patch({ banner: { ...content.banner, en: value } }), "Текст (English)", 300)}
-        {text(content.banner.url, (value) => patch({ banner: { ...content.banner, url: value } }), "Ссылка (необязательно): /store или https://…", 300)}
+        {text(content.banner.url, (value) => patch({ banner: { ...content.banner, url: value } }), "Ссылка (необязательно): /store или https://…", 300, false, "url")}
       </div></section>
     <section className="admin-block"><h3>Главная страница</h3><div className="admin-form">
       {text(content.home.titleRu, (value) => patch({ home: { ...content.home, titleRu: value } }), "Заголовок (русский)", 120)}
