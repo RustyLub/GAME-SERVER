@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createCarbonVipBridge, isValidCarbonAck } from "./carbon-vip.js";
+import { createCarbonVipBridge, createStaleSafeSnapshotCache, isValidCarbonAck } from "./carbon-vip.js";
 
 class FakeTimestamp {
   constructor(value) { this.value = value; }
@@ -8,7 +8,7 @@ class FakeTimestamp {
   toDate() { return new Date(this.value); }
 }
 
-function createMemoryFirestore(seed = {}, { failExpiryQuery = false } = {}) {
+function createMemoryFirestore(seed = {}, { failExpiryQuery = false, failPendingQuery = false } = {}) {
   const store = new Map();
   for (const [collection, docs] of Object.entries(seed)) {
     for (const [id, data] of Object.entries(docs)) store.set(collection + "/" + id, { ...data });
@@ -19,6 +19,7 @@ function createMemoryFirestore(seed = {}, { failExpiryQuery = false } = {}) {
     delete: () => deleteValue,
   };
   const Timestamp = { fromMillis: (value) => new FakeTimestamp(value) };
+  let pendingQueryAttempts = 0;
 
   class Ref {
     constructor(collection, id) { this.collection = collection; this.id = id; this.key = collection + "/" + id; }
@@ -50,6 +51,10 @@ function createMemoryFirestore(seed = {}, { failExpiryQuery = false } = {}) {
     where(field, op, value) { return new Query(this.collection, [...this.filters, [field, op, value]], this.max); }
     limit(value) { return new Query(this.collection, this.filters, value); }
     async get() {
+      if (this.filters.some(([field, op]) => field === "status" && op === "in")) {
+        pendingQueryAttempts += 1;
+        if (failPendingQuery) throw new Error("RESOURCE_EXHAUSTED: Quota exceeded");
+      }
       if (failExpiryQuery && this.filters.some(([field]) => field === "expiresAt")) {
         throw new Error("FAILED_PRECONDITION: missing composite index");
       }
@@ -84,7 +89,7 @@ function createMemoryFirestore(seed = {}, { failExpiryQuery = false } = {}) {
       set: (ref, value, options) => ref.set(value, options),
     }),
   };
-  return { db, FieldValue, Timestamp, store };
+  return { db, FieldValue, Timestamp, store, getPendingQueryAttempts: () => pendingQueryAttempts };
 }
 
 test("Carbon acknowledgement schema rejects malformed or unsupported jobs", () => {
@@ -249,4 +254,59 @@ test("The expiry scan runs at most every 5 minutes and backs off after a failure
   assert.equal(errors.length, 1);
   clock += 6 * 60_000; await bridge.claimJobs();
   assert.equal(errors.length, 2);
+});
+
+test("VIP active snapshot cache backs off after Firestore errors and can be invalidated", async () => {
+  let clock = 100_000;
+  let attempts = 0;
+  let fail = true;
+  const cache = createStaleSafeSnapshotCache({
+    load: async () => {
+      attempts += 1;
+      if (fail) throw new Error("RESOURCE_EXHAUSTED: Quota exceeded");
+      return [{ steamId64: "76561198000000000" }];
+    },
+    now: () => clock,
+    ttlMs: 60_000,
+    retryBaseMs: 60_000,
+    maxRetryMs: 5 * 60_000,
+  });
+
+  const first = await cache.get();
+  assert.equal(first.stale, true);
+  assert.equal(first.retryAfterSeconds, 60);
+  assert.equal(attempts, 1);
+
+  clock += 15_000;
+  const backedOff = await cache.get();
+  assert.equal(backedOff.stale, true);
+  assert.equal(attempts, 1);
+
+  clock += 45_000;
+  fail = false;
+  const recovered = await cache.get();
+  assert.equal(recovered.stale, false);
+  assert.equal(recovered.value.length, 1);
+  assert.equal(attempts, 2);
+
+  cache.invalidate();
+  await cache.get();
+  assert.equal(attempts, 3);
+});
+
+test("Carbon job polling backs off after Firestore quota errors instead of repeating every poll", async () => {
+  let clock = 1_000_000;
+  const { db, FieldValue, Timestamp, getPendingQueryAttempts } = createMemoryFirestore({}, { failPendingQuery: true });
+  const bridge = createCarbonVipBridge({ db, FieldValue, Timestamp, now: () => clock });
+
+  await assert.rejects(bridge.claimJobs(), /RESOURCE_EXHAUSTED/);
+  assert.equal(getPendingQueryAttempts(), 1);
+
+  clock += 10_000;
+  await assert.rejects(bridge.claimJobs(), /backing off/);
+  assert.equal(getPendingQueryAttempts(), 1);
+
+  clock += 5_000;
+  await assert.rejects(bridge.claimJobs(), /RESOURCE_EXHAUSTED/);
+  assert.equal(getPendingQueryAttempts(), 2);
 });
