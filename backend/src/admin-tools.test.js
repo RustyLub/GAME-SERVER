@@ -63,6 +63,8 @@ test("promo problems are reported", () => {
   assert.equal(promoProblem({ active: true, maxUses: 5, usedCount: 5 }), "promo_used_up");
   assert.equal(promoProblem({ active: true, maxUses: 5, usedCount: 1, expiresAt: past }), "promo_expired");
   assert.equal(promoProblem({ active: true, maxUses: 5, usedCount: 1, expiresAt: future }), null);
+  assert.equal(promoProblem({ active: true, maxUses: 5, usedCount: 1, expiresAt: new Date(Date.now() - 1000).toISOString() }), "promo_expired");
+  assert.equal(promoProblem({ active: true, maxUses: 5, usedCount: 1, expiresAt: new Date(Date.now() + 60_000).toISOString() }), null);
 });
 
 test("site content is cleaned and unsafe links are dropped", () => {
