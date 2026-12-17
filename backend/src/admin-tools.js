@@ -161,8 +161,8 @@ export function sanitizeSiteContent(input, now = Date.now()) {
       ru: cleanText(banner.ru, 300), en: cleanText(banner.en, 300), url: cleanUrl(banner.url),
     },
     home: {
-      titleRu: cleanText(home.titleRu, 120), titleEn: cleanText(home.titleEn, 120),
-      taglineRu: cleanText(home.taglineRu, 300), taglineEn: cleanText(home.taglineEn, 300),
+      titleRu: cleanText(home.titleRu === undefined ? "МИР RUST. ТВОЯ ИСТОРИЯ." : home.titleRu, 120), titleEn: cleanText(home.titleEn === undefined ? "RUST. YOUR STORY." : home.titleEn, 120),
+      taglineRu: cleanText(home.taglineRu === undefined ? "Rusty.Lub EU Medium — классический Vanilla x1. Два вайпа в месяц." : home.taglineRu, 300), taglineEn: cleanText(home.taglineEn === undefined ? "Rusty.Lub EU Medium — classic Vanilla x1. Two wipes every month." : home.taglineEn, 300),
     },
     news: news.map((item, index) => ({
       id: /^[A-Za-z0-9_-]{4,40}$/.test(item?.id) ? item.id : "n" + now.toString(36) + index,
