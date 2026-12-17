@@ -1,0 +1,11 @@
+title = "Rusty.Lub Gitleaks"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Supabase publishable keys are public client identifiers, not server secrets."
+condition = "AND"
+paths = ['''^src/lib/auth\.ts$''']
+regexTarget = "secret"
+regexes = ['''^sb_publishable_[A-Za-z0-9_-]+$''']
