@@ -73,8 +73,8 @@ function validateValue(key, value) {
   if (URL_FIELDS.has(key)) return isSafeUrl(value);
   if (EMAIL_FIELDS.has(key)) return value === "" || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
   if (PHONE_FIELDS.has(key)) return value === "" || /^\+?[0-9 ()-]{5,24}$/.test(value);
-  if (DOMAIN_FIELDS.has(key)) return value === "" || /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i.test(value);
-  if (SLUG_FIELDS.has(key)) return /^\/?[A-Za-z0-9/_-]*$/.test(value);
+  if (DOMAIN_FIELDS.has(key)) return value === "" || value.toLowerCase() === "localhost" || isIP(value) > 0 || /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i.test(value);
+  if (SLUG_FIELDS.has(key)) return !value.includes("..") && !value.includes("//") && /^\/?[A-Za-z0-9/_-]*$/.test(value);
   if (CODE_FIELDS.has(key)) return value === "" || (value.length <= 64 && CODE.test(value));
   if (STEAM_FIELDS.has(key)) return STEAM_ID.test(value);
   if (key === "command" || key === "rconCommand") return value.length <= 500 && RCON_COMMAND.test(value);
