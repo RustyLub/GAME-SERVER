@@ -17,7 +17,7 @@ const OTHER_ADMIN = "76561198000000003";
 const MODERATOR = "76561198000000004";
 const ENV_OWNER = "76561198000000005";
 
-async function setup({ extraOwnerIds = [], f7ServerToken = "", listRecentAccess = () => [], supabaseAuth = null, supabaseAdminOverviewRead = null, supabaseCommerceRead = null } = {}) {
+async function setup({ extraOwnerIds = [], f7ServerToken = "", listRecentAccess = () => [], supabaseAuth = null, supabaseAdminOverviewRead = null, supabaseCommerceRead = null, supabaseCmsRead = null } = {}) {
   const db = createFakeDb();
   const calls = { updateUser: [], revoke: [], rcon: [], rconWeb: [] };
   const auth = {
@@ -51,7 +51,7 @@ async function setup({ extraOwnerIds = [], f7ServerToken = "", listRecentAccess 
     next();
   });
   registerAdminRoutes({
-    app, db, auth, supabaseAuth, supabaseAdminOverviewRead, supabaseCommerceRead, FieldValue, Timestamp,
+    app, db, auth, supabaseAuth, supabaseAdminOverviewRead, supabaseCommerceRead, supabaseCmsRead, FieldValue, Timestamp,
     authenticatedSteamUid: async (req) => { const uid = req.headers["x-uid"]; if (!uid) throw new Error("unauthorized"); return String(uid); },
     requestFrontendOrigin: () => "https://rusty-lub.online",
     ownerIds: new Set([OWNER, ...extraOwnerIds]),
@@ -473,7 +473,7 @@ test("CMS sites, pages, content, settings and API keys follow the admin session 
     },
     recordAdminAudit: async (entry) => { audits.push(entry); },
   };
-  const t = await setup({ supabaseCommerceRead: adapter });
+  const t = await setup({ supabaseCmsRead: adapter });
   try {
     const legacySites = await t.call(ADMIN, "GET", "/cms/sites");
     assert.equal(legacySites.status, 200);

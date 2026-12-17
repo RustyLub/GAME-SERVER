@@ -16,11 +16,12 @@ const normalizeSteamId64 = (value) => {
 
 // Admin panel API. Every route needs a verified Steam session of an owner or admin.
 export function registerAdminRoutes({
-  app, db, auth, supabaseAuth = null, supabaseAdminOrders = null, supabaseCommerceRead = null, supabaseAdminOverviewRead = null, supabaseCommerceEnabled = false, supabaseRustStats = null, supabaseRustStatsRead = null, supabaseUserActivityLog = null, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
+  app, db, auth, supabaseAuth = null, supabaseAdminOrders = null, supabaseCommerceRead = null, supabaseAdminOverviewRead = null, supabaseCmsRead = null, supabaseCommerceEnabled = false, supabaseRustStats = null, supabaseRustStatsRead = null, supabaseUserActivityLog = null, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
   ownerIds, setBlockedIpCache = () => {}, onBanChanged = () => {}, sendRconCommand, sendWebRconCommand, webRconEventStream, muteCommandTemplate = "mute {steamId64}", unmuteCommandTemplate = "unmute {steamId64}", f7ServerToken = "", status, ensurePublicId, listRecentAccess = () => [],
   recordUserEvent = () => {}, getUserActivityPlayers = () => [], getUserActivityLogs = () => [],
   getUserDirectoryUsers = () => [], upsertUserDirectory = () => null,
 }) {
+  const cmsRead = supabaseCmsRead || supabaseCommerceRead;
   const configuredOwnerIds = new Set([...ownerIds].map(normalizeSteamId64).filter(Boolean));
   const stateStore = createAdminStateStore({ db, FieldValue });
   const publicConfigCache = new Map();
@@ -143,14 +144,12 @@ export function registerAdminRoutes({
     if (requestedSiteId && !req.path.startsWith("/cms/sites") && req.path !== "/cms/me") {
       try {
         const isOverview = req.path === "/cms/overview";
-        if (context.isSupabase && !supabaseCommerceRead && !(isOverview && supabaseAdminOverviewRead)) {
+        if (context.isSupabase && !cmsRead && !(isOverview && supabaseAdminOverviewRead)) {
           return res.status(503).json({ error: "supabase_commerce_unavailable" });
         }
         if (requestedSiteId === "rusty-lub-online" && (!isOverview || !context.isSupabase)) await ensureDefaultSite(context.isSupabase);
         const site = context.isSupabase
-          ? (supabaseCommerceRead
-            ? await supabaseCommerceRead.getCmsSite(requestedSiteId)
-            : await supabaseAdminOverviewRead.getCmsSite(requestedSiteId))
+          ? await (cmsRead || supabaseAdminOverviewRead).getCmsSite(requestedSiteId)
           : await db.collection("cmsSites").doc(requestedSiteId).get().then((snapshot) => snapshot.exists ? snapshot.data() : null);
         if (!site || site.status !== "active") return res.status(404).json({ error: "site_not_available" });
         context.siteId = requestedSiteId;
@@ -192,12 +191,16 @@ export function registerAdminRoutes({
   };
 
   const audit = (context, action, target, details = {}) =>
-    Boolean(context.isSupabase && supabaseCommerceRead)
-      ? supabaseCommerceRead.recordAdminAudit({ actorUid: context.uid, role: context.role, action, target, details, siteId: context.siteId || DEFAULT_SITE.id })
+    context.isSupabase
+      ? (cmsRead
+        ? cmsRead.recordAdminAudit({ actorUid: context.uid, role: context.role, action, target, details, siteId: context.siteId || DEFAULT_SITE.id })
+        : Promise.reject(Object.assign(new Error("supabase_commerce_unavailable"), { statusCode: 503 })))
       : db.collection("adminAudit").add({ actor: context.uid, role: context.role, action, target, details, at: FieldValue.serverTimestamp() });
   const auditSite = (context, siteId, action, target, details = {}) =>
-    Boolean(context.isSupabase && supabaseCommerceRead)
-      ? supabaseCommerceRead.recordAdminAudit({ actorUid: context.uid, role: context.role, action, target, details, siteId })
+    context.isSupabase
+      ? (cmsRead
+        ? cmsRead.recordAdminAudit({ actorUid: context.uid, role: context.role, action, target, details, siteId })
+        : Promise.reject(Object.assign(new Error("supabase_commerce_unavailable"), { statusCode: 503 })))
       : db.collection("adminAudit").add({ actor: context.uid, role: context.role, siteId, action, target, details, at: FieldValue.serverTimestamp() });
 
   const recordPunishment = async (context, type, steamId64, nickname, reason, durationSeconds = 0) => {
@@ -452,11 +455,11 @@ export function registerAdminRoutes({
       updatedAt: iso(data.updatedAt),
     };
   };
-  async function ensureDefaultSite(isSupabase = Boolean(supabaseCommerceRead)) {
-    if (isSupabase && !supabaseCommerceRead) throw Object.assign(new Error("supabase_commerce_unavailable"), { statusCode: 503 });
+  async function ensureDefaultSite(isSupabase = Boolean(cmsRead)) {
+    if (isSupabase && !cmsRead) throw Object.assign(new Error("supabase_commerce_unavailable"), { statusCode: 503 });
     if (isSupabase) {
-      const existing = await supabaseCommerceRead.getCmsSite(DEFAULT_SITE.id);
-      if (!existing) await supabaseCommerceRead.saveCmsSite(DEFAULT_SITE.id, { ...DEFAULT_SITE, createdAt: new Date().toISOString() }, { createOnly: true });
+      const existing = await cmsRead.getCmsSite(DEFAULT_SITE.id);
+      if (!existing) await cmsRead.saveCmsSite(DEFAULT_SITE.id, { ...DEFAULT_SITE, createdAt: new Date().toISOString() }, { createOnly: true });
       return;
     }
     const ref = db.collection("cmsSites").doc(DEFAULT_SITE.id);
@@ -479,10 +482,10 @@ export function registerAdminRoutes({
   };
 
   app.get("/cms/sites", guard("moderator", async (_req, res, context) => {
-    if (context.isSupabase && !supabaseCommerceRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
+    if (context.isSupabase && !cmsRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
     await ensureDefaultSite(context.isSupabase);
     if (context.isSupabase) {
-      const sites = await supabaseCommerceRead.listCmsSites();
+      const sites = await cmsRead.listCmsSites();
       const primary = sites.find((site) => site.id === DEFAULT_SITE.id) || { ...DEFAULT_SITE, createdAt: null };
       return res.json({ sites: [primary, ...sites.filter((site) => site.id !== DEFAULT_SITE.id)] });
     }
@@ -497,10 +500,10 @@ export function registerAdminRoutes({
     const name = cleanText(req.body?.name || domain || "", 80);
     if (!domain || !name) return res.status(400).json({ error: "invalid_site" });
     const id = domain.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
-    if (context.isSupabase && !supabaseCommerceRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
+    if (context.isSupabase && !cmsRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
     if (context.isSupabase) {
-      if (await supabaseCommerceRead.getCmsSite(id) || await supabaseCommerceRead.findCmsSiteByDomain(domain)) return res.status(409).json({ error: "site_exists" });
-      const site = await supabaseCommerceRead.saveCmsSite(id, { id, domain, name, status: "active", createdBy: context.uid, createdAt: new Date().toISOString() }, { createOnly: true });
+      if (await cmsRead.getCmsSite(id) || await cmsRead.findCmsSiteByDomain(domain)) return res.status(409).json({ error: "site_exists" });
+      const site = await cmsRead.saveCmsSite(id, { id, domain, name, status: "active", createdBy: context.uid, createdAt: new Date().toISOString() }, { createOnly: true });
       await audit(context, "site_create", id, { domain, name });
       return res.status(201).json({ site });
     }
@@ -522,9 +525,9 @@ export function registerAdminRoutes({
 
   app.patch("/cms/sites/:siteId", guard("admin", async (req, res, context) => {
     const id = cleanText(req.params.siteId, 80);
-    if (context.isSupabase && !supabaseCommerceRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
+    if (context.isSupabase && !cmsRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
     if (context.isSupabase) {
-      const existing = await supabaseCommerceRead.getCmsSite(id);
+      const existing = await cmsRead.getCmsSite(id);
       if (!existing) return res.status(404).json({ error: "site_not_found" });
       const update = {};
       if (req.body?.status !== undefined) {
@@ -540,12 +543,12 @@ export function registerAdminRoutes({
       if (req.body?.domain !== undefined) {
         const nextDomain = normalizeSiteDomain(req.body.domain);
         if (!nextDomain) return res.status(400).json({ error: "invalid_site_domain" });
-        const duplicate = await supabaseCommerceRead.findCmsSiteByDomain(nextDomain);
+        const duplicate = await cmsRead.findCmsSiteByDomain(nextDomain);
         if (duplicate && duplicate.id !== id) return res.status(409).json({ error: "site_domain_exists" });
         update.domain = nextDomain;
       }
       if (!Object.keys(update).length) return res.status(400).json({ error: "empty_site_update" });
-      const site = await supabaseCommerceRead.saveCmsSite(id, { ...existing, ...update });
+      const site = await cmsRead.saveCmsSite(id, { ...existing, ...update });
       await audit(context, "site_update", id, update);
       return res.json({ site });
     }
@@ -1470,29 +1473,29 @@ export function registerAdminRoutes({
 
   // --- Site-scoped pages and section builder ----------------------------
   const PAGE_SECTION_TYPES = new Set(["hero", "text", "cards", "table", "gallery", "html"]);
-  const pageCollection = (siteId, isSupabase = Boolean(supabaseCommerceRead)) => {
-    if (isSupabase && !supabaseCommerceRead) throw Object.assign(new Error("supabase_commerce_unavailable"), { statusCode: 503 });
+  const pageCollection = (siteId, isSupabase = Boolean(cmsRead)) => {
+    if (isSupabase && !cmsRead) throw Object.assign(new Error("supabase_commerce_unavailable"), { statusCode: 503 });
     if (!isSupabase) return db.collection("cmsSites").doc(siteId).collection("pages");
     const pageRef = (pageId) => ({
       id: String(pageId),
       get: async () => {
-        const data = await supabaseCommerceRead.getCmsPage(siteId, pageId);
+        const data = await cmsRead.getCmsPage(siteId, pageId);
         return { id: String(pageId), exists: Boolean(data), data: () => data || {}, ref: pageRef(pageId) };
       },
       create: async (data) => {
-        const existing = await supabaseCommerceRead.getCmsPage(siteId, pageId);
+        const existing = await cmsRead.getCmsPage(siteId, pageId);
         if (existing) throw Object.assign(new Error("already exists"), { code: 6 });
         const now = new Date().toISOString();
-        await supabaseCommerceRead.saveCmsPage(siteId, pageId, {
+        await cmsRead.saveCmsPage(siteId, pageId, {
           ...data,
           createdAt: data.createdAt?.toDate?.()?.toISOString?.() || (typeof data.createdAt === "string" ? data.createdAt : now),
           updatedAt: data.updatedAt?.toDate?.()?.toISOString?.() || (typeof data.updatedAt === "string" ? data.updatedAt : now),
         }, { createOnly: true });
       },
       set: async (data, options = {}) => {
-        const current = options.merge ? await supabaseCommerceRead.getCmsPage(siteId, pageId) : null;
+        const current = options.merge ? await cmsRead.getCmsPage(siteId, pageId) : null;
         const now = new Date().toISOString();
-        await supabaseCommerceRead.saveCmsPage(siteId, pageId, {
+        await cmsRead.saveCmsPage(siteId, pageId, {
           ...(current || {}),
           ...data,
           createdAt: data.createdAt?.toDate?.()?.toISOString?.() || (typeof data.createdAt === "string" ? data.createdAt : current?.createdAt || now),
@@ -1500,31 +1503,31 @@ export function registerAdminRoutes({
         });
       },
       update: async (updates) => {
-        const current = await supabaseCommerceRead.getCmsPage(siteId, pageId);
+        const current = await cmsRead.getCmsPage(siteId, pageId);
         if (!current) throw Object.assign(new Error("document not found"), { code: 5 });
         const now = new Date().toISOString();
-        await supabaseCommerceRead.saveCmsPage(siteId, pageId, {
+        await cmsRead.saveCmsPage(siteId, pageId, {
           ...current, ...updates,
           createdAt: current.createdAt || now,
           updatedAt: updates.updatedAt?.toDate?.()?.toISOString?.() || (typeof updates.updatedAt === "string" ? updates.updatedAt : now),
         });
       },
-      delete: async () => supabaseCommerceRead.deleteCmsPage(siteId, pageId),
+      delete: async () => cmsRead.deleteCmsPage(siteId, pageId),
       collection: (name) => {
         if (name !== "versions") throw new Error("unsupported_cms_page_subcollection");
         const versionRef = (versionId) => ({
           id: String(versionId),
           get: async () => {
-            const data = await supabaseCommerceRead.getCmsPageVersion(siteId, pageId, versionId);
+            const data = await cmsRead.getCmsPageVersion(siteId, pageId, versionId);
             return { id: String(versionId), exists: Boolean(data), data: () => data || {}, ref: versionRef(versionId) };
           },
-          delete: async () => supabaseCommerceRead.deleteCmsPageVersion(siteId, pageId, versionId),
+          delete: async () => cmsRead.deleteCmsPageVersion(siteId, pageId, versionId),
         });
         const versionQuery = (sort = null, max = 100) => ({
           orderBy: (field, direction = "asc") => versionQuery({ field, direction }, max),
           limit: (value) => versionQuery(sort, value),
           get: async () => {
-            let rows = await supabaseCommerceRead.listCmsPageVersions(siteId, pageId, { limit: max });
+            let rows = await cmsRead.listCmsPageVersions(siteId, pageId, { limit: max });
             if (sort) rows = rows.slice().sort((a, b) => sort.direction === "desc"
               ? String(b[sort.field] || "").localeCompare(String(a[sort.field] || ""))
               : String(a[sort.field] || "").localeCompare(String(b[sort.field] || "")));
@@ -1533,7 +1536,7 @@ export function registerAdminRoutes({
           },
         });
         return {
-          add: async (data) => ({ id: await supabaseCommerceRead.createCmsPageVersion(siteId, pageId, data) }),
+          add: async (data) => ({ id: await cmsRead.createCmsPageVersion(siteId, pageId, data) }),
           get: () => versionQuery().get(),
           orderBy: (field, direction = "asc") => versionQuery({ field, direction }),
           limit: (value) => versionQuery(null, value),
@@ -1547,7 +1550,7 @@ export function registerAdminRoutes({
       limit: (value) => query(filters, sort, value),
       doc: pageRef,
       get: async () => {
-        let rows = await supabaseCommerceRead.listCmsPages(siteId, { limit: 1000 });
+        let rows = await cmsRead.listCmsPages(siteId, { limit: 1000 });
         rows = rows.filter((row) => filters.every(({ field, operator, value }) => {
           if (operator === "==") return row[field] === value;
           if (operator === "!=") return row[field] !== value;
@@ -1630,7 +1633,7 @@ export function registerAdminRoutes({
     }
     return context.siteId;
   };
-  async function ensurePrimaryPages(siteId, isSupabase = Boolean(supabaseCommerceRead)) {
+  async function ensurePrimaryPages(siteId, isSupabase = Boolean(cmsRead)) {
     if (siteId !== DEFAULT_SITE.id) return;
     const collection = pageCollection(siteId, isSupabase);
     const primarySections = {
@@ -1684,12 +1687,12 @@ export function registerAdminRoutes({
       });
     }));
   }
-  const loadPage = async (siteId, pageId, isSupabase = Boolean(supabaseCommerceRead)) => {
+  const loadPage = async (siteId, pageId, isSupabase = Boolean(cmsRead)) => {
     const ref = pageCollection(siteId, isSupabase).doc(cleanText(pageId, 128));
     const snapshot = await ref.get();
     return snapshot.exists ? { ref, snapshot, data: snapshot.data() } : null;
   };
-  const savePageVersion = async (siteId, pageId, page, context, label = "Снимок", isSupabase = Boolean(supabaseCommerceRead)) => {
+  const savePageVersion = async (siteId, pageId, page, context, label = "Снимок", isSupabase = Boolean(cmsRead)) => {
     const version = await pageCollection(siteId, isSupabase).doc(pageId).collection("versions").add({
       label: cleanText(label, 100) || "Снимок",
       page: {
@@ -2349,8 +2352,8 @@ export function registerAdminRoutes({
   app.get("/cms/promos", guard("admin", async (req, res, context) => {
     const siteId = context.siteId || DEFAULT_SITE.id;
     if (context.isSupabase) {
-      if (!supabaseCommerceRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
-      const promos = await supabaseCommerceRead.listPromoCodes(siteId, { limit: 500 });
+      if (!cmsRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
+      const promos = await cmsRead.listPromoCodes(siteId, { limit: 500 });
       return res.json({ promos: promos.slice(0, 200).map((promo) => ({
         code: promo.code, type: promo.type, value: promo.value, maxUses: promo.maxUses,
         usedCount: promo.usedCount || 0, active: promo.active !== false, expiresAt: promo.expiresAt || null,
@@ -2366,15 +2369,15 @@ export function registerAdminRoutes({
     const input = validatePromoInput(req.body);
     if (input.error) return res.status(400).json({ error: input.error });
     if (context.isSupabase) {
-      if (!supabaseCommerceRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
-      if (await supabaseCommerceRead.getPromoCode(input.code)) return res.status(409).json({ error: "code_exists" });
+      if (!cmsRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
+      if (await cmsRead.getPromoCode(input.code)) return res.status(409).json({ error: "code_exists" });
       const createdAt = new Date().toISOString();
       const data = {
         type: input.type, value: input.value, maxUses: input.maxUses, usedCount: 0, active: true,
         note: input.note, expiresAt: input.expiresAtMs ? new Date(input.expiresAtMs).toISOString() : null,
         createdBy: context.uid, siteId: context.siteId || DEFAULT_SITE.id, createdAt, updatedAt: createdAt,
       };
-      try { await supabaseCommerceRead.savePromoCode(input.code, data, { createOnly: true }); }
+      try { await cmsRead.savePromoCode(input.code, data, { createOnly: true }); }
       catch (error) {
         if (/409|duplicate|unique/i.test(String(error?.message || ""))) return res.status(409).json({ error: "code_exists" });
         throw error;
@@ -2405,8 +2408,8 @@ export function registerAdminRoutes({
       return res.status(400).json({ error: "invalid_request" });
     }
     if (context.isSupabase) {
-      if (!supabaseCommerceRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
-      const current = await supabaseCommerceRead.getPromoCode(currentCode);
+      if (!cmsRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
+      const current = await cmsRead.getPromoCode(currentCode);
       if (!current || (current.siteId || DEFAULT_SITE.id) !== (context.siteId || DEFAULT_SITE.id)) return res.status(404).json({ error: "not_found" });
       const body = req.body;
       const allowed = ["code", "type", "value", "maxUses", "expiresAt", "note", "active"];
@@ -2440,15 +2443,15 @@ export function registerAdminRoutes({
         expiresAt, siteId: context.siteId || DEFAULT_SITE.id, updatedAt,
       };
       if (nextCode !== currentCode) {
-        if (await supabaseCommerceRead.getPromoCode(nextCode)) return res.status(409).json({ error: "code_exists" });
-        await supabaseCommerceRead.savePromoCode(nextCode, nextData, { createOnly: true });
-        try { await supabaseCommerceRead.deletePromoCode(currentCode); }
+        if (await cmsRead.getPromoCode(nextCode)) return res.status(409).json({ error: "code_exists" });
+        await cmsRead.savePromoCode(nextCode, nextData, { createOnly: true });
+        try { await cmsRead.deletePromoCode(currentCode); }
         catch (error) {
-          await supabaseCommerceRead.deletePromoCode(nextCode).catch(() => {});
+          await cmsRead.deletePromoCode(nextCode).catch(() => {});
           throw error;
         }
       } else {
-        await supabaseCommerceRead.savePromoCode(currentCode, nextData);
+        await cmsRead.savePromoCode(currentCode, nextData);
       }
       invalidatePublicConfig(context.siteId || DEFAULT_SITE.id);
       const action = nextCode !== currentCode ? "promo_update" : body.active !== undefined && Object.keys(body).length === 1 ? "promo_toggle" : "promo_update";
@@ -2522,11 +2525,11 @@ export function registerAdminRoutes({
     const code = normalizePromoCode(req.params.code);
     if (!code) return res.status(400).json({ error: "invalid_request" });
     if (context.isSupabase) {
-      if (!supabaseCommerceRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
-      const current = await supabaseCommerceRead.getPromoCode(code);
+      if (!cmsRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
+      const current = await cmsRead.getPromoCode(code);
       if (!current || (current.siteId || DEFAULT_SITE.id) !== (context.siteId || DEFAULT_SITE.id)) return res.status(404).json({ error: "not_found" });
       if ((current.usedCount || 0) > 0) return res.status(409).json({ error: "promo_was_used" });
-      await supabaseCommerceRead.deletePromoCode(code);
+      await cmsRead.deletePromoCode(code);
       invalidatePublicConfig(context.siteId || DEFAULT_SITE.id);
       await audit(context, "promo_delete", code);
       return res.json({ ok: true });
@@ -2544,9 +2547,9 @@ export function registerAdminRoutes({
 
   // --- Site content ------------------------------------------------------
   app.get("/cms/content", guard("admin", async (req, res, context) => {
-    if (context.isSupabase && !supabaseCommerceRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
+    if (context.isSupabase && !cmsRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
     if (context.isSupabase) {
-      const content = await supabaseCommerceRead.getSiteContent();
+      const content = await cmsRead.getSiteContent();
       return res.json({ content: sanitizeSiteContent(content), updatedAt: content?.updatedAt || null });
     }
     const snapshot = await db.collection(CONTENT_DOC[0]).doc(CONTENT_DOC[1]).get();
@@ -2554,9 +2557,9 @@ export function registerAdminRoutes({
   }));
 
   app.put("/cms/content", guard("admin", async (req, res, context) => {
-    if (context.isSupabase && !supabaseCommerceRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
+    if (context.isSupabase && !cmsRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
     const content = sanitizeSiteContent(req.body);
-    if (context.isSupabase) await supabaseCommerceRead.saveSiteContent({ ...content, updatedBy: context.uid });
+    if (context.isSupabase) await cmsRead.saveSiteContent({ ...content, updatedBy: context.uid });
     else await db.collection(CONTENT_DOC[0]).doc(CONTENT_DOC[1]).set({ ...content, updatedAt: FieldValue.serverTimestamp(), updatedBy: context.uid });
     invalidatePublicConfig(context.siteId || DEFAULT_SITE.id);
     await audit(context, "content_update", "siteContent/main", { news: content.news.length, banner: content.banner.enabled });
@@ -2564,8 +2567,8 @@ export function registerAdminRoutes({
   }));
 
   // --- Site settings, API credentials and backups ------------------------
-  const settingsRef = (siteId, isSupabase = Boolean(supabaseCommerceRead)) => {
-    if (isSupabase && !supabaseCommerceRead) throw Object.assign(new Error("supabase_commerce_unavailable"), { statusCode: 503 });
+  const settingsRef = (siteId, isSupabase = Boolean(cmsRead)) => {
+    if (isSupabase && !cmsRead) throw Object.assign(new Error("supabase_commerce_unavailable"), { statusCode: 503 });
     if (!isSupabase) return db.collection("cmsSites").doc(siteId).collection("private").doc("settings");
     const normalize = (value) => ({
       ...value,
@@ -2573,13 +2576,13 @@ export function registerAdminRoutes({
     });
     return {
       get: async () => {
-        const data = await supabaseCommerceRead.getCmsPrivateData(siteId, "settings");
+        const data = await cmsRead.getCmsPrivateData(siteId, "settings");
         return { exists: Boolean(data), data: () => data || {} };
       },
-      set: async (value) => supabaseCommerceRead.saveCmsPrivateData(siteId, "settings", normalize(value)),
+      set: async (value) => cmsRead.saveCmsPrivateData(siteId, "settings", normalize(value)),
       update: async (value) => {
-        const current = await supabaseCommerceRead.getCmsPrivateData(siteId, "settings") || {};
-        return supabaseCommerceRead.saveCmsPrivateData(siteId, "settings", normalize({ ...current, ...value }));
+        const current = await cmsRead.getCmsPrivateData(siteId, "settings") || {};
+        return cmsRead.saveCmsPrivateData(siteId, "settings", normalize({ ...current, ...value }));
       },
     };
   };
@@ -2659,11 +2662,11 @@ export function registerAdminRoutes({
   });
   app.get("/cms/settings", guard("admin", async (_req, res, context) => {
     const siteId = context.siteId;
-    if (context.isSupabase && !supabaseCommerceRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
+    if (context.isSupabase && !cmsRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
     if (!siteId) return res.status(400).json({ error: "site_context_required" });
     const [settings, keys] = await Promise.all([
       settingsRef(siteId, context.isSupabase).get(),
-      context.isSupabase ? supabaseCommerceRead.listCmsApiKeys(siteId, { limit: 50 }) :
+      context.isSupabase ? cmsRead.listCmsApiKeys(siteId, { limit: 50 }) :
         db.collection("cmsSites").doc(siteId).collection("apiKeys").orderBy("createdAt", "desc").limit(50).get(),
     ]);
     const apiKeys = Array.isArray(keys) ? keys : keys.docs.map((doc) => ({
@@ -2673,7 +2676,7 @@ export function registerAdminRoutes({
   }));
   app.patch("/cms/settings", guard("admin", async (req, res, context) => {
     const siteId = context.siteId;
-    if (context.isSupabase && !supabaseCommerceRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
+    if (context.isSupabase && !cmsRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
     if (!siteId) return res.status(400).json({ error: "site_context_required" });
     const ref = settingsRef(siteId, context.isSupabase);
     const current = (await ref.get()).data() || defaultSettings();
@@ -2781,7 +2784,7 @@ export function registerAdminRoutes({
     const siteId = context.siteId;
     if (!siteId) return res.status(400).json({ error: "site_context_required" });
     const [site, pages, settings] = await Promise.all([
-      context.isSupabase ? supabaseCommerceRead.getCmsSite(siteId) : db.collection("cmsSites").doc(siteId).get(),
+      context.isSupabase ? cmsRead.getCmsSite(siteId) : db.collection("cmsSites").doc(siteId).get(),
       pageCollection(siteId, context.isSupabase).get(), settingsRef(siteId, context.isSupabase).get(),
 
     ]);
@@ -3010,9 +3013,10 @@ export function registerAdminRoutes({
 
   app.get("/cms/audit", guard("admin", async (req, res, context) => {
     const siteId = context.siteId || contextSiteFilter(req.query.siteId) || DEFAULT_SITE.id;
-    if (supabaseCommerceRead) {
+    if (context.isSupabase) {
+      if (!cmsRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
       const actor = cleanText(req.query.actor || "", 128);
-      const entries = await supabaseCommerceRead.listAdminAudit({
+      const entries = await cmsRead.listAdminAudit({
         siteId,
         action: req.query.action ? cleanText(req.query.action, 80) : null,
         actor: actor || null,
