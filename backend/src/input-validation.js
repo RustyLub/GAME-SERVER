@@ -8,6 +8,11 @@ const GENERAL_FIELDS = new Set(["name","title","description","reason","nickname"
 const MULTILINE_FIELDS = new Set(["description","reason","message","reply","response","text","adminNote","publicReply","internalNote","comment"]);
 const CODE_FIELDS = new Set(["code","promoCode"]);
 const STEAM_FIELDS = new Set(["steamId","steamId64","steamID64","steam_id64"]);
+const URL_FIELDS = new Set(["url","image","buttonUrl","avatarUrl","ogImage","favicon","twitchUrl"]);
+const EMAIL_FIELDS = new Set(["email"]);
+const PHONE_FIELDS = new Set(["phoneNumber"]);
+const DOMAIN_FIELDS = new Set(["domain"]);
+const SLUG_FIELDS = new Set(["slug"]);
 const ALLOWED_TAGS = new Set(["a","article","b","blockquote","br","caption","code","dd","div","dl","dt","em","figcaption","figure","footer","h1","h2","h3","h4","h5","h6","header","hr","i","img","li","main","ol","p","pre","section","small","span","strong","sub","sup","table","tbody","td","th","thead","tr","u","ul"]);
 const VOID_TAGS = new Set(["br","hr","img"]);
 const DROP_CONTENT_TAGS = /<(script|style|iframe|object|embed|form|input|button|svg|math|template|noscript)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
@@ -52,9 +57,22 @@ export function sanitizeHtml(value) {
   return html;
 }
 
+function isSafeUrl(value) {
+  if (!value) return true;
+  if (/[\u0000-\u0020\x22\x27<>]/.test(value)) return false;
+  if (value.startsWith("/") && !value.startsWith("//")) return true;
+  try { const parsed = new URL(value); return parsed.protocol === "https:" && !parsed.username && !parsed.password; }
+  catch { return false; }
+}
+
 function validateValue(key, value) {
   if (typeof value !== "string") return true;
   if (key === "html") return true;
+  if (URL_FIELDS.has(key)) return isSafeUrl(value);
+  if (EMAIL_FIELDS.has(key)) return value === "" || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+  if (PHONE_FIELDS.has(key)) return value === "" || /^\+?[0-9 ()-]{5,24}$/.test(value);
+  if (DOMAIN_FIELDS.has(key)) return value === "" || /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i.test(value);
+  if (SLUG_FIELDS.has(key)) return /^\/?[A-Za-z0-9/_-]*$/.test(value);
   if (CODE_FIELDS.has(key)) return value.length > 0 && value.length <= 64 && CODE.test(value);
   if (STEAM_FIELDS.has(key)) return STEAM_ID.test(value);
   if (key === "command" || key === "rconCommand") return value.length <= 500 && RCON_COMMAND.test(value);
