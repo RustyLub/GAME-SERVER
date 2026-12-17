@@ -105,7 +105,7 @@ export function createSupabaseCommerceReadAdapter({ projectUrl, secretKey, fetch
   }
 
   async function findCmsSiteByDomain(domain) {
-    const normalized = String(domain || "").trim().toLowerCase().replace(/^www\\./, "");
+    const normalized = String(domain || "").trim().toLowerCase().replace(/^www\./, "");
     if (!normalized) return null;
     const rows = await request("cms_sites?" + new URLSearchParams({
       select: "id,domain,status,created_at,updated_at,payload",
