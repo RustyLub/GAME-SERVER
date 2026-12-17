@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { collection, getDocs, limit, orderBy, query, where } from "firebase/firestore/lite";
 import { auth, db } from "../lib/firebase";
+import { sanitizeInputValue } from "../lib/inputValidation";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL?.trim() || "https://rustylub-auth.onrender.com").replace(/\/$/, "");
 const COUNTS = Array.from({ length: 6 }, (_, index) => (index + 1) * 2);
@@ -135,7 +136,7 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
     </label>
     <label className="discord-boost-field">
       <span>{t("Ссылка-приглашение Discord", "Discord server invite")}</span>
-      <input value={invite} onChange={(event) => setInvite(event.target.value)} placeholder="https://discord.gg/..." maxLength={256} disabled={busy} />
+      <input type="url" value={invite} onChange={(event) => setInvite(sanitizeInputValue(event.target.value, "url"))} placeholder="https://discord.gg/..." maxLength={256} disabled={busy} />
     </label>
     <div className="discord-boost-total"><span>{t("К оплате", "Total")}</span><strong>{total} ₽</strong></div>
     <p className="store-checkout-copy">{t("Сейчас доступны заказы от 2 до 12 бустов, только чётное количество. Цена за один буст — 36 ₽.", "Currently available: even quantities from 2 to 12. Duration: 1 month. Fixed price: 36 RUB per boost.")}</p>
