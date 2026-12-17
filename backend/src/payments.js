@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 
-export const VIP_DURATION_MS = 10 * 24 * 60 * 60 * 1000;
+export const VIP_DURATION_MS = 14 * 24 * 60 * 60 * 1000;
 
 export function calculateVipPeriod(currentExpiryMs, nowMs = Date.now(), durationMs = VIP_DURATION_MS) {
   if (!Number.isFinite(nowMs) || !Number.isFinite(durationMs) || durationMs <= 0) {
@@ -12,11 +12,11 @@ export function calculateVipPeriod(currentExpiryMs, nowMs = Date.now(), duration
   return { startsAtMs, endsAtMs: startsAtMs + durationMs };
 }
 
-export function restoreVipPeriod(currentExpiryMs, originalStartsAtMs, nowMs = Date.now()) {
+export function restoreVipPeriod(currentExpiryMs, originalStartsAtMs, nowMs = Date.now(), durationMs = VIP_DURATION_MS) {
   if (!Number.isFinite(currentExpiryMs) || currentExpiryMs <= nowMs || !Number.isFinite(nowMs)) return null;
   const startsAtMs = Number.isFinite(originalStartsAtMs) && originalStartsAtMs < currentExpiryMs
     ? originalStartsAtMs
-    : Math.max(0, currentExpiryMs - VIP_DURATION_MS);
+    : Math.max(0, currentExpiryMs - durationMs);
   return { startsAtMs, endsAtMs: currentExpiryMs };
 }
 
@@ -48,7 +48,7 @@ export function buildPlategaCreateRequest({
   displayName,
   paymentMethod = 2,
   frontendOrigin,
-  description = "Rusty.Lub VIP Queue Pass — 10 days",
+  description = "Rusty.Lub VIP Queue Pass — 14 days",
 }) {
   if (!/^\d{17}$/.test(String(steamId64))) throw new Error("Invalid SteamID64");
   if (!/^[0-9a-f-]{36}$/i.test(String(orderId))) throw new Error("Invalid order ID");
