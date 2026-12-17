@@ -256,6 +256,13 @@ export function registerAdminRoutes({
   const privateGuard = (handler) => async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     const denied = async (actor, role, reason) => {
+      if (supabaseCommerceRead) {
+        await supabaseCommerceRead.recordAdminAudit({
+          actorUid: actor || "guest", role: role || "guest", action: "private_access_denied",
+          target: req.path, details: { method: req.method, reason }, siteId: "rusty-lub-online",
+        }).catch(() => {});
+        return;
+      }
       await db.collection("adminAudit").add({
         actor: actor || null, role: role || "guest",
         action: "private_access_denied", target: req.path,
@@ -2635,13 +2642,14 @@ export function registerAdminRoutes({
 
 
   app.get("/cms/private-logs/online", privateGuard(async (_req, res, context) => {
-    const since = Timestamp.fromMillis(Date.now() - 5 * 60 * 1000);
-    const snapshot = await db.collection("cmsSites").doc(context.siteId)
-      .collection("privateAccessLogs").where("lastSeenAt", ">", Timestamp.fromMillis(since.toMillis() - 1))
-      .orderBy("lastSeenAt", "desc").limit(1000).get();
+    const sinceMs = Date.now() - 5 * 60 * 1000;
+    const rows = supabaseCommerceRead
+      ? await supabaseCommerceRead.listPrivateAccess(context.siteId, { limit: 2000 })
+      : (await db.collection("cmsSites").doc(context.siteId)
+        .collection("privateAccessLogs").where("lastSeenAt", ">", Timestamp.fromMillis(sinceMs - 1))
+        .orderBy("lastSeenAt", "desc").limit(1000).get()).docs.map((doc) => ({ id: doc.id, ...doc.data(), createdAt: iso(doc.data().createdAt), lastSeenAt: iso(doc.data().lastSeenAt) }));
     const sessions = new Map();
-    for (const doc of snapshot.docs) {
-      const row = { id: doc.id, ...doc.data(), createdAt: iso(doc.data().createdAt), lastSeenAt: iso(doc.data().lastSeenAt) };
+    for (const row of rows.filter((entry) => Date.parse(entry.lastSeenAt || "") >= sinceMs)) {
       const previous = sessions.get(row.sessionHash);
       if (!previous || new Date(row.lastSeenAt || 0) > new Date(previous.lastSeenAt || 0)) sessions.set(row.sessionHash, row);
     }
@@ -2652,9 +2660,10 @@ export function registerAdminRoutes({
   app.get("/cms/private-logs", privateGuard(async (req, res, context) => {
     const page = Math.max(1, Math.min(10000, Number.parseInt(String(req.query.page || "1"), 10) || 1));
     const limit = Math.max(1, Math.min(100, Number.parseInt(String(req.query.limit || "50"), 10) || 50));
-    const snapshot = await db.collection("cmsSites").doc(context.siteId)
-      .collection("privateAccessLogs").orderBy("lastSeenAt", "desc").limit(2000).get();
-    const rows = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data(), createdAt: iso(doc.data().createdAt), lastSeenAt: iso(doc.data().lastSeenAt) }));
+    const rows = supabaseCommerceRead
+      ? await supabaseCommerceRead.listPrivateAccess(context.siteId, { limit: 2000 })
+      : (await db.collection("cmsSites").doc(context.siteId)
+        .collection("privateAccessLogs").orderBy("lastSeenAt", "desc").limit(2000).get()).docs.map((doc) => ({ id: doc.id, ...doc.data(), createdAt: iso(doc.data().createdAt), lastSeenAt: iso(doc.data().lastSeenAt) }));
     const byIp = new Map();
     for (const row of rows) {
       if (!row.ip || !row.steamId64) continue;
@@ -2692,7 +2701,8 @@ export function registerAdminRoutes({
     const ip = String(req.body?.ip || "").trim().toLowerCase();
     if (!net.isIP(ip)) return res.status(400).json({ error: "invalid_ip" });
     const reason = cleanText(req.body?.reason || "Blocked from private access monitor", 200);
-    await db.collection("securityBlockedIps").doc(ip).set({
+    if (supabaseCommerceRead) await supabaseCommerceRead.setIpBlocked(ip, true, context.uid, reason);
+    else await db.collection("securityBlockedIps").doc(ip).set({
       ip, active: true, reason, blockedBy: context.uid,
       blockedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
     }, { merge: true });
@@ -2704,7 +2714,8 @@ export function registerAdminRoutes({
   app.delete("/cms/security/block-ip/:ip", privateGuard(async (req, res, context) => {
     const ip = String(req.params.ip || "").trim().toLowerCase();
     if (!net.isIP(ip)) return res.status(400).json({ error: "invalid_ip" });
-    await db.collection("securityBlockedIps").doc(ip).delete();
+    if (supabaseCommerceRead) await supabaseCommerceRead.setIpBlocked(ip, false, context.uid);
+    else await db.collection("securityBlockedIps").doc(ip).delete();
     setBlockedIpCache(ip, false);
     await audit(context, "security_unblock_ip", ip);
     return res.json({ ok: true, ip, active: false });
