@@ -75,7 +75,7 @@ function OwnerLeaderboard() {
  if (!allowed) return <div className="server-card"><h2>Раздел временно закрыт</h2><p>Доступ к статистике игроков пока открыт только владельцу сайта.</p></div>;
  return <PlayerLeaderboard lang="ru" />;
 }
-function DiscordLink() { return <a className="text-link" href={contacts?.discord || "https://discord.gg/rustylub"} target="_blank" rel="noreferrer">Открыть Discord</a>; }
+function DiscordLink() { const config = usePublicSiteConfig(); return <a className="text-link" href={config?.contacts?.discord || "https://discord.gg/rustylub"} target="_blank" rel="noreferrer">Открыть Discord</a>; }
 export function HomePage() {
  return <Home lang="ru" />;
 }
@@ -95,7 +95,7 @@ export function CommunityPage() {
   <div className="page-columns">
    <article className="server-card"><h2>Сообщества</h2>
     <p>Telegram — новости, объявления и важная информация.</p><a className="text-link" href={contacts?.telegram || "https://t.me/rustylub"} target="_blank" rel="noreferrer">Открыть Telegram</a>
-    <p>Discord — общение игроков, новости и поддержка.</p><a className="text-link" href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">Открыть Discord</a>
+    <p>Discord — общение игроков, новости и поддержка.</p><a className="text-link" href={contacts?.discord || "https://discord.gg/rustylub"} target="_blank" rel="noreferrer">Открыть Discord</a>
    </article>
    <article className="server-card"><h2>Сайт и инструменты</h2>
     <p>Информационный сайт Rusty.Lub.</p><a className="text-link" href="https://rusty-lub.online" target="_blank" rel="noreferrer">rusty-lub.online</a>
