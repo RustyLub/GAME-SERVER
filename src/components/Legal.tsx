@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 type Lang = "ru" | "en";
 type Section = { id: string; title: string; body: ReactNode };
-const MAIL = "rusty.lub-slq@inbox.ru";
+const MAIL = "contact.rustylub@gmail.com";
 const mail = <a href={"mailto:" + MAIL}>{MAIL}</a>;
 
 function Document({ lang, sections, date }: { lang: Lang; sections: Section[]; date?: string }) {
