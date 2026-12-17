@@ -779,8 +779,8 @@ export function registerAdminRoutes({
     const since24h = Timestamp.fromMillis(nowMs - 86400_000);
     const since5m = Timestamp.fromMillis(nowMs - 5 * 60_000);
     const sinceHour = Timestamp.fromMillis(nowMs - 3600_000);
-    await ensureDefaultSite();
-    await ensurePrimaryPages(siteId);
+    await ensureDefaultSite(false);
+    await ensurePrimaryPages(siteId, false);
 
     // Commerce and game records are legacy top-level collections. Filter in memory
     // so records explicitly assigned to another site never leak into this overview.
@@ -788,15 +788,15 @@ export function registerAdminRoutes({
       orderSnapshot, promoSnapshot, wipeSnapshot, entitlementSnapshot, settingsSnapshot] = await Promise.all([
       count(db.collection("users")),
       count(db.collection("bans")),
-      count(pageCollection(siteId)),
-      count(pageCollection(siteId).where("status", "==", "draft")),
+      count(pageCollection(siteId, false)),
+      count(pageCollection(siteId, false).where("status", "==", "draft")),
       db.collection(CONTENT_DOC[0]).doc(CONTENT_DOC[1]).get(),
       db.collection("adminAudit").where("at", ">", since24h).get(),
       db.collection("orders").orderBy("createdAt", "desc").limit(500).get(),
       db.collection("promoCodes").orderBy("createdAt", "desc").limit(200).get(),
       db.collection("rustStatsWipes").orderBy("createdAt", "desc").limit(100).get().catch(() => ({ docs: [] })),
       db.collection("entitlements").limit(500).get(),
-      settingsRef(siteId).get(),
+      settingsRef(siteId, false).get(),
     ]);
     const userCount = Math.max(Number(rawUserCount) || 0, configuredOwnerIds.size);
     const belongsToSite = (data) => !data.siteId ? siteId === DEFAULT_SITE.id : data.siteId === siteId;
