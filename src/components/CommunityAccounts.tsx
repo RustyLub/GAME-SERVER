@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { onAuthStateChanged, type User } from "firebase/auth";
-import { auth } from "../lib/firebase";
+import { auth, onAuthStateChanged, type User } from "../lib/auth";
 import { sanitizeInputValue } from "../lib/inputValidation";
 
 const API = (import.meta.env.VITE_API_BASE_URL?.trim() || "https://rustylub-auth.onrender.com").replace(/\/$/, "");
