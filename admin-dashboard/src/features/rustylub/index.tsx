@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { IconRefresh as RefreshCw, IconDeviceFloppy as Save, IconPlus as Plus, IconTrash as Trash2, IconPower as Power } from '@tabler/icons-react'
-import { ApiError, apiBase, apiFetch } from '@/lib/api'
+import { ApiError, apiFetch } from '@/lib/api'
 import { sanitizeInputValue, validationProfile } from '@/lib/input-validation'
-import { auth } from '@/lib/firebase'
 import { toast } from 'sonner'
 import { RustModerationPanel } from './moderation'
 
@@ -212,7 +211,7 @@ export function VipPage() {
   const [profileLoading,setProfileLoading]=useState(false)
   const [revokeTarget,setRevokeTarget]=useState<VipUser|null>(null)
   const [revokeReason,setRevokeReason]=useState('')
-  const load=useCallback(async(next:string|null=null,append=false)=>{setError('');try{const url=new URL(apiBase+'/admin/users');if(next)url.searchParams.set('cursor',next);const token=await auth.currentUser?.getIdToken();if(!token)throw new Error('unauthorized');const response=await fetch(url,{headers:{Authorization:'Bearer '+token},cache:'no-store'});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(response.status===403?'Доступ к VIP-разделу есть только у владельца.':data.error||'Не удалось загрузить игроков');setRows(old=>append?[...old,...(data.users||[])]:data.users||[]);setCursor(data.nextCursor||null)}catch(e){setError(e instanceof Error?e.message:'Ошибка загрузки')}},[])
+  const load=useCallback(async(next:string|null=null,append=false)=>{setError('');try{const params=new URLSearchParams();if(next)params.set('cursor',next);const data=await apiFetch<{users:VipUser[];nextCursor:string|null}>('/admin/users'+(params.size?'?'+params.toString():''));setRows(old=>append?[...old,...(data.users||[])]:data.users||[]);setCursor(data.nextCursor||null)}catch(e){setError(e instanceof ApiError&&e.status===403?'Доступ к VIP-разделу есть только у владельца.':e instanceof Error?e.message:'Ошибка загрузки')}},[])
   useEffect(()=>{void load()},[load])
   async function openProfile(row:VipUser) {
     setProfileLoading(true);setError('')
@@ -227,15 +226,7 @@ export function VipPage() {
     if(!window.confirm('Выдать VIP '+(duration==='permanent'?'навсегда':'на 10 дней')+' игроку '+row.nickname+'?'))return
     setBusy(row.steamId64);setError('')
     try{
-      const token=await auth.currentUser?.getIdToken()
-      if(!token)throw new Error('unauthorized')
-      const response=await fetch(apiBase+'/admin/users/'+encodeURIComponent(row.steamId64)+'/vip-grant',{
-        method:'POST',
-        headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-        body:JSON.stringify({duration,reason}),
-      })
-      const data=await response.json().catch(()=>({}))
-      if(!response.ok)throw new Error(data.error==='carbon_bridge_offline'?'Carbon/RCON-мост недоступен. VIP не выдан.':data.error||'Не удалось выдать VIP')
+      await apiFetch('/admin/users/'+encodeURIComponent(row.steamId64)+'/vip-grant',{method:'POST',body:{duration,reason}})
       toast.success('Заявка на выдачу VIP отправлена')
       await load()
     }catch(e){toast.error(e instanceof Error?e.message:'Ошибка VIP-операции')}finally{setBusy('')}
