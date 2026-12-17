@@ -1,0 +1,67 @@
+name: Full Site Backup
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: full-site-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout latest repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create full repository archive
+        id: archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          TIMESTAMP="$(date -u +'%Y-%m-%d_%H-%M')"
+          ARCHIVE="rustylub-full-backup-${TIMESTAMP}.tar.gz"
+          tar --exclude='./.git' --exclude='*/.git' --exclude='node_modules' --exclude='*/node_modules' -czf "$ARCHIVE" .
+          test -s "$ARCHIVE"
+          echo "timestamp=$TIMESTAMP" >> "$GITHUB_OUTPUT"
+          echo "archive=$ARCHIVE" >> "$GITHUB_OUTPUT"
+
+      - name: Publish backup release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TIMESTAMP: ${{ steps.archive.outputs.timestamp }}
+          ARCHIVE: ${{ steps.archive.outputs.archive }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="backup-$TIMESTAMP"
+          gh release create "$TAG" "$ARCHIVE" \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --title "Rusty.Lub full backup $TIMESTAMP" \
+            --notes "Automated full repository snapshot. Includes the current tracked project files and statistics; excludes only .git and node_modules."
+
+      - name: Retain the four newest backups
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t BACKUP_TAGS < <(
+            gh release list --limit 1000 --json tagName,createdAt \
+              --jq '[.[] | select(.tagName | startswith("backup-"))] | sort_by(.createdAt) | reverse | .[].tagName'
+          )
+
+          if (( ${#BACKUP_TAGS[@]} > 4 )); then
+            for TAG in "${BACKUP_TAGS[@]:4}"; do
+              echo "Deleting old backup release and tag: $TAG"
+              gh release delete "$TAG" --yes --cleanup-tag
+            done
+          fi
