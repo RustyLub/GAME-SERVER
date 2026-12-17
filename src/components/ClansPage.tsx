@@ -353,6 +353,7 @@ function errorText(error: unknown, en: boolean) {
     clan_request_pending: ["Заявка уже отправлена.", "A request has already been sent."],
     clan_request_not_found: ["Заявка уже обработана или не найдена.", "The request was already handled or could not be found."],
     clan_request_message_invalid: ["Сообщение к заявке слишком длинное.", "The application message is too long."],
+    clan_request_action_invalid: ["Недопустимое действие с заявкой.", "Invalid application action."],
     clan_user_unavailable: ["Аккаунт недоступен для вступления в клан.", "This account cannot join a clan."],
   };
   return messages[code]?.[en ? 1 : 0] || (en ? "The operation failed. Please try again." : "Не удалось выполнить действие. Попробуй ещё раз.");
