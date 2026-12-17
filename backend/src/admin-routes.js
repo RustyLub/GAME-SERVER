@@ -500,6 +500,14 @@ export function registerAdminRoutes({
       if (docs.length === limit) next = docs[docs.length - 1].data().createdAt?.toMillis?.() || null;
     }
     let users = await userRows(docs);
+    if (context.role !== "moderator") {
+      const existingSteamIds = new Set(users.map((row) => row.steamId64));
+      for (const steamId64 of configuredOwnerIds) {
+        const ownerName = steamId64 === "76561199180387602" ? "[EAC]{CHEATER} Rusty.Lub" : "Owner";
+        if (existingSteamIds.has(steamId64) || (q && !steamId64.includes(q) && !ownerName.toLowerCase().includes(q.toLowerCase()))) continue;
+        users.unshift({ uid: "steam_" + steamId64, publicId: null, steamId64, displayName: ownerName, avatarUrl: null, profileUrl: "https://steamcommunity.com/profiles/" + steamId64, role: "owner", discord: null, multiAccount: 0, createdAt: null, updatedAt: null, lastIp: null, lastIpAt: null, banned: false, ban: null });
+      }
+    }
     if (context.role === "moderator") users = users.filter((row) => row.role === "user");
     if (context.role === "moderator") users = users.map((row) => ({ ...row, lastIp: null, lastIpAt: null }));
     if (roleFilter) users = users.filter((row) => row.role === roleFilter);
