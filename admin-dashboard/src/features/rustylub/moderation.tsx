@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { apiFetch } from '@/lib/api'
+import { sanitizeInputValue } from '@/lib/input-validation'
 import { toast } from 'sonner'
 
 type BanRow = { index: number; steamId64: string; nickname: string; reason: string; expiresAt: string | null; permanent: boolean }
@@ -126,7 +127,7 @@ export function RustModerationPanel({ canMuteTemporary = false }: { canMuteTempo
     </ul>
     {error && <div role='alert' className='alert alert-danger'>{error}</div>}
     {(tab==='bans'||tab==='history') && <div className='d-flex flex-wrap gap-2 mb-3'>
-      <input className='form-control w-auto' aria-label='Поиск наказаний' placeholder='Ник или SteamID64' value={search} onChange={e=>setSearch(e.target.value)}/>
+      <input className='form-control w-auto' aria-label='Поиск наказаний' placeholder='Ник или SteamID64' value={search} onChange={e=>setSearch(sanitizeInputValue(e.target.value))}/>
       {tab==='history' && <select className='form-select w-auto' aria-label='Тип наказания' value={kind} onChange={e=>setKind(e.target.value)}>
         <option value='all'>Все действия</option><option value='ban'>Баны</option><option value='kick'>Кики</option><option value='mute'>Муты</option><option value='unban'>Разбаны</option><option value='unmute'>Размуты</option>
       </select>}
@@ -183,7 +184,7 @@ export function RustModerationPanel({ canMuteTemporary = false }: { canMuteTempo
           <div className='modal-header'><h3 id='f7-punish-title' className='modal-title'>{punish.kind==='kick'?'Кик по репорту':punish.kind==='ban'?'Бан по репорту':'Мут по репорту'}</h3><button type='button' className='btn-close' aria-label='Закрыть' disabled={busy} onClick={()=>setPunish(null)}/></div>
           <div className='modal-body'>
             <div className='fw-semibold'>{punish.report.targetName}</div><div className='font-monospace small text-secondary'>{punish.report.targetSteamId}</div>
-            <label className='form-label mt-3' htmlFor='f7-punish-reason'>Причина</label><textarea id='f7-punish-reason' className='form-control' rows={4} maxLength={200} minLength={3} required value={reason} onChange={e=>setReason(e.target.value)}/>
+            <label className='form-label mt-3' htmlFor='f7-punish-reason'>Причина</label><textarea id='f7-punish-reason' className='form-control' rows={4} maxLength={200} minLength={3} required value={reason} onChange={e=>setReason(sanitizeInputValue(e.target.value, 'multilineText'))}/>
             {(punish.kind==='ban'||punish.kind==='mute')&&<><label className='form-label mt-3' htmlFor='f7-punish-duration'>Срок</label><select id='f7-punish-duration' className='form-select' value={durationSeconds} onChange={e=>setDurationSeconds(Number(e.target.value))}>{durations.filter(item=>punish.kind!=='mute'||canMuteTemporary||item.value===0).map(item=><option key={item.value} value={item.value}>{item.label}</option>)}</select></>}
           </div>
           <div className='modal-footer'><button type='button' className='btn btn-outline-secondary' disabled={busy} onClick={()=>setPunish(null)}>Отмена</button><button type='submit' className={'btn '+(punish.kind==='ban'?'btn-danger':'btn-primary')} disabled={busy||reason.trim().length<3}>{busy?'Отправка…':'Подтвердить'}</button></div>
