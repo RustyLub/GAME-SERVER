@@ -146,7 +146,7 @@ const supabaseAuth = SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY && SUPABASE_SECRET
     ownerSteamIds: [...CMS_OWNER_IDS],
   })
   : null;
-const supabaseRustStats = SUPABASE_URL && SUPABASE_SECRET_KEY
+const supabaseRustStats = SUPABASE_URL && SUPABASE_SECRET_KEY && process.env.SUPABASE_RUST_STATS_ENABLED === "true"
   ? createSupabaseRustStatsAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
   : null;
 const app = express();
