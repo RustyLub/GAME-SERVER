@@ -410,16 +410,20 @@ async function createOrUpdateSteamUser(steamId64) {
   const profileRef = db.collection("users").doc(uid);
   const [existingAuthUser, existingProfile] = await Promise.all([
     auth.getUser(uid).catch((error) => error?.code === "auth/user-not-found" ? null : Promise.reject(error)),
-    profileRef.get().catch((error) => {
-      console.warn("Steam profile Firestore read skipped:", error?.message || "unknown error");
-      return null;
-    }),
+    Promise.race([
+      profileRef.get().catch((error) => {
+        console.warn("Steam profile Firestore read skipped:", error?.message || "unknown error");
+        return null;
+      }),
+      new Promise((resolve) => { const timer = setTimeout(() => resolve(null), 750); timer.unref?.(); }),
+    ]),
   ]);
   const existingData = existingProfile?.data() || {};
   const profile = await getSteamProfile(steamId64);
-  const personaName = profile?.displayName || (existingData.displayName && existingData.displayName !== "Steam Player" ? existingData.displayName : null) ||
-    ("Игрок " + steamId64.slice(-4));
-  const avatarUrl = profile?.avatarUrl || existingData.avatarUrl ||
+  const storedName = typeof existingData.displayName === "string" && existingData.displayName.trim() && existingData.displayName !== "Steam Player" ? existingData.displayName.trim() : null;
+  const personaName = profile?.displayName || storedName || ("Игрок " + steamId64.slice(-4));
+  const storedAvatar = typeof existingData.avatarUrl === "string" && existingData.avatarUrl.startsWith("https://") ? existingData.avatarUrl : null;
+  const avatarUrl = profile?.avatarUrl || storedAvatar ||
     "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/avatars/00/0000000000000000000000000000000000000000_full.jpg";
   const storedRole = existingData.role || existingAuthUser?.customClaims?.role;
   const role = CMS_OWNER_IDS.has(steamId64) ? "owner" :

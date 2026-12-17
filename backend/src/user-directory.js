@@ -2,7 +2,7 @@ import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 export function createUserDirectory({
-  backupPath = process.env.RUSTYLUB_USER_REGISTRY_FILE?.trim() || "/tmp/rustylub-users.jsonl",
+  backupPath = process.env.RUSTYLUB_USER_REGISTRY_FILE?.trim() || ((process.env.RUSTYLUB_LOCAL_BACKUP_DIR?.trim() || "/tmp") + "/rustylub-users.jsonl"),
 } = {}) {
   const users = new Map();
   const validSteamId = (value) => typeof value === "string" && /^\d{17}$/.test(value);

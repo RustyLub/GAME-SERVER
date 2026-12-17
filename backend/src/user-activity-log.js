@@ -3,7 +3,7 @@ import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 export function createUserActivityLog({
-  backupPath = process.env.RUSTYLUB_USER_LOGS_FILE?.trim() || "/tmp/rustylub-user-activity-logs.jsonl",
+  backupPath = process.env.RUSTYLUB_USER_LOGS_FILE?.trim() || ((process.env.RUSTYLUB_LOCAL_BACKUP_DIR?.trim() || "/tmp") + "/rustylub-user-activity-logs.jsonl"),
 } = {}) {
   const bySteamId = new Map();
   const validSteamId = (value) => typeof value === "string" && /^\d{17}$/.test(value);
