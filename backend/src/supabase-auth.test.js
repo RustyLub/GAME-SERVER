@@ -138,3 +138,42 @@ test("reads and updates social profile fields without replacing unrelated profil
   assert.equal(body.profile.locale, "ru");
   assert.equal(body.profile.twitchUrl, "https://www.twitch.tv/rustylub");
 });
+
+test("assigns a unique public ID to a Supabase user and returns the stored value", async () => {
+  const calls = [];
+  const adapter = makeAdapter(async (url, options) => {
+    calls.push({ url: String(url), options });
+    if (!options.method) return jsonResponse([{ public_id: null }]);
+    if (options.method === "PATCH") {
+      const body = JSON.parse(options.body);
+      assert.match(body.public_id, /^[A-Za-z0-9]{32}$/);
+      assert.equal((body.public_id.match(/\\d/g) || []).length, 8);
+      return jsonResponse([{ public_id: body.public_id }]);
+    }
+    throw new Error("Unexpected request");
+  });
+  const publicId = await adapter.ensurePublicId(userId);
+  assert.equal(publicId.length, 32);
+  assert.match(calls[0].url, /app_users\\?/);
+  assert.match(calls[1].url, /public_id=is\\.null/);
+});
+
+test("records the last 20 distinct IPs and skips repeated access within 30 minutes", async () => {
+  const calls = [];
+  const adapter = makeAdapter(async (url, options) => {
+    calls.push({ url: String(url), options });
+    if (!options.method) return jsonResponse([{ ip_history: [{ ip: "203.0.113.8", firstAt: 1000, lastAt: 1000, count: 2 }] }]);
+    if (options.method === "POST") return new Response(null, { status: 204 });
+    throw new Error("Unexpected request");
+  }, { now: () => new Date(2000) });
+  await adapter.recordAccess(userId, "203.0.113.8");
+  assert.equal(calls.length, 1);
+  await adapter.recordAccess(userId, "198.51.100.4");
+  assert.equal(calls.length, 3);
+  const saved = JSON.parse(calls[2].options.body);
+  assert.equal(saved.user_id, userId);
+  assert.equal(saved.last_ip, "198.51.100.4");
+  assert.equal(saved.ip_history[0].ip, "198.51.100.4");
+  assert.equal(saved.ip_history[1].ip, "203.0.113.8");
+  assert.equal(saved.ip_history[1].count, 2);
+});
