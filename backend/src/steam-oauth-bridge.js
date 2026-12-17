@@ -239,6 +239,7 @@ export function registerSteamOAuthBridge(app, {
       const rows = await storage.getAccessToken(sha256(token), new Date(now()).toISOString());
       const access = rows?.[0];
       if (!access || !validSteamId64(access.steam_id64)) return res.status(401).json({ error: "invalid_token" });
+      if (await hasActiveBan("steam_" + access.steam_id64)) return res.status(403).json({ error: "access_denied" });
       const profile = typeof getSteamProfile === "function" ? await getSteamProfile(access.steam_id64).catch(() => null) : null;
       return res.json({
         sub: access.steam_id64,
