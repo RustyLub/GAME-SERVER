@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-const DISK_SAFE_PATHS = new Set(["/cms/sites", "/cms/pages", "/cms/content", "/cms/settings", "/cms/promos", "/cms/wipes"]);
+const DISK_SAFE_PATHS = new Set(["/cms/sites", "/cms/pages", "/cms/content", "/cms/settings", "/cms/promos", "/cms/wipes", "/public/site-config"]);
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
 export function createAdminStateStore({ db, FieldValue, filePath = process.env.RUSTYLUB_SITE_STATE_PATH || join(tmpdir(), "rustylub-site-state.json"), persist = process.env.NODE_ENV !== "test" } = {}) {
@@ -64,7 +64,7 @@ export function createAdminStateStore({ db, FieldValue, filePath = process.env.R
       memory.set(key, next);
       if (DISK_SAFE_PATHS.has(path)) {
         const safe = path === "/cms/settings" ? { ...next, settings: { seo: next.settings?.seo || {}, public: next.settings?.public || {}, maintenanceMode: next.settings?.maintenanceMode === true, maintenanceMessage: next.settings?.maintenanceMessage || "", activityPoints: next.settings?.activityPoints || {} }, apiKeys: [] } : next;
-        disk.set(key, safe); dirty.set(key, safe); writeDisk(); scheduleSync();
+        if (JSON.stringify(disk.get(key)) !== JSON.stringify(safe)) { disk.set(key, safe); dirty.set(key, safe); writeDisk(); scheduleSync(); }
       }
       if (memory.size > 500) memory.delete(memory.keys().next().value);
     },
