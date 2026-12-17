@@ -552,14 +552,14 @@ export function createSupabaseCommerceReadAdapter({ projectUrl, secretKey, fetch
     return row.payload?.active !== false;
   }
 
-  async function setIpBlocked(ip, blocked, actorUid) {
+  async function setIpBlocked(ip, blocked, actorUid, reason = null) {
     const now = new Date().toISOString();
     await request("security_blocked_ips?on_conflict=ip_key", {
       method: "POST",
       headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
       body: JSON.stringify({
         ip_key: String(ip), updated_at: now, expires_at: null,
-        payload: { active: blocked === true, updatedBy: actorUid || null, updatedAt: now, ...(blocked ? { blockedAt: now, blockedBy: actorUid || null } : { unblockedAt: now, unblockedBy: actorUid || null }) },
+        payload: { active: blocked === true, reason: reason ? String(reason).slice(0, 200) : null, updatedBy: actorUid || null, updatedAt: now, ...(blocked ? { blockedAt: now, blockedBy: actorUid || null } : { unblockedAt: now, unblockedBy: actorUid || null }) },
       }),
     });
     return { ip, blocked: blocked === true };
