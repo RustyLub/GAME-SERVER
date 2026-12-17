@@ -1076,7 +1076,10 @@ test("CMS wipe writes and reads use dedicated Supabase Rust stats adapters", asy
   };
   const t = await setup({
     supabaseRustStatsSessionRead, supabaseRustStatsSessionWrite,
-    supabaseCmsRead: { getCmsSite: async (id) => ({ id, status: "active" }) },
+    supabaseCmsRead: {
+      getCmsSite: async (id) => ({ id, status: "active" }),
+      recordAdminAudit: async () => {},
+    },
   });
   try {
     const created = await t.call(OWNER, "POST", "/cms/wipes", { label: "Supabase Wipe", kind: "global" }, "rusty-lub-online", "admin");
