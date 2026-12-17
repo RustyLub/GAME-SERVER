@@ -1,5 +1,5 @@
 const GENERAL_TEXT = /^[A-Za-zА-Яа-яЁё0-9 .,!?_:;()@#№+=/-]*$/u;
-const MULTILINE_TEXT = /^[A-Za-zА-Яа-яЁё0-9 .,!?_:;()@#№+=/-\n]*$/u;
+const MULTILINE_TEXT = /^[-A-Za-zА-Яа-яЁё0-9 .,!?_:;()@#№+=/\n]*$/u;
 const CODE = /^[a-zA-Z0-9_-]+$/;
 const STEAM_ID = /^\d{17}$/;
 const RCON_COMMAND = /^[^\u0000\r\n;]*$/;
