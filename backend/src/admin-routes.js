@@ -59,6 +59,10 @@ export function registerAdminRoutes({
     });
     if (snapshot?.data()?.role === "admin") return { uid, steamId, role: "admin" };
     if (snapshot?.data()?.role === "moderator") return { uid, steamId, role: "moderator" };
+    if (!snapshot) {
+      const directoryRole = getUserDirectoryUsers().find((row) => row.steamId64 === steamId)?.role;
+      if (directoryRole === "admin" || directoryRole === "moderator") return { uid, steamId, role: directoryRole };
+    }
     throw new Error("forbidden");
   }
 
