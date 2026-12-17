@@ -498,6 +498,92 @@ export function createSupabaseCommerceReadAdapter({ projectUrl, secretKey, fetch
     });
   }
 
+  async function getPrivateAccess(siteId, logId) {
+    const rows = await request("cms_private_access_logs?" + new URLSearchParams({
+      select: "site_id,log_id,expires_at,hits,created_at,payload",
+      site_id: "eq." + String(siteId),
+      log_id: "eq." + String(logId),
+      limit: "1",
+    }).toString());
+    const row = rows?.[0];
+    return row ? { id: row.log_id, ...(row.payload || {}), siteId: row.site_id, hits: Number(row.hits) || 0, createdAt: iso(row.created_at), expiresAt: iso(row.expires_at) } : null;
+  }
+
+  async function upsertPrivateAccess(siteId, logId, data, { incrementHits = true } = {}) {
+    const current = await getPrivateAccess(siteId, logId);
+    const now = new Date().toISOString();
+    const createdAt = current?.createdAt || data.createdAt || now;
+    const hits = Math.max(0, Number(current?.hits) || 0) + (incrementHits ? 1 : 0);
+    const payload = { ...data, siteId, createdAt, lastSeenAt: data.lastSeenAt || now };
+    await request("cms_private_access_logs?on_conflict=site_id,log_id", {
+      method: "POST",
+      headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+      body: JSON.stringify({
+        site_id: String(siteId), log_id: String(logId), created_at: createdAt,
+        expires_at: iso(data.expiresAt) || new Date(Date.parse(createdAt) + 30 * 24 * 60 * 60 * 1000).toISOString(),
+        hits, payload,
+      }),
+    });
+    return { id: String(logId), ...payload, hits };
+  }
+
+  async function listPrivateAccess(siteId, { limit = 2000 } = {}) {
+    const rows = await request("cms_private_access_logs?" + new URLSearchParams({
+      select: "site_id,log_id,expires_at,hits,created_at,payload",
+      site_id: "eq." + String(siteId),
+      order: "created_at.desc",
+      limit: String(Math.max(1, Math.min(5000, Number(limit) || 2000))),
+    }).toString());
+    return (rows || []).map((row) => ({
+      id: row.log_id, ...(row.payload || {}), siteId: row.site_id,
+      hits: Number(row.hits) || 0, createdAt: iso(row.created_at), expiresAt: iso(row.expires_at),
+    }));
+  }
+
+  async function isIpBlocked(ip) {
+    const rows = await request("security_blocked_ips?" + new URLSearchParams({
+      select: "ip_key,expires_at,payload",
+      ip_key: "eq." + String(ip),
+      limit: "1",
+    }).toString());
+    const row = rows?.[0];
+    if (!row) return false;
+    if (row.expires_at && Date.parse(row.expires_at) <= Date.now()) return false;
+    return row.payload?.active !== false;
+  }
+
+  async function setIpBlocked(ip, blocked, actorUid) {
+    const now = new Date().toISOString();
+    await request("security_blocked_ips?on_conflict=ip_key", {
+      method: "POST",
+      headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+      body: JSON.stringify({
+        ip_key: String(ip), updated_at: now, expires_at: null,
+        payload: { active: blocked === true, updatedBy: actorUid || null, updatedAt: now, ...(blocked ? { blockedAt: now, blockedBy: actorUid || null } : { unblockedAt: now, unblockedBy: actorUid || null }) },
+      }),
+    });
+    return { ip, blocked: blocked === true };
+  }
+
+  async function getUserPrivateSecurity(legacyUserUid) {
+    const rows = await request("user_private_security?" + new URLSearchParams({
+      select: "legacy_user_uid,document_id,payload",
+      legacy_user_uid: "eq." + String(legacyUserUid),
+      document_id: "eq.access",
+      limit: "1",
+    }).toString());
+    return rows?.[0]?.payload && typeof rows[0].payload === "object" ? rows[0].payload : {};
+  }
+
+  async function saveUserPrivateSecurity(legacyUserUid, payload) {
+    await request("user_private_security?on_conflict=legacy_user_uid,document_id", {
+      method: "POST",
+      headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+      body: JSON.stringify({ legacy_user_uid: String(legacyUserUid), document_id: "access", updated_at: new Date().toISOString(), payload }),
+    });
+    return payload;
+  }
+
   async function createF7Report(report) {
     const id = randomUUID();
     const createdAt = new Date().toISOString();
@@ -588,7 +674,7 @@ export function createSupabaseCommerceReadAdapter({ projectUrl, secretKey, fetch
     }).filter((row) => !siteId || (row.siteId || "rusty-lub-online") === siteId);
   }
 
-  return { listUserOrders, getVipEntitlement, getCmsSite, listCmsSites, findCmsSiteByDomain, saveCmsSite, listCmsPages, getCmsPage, saveCmsPage, deleteCmsPage, listCmsPageVersions, createCmsPageVersion, getCmsPageVersion, deleteCmsPageVersions, deleteCmsPageVersion, getCmsPrivateData, saveCmsPrivateData, listCmsApiKeys, createCmsApiKey, revokeCmsApiKey, findCmsApiKeyByHash, getSiteContent, saveSiteContent, getPromoCode, listPromoCodes, savePromoCode, deletePromoCode, recordAdminAudit, listAdminAudit, createF7Report, listF7Reports, updateF7Report, recordPunishment, listPunishments };
+  return { listUserOrders, getVipEntitlement, getCmsSite, listCmsSites, findCmsSiteByDomain, saveCmsSite, listCmsPages, getCmsPage, saveCmsPage, deleteCmsPage, listCmsPageVersions, createCmsPageVersion, getCmsPageVersion, deleteCmsPageVersions, deleteCmsPageVersion, getCmsPrivateData, saveCmsPrivateData, listCmsApiKeys, createCmsApiKey, revokeCmsApiKey, findCmsApiKeyByHash, getSiteContent, saveSiteContent, getPromoCode, listPromoCodes, savePromoCode, deletePromoCode, recordAdminAudit, listAdminAudit, getPrivateAccess, upsertPrivateAccess, listPrivateAccess, isIpBlocked, setIpBlocked, getUserPrivateSecurity, saveUserPrivateSecurity, eport, listF7Reports, updateF7Report, recordPunishment, listPunishments };
 }
 
 export const supabaseCommerceReadInternals = { iso, validSteamId64 };
