@@ -212,7 +212,10 @@ export function registerAdminRoutes({
   };
 
 
-  const iso = (value) => value?.toDate?.().toISOString() || null;
+  const iso = (value) => {
+    const date = value?.toDate?.() || (value instanceof Date ? value : (typeof value === "string" || typeof value === "number" ? new Date(value) : null));
+    return date && Number.isFinite(date.getTime()) ? date.toISOString() : null;
+  };
 
   const privateLogsFromMemory = (req, context, onlineOnly = false) => {
     const allRows = listRecentAccess(context.siteId, 2000) || [];
@@ -2212,7 +2215,7 @@ export function registerAdminRoutes({
 
   app.put("/cms/content", guard("admin", async (req, res, context) => {
     const content = sanitizeSiteContent(req.body);
-    if (req.supabaseIdentity && supabaseCommerceRead) await supabaseCommerceRead.saveSiteContent({ ...content, updatedBy: context.uid });
+    if (supabaseCommerceRead) await supabaseCommerceRead.saveSiteContent({ ...content, updatedBy: context.uid });
     else await db.collection(CONTENT_DOC[0]).doc(CONTENT_DOC[1]).set({ ...content, updatedAt: FieldValue.serverTimestamp(), updatedBy: context.uid });
     invalidatePublicConfig(context.siteId || DEFAULT_SITE.id);
     await audit(context, "content_update", "siteContent/main", { news: content.news.length, banner: content.banner.enabled });
@@ -2220,7 +2223,24 @@ export function registerAdminRoutes({
   }));
 
   // --- Site settings, API credentials and backups ------------------------
-  const settingsRef = (siteId) => db.collection("cmsSites").doc(siteId).collection("private").doc("settings");
+  const settingsRef = (siteId) => {
+    if (!supabaseCommerceRead) return db.collection("cmsSites").doc(siteId).collection("private").doc("settings");
+    const normalize = (value) => ({
+      ...value,
+      updatedAt: value.updatedAt?.toDate?.()?.toISOString?.() || (typeof value.updatedAt === "string" ? value.updatedAt : new Date().toISOString()),
+    });
+    return {
+      get: async () => {
+        const data = await supabaseCommerceRead.getCmsPrivateData(siteId, "settings");
+        return { exists: Boolean(data), data: () => data || {} };
+      },
+      set: async (value) => supabaseCommerceRead.saveCmsPrivateData(siteId, "settings", normalize(value)),
+      update: async (value) => {
+        const current = await supabaseCommerceRead.getCmsPrivateData(siteId, "settings") || {};
+        return supabaseCommerceRead.saveCmsPrivateData(siteId, "settings", normalize({ ...current, ...value }));
+      },
+    };
+  };
   const safePublicUrl = (value, image = false) => {
     const url = cleanText(value || "", 2048);
     if (!url) return "";
