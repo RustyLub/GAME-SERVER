@@ -22,7 +22,7 @@ import { createWebRconEventStream } from "./web-rcon-events.js";
 import { createPrivateAccessTools } from "./private-access.js";
 import { purgeExpiredPrivateAccessLogs } from "./private-access-cleanup.js";
 import { persistCreatedVipOrder } from "./payment-order.js";
-import { createCarbonVipBridge, isValidCarbonAck } from "./carbon-vip.js";
+import { createCarbonVipBridge, createStaleSafeSnapshotCache, isValidCarbonAck } from "./carbon-vip.js";
 import { parseFrontendOrigins, resolveFrontendOrigin, resolveDiscordFrontendOrigin } from "./frontend-origin.js";
 import { createDiscordBoostOrder, getDiscordBoostOrder, getDiscordBoostStock, extractHoldBoostOrder, validateDiscordBoostAmount, normalizeDiscordInvite } from "./holdboost.js";
 import { createUserActivityLog } from "./user-activity-log.js";
@@ -2367,8 +2367,10 @@ app.get("/vip/me", async (req, res) => {
 });
 
 const CARBON_ACTIVE_CACHE_TTL_MS = 60_000;
-let carbonActiveSnapshot = [];
-let carbonActiveSnapshotAt = 0;
+const carbonActiveSnapshotCache = createStaleSafeSnapshotCache({
+  load: () => carbonVipBridge.listActive(),
+  ttlMs: CARBON_ACTIVE_CACHE_TTL_MS,
+});
 let carbonHeartbeatAt = 0;
 let carbonPollLastErrorAt = 0;
 
@@ -2384,22 +2386,16 @@ app.get("/internal/carbon/jobs", async (req, res) => {
   if (!isCarbonBridgeRequest(req)) return res.sendStatus(401);
 
   let jobs = [];
-  let active = carbonActiveSnapshot;
+  let active = carbonActiveSnapshotCache.peek();
   let stale = false;
   try {
     jobs = await carbonVipBridge.claimJobs(20);
 
     const now = Date.now();
-    if (now - carbonActiveSnapshotAt >= CARBON_ACTIVE_CACHE_TTL_MS) {
-      try {
-        active = await carbonVipBridge.listActive();
-        carbonActiveSnapshot = active;
-        carbonActiveSnapshotAt = now;
-      } catch (error) {
-        stale = true;
-        logCarbonPollDegradation(error, "active entitlement snapshot");
-      }
-    }
+    const snapshot = await carbonActiveSnapshotCache.get();
+    active = snapshot.value;
+    stale = snapshot.stale;
+    if (snapshot.error) logCarbonPollDegradation(snapshot.error, "active entitlement snapshot");
 
     if (now - carbonHeartbeatAt >= CARBON_ACTIVE_CACHE_TTL_MS) {
       carbonHeartbeatAt = now;
@@ -2409,7 +2405,7 @@ app.get("/internal/carbon/jobs", async (req, res) => {
 
     return res.status(200).json({
       jobs,
-      active: stale ? carbonActiveSnapshot : active,
+      active: stale ? carbonActiveSnapshotCache.peek() : active,
       stale,
       retryAfterSeconds: stale ? 60 : 0,
     });
@@ -2417,7 +2413,7 @@ app.get("/internal/carbon/jobs", async (req, res) => {
     logCarbonPollDegradation(error, "job polling");
     return res.status(200).json({
       jobs: [],
-      active: carbonActiveSnapshot,
+      active: carbonActiveSnapshotCache.peek(),
       stale: true,
       retryAfterSeconds: 60,
     });
@@ -2474,6 +2470,7 @@ app.post("/internal/carbon/ack", async (req, res) => {
   if (!isValidCarbonAck(req.body)) return res.status(400).json({ error: "invalid_ack" });
   try {
     const result = await carbonVipBridge.acknowledgeJob(req.body);
+    if (result.ok && req.body.success === true) carbonActiveSnapshotCache.invalidate();
     // Failed delivery attempts stay in backend diagnostics and retry with backoff.
     // Do not post every transient Carbon failure to Discord.
     if (result.ok && req.body.success === true && ["active", "revoked", "expired"].includes(result.status)) {
