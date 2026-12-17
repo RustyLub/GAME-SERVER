@@ -1772,7 +1772,7 @@ export function registerAdminRoutes({
     const fallback = {
       site: { id: DEFAULT_SITE.id, domain: DEFAULT_SITE.domain, name: DEFAULT_SITE.name },
       settings: publicSettings(fallbackSettings), seo: fallbackSettings.seo, contacts: { email: fallbackSettings.public.contactEmail, discord: fallbackSettings.public.discordUrl, telegram: fallbackSettings.public.telegramUrl },
-      server: fallbackSettings.public, wipeSchedule: { timezone: "Europe/Moscow", globalRule: "Первый четверг месяца", mapRule: "Третий четверг месяца", nextWipeAt: "2026-12-17T19:00:00.000Z", hour: 22 },
+      server: fallbackSettings.public, wipeSchedule: { timezone: "Europe/Moscow", globalRule: "Первый четверг месяца", mapRule: "Третий четверг месяца", nextWipeAt: "2026-12-17T19:00:00.000Z", nextWipeKind: "map", hour: 22 },
       content: sanitizeSiteContent({}), pages: [], wipes: [], activePromos: [],
       vipPlans: [{ id: "vip_queue_pass_10d", name: "VIP Queue Pass", durationDays: 10, priceRub: Number(status?.vipPriceRub) || null, enabled: status?.vipCheckout === true }, { id: "discord_boost", name: "Discord Boost", priceRub: 36, enabled: true }],
     };
