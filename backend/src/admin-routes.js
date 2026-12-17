@@ -1971,7 +1971,8 @@ export function registerAdminRoutes({
     const site = await db.collection("cmsSites").doc(siteId).get();
     if (!site.exists || site.data()?.status !== "active") return res.status(404).json({ error: "site_not_found" });
     await ensurePrimaryPages(siteId);
-    const slug = req.params.slug === "home" ? "/" : pageSlug(decodeURIComponent(req.params.slug));
+    const requestedSlug = decodeURIComponent(req.params.slug);
+    const slug = requestedSlug === "home" ? "/" : pageSlug(requestedSlug === "servers" ? "server" : requestedSlug === "wipes" ? "wipe" : requestedSlug);
     const match = await pageCollection(siteId).where("slug", "==", slug).where("status", "==", "published").limit(1).get();
     if (match.empty) return res.status(404).json({ error: "published_page_not_found" });
     const settings = cleanSettings((await settingsRef(siteId).get()).data() || defaultSettings());
