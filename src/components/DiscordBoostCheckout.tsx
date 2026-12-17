@@ -149,7 +149,7 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
     </label>
     <label className="discord-boost-field">
       <span>{t("Ссылка-приглашение Discord", "Discord server invite")}</span>
-      <input type="url" value={invite} onChange={(event) => { setInvite(sanitizeInputValue(event.target.value, "url")); setInviteDetails(null); setInviteConfirmed(false); setError(""); setMessage(""); }} onBlur={() => { if (invite.trim()) void validateInvite(); }} placeholder="https://discord.gg/..." maxLength={256} disabled={busy || checkingInvite} />
+      <input type="url" value={invite} onChange={(event) => { setInvite(sanitizeInputValue(event.target.value, "url")); setInviteDetails(null); setInviteConfirmed(false); setError(""); setMessage(""); }} placeholder="https://discord.gg/..." maxLength={256} disabled={busy || checkingInvite} />
       <button className="btn btn-ghost discord-invite-check" type="button" onClick={validateInvite} disabled={busy || checkingInvite}>{checkingInvite ? t("ПРОВЕРЯЕМ…", "CHECKING…") : t("ПРОВЕРИТЬ СЕРВЕР", "VERIFY SERVER")}</button>
     </label>
     <div className="discord-boost-total"><span>{t("К оплате", "Total")}</span><strong>{total} ₽</strong></div>
