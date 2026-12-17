@@ -40,6 +40,12 @@ test("middleware rejects invalid input and sanitizes HTML separately", () => {
   assert.equal(bad.statusCode, 400);
   assert.deepEqual(bad.body, { error: "invalid_input_characters" });
   assert.equal(nextCalled, false);
+  const badQuery = response();
+  validateInputMiddleware({ body: {}, query: { code: "BAD.CODE" } }, badQuery, () => { nextCalled = true; });
+  assert.equal(badQuery.statusCode, 400);
+  const badUrl = response();
+  validateInputMiddleware({ body: { twitchUrl: "javascript:alert(1)" }, query: {} }, badUrl, () => { nextCalled = true; });
+  assert.equal(badUrl.statusCode, 400);
   const good = response();
   const req = { body: { title: "Safe title", sections: [{ content: { html: '<h2 onclick="x()">Hello</h2><script>x()</script>' } }] }, query: { page: "2" } };
   validateInputMiddleware(req, good, () => { nextCalled = true; });
