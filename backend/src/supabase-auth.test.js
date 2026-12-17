@@ -84,6 +84,38 @@ test("creates a fresh app_users row and never sends profile role changes on upda
 });
 
 
+test("records and returns profile views with the visitor identity", async () => {
+  const calls = [];
+  const adapter = makeAdapter(async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    if (options.method === "POST") return new Response(null, { status: 201 });
+    return jsonResponse([{
+      id: 12,
+      viewed_at: "2026-12-17T10:00:00.000Z",
+      viewer: { public_id: "RL-000002", display_name: "Viewer", avatar_url: "https://cdn.example/viewer.png" },
+    }]);
+  });
+  assert.equal(await adapter.recordProfileView(userId, "4f5b3d8a-ef17-4a15-9d22-4a31d8a9e202"), true);
+  assert.deepEqual(JSON.parse(calls[0].options.body), {
+    profile_user_id: userId,
+    viewer_user_id: "4f5b3d8a-ef17-4a15-9d22-4a31d8a9e202",
+  });
+  assert.deepEqual(await adapter.getProfileViews(userId), [{
+    id: "12",
+    viewedAt: "2026-12-17T10:00:00.000Z",
+    viewerPublicId: "RL-000002",
+    viewerDisplayName: "Viewer",
+    viewerAvatarUrl: "https://cdn.example/viewer.png",
+  }]);
+  assert.match(calls[1].url, /profile_views\?/);
+  assert.match(calls[1].url, /profile_user_id=eq\./);
+});
+
+test("does not record a player's own profile view", async () => {
+  const adapter = makeAdapter(async () => { throw new Error("unexpected_request"); });
+  assert.equal(await adapter.recordProfileView(userId, userId), false);
+});
+
 test("records a privacy-preserving registration IP bucket and flags repeated account creation", async () => {
   const calls = [];
   const adapter = makeAdapter(async (url, options = {}) => {
