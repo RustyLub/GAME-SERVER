@@ -1131,6 +1131,7 @@ export function registerAdminRoutes({
       createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
       createdBy: context.uid, updatedBy: context.uid,
     });
+    invalidatePublicConfig(siteId);
     await auditSite(context, siteId, "page_create", ref.id, { slug, title });
     return res.status(201).json({ page: pageRow(await ref.get()) });
   }));
@@ -1178,6 +1179,7 @@ export function registerAdminRoutes({
       update.order = order;
     }
     await page.ref.update(update);
+    invalidatePublicConfig(siteId);
     await auditSite(context, siteId, "page_update", page.snapshot.id, {
       fields: Object.keys(update).filter((key) => !["updatedAt", "updatedBy"].includes(key)),
     });
@@ -1192,6 +1194,7 @@ export function registerAdminRoutes({
     const versions = await page.ref.collection("versions").get();
     for (const version of versions.docs) await version.ref.delete();
     await page.ref.delete();
+    invalidatePublicConfig(siteId);
     await auditSite(context, siteId, "page_delete", page.snapshot.id, { slug: page.data.slug, title: page.data.title, deletedVersions: versions.size });
     return res.json({ ok: true });
   }));
@@ -1238,6 +1241,7 @@ export function registerAdminRoutes({
       seo: pageSeo(snapshot.seo), sections: pageSections(snapshot.sections), order: Number(snapshot.order) || 0,
       updatedAt: FieldValue.serverTimestamp(), updatedBy: context.uid,
     });
+    invalidatePublicConfig(siteId);
     await auditSite(context, siteId, "page_rollback", page.snapshot.id, { versionId: versionRef.id });
     return res.json({ page: pageRow(await page.ref.get()) });
   }));
@@ -1580,6 +1584,7 @@ export function registerAdminRoutes({
       tx.create(ref, { wipeId, kind, label, startedAt, createdAt: FieldValue.serverTimestamp(), createdBy: context.uid });
       tx.set(currentWipeRef, { currentWipeId: wipeId, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     });
+    invalidatePublicConfig(context.siteId || DEFAULT_SITE.id);
     await audit(context, "wipe_create", wipeId, { kind, label });
     return res.status(201).json({ wipe: wipeRow(await ref.get(), wipeId), currentWipeId: wipeId });
   }));
@@ -1603,6 +1608,7 @@ export function registerAdminRoutes({
     if (Object.keys(update).length === 2) return res.status(400).json({ error: "empty_wipe_update" });
     await ref.update(update);
     const meta = await currentWipeRef.get();
+    invalidatePublicConfig(context.siteId || DEFAULT_SITE.id);
     await audit(context, "wipe_update", wipeId, { label: update.label || null, kind: update.kind || null });
     return res.json({ wipe: wipeRow(await ref.get(), meta.data()?.currentWipeId || null) });
   }));
@@ -1620,6 +1626,7 @@ export function registerAdminRoutes({
       await Promise.all(players.docs.slice(offset, offset + 100).map((doc) => doc.ref.delete()));
     }
     await ref.delete();
+    invalidatePublicConfig(context.siteId || DEFAULT_SITE.id);
     await audit(context, "wipe_delete", wipeId, { playerRecordsDeleted: players.size });
     return res.json({ ok: true, wipeId, playerRecordsDeleted: players.size });
   }));
@@ -1654,6 +1661,7 @@ export function registerAdminRoutes({
       if (error?.code === 6 || /already exists/i.test(error?.message || "")) return res.status(409).json({ error: "code_exists" });
       throw error;
     }
+    invalidatePublicConfig(context.siteId || DEFAULT_SITE.id);
     await audit(context, "promo_create", input.code, { type: input.type, value: input.value, maxUses: input.maxUses });
     return res.status(201).json({ promo: promoRow(await ref.get()) });
   }));
@@ -1717,6 +1725,7 @@ export function registerAdminRoutes({
     } else {
       await ref.update(update);
     }
+    invalidatePublicConfig(context.siteId || DEFAULT_SITE.id);
     const action = nextCode !== currentCode ? "promo_update" : body.active !== undefined && Object.keys(body).length === 1 ? "promo_toggle" : "promo_update";
     await audit(context, action, nextCode, {
       ...(nextCode !== currentCode ? { previousCode: currentCode } : {}),
@@ -1734,6 +1743,7 @@ export function registerAdminRoutes({
     // Used codes stay in the history; they can only be switched off.
     if ((snapshot.data().usedCount || 0) > 0) return res.status(409).json({ error: "promo_was_used" });
     await ref.delete();
+    invalidatePublicConfig(context.siteId || DEFAULT_SITE.id);
     await audit(context, "promo_delete", code);
     return res.json({ ok: true });
   }));
@@ -1747,6 +1757,7 @@ export function registerAdminRoutes({
   app.put("/cms/content", guard("admin", async (req, res, context) => {
     const content = sanitizeSiteContent(req.body);
     await db.collection(CONTENT_DOC[0]).doc(CONTENT_DOC[1]).set({ ...content, updatedAt: FieldValue.serverTimestamp(), updatedBy: context.uid });
+    invalidatePublicConfig(context.siteId || DEFAULT_SITE.id);
     await audit(context, "content_update", "siteContent/main", { news: content.news.length, banner: content.banner.enabled });
     return res.json({ content });
   }));
@@ -1845,6 +1856,7 @@ export function registerAdminRoutes({
     const current = (await ref.get()).data() || defaultSettings();
     const merged = cleanSettings({ ...current, ...req.body, seo: { ...current.seo, ...(req.body?.seo || {}) } });
     await ref.set({ ...merged, updatedAt: FieldValue.serverTimestamp(), updatedBy: context.uid });
+    invalidatePublicConfig(siteId);
     await auditSite(context, siteId, "settings_update", "settings", { maintenanceMode: merged.maintenanceMode, seo: true });
     return res.json({ settings: merged });
   }));
