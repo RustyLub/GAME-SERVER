@@ -226,36 +226,41 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
             <td data-label={en ? "VIP management" : "Управление VIP"} className="admin-users-actions">
               {(() => {
                 const leaseActive = Boolean(row.vipProcessingUntil && Date.parse(row.vipProcessingUntil) > Date.now());
-                const pending = row.vipStatus === "grant_pending";
-                const alreadyPermanent = row.vipStatus === "active" && row.vipPermanent === true;
-                const grantDisabled = grantingSteamId !== null || (pending && leaseActive) || alreadyPermanent;
+                const pending = row.vipStatus === "grant_pending" || row.vipStatus === "revoke_pending";
+                const vipActive = row.vipStatus === "active" &&
+                  (row.vipPermanent === true || (Boolean(row.vipExpiresAt) && Date.parse(row.vipExpiresAt!) > Date.now()));
+                const grantDisabled = grantingSteamId !== null || (pending && leaseActive);
                 const grantText = pending
-                  ? (leaseActive ? (en ? "VIP delivery in progress…" : "VIP выдаётся…") : (en ? "Retry VIP delivery" : "Повторить выдачу VIP"))
+                  ? (leaseActive ? (en ? "VIP operation in progress…" : "Операция с VIP выполняется…") : (en ? "Retry VIP delivery" : "Повторить выдачу VIP"))
                   : null;
-                return <>
-                  <button className="btn btn-red admin-users-grant" type="button"
-                    disabled={grantDisabled}
-                    onClick={() => void grantVip(row, "10d")}>
-                    {grantingSteamId === row.steamId64 ? (en ? "Sending…" : "Отправка…") : alreadyPermanent ? (en ? "Permanent VIP already active" : "Постоянный VIP уже выдан") : (grantText || (en ? "Grant VIP · 10 days" : "Выдать VIP · 10 дней"))}
-                  </button>
-                  <button className="btn admin-users-grant" type="button" disabled={grantDisabled}
-                    onClick={() => void grantVip(row, "permanent")}>
-                    {alreadyPermanent ? (en ? "Permanent VIP already active" : "Постоянный VIP уже выдан") : pending ? grantText : (en ? "Grant VIP · permanent" : "Выдать VIP · навсегда")}
-                  </button>
-                </>;
+                return vipActive
+                  ? <button className="btn admin-users-grant admin-users-revoke" type="button"
+                      disabled={grantingSteamId !== null}
+                      onClick={() => void revokeVip(row)}>
+                      {grantingSteamId === row.steamId64 ? (en ? "Sending…" : "Отправка…") : (en ? "Remove VIP" : "Снять VIP")}
+                    </button>
+                  : <>
+                      <button className="btn btn-red admin-users-grant" type="button"
+                        disabled={grantDisabled}
+                        onClick={() => void grantVip(row, "10d")}>
+                        {grantingSteamId === row.steamId64 ? (en ? "Sending…" : "Отправка…") : (grantText || (en ? "Grant VIP · 10 days" : "Выдать VIP · 10 дней"))}
+                      </button>
+                      <button className="btn admin-users-grant" type="button" disabled={grantDisabled}
+                        onClick={() => void grantVip(row, "permanent")}>
+                        {grantText || (en ? "Grant VIP · permanent" : "Выдать VIP · навсегда")}
+                      </button>
+                    </>;
               })()}
-              <button className="btn admin-users-grant admin-users-revoke" type="button"
-                disabled={grantingSteamId !== null}
-                onClick={() => void revokeVip(row)}>
-                {en ? "Remove VIP" : "Снять VIP"}
-              </button>
-              <button className="btn admin-users-grant" type="button"
-                disabled={testOrderSteamId !== null}
-                onClick={() => void createTestOrder(row)}>
-                {testOrderSteamId === row.steamId64
-                  ? (en ? "Creating test order…" : "Создание заказа…")
-                  : (en ? "Create test VIP order" : "Тестовый заказ VIP · 10 дней")}
-              </button>
+              {!(row.vipStatus === "active" &&
+                (row.vipPermanent === true || (Boolean(row.vipExpiresAt) && Date.parse(row.vipExpiresAt) > Date.now()))) && <>
+                <button className="btn admin-users-grant" type="button"
+                  disabled={testOrderSteamId !== null}
+                  onClick={() => void createTestOrder(row)}>
+                  {testOrderSteamId === row.steamId64
+                    ? (en ? "Creating test order…" : "Создание заказа…")
+                    : (en ? "Create test VIP order" : "Тестовый заказ VIP · 10 дней")}
+                </button>
+              </>}
             </td>
             <td data-label="VIP Queue Pass">
               <span className={"admin-users-vip-status" + (row.vipStatus === "active" ? " is-active" : "")}>
