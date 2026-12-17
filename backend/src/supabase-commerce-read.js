@@ -14,11 +14,18 @@ export function createSupabaseCommerceReadAdapter({ projectUrl, secretKey, fetch
   const baseUrl = String(projectUrl || "").replace(/\/$/, "");
   if (!/^https:\/\//.test(baseUrl) || !secretKey) throw new Error("Supabase commerce read adapter is not configured");
 
-  async function request(path) {
+  async function request(path, options = {}) {
     let response;
     try {
       response = await fetchImpl(baseUrl + "/rest/v1/" + path, {
-        headers: { apikey: secretKey, Authorization: "Bearer " + secretKey, Accept: "application/json" },
+        ...options,
+        headers: {
+          apikey: secretKey,
+          Authorization: "Bearer " + secretKey,
+          Accept: "application/json",
+          ...(options.body ? { "Content-Type": "application/json" } : {}),
+          ...(options.headers || {}),
+        },
         signal: AbortSignal.timeout(5000),
         cache: "no-store",
       });
@@ -61,6 +68,81 @@ export function createSupabaseCommerceReadAdapter({ projectUrl, secretKey, fetch
     });
   }
 
+  async function getPromoCode(code) {
+    const normalized = String(code || "").trim().toUpperCase();
+    if (!/^[A-Z0-9_-]{3,32}$/.test(normalized)) return null;
+    const rows = await request("promo_codes?" + new URLSearchParams({
+      select: "id,code_normalized,status,expires_at,created_at,payload",
+      code_normalized: "eq." + normalized,
+      limit: "1",
+    }).toString());
+    const row = rows?.[0];
+    if (!row) return null;
+    const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
+    return {
+      ...payload,
+      code: row.code_normalized || row.id,
+      active: row.status === "active" && payload.active !== false,
+      expiresAt: iso(row.expires_at) || iso(payload.expiresAt),
+      createdAt: iso(row.created_at) || iso(payload.createdAt),
+      usedCount: Math.max(0, Number(payload.usedCount) || 0),
+      maxUses: Math.max(0, Number(payload.maxUses) || 0),
+    };
+  }
+
+  async function listPromoCodes(siteId, { limit = 500 } = {}) {
+    const rows = await request("promo_codes?" + new URLSearchParams({
+      select: "id,code_normalized,status,expires_at,created_at,payload",
+      order: "created_at.desc",
+      limit: String(Math.max(1, Math.min(1000, Number(limit) || 500))),
+    }).toString());
+    return (rows || []).map((row) => {
+      const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
+      return {
+        ...payload,
+        code: row.code_normalized || row.id,
+        active: row.status === "active" && payload.active !== false,
+        expiresAt: iso(row.expires_at) || iso(payload.expiresAt),
+        createdAt: iso(row.created_at) || iso(payload.createdAt),
+        usedCount: Math.max(0, Number(payload.usedCount) || 0),
+        maxUses: Math.max(0, Number(payload.maxUses) || 0),
+      };
+    }).filter((promo) => !siteId || (promo.siteId || "rusty-lub-online") === siteId);
+  }
+
+  async function savePromoCode(code, data, { createOnly = false } = {}) {
+    const normalized = String(code || "").trim().toUpperCase();
+    if (!/^[A-Z0-9_-]{3,32}$/.test(normalized)) throw new Error("invalid_promo_code");
+    const nowIso = new Date().toISOString();
+    const payload = { ...data, code: normalized, updatedAt: nowIso };
+    const row = {
+      id: normalized,
+      code_normalized: normalized,
+      status: data.active === false ? "inactive" : "active",
+      created_at: iso(data.createdAt) || nowIso,
+      expires_at: iso(data.expiresAt),
+      payload,
+    };
+    const query = createOnly ? "" : "?on_conflict=id";
+    const prefer = createOnly ? "return=representation" : "resolution=merge-duplicates,return=representation";
+    const rows = await request("promo_codes" + query, {
+      method: "POST",
+      headers: { Prefer: prefer },
+      body: JSON.stringify(row),
+    });
+    return rows?.[0] ? { ...payload, ...rows[0].payload, code: normalized } : payload;
+  }
+
+  async function deletePromoCode(code) {
+    const normalized = String(code || "").trim().toUpperCase();
+    if (!/^[A-Z0-9_-]{3,32}$/.test(normalized)) throw new Error("invalid_promo_code");
+    await request("promo_codes?id=eq." + encodeURIComponent(normalized), {
+      method: "DELETE",
+      headers: { Prefer: "return=minimal" },
+    });
+    return true;
+  }
+
   async function getVipEntitlement(userId, steamId64) {
     if (!UUID_PATTERN.test(userId || "") || !validSteamId64(steamId64)) throw new Error("invalid_supabase_identity");
     const rows = await request("entitlements?" + new URLSearchParams({
@@ -89,7 +171,7 @@ export function createSupabaseCommerceReadAdapter({ projectUrl, secretKey, fetch
     return items[0] || null;
   }
 
-  return { listUserOrders, getVipEntitlement };
+  return { listUserOrders, getVipEntitlement, getPromoCode, listPromoCodes, savePromoCode, deletePromoCode };
 }
 
 export const supabaseCommerceReadInternals = { iso, validSteamId64 };
