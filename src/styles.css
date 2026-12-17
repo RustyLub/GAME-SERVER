@@ -921,6 +921,24 @@ body { background:#f4f6f8; color:#252c35; }
 }
 
 
+.account-public-profile-settings {
+  margin-top: 22px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(0,0,0,.12);
+}
+.account-public-profile-settings > small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: .12em;
+}
+.account-public-profile-settings > p {
+  color: var(--muted);
+  line-height: 1.6;
+}
+
 .account-public-stats {
   margin-top: 22px;
   padding-top: 20px;
