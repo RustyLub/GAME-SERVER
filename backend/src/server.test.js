@@ -16,7 +16,7 @@ process.env.RCON_PORT = "443";
 process.env.RCON_PROTOCOL = "wss";
 process.env.RCON_PASSWORD = "test-password";
 
-const { parseSteamCommunityXml, app, parseCookies, sha256, steamIdFromClaim, buildSteamOpenIdUrl, verifySteamAssertion, buildDiscordAuthorizeUrl, parseRustServerInfo, sendRconCommand, requestFrontendOrigin } =
+const { parseSteamCommunityXml, app, parseCookies, sha256, steamIdFromClaim, buildSteamOpenIdUrl, verifySteamAssertion, buildDiscordAuthorizeUrl, parseRustServerInfo, sendRconCommand, requestFrontendOrigin, loadPublicStatsConsents } =
   await import("./server.js");
 
 test("accepts a canonical SteamID64 claimed_id", () => {
@@ -402,4 +402,35 @@ test("signed-in requests are not rejected when the ban lookup cannot reach Fires
   // The owner allowlist is checked before any Firestore access.
   const { hasActiveBan } = await import("./server.js");
   assert.equal(await hasActiveBan("steam_76561199180387602"), false);
+});
+
+
+test("loads public stats consents with one batched Firestore read", async () => {
+  let batchCalls = 0;
+  const ids = ["76561198000000000", "76561198000000001", "76561198000000002"];
+  const fakeDb = {
+    collection(name) {
+      assert.equal(name, "publicStatsConsents");
+      return { doc: (id) => ({ id }) };
+    },
+    async getAll(...refs) {
+      batchCalls += 1;
+      return refs.map((ref, index) => ({
+        exists: index !== 2,
+        data: () => ({ enabled: index === 0 }),
+      }));
+    },
+  };
+
+  const consents = await loadPublicStatsConsents(fakeDb, ids);
+  assert.equal(batchCalls, 1);
+  assert.deepEqual([...consents], [
+    [ids[0], true],
+    [ids[1], false],
+    [ids[2], false],
+  ]);
+
+  const empty = await loadPublicStatsConsents(fakeDb, []);
+  assert.equal(empty.size, 0);
+  assert.equal(batchCalls, 1);
 });
