@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { authedFetch } from "../lib/api";
 import type { SiteContent, TextOverride } from "../lib/siteContent";
 import { originalText, setTextOverrides } from "../lib/textOverrides";
+import { sanitizeInputValue } from "../lib/inputValidation";
 
 type Target = { node: Text; original: string; current: string; x: number; y: number };
 
@@ -54,7 +55,7 @@ export default function TextEditor({ initial }: { initial: TextOverride[] }) {
     <button type="button" className="btn btn-red text-editor-toggle" onClick={() => { setOn(!on); setTarget(null); setStatus(""); }}>{on ? "Готово" : "Править тексты"}</button>
     {on && !target && <p className="text-editor-hint">Нажмите на любой текст на странице. {status}</p>}
     {on && target && <div className="text-editor-box" role="dialog" aria-label="Редактирование текста">
-      <textarea ref={area} value={value} onChange={(event) => setValue(event.target.value)} rows={Math.min(10, Math.max(3, Math.ceil(value.length / 50)))} maxLength={2000} />
+      <textarea ref={area} value={value} onChange={(event) => setValue(sanitizeInputValue(event.target.value, 'multilineText'))} rows={Math.min(10, Math.max(3, Math.ceil(value.length / 50)))} maxLength={2000} />
       <p>Заменится этот текст везде, где он повторяется на сайте.</p>
       <div><button type="button" className="btn btn-red" onClick={() => void save()}>Сохранить</button>
         {list.some((item) => item.from === target.original) && <button type="button" className="btn btn-ghost" onClick={() => void reset()}>Вернуть исходный</button>}
