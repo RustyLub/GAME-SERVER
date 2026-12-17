@@ -79,12 +79,12 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   const en = language === "en";
   const t = (ru: string, english: string) => en ? english : ru;
   const vipSaleActive = Date.now() < Date.parse(VIP_SALE_END_AT);
-  const vipDurationDays = vipConfig?.durationDays ?? (vipSaleActive ? 14 : 10);
   const fallbackVipPrice = vipSaleActive ? VIP_SALE_PRICE_RUB : VIP_PRICE_RUB;
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<SteamProfile>({});
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [vipConfig, setVipConfig] = useState<VipConfig | null>(null);
+  const vipDurationDays = vipConfig?.durationDays ?? (vipSaleActive ? 14 : 10);
   const [vipEntitlement, setVipEntitlement] = useState<VipEntitlement | null>(null);
   const [checking, setChecking] = useState(true);
   const [busy, setBusy] = useState(false);
