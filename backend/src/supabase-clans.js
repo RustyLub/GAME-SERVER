@@ -148,7 +148,7 @@ export function createSupabaseClansAdapter({ projectUrl, secretKey, fetchImpl = 
   async function getJoinRequests(userId, clanId) {
     await requireMembership(userId, clanId, ["owner", "deputy"]);
     const rows = await request("clan_join_requests?" + new URLSearchParams({
-      select: "id,clan_id,user_id,message,status,created_at,app_users(display_name,avatar_url,steam_id64,public_id)",
+      select: "id,clan_id,user_id,message,status,created_at,app_users!clan_join_requests_user_id_fkey(display_name,avatar_url,steam_id64,public_id)",
       clan_id: "eq." + clanId,
       status: "eq.pending",
       order: "created_at.asc",
