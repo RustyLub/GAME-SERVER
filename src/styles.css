@@ -2179,9 +2179,11 @@ body.is-text-editing main :hover { outline: 1px dashed #c6402e; outline-offset: 
   font-weight: 850;
 }
 .store-product-card .store-buy-button {
-  width: 100%;
+  width: min(100%, 360px);
   min-width: 0;
   min-height: 48px;
+  align-self: center;
+  box-sizing: border-box;
   margin-top: 9px;
   border: 1px solid #b83228;
   border-radius: 7px;
