@@ -86,6 +86,7 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
           carbon_bridge_offline: ["Плагин на сервере не подключён. VIP не выдан.", "The server plugin is offline. VIP was not granted."],
           vip_suspended: ["Для этого аккаунта выдача VIP приостановлена.", "VIP grants are suspended for this account."],
           vip_grant_pending: ["Выдача уже обрабатывается. Не отправляй повторный запрос.", "A VIP grant is already processing. Do not submit it again."],
+          vip_already_active: ["У пользователя уже активен VIP.", "This user already has an active VIP."],
           vip_already_permanent: ["У пользователя уже постоянный VIP.", "This user already has permanent VIP."],
           invalid_duration: ["Выбран неверный срок VIP.", "Invalid VIP duration."],
           reason_required: ["Укажи причину выдачи VIP.", "A grant reason is required."],
