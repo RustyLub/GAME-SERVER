@@ -199,7 +199,7 @@ export function ServerOverview({ server, lang }: { server: Server; lang: Lang })
   const en = lang === "en";
   const config = usePublicSiteConfig();
   const activeServer = configuredServer(server, config);
-  const mapUrl = config?.server?.rustMapsUrl || mapUrl;
+  const mapUrl = config?.server?.rustMapsUrl || RUSTMAPS_URL;
   return <article className="server-card server-overview">
     <div className="server-overview-heading">
       <div>
