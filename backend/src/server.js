@@ -992,11 +992,13 @@ app.get("/auth/steam/profile", async (req, res) => {
       const steamId64 = req.supabaseIdentity.steamId64;
       const displayName = req.supabaseIdentity.displayName || ("Игрок " + steamId64.slice(-4));
       const avatarUrl = req.supabaseIdentity.avatarUrl || "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/avatars/fe/fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb_full.jpg";
+      const isOwner = isOwnerUid(uid);
+      const accessRole = isOwner ? "owner" : (["admin", "moderator"].includes(req.supabaseAppUser?.role) ? req.supabaseAppUser.role : "player");
       return res.status(200).json({
         ok: true, steamId: steamId64, steamId64,
         personaName: displayName, displayName,
         avatar: avatarUrl, avatarUrl,
-        role: "player", isOwner: isOwnerUid(uid), cmsAccess: CMS_OWNER_IDS.has(steamId64),
+        role: accessRole, isOwner, cmsAccess: isOwner || ["admin", "moderator"].includes(accessRole),
       });
     }
     const bearerToken = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || "")?.[1] || "";
