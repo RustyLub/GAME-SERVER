@@ -98,3 +98,70 @@ test("uses the exact SQL rank function instead of a truncated PostgREST page", a
     p_wipe_id: "wipe-current",
   });
 });
+
+test("persists and reads public stats consent without a Firebase UID", async () => {
+  const calls = [];
+  const adapter = adapterFor(async (url, options) => {
+    calls.push({ url: String(url), options });
+    const parsed = new URL(url);
+    if (parsed.pathname.endsWith("/public_stats_consents") && options.method === "GET") {
+      return json([{ enabled: true, payload: { dataCategories: ["displayName", "kills"], documentVersion: "v4", publicId: "public-id" } }]);
+    }
+    return new Response(null, { status: 204 });
+  });
+  const consent = await adapter.getPublicStatsConsent("76561199180387602");
+  assert.equal(consent.enabled, true);
+  assert.deepEqual(consent.dataCategories, ["displayName", "kills"]);
+  await adapter.savePublicStatsConsent({
+    steamId64: "76561199180387602",
+    userId: "11111111-1111-4111-8111-111111111111",
+    enabled: true,
+    dataCategories: ["displayName", "kills"],
+    documentVersion: "v4",
+    documentHash: "hash",
+    conditions: "test",
+    publicId: "public-id",
+  }, "granted");
+  assert.equal(calls.some((call) => call.url.includes("on_conflict=legacy_user_uid")), true);
+  assert.equal(calls.some((call) => call.url.endsWith("/public_stats_consent_events")), true);
+});
+
+test("publishes only explicitly consented stat categories", async () => {
+  const adapter = adapterFor(async (url) => {
+    const parsed = new URL(url);
+    if (parsed.pathname.endsWith("/rust_stats_meta")) return json([{ payload: { currentWipeId: "wipe-current" } }]);
+    if (parsed.pathname.endsWith("/public_stats_consents")) return json([{
+      legacy_user_uid: "steam_76561199180387602",
+      payload: { steamId64: "76561199180387602", dataCategories: ["displayName", "kills", "kd"] },
+    }]);
+    if (parsed.pathname.endsWith("/rust_stats_players")) return json([{
+      steam_id64: "76561199180387602",
+      display_name: "Owner",
+      stats: { kills: 10, deaths: 2, playtimeSeconds: 7200 },
+    }]);
+    throw new Error("unexpected request");
+  });
+  const result = await adapter.getPublicPlayerStats({ scope: "current", sort: "kills", limit: 20 });
+  assert.equal(result.wipeId, "wipe-current");
+  assert.deepEqual(result.players, [{
+    displayName: "Owner",
+    kills: 10,
+    deaths: null,
+    kd: 5,
+    playtimeSeconds: null,
+    resourcesGathered: null,
+    pvpKills: null,
+  }]);
+});
+
+test("keeps the public stats response empty when no consent is recorded", async () => {
+  const adapter = adapterFor(async (url) => {
+    const parsed = new URL(url);
+    if (parsed.pathname.endsWith("/rust_stats_meta")) return json([{ payload: { currentWipeId: "wipe-current" } }]);
+    if (parsed.pathname.endsWith("/public_stats_consents")) return json([]);
+    throw new Error("unexpected request");
+  });
+  const result = await adapter.getPublicPlayerStats({ scope: "current" });
+  assert.equal(result.players.length, 0);
+  assert.equal(result.consentRequired, true);
+});
