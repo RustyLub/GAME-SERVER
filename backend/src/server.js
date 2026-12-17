@@ -434,6 +434,7 @@ async function createOrUpdateSteamUser(steamId64) {
     createdAt: existingData.createdAt?.toDate?.()?.toISOString?.() || existingAuthUser?.metadata?.creationTime || now,
     lastSeenAt: now, updatedAt: now,
   });
+  recordUserEvent({ steamId64, personaName, status: "success", action: "profile_sync", message: "Профиль Steam сохранён." });
   const firestoreData = {
     steamId: steamId64, steamId64, authProvider: "steam", displayName: personaName, avatarUrl,
     role, updatedAt: FieldValue.serverTimestamp(), lastLoginAt: FieldValue.serverTimestamp(),
@@ -953,8 +954,8 @@ app.get("/auth/steam/profile", async (req, res) => {
           ...(fresh.displayName ? { displayName: fresh.displayName } : {}),
           ...(fresh.avatarUrl ? { photoURL: fresh.avatarUrl } : {}),
         }).catch(() => {});
-        userDirectory.upsert({ uid, steamId64: steamIdOfUser, personaName: update.displayName || sessionFallbackProfile.personaName, displayName: update.displayName || sessionFallbackProfile.personaName, avatarUrl: update.avatarUrl || sessionFallbackProfile.avatarUrl, role: CMS_OWNER_IDS.has(steamIdOfUser) ? "owner" : (profileData.role || "user"), lastSeenAt: new Date().toISOString() });
-        recordUserEvent({ steamId64: steamIdOfUser, personaName: update.displayName || sessionFallbackProfile.personaName, status: "success", action: "profile_sync", message: "Профиль Steam синхронизирован." });
+        userDirectory.upsert({ uid, steamId64: uid.slice("steam_".length), personaName: update.displayName || sessionFallbackProfile.personaName, displayName: update.displayName || sessionFallbackProfile.personaName, avatarUrl: update.avatarUrl || sessionFallbackProfile.avatarUrl, role: CMS_OWNER_IDS.has(uid.slice("steam_".length)) ? "owner" : (profileData.role || "user"), lastSeenAt: new Date().toISOString() });
+        recordUserEvent({ steamId64: uid.slice("steam_".length), personaName: update.displayName || sessionFallbackProfile.personaName, status: "success", action: "profile_sync", message: "Профиль Steam синхронизирован." });
       }
       snapshot = await profileRef.get().catch(() => snapshot);
       if (!fresh?.displayName && !fresh?.avatarUrl) recordUserEvent({ steamId64: uid.slice("steam_".length), personaName: sessionFallbackProfile.personaName, status: "error", action: "profile_sync", message: "Не удалось получить ник и аватар Steam.", details: "steam_profile_unavailable" });

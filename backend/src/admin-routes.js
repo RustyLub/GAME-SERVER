@@ -49,6 +49,9 @@ export function registerAdminRoutes({
       // document on every request or make owner access depend on Firestore quota.
       return { uid: "steam_" + steamId, steamId, role: "owner" };
     }
+    const authUser = await auth.getUser(uid).catch(() => null);
+    if (authUser?.customClaims?.role === "admin") return { uid, steamId, role: "admin" };
+    if (authUser?.customClaims?.role === "moderator") return { uid, steamId, role: "moderator" };
     const snapshot = await userRef.get();
     if (snapshot.data()?.role === "admin") return { uid, steamId, role: "admin" };
     if (snapshot.data()?.role === "moderator") return { uid, steamId, role: "moderator" };
@@ -319,9 +322,22 @@ export function registerAdminRoutes({
       Promise.resolve(getUserActivityPlayers()),
       Promise.resolve(getUserDirectoryUsers()),
     ]);
+    const authPlayers = [];
+    try {
+      let pageToken;
+      do {
+        const page = await auth.listUsers(1000, pageToken);
+        for (const user of page.users) {
+          const match = /^steam_(\\d{17})$/.exec(user.uid);
+          if (match) authPlayers.push({ steamId64: match[1], personaName: user.displayName || ("Игрок " + match[1].slice(-4)), count: 0, lastEventAt: user.metadata?.lastSignInTime || null });
+        }
+        pageToken = page.pageToken;
+      } while (pageToken);
+    } catch (error) { console.warn("Auth users unavailable for user logs:", error?.message || "unknown error"); }
     const allPlayers = new Map();
     for (const player of logUsers) allPlayers.set(player.steamId64, { ...player });
     for (const player of directoryUsers) allPlayers.set(player.steamId64, { ...(allPlayers.get(player.steamId64) || {}), ...player, personaName: player.personaName || player.displayName });
+    for (const player of authPlayers) allPlayers.set(player.steamId64, { ...(allPlayers.get(player.steamId64) || {}), ...player, personaName: player.personaName || allPlayers.get(player.steamId64)?.personaName });
     for (const doc of storedUsers.docs) {
       const data = doc.data() || {};
       const steamId64 = normalizeSteamId64(data.steamId64 || data.steamId || doc.id.replace(/^steam_/, ""));
@@ -819,6 +835,7 @@ export function registerAdminRoutes({
       uid: target.uid, steamId64: target.steamId, reason, bannedBy: context.uid, bannedAt: FieldValue.serverTimestamp(),
       expiresAt: days ? Timestamp.fromMillis(Date.now() + days * 86400_000) : null,
     });
+    upsertUserDirectory({ steamId64: target.steamId, personaName: target.data.displayName || ("Игрок " + target.steamId.slice(-4)), displayName: target.data.displayName || ("Игрок " + target.steamId.slice(-4)), avatarUrl: target.data.avatarUrl || null, role: target.data.role || "user", banned: true, updatedAt: new Date().toISOString() });
     onBanChanged(target.uid);
     // A disabled Firebase user cannot refresh tokens; revoking drops the sessions that already exist.
     await auth.updateUser(target.uid, { disabled: true }).catch(() => {});
@@ -838,6 +855,7 @@ export function registerAdminRoutes({
     const target = await loadTarget(req, res, context);
     if (!target) return;
     await db.collection("bans").doc(target.uid).delete();
+    upsertUserDirectory({ steamId64: target.steamId, personaName: target.data.displayName || ("Игрок " + target.steamId.slice(-4)), displayName: target.data.displayName || ("Игрок " + target.steamId.slice(-4)), avatarUrl: target.data.avatarUrl || null, role: target.data.role || "user", banned: false, updatedAt: new Date().toISOString() });
     onBanChanged(target.uid);
     await auth.updateUser(target.uid, { disabled: false }).catch(() => {});
     let game = "skipped";
@@ -857,6 +875,8 @@ export function registerAdminRoutes({
     if (role === "admin" && context.role !== "owner") return res.status(403).json({ error: "owner_only" });
     if (context.role !== "owner" && target.data.role === "admin") return res.status(403).json({ error: "owner_only" });
     await db.collection("users").doc(target.uid).set({ role, roleUpdatedAt: FieldValue.serverTimestamp(), roleUpdatedBy: context.uid }, { merge: true });
+    const targetAuth = await auth.getUser(target.uid).catch(() => null);
+    await auth.setCustomUserClaims(target.uid, { ...(targetAuth?.customClaims || {}), role });
     upsertUserDirectory({ steamId64: target.steamId, personaName: target.data.displayName || ("Игрок " + target.steamId.slice(-4)), displayName: target.data.displayName || ("Игрок " + target.steamId.slice(-4)), avatarUrl: target.data.avatarUrl || null, role, updatedAt: new Date().toISOString() });
     if (context.siteId) await auditSite(context, context.siteId, "role", target.uid, { role }); else await audit(context, "role", target.uid, { role });
     return res.json({ ok: true, role });
