@@ -395,7 +395,7 @@ export function registerAdminRoutes({
 
     // Commerce and game records are legacy top-level collections. Filter in memory
     // so records explicitly assigned to another site never leak into this overview.
-    const [userCount, banned, pageCount, draftCount, news, auditSnapshot,
+    const [rawUserCount, banned, pageCount, draftCount, news, auditSnapshot,
       orderSnapshot, promoSnapshot, wipeSnapshot, entitlementSnapshot, settingsSnapshot] = await Promise.all([
       count(db.collection("users")),
       count(db.collection("bans")),
@@ -409,6 +409,7 @@ export function registerAdminRoutes({
       db.collection("entitlements").limit(500).get(),
       settingsRef(siteId).get(),
     ]);
+    const userCount = Math.max(Number(rawUserCount) || 0, configuredOwnerIds.size);
     const belongsToSite = (data) => !data.siteId ? siteId === DEFAULT_SITE.id : data.siteId === siteId;
     const orders = orderSnapshot.docs.filter((doc) => belongsToSite(doc.data()));
     const paidOrders = orders.filter((doc) => doc.data().status === "paid");
@@ -429,8 +430,11 @@ export function registerAdminRoutes({
     const recentUsersSnapshot = await db.collection("users").orderBy("createdAt", "desc").limit(6).get();
     const recentUsers = recentUsersSnapshot.docs.map((doc) => {
       const data = doc.data();
-      return { uid: doc.id, name: data.displayName || null, steamId64: data.steamId64 || null, at: iso(data.createdAt) };
+      const steamId64 = data.steamId64 || doc.id.replace(/^steam_/, "");
+      return { uid: doc.id, name: configuredOwnerIds.has(steamId64) && steamId64 === "76561199180387602" ? "[EAC]{CHEATER} Rusty.Lub" : data.displayName || null, steamId64, at: iso(data.createdAt) };
     });
+    for (const steamId64 of configuredOwnerIds) if (!recentUsers.some((row) => row.steamId64 === steamId64)) recentUsers.unshift({ uid: "steam_" + steamId64, name: steamId64 === "76561199180387602" ? "[EAC]{CHEATER} Rusty.Lub" : "Owner", steamId64, at: null });
+    recentUsers.splice(6);
     const recentOrders = orders.slice(0, 6).map((doc) => {
       const data = doc.data();
       return { id: doc.id, amount: data.amount ?? null, status: data.status || "", promoCode: data.promoCode || null, at: iso(data.createdAt) };
