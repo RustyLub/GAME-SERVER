@@ -211,3 +211,36 @@ test("reads, versions, updates and deletes CMS pages and settings in Supabase", 
   await adapter.saveCmsPrivateData("rusty-lub-online", "settings", { maintenanceMode: true });
   assert.equal(new URL(calls.at(-1).url).pathname, "/rest/v1/cms_private_data");
 });
+
+test("creates, lists and updates F7 reports in Supabase", async () => {
+  const calls = [];
+  const reportRow = {
+    id: "12345678-1234-4234-8234-123456789012", status: "new",
+    steam_id64: "76561198000000000", created_at: "2026-12-17T00:00:00Z",
+    handled_by: null,
+    payload: {
+      reporterName: "Reporter", reporterSteamId: "76561198000000001",
+      targetName: "Target", targetSteamId: "76561198000000000",
+      subject: "Cheating", message: "Report details", reportType: "F7 / report",
+    },
+  };
+  const adapter = makeAdapter(async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    if (options.method === "POST") return new Response(null, { status: 201 });
+    if (options.method === "PATCH") return new Response(null, { status: 204 });
+    return json([reportRow]);
+  });
+  const created = await adapter.createF7Report({
+    reporterName: "Reporter", reporterSteamId: "76561198000000001",
+    targetName: "Target", targetSteamId: "76561198000000000",
+    subject: "Cheating", message: "Report details", reportType: "F7 / report",
+  });
+  assert.ok(created.id);
+  const reports = await adapter.listF7Reports();
+  assert.equal(reports[0].targetSteamId, "76561198000000000");
+  assert.equal(reports[0].message, "Report details");
+  const updated = await adapter.updateF7Report(reportRow.id, "resolved", "steam_76561199180387602");
+  assert.equal(updated.status, "resolved");
+  assert.equal(calls.some((call) => call.options.method === "POST" && new URL(call.url).pathname.endsWith("/rust_f7_reports")), true);
+  assert.equal(calls.some((call) => call.options.method === "PATCH"), true);
+});
