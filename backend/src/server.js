@@ -424,7 +424,7 @@ async function createOrUpdateSteamUser(steamId64) {
   const personaName = profile?.displayName || storedName || ("Игрок " + steamId64.slice(-4));
   const storedAvatar = typeof existingData.avatarUrl === "string" && existingData.avatarUrl.startsWith("https://") ? existingData.avatarUrl : null;
   const avatarUrl = profile?.avatarUrl || storedAvatar ||
-    "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/avatars/00/0000000000000000000000000000000000000000_full.jpg";
+    "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/avatars/fe/fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb_full.jpg";
   const storedRole = existingAuthUser?.customClaims?.role || existingData.role;
   const role = CMS_OWNER_IDS.has(steamId64) ? "owner" :
     (["admin", "moderator"].includes(storedRole) ? storedRole : "user");
@@ -932,7 +932,7 @@ app.get("/auth/steam/profile", async (req, res) => {
     const steamId64 = uid.slice("steam_".length);
     const authProfile = await auth.getUser(uid).catch(() => null);
     const tokenPersonaName = authProfile?.displayName || (typeof tokenClaims.name === "string" && tokenClaims.name.trim() ? tokenClaims.name.trim() : "Игрок " + uid.slice(-4));
-    const tokenAvatar = authProfile?.photoURL || (typeof tokenClaims.picture === "string" && tokenClaims.picture.startsWith("https://") ? tokenClaims.picture : "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/avatars/00/0000000000000000000000000000000000000000_full.jpg");
+    const tokenAvatar = authProfile?.photoURL || (typeof tokenClaims.picture === "string" && tokenClaims.picture.startsWith("https://") ? tokenClaims.picture : "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/avatars/fe/fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb_full.jpg");
     sessionFallbackProfile = {
       ok: true, steamId: steamId64, steamId64,
       personaName: tokenPersonaName, displayName: tokenPersonaName,
