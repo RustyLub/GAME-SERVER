@@ -2,11 +2,12 @@ type Props = {
   consent: boolean | null;
   onConsentChange: (enabled: boolean) => void;
   settingsOpen: boolean;
+  onSettingsOpen: () => void;
   onSettingsClose: () => void;
   language: "ru" | "en";
 };
 
-export function CookieConsent({ consent, onConsentChange, settingsOpen, onSettingsClose, language }: Props) {
+export function CookieConsent({ consent, onConsentChange, settingsOpen, onSettingsOpen, onSettingsClose, language }: Props) {
   const en = language === "en";
   if (consent === null && !settingsOpen) {
     return <aside className="cookie-consent" aria-label={en ? "Cookie preferences" : "Настройки cookies"}>
@@ -21,7 +22,7 @@ export function CookieConsent({ consent, onConsentChange, settingsOpen, onSettin
       <div className="cookie-consent-actions">
         <button type="button" className="cookie-button cookie-button-primary" onClick={() => onConsentChange(true)}>{en ? "Accept" : "Принять"}</button>
         <button type="button" className="cookie-button" onClick={() => onConsentChange(false)}>{en ? "Reject" : "Отклонить"}</button>
-        <button type="button" className="cookie-button cookie-button-quiet" onClick={onSettingsClose}>{en ? "Settings" : "Настроить"}</button>
+        <button type="button" className="cookie-button cookie-button-quiet" onClick={onSettingsOpen}>{en ? "Settings" : "Настроить"}</button>
       </div>
     </aside>;
   }
