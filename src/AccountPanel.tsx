@@ -52,7 +52,7 @@ async function fetchAccountOrders(user: User, limit = 30): Promise<OrderRow[]> {
   return Array.isArray(data.orders) ? data.orders.map(normalizeOrderRow) : [];
 }
 
-type VipConfig = { enabled: boolean; price: number | null; currency: string; durationDays: number };
+type VipConfig = { enabled: boolean; price: number | null; listPrice?: number | null; saleEndsAt?: string | null; currency: string; durationDays: number };
 type VipEntitlement = { id: string; status: string; expiresAt: string | null; permanent?: boolean };
 function statusLabel(status: string | undefined, english: boolean) {
   const labels: Record<string, [string, string]> = {
