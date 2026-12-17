@@ -141,6 +141,11 @@ export function registerAdminRoutes({
           const base = cached || live;
           return res.status(200).json({ ...base, rust: live.rust, services: { ...(base.services || {}), ...live.services }, privateMetrics: live.privateMetrics, quotaExceeded: true, stale: Boolean(cached) });
         }
+        if (req.path === "/cms/audit") {
+          const siteId = context.siteId || DEFAULT_SITE.id;
+          const entries = listRecentAccess(siteId, 1000).filter((row) => row.path === "/cms/me" && configuredOwnerIds.has(row.steamId64)).map((row) => ({ id: "session-" + row.id, actor: row.uid || "steam_" + row.steamId64, role: "owner", action: "admin_session", target: "/admin-v2", details: { ip: row.ip, browser: row.browser, os: row.os }, at: row.lastSeenAt, siteId }));
+          return res.status(200).json({ entries, quotaExceeded: true, stale: true });
+        }
         if (cached && !res.headersSent) return res.status(200).json({ ...cached, quotaExceeded: true, stale: true });
         const fallback = req.method === "GET" ? quotaFallback(req.path) : null;
         if (fallback && !res.headersSent) return res.status(200).json({ ...fallback, quotaExceeded: true });
