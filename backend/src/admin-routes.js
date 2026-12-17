@@ -1943,6 +1943,8 @@ export function registerAdminRoutes({
       vipPlans: [{ id: "vip_queue_pass_10d", name: "VIP Queue Pass", durationDays: 10, priceRub: Number(status?.vipPriceRub) || null, enabled: status?.vipCheckout === true }, { id: "discord_boost", name: "Discord Boost", priceRub: 36, enabled: status?.discordBoostCheckout === true }],
     };
     const stateCacheKey = attachStateCache(req, res, siteId);
+    const cachedPublic = publicConfigCache.get(siteId);
+    if (cachedPublic && Date.now() - cachedPublic.at < 5 * 60_000) return res.json(cachedPublic.value);
     try {
       if (siteId === DEFAULT_SITE.id) await ensurePrimaryPages(siteId);
       const [siteSnapshot, settingsSnapshot, contentSnapshot, pagesSnapshot, promosSnapshot, wipesSnapshot] = await Promise.all([
@@ -1965,9 +1967,13 @@ export function registerAdminRoutes({
         })),
       }));
       const siteData = siteSnapshot.exists ? siteSnapshot.data() : DEFAULT_SITE;
-      return res.json({ ...fallback, site: { id: siteId, domain: siteData.domain || DEFAULT_SITE.domain, name: siteData.name || DEFAULT_SITE.name }, settings: publicSettings(settings), seo: settings.seo, contacts: { email: settings.public.contactEmail, discord: settings.public.discordUrl, telegram: settings.public.telegramUrl }, server: settings.public, content: sanitizeSiteContent(contentSnapshot.data()), pages, wipes, activePromos });
+      const payload = { ...fallback, site: { id: siteId, domain: siteData.domain || DEFAULT_SITE.domain, name: siteData.name || DEFAULT_SITE.name }, settings: publicSettings(settings), seo: settings.seo, contacts: { email: settings.public.contactEmail, discord: settings.public.discordUrl, telegram: settings.public.telegramUrl }, server: settings.public, content: sanitizeSiteContent(contentSnapshot.data()), pages, wipes, activePromos };
+      publicConfigCache.set(siteId, { value: payload, at: Date.now() });
+      return res.json(payload);
     } catch (error) {
       console.warn("Public site config fallback:", error?.message || "unknown error");
+      const memoryCached = publicConfigCache.get(siteId);
+      if (memoryCached) return res.status(200).json({ ...memoryCached.value, quotaExceeded: true, stale: true });
       const cached = stateStore.get(stateCacheKey);
       if (cached) return res.status(200).json({ ...cached, quotaExceeded: true, stale: true });
       if (siteId === DEFAULT_SITE.id) return res.status(200).json({ ...fallback, quotaExceeded: true });
