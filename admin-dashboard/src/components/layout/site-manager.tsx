@@ -36,7 +36,6 @@ export function SiteManager({ role }: { role: 'owner' | 'admin' | 'moderator' })
       setSites([DEFAULT_SITE, ...(result.sites || []).filter(site => site.id !== DEFAULT_SITE.id)])
     } catch {
       setError('Не удалось загрузить список сайтов')
-    } finally {
     }
   }
 
