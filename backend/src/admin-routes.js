@@ -40,7 +40,7 @@ export function registerAdminRoutes({
   // Empty-but-valid bodies served for GET routes when the Firestore quota is spent.
   const quotaFallback = (path) => {
     const exact = {
-      "/cms/sites": { sites: [] }, "/cms/users": { users: [], next: null }, "/cms/orders": { orders: [] },
+      "/cms/sites": { sites: [DEFAULT_SITE] }, "/cms/users": { users: [], next: null }, "/cms/orders": { orders: [] },
       "/cms/pages": { pages: [] }, "/cms/rust/punishments": { entries: [] }, "/cms/rust/f7-reports": { reports: [], newCount: 0 },
       "/cms/wipes": { wipes: [], currentWipeId: null }, "/cms/promos": { promos: [] }, "/cms/audit": { entries: [] },
       "/cms/content": { content: sanitizeSiteContent({}), updatedAt: null },
@@ -199,7 +199,9 @@ export function registerAdminRoutes({
   app.get("/cms/sites", guard("moderator", async (_req, res) => {
     await ensureDefaultSite();
     const snapshot = await db.collection("cmsSites").orderBy("createdAt", "asc").get();
-    return res.json({ sites: snapshot.docs.map(siteRow) });
+    const sites = snapshot.docs.map(siteRow);
+    const primary = sites.find((site) => site.id === DEFAULT_SITE.id) || { ...DEFAULT_SITE, createdAt: null };
+    return res.json({ sites: [primary, ...sites.filter((site) => site.id !== DEFAULT_SITE.id)] });
   }));
 
   app.post("/cms/sites", guard("admin", async (req, res, context) => {
