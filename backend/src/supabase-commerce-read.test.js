@@ -153,3 +153,29 @@ test("reads and upserts site content in Supabase", async () => {
   assert.equal(new URL(write.url).pathname, "/rest/v1/site_content");
   assert.equal(JSON.parse(write.options.body).id, "main");
 });
+
+test("reads and upserts the CMS site registry in Supabase", async () => {
+  const calls = [];
+  const row = {
+    id: "rusty-lub-online", domain: "rusty-lub.online", status: "active",
+    created_at: "2026-12-17T00:00:00Z", updated_at: "2026-12-17T00:00:00Z",
+    payload: { name: "Rusty.Lub" },
+  };
+  const adapter = makeAdapter(async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    if (options.method === "POST") return json([{ ...row, payload: JSON.parse(options.body).payload }]);
+    return json([row]);
+  });
+  const site = await adapter.getCmsSite("rusty-lub-online");
+  assert.equal(site.name, "Rusty.Lub");
+  assert.equal(site.domain, "rusty-lub.online");
+  const byDomain = await adapter.findCmsSiteByDomain("www.rusty-lub.online");
+  assert.equal(byDomain.id, "rusty-lub-online");
+  const sites = await adapter.listCmsSites();
+  assert.equal(sites.length, 1);
+  await adapter.saveCmsSite("rusty-lub-online", {
+    domain: "rusty-lub.online", name: "Rusty.Lub", status: "active",
+  });
+  assert.equal(new URL(calls.at(-1).url).pathname, "/rest/v1/cms_sites");
+  assert.equal(JSON.parse(calls.at(-1).options.body).id, "rusty-lub-online");
+});
