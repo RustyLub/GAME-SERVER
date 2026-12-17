@@ -23,9 +23,9 @@ let refreshTimer: number | null = null;
 export function loadPublicSiteConfig(force = false): Promise<PublicSiteConfig | null> {
   if (!request || force) {
     request = fetch(apiBase + "/public/site-config", { cache: "no-store" })
-      .then((response) => response.ok ? response.json() as Promise<PublicSiteConfig> : null)
-      .then((value) => { resolved = value; listeners.forEach((listener) => listener(value)); return value; })
-      .catch(() => { request = null; return null; });
+      .then((response) => response.ok ? response.json() as Promise<PublicSiteConfig> : resolved)
+      .then((value) => { if (value) { resolved = value; listeners.forEach((listener) => listener(value)); } return value; })
+      .catch(() => { request = null; return resolved; });
   }
   return request;
 }
