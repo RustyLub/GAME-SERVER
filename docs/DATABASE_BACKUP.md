@@ -1,0 +1,44 @@
+# Rusty.Lub database backup and recovery
+
+This repository is public. Database exports, Auth records and Storage objects are encrypted with age before they are uploaded as GitHub Release assets. No plaintext database archive is committed.
+
+## Included data
+
+- Full PostgreSQL public schema: application registrations/profiles, Rust statistics, F7 reports, orders, clan data, audit records and other public tables.
+- Supabase Auth users and linked identities (including password hashes). These are highly sensitive and exist only inside the encrypted archive.
+- Storage bucket metadata and all object bytes.
+- Supabase migration files and a backup manifest.
+
+Active sessions, refresh tokens and one-time token tables are excluded; users may need to sign in again after recovery. OAuth provider secrets, SMTP, redirect configuration, project API keys and other dashboard-level settings must be reconfigured separately.
+
+## Required GitHub Actions secrets and variable
+
+Create these under repository Settings → Secrets and variables → Actions:
+
+| Name | Value |
+|---|---|
+| SUPABASE_DB_URL | Direct PostgreSQL connection URI for the source project |
+| SUPABASE_URL | Source project URL |
+| SUPABASE_SECRET_KEY | Source Supabase secret/service-role key |
+| AGE_IDENTITY | Private age identity; keep a second offline copy |
+| AGE_RECIPIENT (variable) | Public age recipient corresponding to the private identity |
+
+Generate the key pair on a trusted computer with age-keygen. Keep the private identity offline and never commit it. The public recipient may be stored as an Actions variable.
+
+## Schedule and pre-change backup
+
+Daily backup runs at 03:17 UTC. Before a planned database/schema change, open Actions → Encrypted database backup → Run workflow, enter a reason, and wait for success before applying the migration or changing production data. The latest 30 encrypted releases are retained.
+
+The current database migrations are run manually, so this workflow cannot automatically intercept every Supabase SQL/MCP change. The operator must trigger the pre-change backup first.
+
+## Recovery
+
+Create a new/empty Supabase project first. Set RESTORE_DB_URL, RESTORE_SUPABASE_URL and RESTORE_SUPABASE_SECRET_KEY to the replacement project. Then run Restore encrypted database backup with the exact release tag and the confirmation phrase shown in the workflow. Auth users/identities are restored first, followed by public schema/data and Storage objects.
+
+Do not point the restore workflow at the only production database unless you deliberately accept replacement of objects in the public dump. Test on a replacement project first. Verify login, profile mapping, F7 reports, public stats, clan logos, orders and admin access before changing application environment variables.
+
+## Current inventory
+
+The project inventory at setup time showed 50 public tables, 3 Auth users, 3 Auth identities, one public clan-logos bucket and zero Storage objects. These counts are an initial inventory, not proof of a successful backup.
+
+Supabase database dumps do not contain Storage object bytes, which is why the workflow exports them separately. Restore does not clone Edge Functions, project-level secrets, OAuth provider configuration, SMTP, custom domains or external integrations. Keep an offline copy of the age identity: without it, encrypted archives cannot be recovered. Perform a restore drill periodically.
