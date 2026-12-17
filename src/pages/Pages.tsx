@@ -239,15 +239,22 @@ export function StorePage() {
   <PageTitle title={"Магазин"} subtitle="Услуги Rusty.Lub и сообщества." />
   <div className="store-layout">
    <div className="server-card store-product-card store-vip-product">
-    <div className="store-product-heading"><div><span className="store-product-eyebrow">RUSTY.LUB · SERVER ACCESS</span><h2>VIP Queue Pass</h2></div><span className="store-product-period">{vipDurationDays} дней</span></div>
+    <div className="store-product-heading">
+     <div className="store-product-title-group">
+      <span className="store-product-icon store-vip-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M3 8l4.2 3.2L12 4l4.8 7.2L21 8l-2 11H5L3 8z" /><path d="M5 21h14" /></svg></span>
+      <div><span className="store-product-eyebrow">RUSTY.LUB · SERVER ACCESS</span><h2>VIP Queue Pass</h2></div>
+     </div>
+     <span className="store-product-period">{vipDurationDays} дней</span>
+    </div>
     <div className="store-price-row"><span className="store-price-current">{vipSaleActive ? VIP_SALE_PRICE_RUB : VIP_PRICE_RUB}<small>₽</small></span>{vipSaleActive && <span className="store-price-old"><s>{VIP_PRICE_RUB}<small>₽</small></s><em>СКИДКА ДО 31 ЯНВАРЯ</em></span>}</div>
     <p className="store-product-description">Приоритетный вход в очередь Rusty.Lub, когда сервер заполнен. Пропуск действует {vipDurationDays} дней и помогает быстрее попасть на сервер в часы высокой нагрузки.</p>
     <ul>
      <li>{vipDurationDays} дней доступа без автопродления.</li>
+     <li>Жёлтый ник в игровом чате — тебя легко отличить от других игроков.</li>
      <li>Не даёт игровых преимуществ.</li>
      <li>Свободное место на сервере не гарантируется.</li>
     </ul>
-    <p><a className="text-link" href="/terms">Условия покупки и возврата</a></p>
+    <p className="store-terms-link"><a className="text-link" href="/terms">Условия покупки и возврата</a></p>
     <Suspense fallback={<div className="page-panel" role="status">Загрузка…</div>}><AccountPanel storeMode /></Suspense>
    </div>
    <DiscordBoostCheckout />
