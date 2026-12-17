@@ -885,6 +885,17 @@ export function registerAdminRoutes({
     if (!STEAM_UID.test(uid)) { res.status(400).json({ error: "invalid_user" }); return null; }
     const steamId = uid.slice("steam_".length);
     if (configuredOwnerIds.has(normalizeSteamId64(steamId))) { res.status(400).json({ error: "cannot_touch_owner" }); return null; }
+    if (req.supabaseIdentity && supabaseAuth?.getAdminUserDetails) {
+      const detail = await supabaseAuth.getAdminUserDetails(steamId);
+      if (!detail) { res.status(404).json({ error: "not_found" }); return null; }
+      const data = {
+        steamId64: steamId, displayName: detail.user.displayName,
+        avatarUrl: detail.user.avatarUrl, role: detail.user.role,
+      };
+      if (context.role === "moderator" && data.role !== "user") { res.status(403).json({ error: "moderator_user_only" }); return null; }
+      if (data.role === "admin" && context.role !== "owner") { res.status(403).json({ error: "owner_only" }); return null; }
+      return { uid, steam: steamId, data };
+    }
     const snapshot = await db.collection("users").doc(uid).get().catch((error) => {
       console.warn("Target user Firestore lookup unavailable:", error?.message || "unknown error");
       return null;
@@ -912,6 +923,18 @@ export function registerAdminRoutes({
     if (reason.length < 3) return res.status(400).json({ error: "reason_required" });
     const days = Number(req.body?.days || 0);
     if (!Number.isInteger(days) || days < 0 || days > 3650) return res.status(400).json({ error: "invalid_days" });
+    if (req.supabaseIdentity && supabaseAuth?.setAdminBan) {
+      await supabaseAuth.setAdminBan(target.steam, reason, days, context.uid);
+      onBanChanged(target.uid);
+      let game = "skipped";
+      if (req.body?.gameBan === true) {
+        try {
+          await sendRconCommand('banid ' + target.steam + ' "' + escapeRconArgument(cleanReason(target.data.displayName || "player")) + '" "' + escapeRconArgument(reason) + '"');
+          game = "done";
+        } catch { game = "failed"; }
+      }
+      return res.json({ ok: true, game });
+    }
     await db.collection("bans").doc(target.uid).set({
       uid: target.uid, steamId64: target.steamId, reason, bannedBy: context.uid, bannedAt: FieldValue.serverTimestamp(),
       expiresAt: days ? Timestamp.fromMillis(Date.now() + days * 86400_000) : null,
@@ -938,6 +961,15 @@ export function registerAdminRoutes({
   app.post("/cms/users/:uid/unban", guard("moderator", async (req, res, context) => {
     const target = await loadTarget(req, res, context);
     if (!target) return;
+    if (req.supabaseIdentity && supabaseAuth?.revokeAdminBan) {
+      await supabaseAuth.revokeAdminBan(target.steam, context.uid);
+      onBanChanged(target.uid);
+      let game = "skipped";
+      if (req.body?.gameBan === true) {
+        try { await sendRconCommand("unban " + target.steam); game = "done"; } catch { game = "failed"; }
+      }
+      return res.json({ ok: true, game });
+    }
     await db.collection("bans").doc(target.uid).delete().catch((error) => {
       if (isQuotaError(error)) console.warn("Unban Firestore delete deferred; Firebase Auth and RAM registry remain authoritative:", error?.message || "quota");
       else throw error;
