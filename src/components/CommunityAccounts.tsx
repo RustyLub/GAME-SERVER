@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { auth } from "../lib/firebase";
+import { sanitizeInputValue } from "../lib/inputValidation";
 
 const API = (import.meta.env.VITE_API_BASE_URL?.trim() || "https://rustylub-auth.onrender.com").replace(/\/$/, "");
 
@@ -165,7 +166,7 @@ export default function CommunityAccounts({ language = "ru" }: { language?: "ru"
       <article className="community-account-card community-account-card-twitch">
         <div className="community-account-mark twitch-mark"><img src="https://cdn.simpleicons.org/twitch/FFFFFF" alt="" aria-hidden="true" /></div>
         <div className="community-account-info"><h3>Twitch</h3><p>{t("Добавь ссылку на свой канал, чтобы другие игроки могли найти твои трансляции.", "Add your channel link so other players can find your streams.")}</p>
-          <div className="community-twitch-edit"><input type="url" value={twitchUrl} onChange={(event) => setTwitchUrl(event.target.value)} placeholder="https://www.twitch.tv/your_channel" disabled={!user || loadingLinks || busy} aria-label="Twitch URL" />{savedUrl && <a href={savedUrl} target="_blank" rel="noreferrer">{t("Открыть канал", "Open channel")}</a>}</div>
+          <div className="community-twitch-edit"><input type="url" value={twitchUrl} onChange={(event) => setTwitchUrl(sanitizeInputValue(event.target.value, "url"))} placeholder="https://www.twitch.tv/your_channel" disabled={!user || loadingLinks || busy} aria-label="Twitch URL" />{savedUrl && <a href={savedUrl} target="_blank" rel="noreferrer">{t("Открыть канал", "Open channel")}</a>}</div>
         </div>
         <button type="button" className="community-account-action" onClick={saveTwitch} disabled={checking || busy || loadingLinks || !user || !dirty}>{busy ? t("Сохранение…", "Saving…") : t("Сохранить", "Save")}</button>
       </article>
