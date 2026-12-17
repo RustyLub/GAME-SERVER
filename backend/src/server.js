@@ -790,7 +790,7 @@ app.get("/public/profiles/:publicId", async (req, res) => {
       avatarUrl: publicFields.avatarUrl,
       profileVisibility: publicFields.profileVisibility,
       discordUsername: publicFields.discordUsername,
-      createdAt: publicFields.createdAt,
+      ...(publicFields.profileVisibility === "public" ? { createdAt: publicFields.createdAt } : {}),
       vip: publicFields.profileVisibility === "public" ? publicFields.vip : { active: false, permanent: false, expiresAt: null },
       clan: publicFields.profileVisibility === "public" ? clan : null,
     });
