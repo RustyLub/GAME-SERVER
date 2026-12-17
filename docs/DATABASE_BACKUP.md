@@ -43,7 +43,7 @@ Also create these separate restore-target secrets after provisioning an empty re
 
 ## Schedule and pre-change backup
 
-Daily backup runs at 03:17 UTC. Before a planned database/schema change, open Actions → Encrypted database backup → Run workflow, enter a reason, and wait for success before applying the migration or changing production data. The latest 30 encrypted releases are retained.
+Daily backup runs at 03:17 UTC. Before a planned database/schema change, open Actions → Encrypted database backup → Run workflow, enter a reason, and wait for success before applying the migration or changing production data. The latest 30 encrypted releases are retained. PostgreSQL dumps are transactionally consistent within that database; Firebase/Firestore and Storage are exported in separate steps, so this is not a single cross-service point-in-time snapshot. Avoid bulk writes during a backup window.
 
 The current database migrations are run manually, so this workflow cannot automatically intercept every Supabase SQL/MCP change. The operator must trigger the pre-change backup first.
 
