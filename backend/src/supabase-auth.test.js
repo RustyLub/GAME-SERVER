@@ -117,3 +117,24 @@ test("routes only tokens issued by this Supabase project's Auth endpoint to Supa
   assert.equal(isSupabaseAccessToken(otherProjectToken, "https://project.supabase.co"), false);
   assert.equal(isSupabaseAccessToken("not-a-jwt", "https://project.supabase.co"), false);
 });
+
+
+test("reads and updates social profile fields without replacing unrelated profile data", async () => {
+  const calls = [];
+  const adapter = makeAdapter(async (url, options) => {
+    calls.push({ url: String(url), options });
+    if (!options.method) return jsonResponse([{ profile: { locale: "ru", twitchUrl: "" } }]);
+    if (options.method === "PATCH") return new Response(null, { status: 204 });
+    throw new Error("Unexpected request");
+  });
+  const profile = await adapter.getAppUserProfile(userId);
+  assert.equal(profile.locale, "ru");
+  const updated = await adapter.updateAppUserProfile(userId, { twitchUrl: "https://www.twitch.tv/rustylub" });
+  assert.equal(updated.locale, "ru");
+  assert.equal(updated.twitchUrl, "https://www.twitch.tv/rustylub");
+  assert.equal(calls.length, 3);
+  assert.equal(calls[2].options.method, "PATCH");
+  const body = JSON.parse(calls[2].options.body);
+  assert.equal(body.profile.locale, "ru");
+  assert.equal(body.profile.twitchUrl, "https://www.twitch.tv/rustylub");
+});
