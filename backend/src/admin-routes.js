@@ -674,7 +674,8 @@ export function registerAdminRoutes({
         displayName: data.displayName || null,
         avatarUrl: data.avatarUrl || null,
         profileUrl: "https://steamcommunity.com/profiles/" + (data.steamId64 || doc.id.slice("steam_".length)),
-        role: configuredOwnerIds.has(normalizeSteamId64(data.steamId64)) ? "owner" : ["admin", "moderator"].includes(data.role) ? data.role : "user",
+        role: configuredOwnerIds.has(normalizeSteamId64(data.steamId64 || doc.id.slice("steam_".length))) ? "owner" : ["admin", "moderator"].includes(data.role) ? data.role : "user",
+        roleStored: typeof data.role === "string" && data.role.length > 0,
         discord: data.discordUsername || null,
         multiAccount: data.possibleMultiAccount === true ? Number(data.registrationIpAccountCount) || 2 : 0,
         createdAt: iso(data.createdAt),
@@ -744,7 +745,8 @@ export function registerAdminRoutes({
           merged.set(row.steamId64, { ...previous, ...row,
             displayName: previous.displayName || row.displayName,
             avatarUrl: previous.avatarUrl || row.avatarUrl,
-            role: configuredOwnerIds.has(row.steamId64) ? "owner" : row.role,
+            role: configuredOwnerIds.has(row.steamId64) ? "owner" : (row.roleStored ? row.role : (previous.role || row.role)),
+            banned: row.banned === true || previous.banned === true,
           });
         }
       } catch (error) {

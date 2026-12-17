@@ -421,8 +421,9 @@ async function createOrUpdateSteamUser(steamId64) {
     ("Игрок " + steamId64.slice(-4));
   const avatarUrl = profile?.avatarUrl || existingData.avatarUrl ||
     "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/avatars/00/0000000000000000000000000000000000000000_full.jpg";
+  const storedRole = existingData.role || existingAuthUser?.customClaims?.role;
   const role = CMS_OWNER_IDS.has(steamId64) ? "owner" :
-    (["admin", "moderator"].includes(existingData.role) ? existingData.role : "user");
+    (["admin", "moderator"].includes(storedRole) ? storedRole : "user");
   const isNewUser = !existingAuthUser;
   const authProfile = { displayName: personaName, photoURL: avatarUrl };
   if (existingAuthUser) await auth.updateUser(uid, authProfile);
@@ -432,6 +433,10 @@ async function createOrUpdateSteamUser(steamId64) {
       if (error?.code !== "auth/uid-already-exists") throw error;
       await auth.updateUser(uid, authProfile);
     }
+  }
+  if (role !== "owner" && existingAuthUser?.customClaims?.role !== role) {
+    await auth.setCustomUserClaims(uid, { ...(existingAuthUser?.customClaims || {}), role })
+      .catch((error) => console.warn("Steam user role claim sync deferred:", error?.message || "unknown error"));
   }
 
   const now = new Date().toISOString();
@@ -1967,8 +1972,14 @@ app.post("/me/player-stats/public-consent", async (req, res) => {
   const enabled = req.body.enabled;
   const allowedCategories = ["displayName", "steamProfileLink", "kills", "deaths", "kd", "playtimeSeconds", "resourcesGathered", "pvpKills"];
   const requestedCategories = req.body.dataCategories;
-  if (requestedCategories !== undefined && (!Array.isArray(requestedCategories) || requestedCategories.length > allowedCategories.length || requestedCategories.some((item) => !allowedCategories.includes(item)))) return res.status(400).json({ error: "invalid_consent_categories" });
-  if (enabled && (!Array.isArray(requestedCategories) || requestedCategories.length < 1)) return res.status(400).json({ error: "invalid_consent_categories" });
+  if (requestedCategories !== undefined && (!Array.isArray(requestedCategories) || requestedCategories.length > allowedCategories.length || requestedCategories.some((item) => !allowedCategories.includes(item)))) {
+    recordUserEvent({ steamId64, personaName: steamProfileMemory.get(uid)?.profile?.displayName || "Steam Player", status: "error", action: "privacy_update", message: "Настройки публикации не сохранены.", details: "invalid_consent_categories" });
+    return res.status(400).json({ error: "invalid_consent_categories" });
+  }
+  if (enabled && (!Array.isArray(requestedCategories) || requestedCategories.length < 1)) {
+    recordUserEvent({ steamId64, personaName: steamProfileMemory.get(uid)?.profile?.displayName || "Steam Player", status: "error", action: "privacy_update", message: "Настройки публикации не сохранены.", details: "invalid_consent_categories" });
+    return res.status(400).json({ error: "invalid_consent_categories" });
+  }
   const previousData = publicStatsConsentMemory.get(steamId64) || {};
   const dataCategories = enabled
     ? [...new Set(requestedCategories)]
