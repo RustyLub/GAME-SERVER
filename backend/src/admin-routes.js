@@ -55,18 +55,18 @@ export function registerAdminRoutes({
     }
     const userRef = db.collection("users").doc("steam_" + steamId);
     const authUser = typeof auth.getUser === "function" ? await auth.getUser(uid).catch(() => null) : null;
-    if (authUser?.customClaims?.role === "admin") return { uid, steamId, role: "admin" };
-    if (authUser?.customClaims?.role === "moderator") return { uid, steamId, role: "moderator" };
+    if (authUser?.customClaims?.role === "admin") return { uid, steamId, role: "admin", isSupabase: false };
+    if (authUser?.customClaims?.role === "moderator") return { uid, steamId, role: "moderator", isSupabase: false };
     if (authUser?.customClaims?.role === "user") throw new Error("forbidden");
     const snapshot = await userRef.get().catch((error) => {
       console.warn("Admin role Firestore lookup unavailable:", error?.message || "unknown error");
       return null;
     });
-    if (snapshot?.data()?.role === "admin") return { uid, steamId, role: "admin" };
-    if (snapshot?.data()?.role === "moderator") return { uid, steamId, role: "moderator" };
+    if (snapshot?.data()?.role === "admin") return { uid, steamId, role: "admin", isSupabase: false };
+    if (snapshot?.data()?.role === "moderator") return { uid, steamId, role: "moderator", isSupabase: false };
     if (!snapshot) {
       const directoryRole = getUserDirectoryUsers().find((row) => row.steamId64 === steamId)?.role;
-      if (directoryRole === "admin" || directoryRole === "moderator") return { uid, steamId, role: directoryRole };
+      if (directoryRole === "admin" || directoryRole === "moderator") return { uid, steamId, role: directoryRole, isSupabase: false };
     }
     throw new Error("forbidden");
   }
@@ -142,10 +142,15 @@ export function registerAdminRoutes({
     const requestedSiteId = String(req.headers["x-site-id"] || "").trim();
     if (requestedSiteId && !req.path.startsWith("/cms/sites") && req.path !== "/cms/me") {
       try {
-        if (context.isSupabase && !supabaseCommerceRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
-        if (requestedSiteId === "rusty-lub-online") await ensureDefaultSite(context.isSupabase);
+        const isOverview = req.path === "/cms/overview";
+        if (context.isSupabase && !supabaseCommerceRead && !(isOverview && supabaseAdminOverviewRead)) {
+          return res.status(503).json({ error: "supabase_commerce_unavailable" });
+        }
+        if (requestedSiteId === "rusty-lub-online" && !isOverview) await ensureDefaultSite(context.isSupabase);
         const site = context.isSupabase
-          ? await supabaseCommerceRead.getCmsSite(requestedSiteId)
+          ? (supabaseCommerceRead
+            ? await supabaseCommerceRead.getCmsSite(requestedSiteId)
+            : await supabaseAdminOverviewRead.getCmsSite(requestedSiteId))
           : await db.collection("cmsSites").doc(requestedSiteId).get().then((snapshot) => snapshot.exists ? snapshot.data() : null);
         if (!site || site.status !== "active") return res.status(404).json({ error: "site_not_available" });
         context.siteId = requestedSiteId;
