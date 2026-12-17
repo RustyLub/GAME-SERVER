@@ -872,8 +872,9 @@ export function registerAdminRoutes({
       const existing = await ref.get();
       if (existing.exists) {
         const current = existing.data() || {};
-        if (current.createdBy === "system" && current.updatedBy === "system" && (!Array.isArray(current.sections) || current.sections.length === 0) && item.sections?.length) {
-          await ref.set({ slug: item.slug, status: item.status, sections: item.sections, updatedAt: FieldValue.serverTimestamp(), updatedBy: "system" }, { merge: true });
+        const onlySystemActivitySection = Array.isArray(current.sections) && current.sections.length > 0 && current.sections.every((section) => section?.id === "activity-points");
+        if (current.createdBy === "system" && current.updatedBy === "system" && (!Array.isArray(current.sections) || current.sections.length === 0 || onlySystemActivitySection) && item.sections?.length) {
+          await ref.set({ slug: item.slug, status: item.status, sections: [...item.sections, ...(onlySystemActivitySection ? current.sections : [])], updatedAt: FieldValue.serverTimestamp(), updatedBy: "system" }, { merge: true });
         }
         if (item.id === "rules") {
           const currentSections = Array.isArray(current.sections) && current.sections.length ? current.sections : (item.sections || []);
@@ -1764,7 +1765,7 @@ export function registerAdminRoutes({
         .filter((wipe, index) => { const data = wipesSnapshot.docs[index].data(); return !data.siteId || data.siteId === siteId; });
       const pages = pagesSnapshot.docs.map(pageRow).filter((page) => page.status === "published").map((page) => ({
         ...page,
-        sections: page.sections.filter((section) => section.visible).map((section) => ({
+        sections: (page.sections || []).filter((section) => section.visible).map((section) => ({
           ...section, content: { ...section.content, image: safePublicUrl(section.content.image, true), buttonUrl: safePublicUrl(section.content.buttonUrl), items: (section.content.items || []).map((item) => ({ ...item, image: safePublicUrl(item.image, true) })), ...(section.type === "html" ? { html: sanitizePublicHtml(section.content.html || "") } : {}) },
         })),
       }));
