@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { onAuthStateChanged, type User } from "firebase/auth";
-import { auth } from "../lib/firebase";
+import { auth, onAuthStateChanged, type User } from "../lib/auth";
 import { ApiError, authedFetch } from "../lib/api";
 import AdminUsersPanel from "../components/AdminUsersPanel";
 import AdminOrdersPanel from "../components/AdminOrdersPanel";
