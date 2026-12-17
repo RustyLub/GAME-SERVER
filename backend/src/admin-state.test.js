@@ -24,6 +24,8 @@ test("public CMS snapshots survive process recreation in the JSON fallback", () 
     assert.equal(settings.settings.public.serverAddress, "202.36.95.233:26536");
     assert.deepEqual(settings.apiKeys, []);
     assert.equal(JSON.stringify(readFileSync(filePath, "utf8")).includes("secret.example"), false);
+    second.invalidate("rusty-lub-online:/cms/pages");
+    assert.equal(second.get("rusty-lub-online:/cms/pages"), null);
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
