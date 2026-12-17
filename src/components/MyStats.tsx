@@ -44,7 +44,7 @@ export default function MyStats({ user, publicId, apiBase, language, view = "wip
  const en = language === "en", t = (ru: string, english: string) => en ? english : ru;
  const [data,setData] = useState<MyStatsData|null>(null), [failed,setFailed] = useState(false);
  const [category,setCategory] = useState<Category>("pvp"), [server,setServer] = useState("rustylub-eu-medium"), [scope,setScope] = useState<"current"|"alltime">("current");
- useEffect(() => { if (!apiBase || (!user && !publicId)) return; let active=true; setData(null); setFailed(false);
+ useEffect(() => { if (!apiBase || !user) return; let active=true; setData(null); setFailed(false);
   const request = user!.getIdToken().then(token => fetch(
    publicId ? apiBase+"/public/profiles/"+encodeURIComponent(publicId)+"/player-stats" : apiBase+"/me/player-stats",
    {headers:{Authorization:"Bearer "+token},cache:"no-store"}
