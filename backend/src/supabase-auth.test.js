@@ -177,3 +177,31 @@ test("records the last 20 distinct IPs and skips repeated access within 30 minut
   assert.equal(saved.ip_history[1].ip, "203.0.113.8");
   assert.equal(saved.ip_history[1].count, 2);
 });
+
+
+test("lists Supabase users with access and active-ban enrichment for admin views", async () => {
+  const calls = [];
+  const adapter = makeAdapter(async (url, options) => {
+    calls.push({ url: String(url), options });
+    const parsed = new URL(String(url));
+    if (parsed.pathname.endsWith("/app_users")) return jsonResponse([{
+      id: userId, steam_id64: steamId64, public_id: "ABC123", display_name: "Rusty Player",
+      avatar_url: "https://cdn.example/avatar.png", role: "admin",
+      created_at: "2026-12-01T00:00:00.000Z", updated_at: "2026-12-02T00:00:00.000Z", disabled_at: null,
+    }]);
+    if (parsed.pathname.endsWith("/user_access")) return jsonResponse([{
+      user_id: userId, last_ip: "203.0.113.7", last_ip_at: "2026-12-03T00:00:00.000Z",
+    }]);
+    if (parsed.pathname.endsWith("/bans")) return jsonResponse([{
+      user_id: userId, status: "active", reason: "Abuse", expires_at: null, created_at: "2026-12-04T00:00:00.000Z",
+    }]);
+    throw new Error("Unexpected request: " + parsed.pathname);
+  }, { now: () => new Date("2026-12-17T00:00:00.000Z") });
+  const [row] = await adapter.listAdminUsers();
+  assert.equal(row.uid, "steam_" + steamId64);
+  assert.equal(row.role, "admin");
+  assert.equal(row.lastIp, "203.0.113.7");
+  assert.equal(row.banned, true);
+  assert.equal(row.ban.reason, "Abuse");
+  assert.equal(calls.length, 3);
+});
