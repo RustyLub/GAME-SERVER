@@ -141,6 +141,126 @@ export function createSupabaseCommerceReadAdapter({ projectUrl, secretKey, fetch
     return rows?.[0] ? { ...row.payload, id, domain: row.domain, status: row.status, createdAt: iso(rows[0].created_at) || row.created_at, updatedAt: iso(rows[0].updated_at) || nowIso } : row.payload;
   }
 
+  async function listCmsPages(siteId, { limit = 500 } = {}) {
+    const rows = await request("cms_site_pages?" + new URLSearchParams({
+      select: "site_id,page_id,slug,status,created_at,updated_at,payload",
+      site_id: "eq." + String(siteId),
+      order: "created_at.asc",
+      limit: String(Math.max(1, Math.min(1000, Number(limit) || 500))),
+    }).toString());
+    return (rows || []).map((row) => {
+      const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
+      return { ...payload, id: row.page_id, slug: row.slug, status: row.status, createdAt: iso(row.created_at), updatedAt: iso(row.updated_at) };
+    }).sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+  }
+
+  async function getCmsPage(siteId, pageId) {
+    const rows = await request("cms_site_pages?" + new URLSearchParams({
+      select: "site_id,page_id,slug,status,created_at,updated_at,payload",
+      site_id: "eq." + String(siteId),
+      page_id: "eq." + String(pageId),
+      limit: "1",
+    }).toString());
+    const row = rows?.[0];
+    if (!row) return null;
+    const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
+    return { ...payload, id: row.page_id, slug: row.slug, status: row.status, createdAt: iso(row.created_at), updatedAt: iso(row.updated_at) };
+  }
+
+  async function saveCmsPage(siteId, pageId, data, { createOnly = false } = {}) {
+    const nowIso = new Date().toISOString();
+    const row = {
+      site_id: String(siteId),
+      page_id: String(pageId),
+      slug: String(data.slug || ""),
+      status: data.status || "draft",
+      created_at: iso(data.createdAt) || nowIso,
+      updated_at: nowIso,
+      payload: { ...data, id: String(pageId), updatedAt: nowIso },
+    };
+    const query = createOnly ? "" : "?on_conflict=site_id,page_id";
+    const prefer = createOnly ? "return=representation" : "resolution=merge-duplicates,return=representation";
+    const rows = await request("cms_site_pages" + query, {
+      method: "POST",
+      headers: { Prefer: prefer },
+      body: JSON.stringify(row),
+    });
+    return rows?.[0] ? { ...row.payload, id: String(pageId), slug: row.slug, status: row.status, createdAt: iso(rows[0].created_at) || row.created_at, updatedAt: iso(rows[0].updated_at) || nowIso } : row.payload;
+  }
+
+  async function deleteCmsPage(siteId, pageId) {
+    await deleteCmsPageVersions(siteId, pageId);
+    await request("cms_site_pages?" + new URLSearchParams({ site_id: "eq." + String(siteId), page_id: "eq." + String(pageId) }).toString(), {
+      method: "DELETE", headers: { Prefer: "return=minimal" },
+    });
+  }
+
+  async function listCmsPageVersions(siteId, pageId, { limit = 50 } = {}) {
+    const rows = await request("cms_page_versions?" + new URLSearchParams({
+      select: "site_id,page_id,version_id,created_at,payload",
+      site_id: "eq." + String(siteId),
+      page_id: "eq." + String(pageId),
+      order: "created_at.desc",
+      limit: String(Math.max(1, Math.min(100, Number(limit) || 50))),
+    }).toString());
+    return (rows || []).map((row) => {
+      const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
+      return { id: row.version_id, ...payload, createdAt: iso(row.created_at) };
+    });
+  }
+
+  async function createCmsPageVersion(siteId, pageId, data) {
+    const versionId = randomUUID();
+    const createdAt = new Date().toISOString();
+    const payload = { ...data, createdAt };
+    await request("cms_page_versions", {
+      method: "POST",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ site_id: String(siteId), page_id: String(pageId), version_id: versionId, created_at: createdAt, payload }),
+    });
+    return versionId;
+  }
+
+  async function getCmsPageVersion(siteId, pageId, versionId) {
+    const rows = await request("cms_page_versions?" + new URLSearchParams({
+      select: "version_id,created_at,payload",
+      site_id: "eq." + String(siteId),
+      page_id: "eq." + String(pageId),
+      version_id: "eq." + String(versionId),
+      limit: "1",
+    }).toString());
+    const row = rows?.[0];
+    return row ? { id: row.version_id, ...(row.payload || {}), createdAt: iso(row.created_at) } : null;
+  }
+
+  async function deleteCmsPageVersions(siteId, pageId) {
+    await request("cms_page_versions?" + new URLSearchParams({
+      site_id: "eq." + String(siteId),
+      page_id: "eq." + String(pageId),
+    }).toString(), { method: "DELETE", headers: { Prefer: "return=minimal" } });
+  }
+
+  async function getCmsPrivateData(siteId, documentId) {
+    const rows = await request("cms_private_data?" + new URLSearchParams({
+      select: "site_id,document_id,updated_at,payload",
+      site_id: "eq." + String(siteId),
+      document_id: "eq." + String(documentId),
+      limit: "1",
+    }).toString());
+    const row = rows?.[0];
+    return row ? { ...(row.payload || {}), updatedAt: iso(row.updated_at) } : null;
+  }
+
+  async function saveCmsPrivateData(siteId, documentId, payload) {
+    const updatedAt = new Date().toISOString();
+    await request("cms_private_data?on_conflict=site_id,document_id", {
+      method: "POST",
+      headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+      body: JSON.stringify({ site_id: String(siteId), document_id: String(documentId), updated_at: updatedAt, payload }),
+    });
+    return { ...payload, updatedAt };
+  }
+
   async function getSiteContent() {
     const rows = await request("site_content?" + new URLSearchParams({
       select: "id,updated_at,payload",
@@ -342,7 +462,7 @@ export function createSupabaseCommerceReadAdapter({ projectUrl, secretKey, fetch
     }).filter((row) => !siteId || (row.siteId || "rusty-lub-online") === siteId);
   }
 
-  return { listUserOrders, getVipEntitlement, getCmsSite, listCmsSites, findCmsSiteByDomain, saveCmsSite, getSiteContent, saveSiteContent, getPromoCode, listPromoCodes, savePromoCode, deletePromoCode, recordAdminAudit, listAdminAudit, recordPunishment, listPunishments };
+  return { listUserOrders, getVipEntitlement, getCmsSite, listCmsSites, findCmsSiteByDomain, saveCmsSite, listCmsPages, getCmsPage, saveCmsPage, deleteCmsPage, listCmsPageVersions, createCmsPageVersion, getCmsPageVersion, deleteCmsPageVersions, getCmsPrivateData, saveCmsPrivateData, getSiteContent, saveSiteContent, getPromoCode, listPromoCodes, savePromoCode, deletePromoCode, recordAdminAudit, listAdminAudit, recordPunishment, listPunishments };
 }
 
 export const supabaseCommerceReadInternals = { iso, validSteamId64 };
