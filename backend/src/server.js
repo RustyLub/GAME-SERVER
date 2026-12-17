@@ -415,8 +415,8 @@ async function getSteamProfile(steamId64) {
   if (viaApi?.displayName && viaApi?.avatarUrl) return viaApi;
   const viaXml = await getSteamCommunityProfile(steamId64);
   return {
-    displayName: viaApi?.displayName || viaXml?.displayName || null,
-    avatarUrl: viaApi?.avatarUrl || viaXml?.avatarUrl || null,
+    displayName: viaApi?.displayName || viaXml?.displayName || ("Игрок " + steamId64.slice(-4)),
+    avatarUrl: viaApi?.avatarUrl || viaXml?.avatarUrl || "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/avatars/fe/fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb_full.jpg",
   };
 }
 
