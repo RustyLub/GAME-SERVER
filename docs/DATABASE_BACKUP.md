@@ -12,7 +12,18 @@ This repository is public. Database exports, Auth records and Storage objects ar
 
 Active sessions, refresh tokens and one-time token tables are excluded; users may need to sign in again after recovery. OAuth provider secrets, SMTP, redirect configuration, project API keys and other dashboard-level settings must be reconfigured separately.
 
-## Required GitHub Actions secrets and variable
+## Non-secret configuration
+
+The backup workflow reads public project settings from `config/database-backup.json`:
+
+- Supabase project ID and URL
+- Firebase project ID and Firestore database ID
+- Public age recipient (currently empty until encryption is configured)
+- Encrypted release retention count
+
+This file must contain only non-secret settings. Do not put database passwords, Supabase secret/service-role keys, Firebase service-account JSON, Firebase password-hash parameters or the private age identity in it. The daily schedule is paused; the workflow can be run manually after credentials and encryption are configured.
+
+## Required GitHub Actions secrets
 
 Create these under repository Settings → Secrets and variables → Actions:
 
@@ -26,7 +37,7 @@ Create these under repository Settings → Secrets and variables → Actions:
 | FIREBASE_HASH_CONFIG (only if Firebase users have password hashes) | JSON with algorithm, key, saltSeparator, rounds and memoryCost from Firebase Authentication password-hash settings (sensitive; only needed if exported users contain password hashes) |
 | AGE_RECIPIENT (variable) | Public age recipient corresponding to the private identity |
 
-Generate the key pair on a trusted computer with `age-keygen -o rustylub-backup.agekey`, then print its public recipient with `age-keygen -y rustylub-backup.agekey`. Keep the private identity offline and never commit it. Store its contents in AGE_IDENTITY; store the public recipient in the AGE_RECIPIENT Actions variable.
+Generate the key pair on a trusted computer with `age-keygen -o rustylub-backup.agekey`, then print its public recipient with `age-keygen -y rustylub-backup.agekey`. Keep the private identity offline and never commit it. Store its contents in AGE_IDENTITY; put only the public recipient in the `ageRecipient` field of `config/database-backup.json`.
 
 The current backend uses Firebase project `rustylub` and named Firestore database `ai-studio-rustylub-2e66bd8d-85dd-4eba-bb83-f354ddc97d59`. The backup workflow is configured to export that database recursively.
 
@@ -43,7 +54,7 @@ Also create these separate restore-target secrets after provisioning an empty re
 
 ## Schedule and pre-change backup
 
-Daily backup runs at 03:17 UTC. Before a planned database/schema change, open Actions → Encrypted database backup → Run workflow, enter a reason, and wait for success before applying the migration or changing production data. The latest 30 encrypted releases are retained. PostgreSQL dumps are transactionally consistent within that database; Firebase/Firestore and Storage are exported in separate steps, so this is not a single cross-service point-in-time snapshot. Avoid bulk writes during a backup window.
+The daily schedule is currently paused. Once all required secrets are configured and a successful test backup has been completed, the daily schedule can be re-enabled. Before a planned database/schema change, open Actions → Encrypted database backup → Run workflow, enter a reason, and wait for success before applying the migration or changing production data. The retention count is read from `config/database-backup.json`. PostgreSQL dumps are transactionally consistent within that database; Firebase/Firestore and Storage are exported in separate steps, so this is not a single cross-service point-in-time snapshot. Avoid bulk writes during a backup window.
 
 The current database migrations are run manually, so this workflow cannot automatically intercept every Supabase SQL/MCP change. The operator must trigger the pre-change backup first.
 
