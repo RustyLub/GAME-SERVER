@@ -82,7 +82,8 @@ export function promoPrice(listPrice, promo) {
 export function promoProblem(promo, now = Date.now()) {
   if (!promo) return "promo_not_found";
   if (promo.active === false) return "promo_inactive";
-  if (promo.expiresAt && promo.expiresAt.toMillis?.() <= now) return "promo_expired";
+  const expiresAt = promo.expiresAt?.toMillis?.() ?? (promo.expiresAt ? Date.parse(promo.expiresAt) : null);
+  if (Number.isFinite(expiresAt) && expiresAt <= now) return "promo_expired";
   if (Number(promo.usedCount || 0) >= Number(promo.maxUses || 0)) return "promo_used_up";
   return null;
 }
