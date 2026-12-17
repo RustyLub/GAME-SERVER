@@ -1095,7 +1095,7 @@ app.get("/auth/steam/profile", async (req, res) => {
       if (!synced || synced.expiresAt <= Date.now()) {
         const fresh = await getSteamProfile(steamId64);
         const profile = {
-          displayName: fresh?.displayName && !/^Игрок \\d{4}$/.test(fresh.displayName) && fresh.displayName !== "Steam Player"
+          displayName: fresh?.displayName && !/^Игрок \d{4}$/.test(fresh.displayName) && fresh.displayName !== "Steam Player"
             ? fresh.displayName : null,
           avatarUrl: fresh?.avatarUrl && fresh.avatarUrl !== fallbackAvatar ? fresh.avatarUrl : null,
         };
@@ -1106,7 +1106,7 @@ app.get("/auth/steam/profile", async (req, res) => {
             console.error("Supabase Steam profile sync failed:", error?.message || "unknown error");
           }
         }
-        synced = { ...profile, expiresAt: Date.now() + ((profile.displayName || profile.avatarUrl) ? 6 : 5) * 60 * 1000 };
+        synced = { ...profile, expiresAt: Date.now() + ((profile.displayName || profile.avatarUrl) ? 6 * 60 * 60 * 1000 : 5 * 60 * 1000) };
         supabaseSteamProfileSyncMemory.set(steamId64, synced);
         if (supabaseSteamProfileSyncMemory.size > 5000) supabaseSteamProfileSyncMemory.clear();
       }
