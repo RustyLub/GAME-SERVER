@@ -2752,9 +2752,9 @@ export function registerAdminRoutes({
     if (!name) return res.status(400).json({ error: "key_name_required" });
     const token = "rl_" + crypto.randomBytes(32).toString("base64url");
     const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
-    if (context.isSupabase && !supabaseCommerceRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
+    if (context.isSupabase && !cmsRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
     if (context.isSupabase) {
-      const key = await supabaseCommerceRead.createCmsApiKey({ siteId, name, prefix: token.slice(0, 10), tokenHash, createdBy: context.uid });
+      const key = await cmsRead.createCmsApiKey({ siteId, name, prefix: token.slice(0, 10), tokenHash, createdBy: context.uid });
       await auditSite(context, siteId, "api_key_create", key.id, { name });
       return res.status(201).json({ id: key.id, token });
     }
@@ -2767,9 +2767,9 @@ export function registerAdminRoutes({
     const siteId = context.siteId;
     if (!siteId) return res.status(400).json({ error: "site_context_required" });
     const keyId = cleanText(req.params.keyId, 128);
-    if (context.isSupabase && !supabaseCommerceRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
+    if (context.isSupabase && !cmsRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
     if (context.isSupabase) {
-      const revoked = await supabaseCommerceRead.revokeCmsApiKey(siteId, keyId, context.uid);
+      const revoked = await cmsRead.revokeCmsApiKey(siteId, keyId, context.uid);
       if (!revoked) return res.status(404).json({ error: "key_not_found" });
       await auditSite(context, siteId, "api_key_revoke", keyId);
       return res.json({ ok: true });
