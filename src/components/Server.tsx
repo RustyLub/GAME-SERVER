@@ -185,7 +185,7 @@ export function ServerOverview({ server, lang }: { server: Server; lang: Lang })
   const en = lang === "en";
   const config = usePublicSiteConfig();
   const activeServer = configuredServer(server, config);
-  const mapUrl = config?.server?.rustMapsUrl || RUSTMAPS_URL;
+  const mapUrl = config?.server?.rustMapsUrl || mapUrl;
   return <article className="server-card server-overview">
     <div className="server-overview-heading">
       <div>
@@ -198,10 +198,10 @@ export function ServerOverview({ server, lang }: { server: Server; lang: Lang })
     </div>
     <div className="server-overview-toolbar">
       <figure className="server-overview-map">
-        <a href={RUSTMAPS_URL} target="_blank" rel="noreferrer">
+        <a href={mapUrl} target="_blank" rel="noreferrer">
           <img src={RUSTMAPS_EMBED_IMAGE} width="1200" height="1200" loading="lazy" alt={en ? "Rusty.Lub current server map on RustMaps" : "Мини-карта Rusty.Lub на RustMaps"} />
         </a>
-        <figcaption><a href={RUSTMAPS_URL} target="_blank" rel="noreferrer">{en ? "RustMaps" : "Rust Maps"}</a></figcaption>
+        <figcaption><a href={mapUrl} target="_blank" rel="noreferrer">{en ? "RustMaps" : "Rust Maps"}</a></figcaption>
       </figure>
       <BattleMetricsLinks lang={lang} />
     </div>
