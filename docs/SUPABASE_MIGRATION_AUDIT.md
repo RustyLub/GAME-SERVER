@@ -169,6 +169,27 @@ This is only the first schema layer, not a Firebase replacement or cutover. It d
 
 The Supabase security check still reports the pre-existing `public.rls_auto_enable()` SECURITY DEFINER function as executable by `anon` and `authenticated`. This function was not created or modified by this migration and was deliberately left untouched.
 
+
+## Second additive schema layer (2026-12-17)
+
+The operational collection migration is applied and committed as
+`supabase/migrations/20261217035410_operational_collections.sql`.
+
+It adds backend-only structures for Discord links and boost delivery, promo codes, payment requests/events, manual VIP grant/revocation history, Steam OpenID nonces and auth states/exchanges, registration and rate-limit buckets, public-stat consents/events, Rust stats events/meta, site content, CMS sites/pages/versions/private data/access logs, per-user private security, blocked IPs, CMS state cache, admin audit/messages, punishments, F7 reports, versions, and API-key metadata.
+
+The second layer preserves original Firebase document identifiers as text where they are legacy identifiers, and uses JSONB payloads as a lossless staging envelope while the exact production export mapping is completed. It does not import data or switch application reads/writes. CMS pages and versions have relational composite keys; CMS access logs have an expiry index to support replacing Firestore TTL cleanup.
+
+Security verification:
+- All 31 new tables report RLS enabled.
+- `anon` and `authenticated` have no table privileges; `service_role` has server-only access.
+- The existing `ensure_rls` DDL event trigger remains enabled.
+- The existing `public.rls_auto_enable()` SECURITY DEFINER function now has direct EXECUTE revoked from PUBLIC, `anon`, and `authenticated`; the event trigger continues to invoke it for DDL.
+- Supabase security issues query now returns no findings.
+
+The migration history records both `initial_migration_foundation` and `operational_collections`. Repository migration filenames were aligned to those remote version identifiers so the SQL artifacts match the applied migration history.
+
+The schema is still empty (zero migrated application rows). It is a migration target, not a production cutover.
+
 ## Current change boundary
 
 Only the additive Supabase schema migration and this audit document have been changed. Runtime code, dependency manifests, lockfiles, Firebase configuration, Render settings, credentials, and production Firebase data remain untouched. Do not remove Firebase or switch production traffic until the remaining schema, Steam Auth bridge, data migration, API migration, and regression checks are complete.
