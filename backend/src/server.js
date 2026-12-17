@@ -25,6 +25,7 @@ import { persistCreatedVipOrder } from "./payment-order.js";
 import { createCarbonVipBridge, isValidCarbonAck } from "./carbon-vip.js";
 import { parseFrontendOrigins, resolveFrontendOrigin, resolveDiscordFrontendOrigin } from "./frontend-origin.js";
 import { createDiscordBoostOrder, getDiscordBoostOrder, getDiscordBoostStock, extractHoldBoostOrder, validateDiscordBoostAmount, normalizeDiscordInvite } from "./holdboost.js";
+import { createUserActivityLog } from "./user-activity-log.js";
 
 function requiredEnv(name) {
   const value = process.env[name]?.trim();
@@ -62,6 +63,8 @@ const OWNER_STEAM_ID64 = "76561199180387602";
 const isOwnerUid = (uid) => uid === "steam_" + OWNER_STEAM_ID64;
 // The owner above plus any extra owners from OWNER_STEAM_IDS (comma separated SteamID64).
 const CMS_OWNER_IDS = new Set([OWNER_STEAM_ID64, ...parseOwnerIds(process.env.OWNER_STEAM_IDS)]);
+const userActivityLog = createUserActivityLog();
+const recordUserEvent = (event) => userActivityLog.record(event);
 
 const DISCORD_CLIENT_ID = process.env.DISCORD_CLIENT_ID?.trim() || "";
 const DISCORD_CLIENT_SECRET = process.env.DISCORD_CLIENT_SECRET?.trim() || "";
@@ -545,6 +548,17 @@ async function authenticatedSteamUid(req, allowFormToken = false) {
   }
 }
 
+app.get("/me/activity-log", async (req, res) => {
+  if (!requestFrontendOrigin(req)) return res.sendStatus(403);
+  try {
+    const uid = await authenticatedSteamUid(req);
+    res.setHeader("Cache-Control", "private, no-store");
+    return res.status(200).json({ events: userActivityLog.getLogs(uid.slice("steam_".length)) });
+  } catch {
+    return res.status(401).json({ error: "unauthorized" });
+  }
+});
+
 app.get("/me/social-links", async (req, res) => {
   if (!requestFrontendOrigin(req)) return res.sendStatus(403);
   try {
@@ -828,6 +842,8 @@ app.get("/auth/steam", async (req, res) => {
 
 app.get("/auth/steam/callback", async (req, res) => {
   let frontendOrigin = FRONTEND_ORIGIN;
+  let activitySteamId64 = "";
+  let activityPersonaName = "Steam Player";
   try {
     const state = parseCookies(req.headers.cookie)[STATE_COOKIE];
     if (!state || typeof req.query.state !== "string" || req.query.state !== state) {
@@ -853,7 +869,9 @@ app.get("/auth/steam/callback", async (req, res) => {
 
     const params = new URL(req.originalUrl, BACKEND_PUBLIC_URL).searchParams;
     const steamId64 = await verifySteamAssertion(params, state);
+    activitySteamId64 = steamId64;
     if (await hasActiveBan("steam_" + steamId64)) {
+      recordUserEvent({ steamId64, personaName: activityPersonaName, status: "error", action: "steam_login", message: "Вход через Steam отклонён: аккаунт заблокирован.", details: "banned" });
       clearStateCookie(res);
       return res.redirect(303, frontendOrigin + "/account?steamError=banned");
     }
@@ -865,6 +883,7 @@ app.get("/auth/steam/callback", async (req, res) => {
       registration = { uid: "steam_" + steamId64, isNewUser: false, displayName: null, avatarUrl: null };
     }
     const { uid, isNewUser, displayName, avatarUrl } = registration;
+    activityPersonaName = displayName || "Steam Player";
     if (isNewUser) {
       let accountCount = null;
       try {
@@ -882,6 +901,7 @@ app.get("/auth/steam/callback", async (req, res) => {
     void db.collection("bans").doc(uid).delete().catch(() => {});
     await withTimeout(auth.updateUser(uid, { disabled: false }), 3000, "Firebase user enable").catch(() => {});
     const customToken = await auth.createCustomToken(uid, { provider: "steam", steamId64, ...(isOwnerUid(uid) ? { role: "owner" } : {}) });
+    recordUserEvent({ steamId64, personaName: activityPersonaName, status: "success", action: "steam_login", message: "Вход через Steam выполнен." });
     const code = crypto.randomBytes(32).toString("base64url");
 
     rememberInMemory(steamExchangeCodes, sha256(code), { customToken }, 2 * 60 * 1000);
@@ -894,6 +914,7 @@ app.get("/auth/steam/callback", async (req, res) => {
     clearStateCookie(res);
     return res.redirect(303, frontendOrigin + "/account?steamCode=" + encodeURIComponent(code));
   } catch (error) {
+    if (activitySteamId64) recordUserEvent({ steamId64: activitySteamId64, personaName: activityPersonaName, status: "error", action: "steam_login", message: "Не удалось завершить вход через Steam.", details: error?.message || "steam_login_failed" });
     console.error("Steam sign-in failed:", error?.message || "unknown error");
     return frontendError(res, frontendOrigin);
   }
@@ -1192,6 +1213,7 @@ app.get("/admin/users/:steamId64/vip-status", async (req, res) => {
 });
 
 app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
+  let vipPersonaName = "Steam Player";
   let adminUid;
   try { adminUid = await authenticatedSteamUid(req); } catch { return res.status(401).json({ error: "unauthorized" }); }
   if (!isOwnerUid(adminUid)) return res.sendStatus(403);
@@ -1213,6 +1235,7 @@ app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
     if (!profileSnapshot.exists) return res.status(404).json({ error: "user_not_found" });
     const profile = profileSnapshot.data() || {};
     const displayName = String(profile.customDisplayName || profile.displayName || "Rusty.Lub Player").slice(0, 64);
+    vipPersonaName = displayName;
     const entitlements = await db.collection("entitlements").where("userId", "==", uid).limit(20).get();
     const existing = [...entitlements.docs].sort((a, b) =>
       (b.data()?.permanent === true ? Number.MAX_SAFE_INTEGER : (b.data()?.expiresAt?.toMillis?.() || 0)) -
@@ -1276,8 +1299,10 @@ app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
     } catch (discordError) {
       console.error("[VIP-DISCORD] Could not publish VIP queued event:", discordError?.message || "unknown error");
     }
+    recordUserEvent({ steamId64, personaName: vipPersonaName, status: "success", action: "vip_grant", message: grantedPermanent ? "Выдан постоянный VIP." : "Выдача VIP поставлена в очередь.", details: { duration, expiresAt, reason } });
     return res.status(202).json({ ok: true, steamId64, status: "grant_pending", duration, permanent: grantedPermanent, expiresAt });
   } catch (error) {
+    recordUserEvent({ steamId64, personaName: vipPersonaName, status: "error", action: "vip_grant", message: "Не удалось выдать VIP.", details: error?.message || "admin_vip_grant_failed" });
     if (error?.message === "vip_suspended") return res.status(409).json({ error: "vip_suspended" });
     if (error?.message === "vip_grant_pending") return res.status(409).json({ error: "vip_grant_pending" });
     if (error?.message === "vip_already_permanent") return res.status(409).json({ error: "vip_already_permanent" });
@@ -1402,6 +1427,7 @@ app.post("/auth/steam/exchange", async (req, res) => {
 
 
 app.post("/auth/discord/start", async (req, res) => {
+  let activitySteamId64 = "";
   const frontendOrigin = resolveDiscordFrontendOrigin(req, FRONTEND_ORIGINS, FRONTEND_ORIGIN);
   if (!frontendOrigin) {
     console.warn("[DISCORD-LINK] Untrusted browser origin rejected", {
@@ -1416,14 +1442,17 @@ app.post("/auth/discord/start", async (req, res) => {
   }
   try {
     const uid = await authenticatedSteamUid(req, true);
+    activitySteamId64 = uid.slice("steam_".length);
     const state = crypto.randomBytes(32).toString("base64url");
     discordAuthStatesMemory.set(state, { uid, frontendOrigin, expiresAt: Date.now() + 5 * 60 * 1000 });
     if (discordAuthStatesMemory.size > 2000) {
       for (const [key, value] of discordAuthStatesMemory) if (value.expiresAt <= Date.now()) discordAuthStatesMemory.delete(key);
     }
     setDiscordStateCookie(res, state);
+    recordUserEvent({ steamId64: activitySteamId64, status: "success", action: "discord_link", message: "Начата привязка Discord." });
     return res.redirect(303, buildDiscordAuthorizeUrl(state));
   } catch (error) {
+    if (activitySteamId64) recordUserEvent({ steamId64: activitySteamId64, status: "error", action: "discord_link", message: "Не удалось начать привязку Discord.", details: error?.message || "link_start_failed" });
     const reason = error?.message === "unauthorized" ? "unauthorized" : "link_start_failed";
     return res.redirect(303, frontendOrigin + "/account?discordError=" + reason);
   }
@@ -1431,7 +1460,9 @@ app.post("/auth/discord/start", async (req, res) => {
 
 app.get("/auth/discord/callback", async (req, res) => {
   let frontendOrigin = FRONTEND_ORIGIN;
+  let activitySteamId64 = "";
   const fail = (reason = "link_failed") => {
+    if (activitySteamId64) recordUserEvent({ steamId64: activitySteamId64, status: "error", action: "discord_link", message: "Не удалось привязать Discord.", details: reason });
     clearDiscordStateCookie(res);
     return res.redirect(303, frontendOrigin + "/account?discordError=" + encodeURIComponent(reason));
   };
@@ -1448,6 +1479,7 @@ app.get("/auth/discord/callback", async (req, res) => {
     }
     frontendOrigin = stateData.frontendOrigin;
     const uid = stateData.uid;
+    activitySteamId64 = uid.slice("steam_".length);
 
     const tokenResponse = await fetch("https://discord.com/api/oauth2/token", {
       method: "POST",
@@ -1522,6 +1554,7 @@ app.get("/auth/discord/callback", async (req, res) => {
       }
       console.warn("Discord link saved in memory; Firestore update deferred:", error?.message || "unknown error");
     }
+    recordUserEvent({ steamId64: activitySteamId64, personaName: steamProfileMemory.get(uid)?.profile?.displayName || "Steam Player", status: "success", action: "discord_link", message: "Discord успешно привязан.", details: { discordUsername: username, guildJoinStatus: guildJoin.status } });
     clearDiscordStateCookie(res);
     return res.redirect(303, frontendOrigin + "/account?discordLinked=1&discordGuildJoin=" + guildJoin.status);
   } catch (error) {
@@ -1532,8 +1565,10 @@ app.get("/auth/discord/callback", async (req, res) => {
 
 app.post("/auth/discord/unlink", async (req, res) => {
   if (!requestFrontendOrigin(req)) return res.sendStatus(403);
+  let activitySteamId64 = "";
   try {
     const uid = await authenticatedSteamUid(req);
+    activitySteamId64 = uid.slice("steam_".length);
     const profileRef = db.collection("users").doc(uid);
     await db.runTransaction(async (transaction) => {
       const profile = await transaction.get(profileRef);
@@ -1554,8 +1589,10 @@ app.post("/auth/discord/unlink", async (req, res) => {
         });
       }
     });
+    recordUserEvent({ steamId64: activitySteamId64, status: "success", action: "discord_link", message: "Discord отвязан от аккаунта." });
     return res.status(200).json({ ok: true });
-  } catch {
+  } catch (error) {
+    if (activitySteamId64) recordUserEvent({ steamId64: activitySteamId64, status: "error", action: "discord_link", message: "Не удалось отвязать Discord.", details: error?.message || "discord_unlink_failed" });
     return res.status(401).json({ error: "unauthorized" });
   }
 });
@@ -1885,6 +1922,7 @@ app.post("/me/player-stats/public-consent", async (req, res) => {
     publicId: previousData.publicId || crypto.randomUUID(), updatedAt: new Date().toISOString() };
   publicStatsConsentMemory.set(steamId64, consent);
   appendLocalBackup(PUBLIC_STATS_BACKUP, consent);
+  recordUserEvent({ steamId64, personaName: steamProfileMemory.get(uid)?.profile?.displayName || "Steam Player", status: "success", action: "privacy_update", message: enabled ? "Публичная статистика включена." : "Публичная статистика отключена.", details: { enabled, dataCategories } });
   publicStatsCache.clear();
   res.setHeader("Cache-Control", "private, no-store");
   res.status(200).json({ ok: true, enabled, dataCategories });
@@ -2258,14 +2296,23 @@ const promoCheckAllowed = createFirestoreRateLimiter({
 app.get("/promo/check", async (req, res) => {
   if (!requestFrontendOrigin(req)) return res.sendStatus(403);
   if (!await promoCheckAllowed(clientIp(req) || "unknown")) return res.status(429).json({ error: "too_many_requests" });
+  let activitySteamId64 = "";
+  if (/^Bearer\s+/i.test(req.headers.authorization || "")) {
+    try { activitySteamId64 = (await authenticatedSteamUid(req)).slice("steam_".length); } catch {}
+  }
   const code = normalizePromoCode(String(req.query.code || ""));
   if (!code) return res.status(400).json({ error: "promo_not_found" });
   try {
     const snapshot = await db.collection("promoCodes").doc(code).get();
     const problem = promoProblem(snapshot.exists ? snapshot.data() : null);
-    if (problem) return res.status(200).json({ valid: false, error: problem });
+    if (problem) {
+      if (activitySteamId64) recordUserEvent({ steamId64: activitySteamId64, status: "error", action: "promo_apply", message: "Промокод не применён.", details: problem });
+      return res.status(200).json({ valid: false, error: problem });
+    }
+    if (activitySteamId64) recordUserEvent({ steamId64: activitySteamId64, status: "success", action: "promo_apply", message: "Промокод проверен и принят.", details: { code } });
     return res.status(200).json({ valid: true, code, price: promoPrice(VIP_PRICE_RUB, snapshot.data()), listPrice: VIP_PRICE_RUB });
-  } catch {
+  } catch (error) {
+    if (activitySteamId64) recordUserEvent({ steamId64: activitySteamId64, status: "error", action: "promo_apply", message: "Не удалось проверить промокод.", details: error?.message || "promo_unavailable" });
     return res.status(503).json({ error: "promo_unavailable" });
   }
 });
@@ -2824,6 +2871,9 @@ registerAdminRoutes({
   ownerIds: CMS_OWNER_IDS, setBlockedIpCache: privateAccess.setBlockedIpCache, listRecentAccess: privateAccess.listRecent, onBanChanged: forgetBanCache, sendRconCommand, sendWebRconCommand, webRconEventStream, f7ServerToken: RUST_F7_SERVER_TOKEN,
   muteCommandTemplate: RCON_MUTE_COMMAND_TEMPLATE, unmuteCommandTemplate: RCON_UNMUTE_COMMAND_TEMPLATE,
   ensurePublicId: (uid) => ensurePublicId(db, FieldValue, uid),
+  recordUserEvent,
+  getUserActivityPlayers: () => userActivityLog.getPlayers(),
+  getUserActivityLogs: (steamId64, status) => userActivityLog.getLogs(steamId64, status),
   status: {
     vipCheckout: isVipCheckoutEnabled(), vipPriceRub: Number.isInteger(VIP_PRICE_RUB) && VIP_PRICE_RUB > 0 ? VIP_PRICE_RUB : null, rcon: !!(RCON_HOST && RCON_PASSWORD), steamApiKey: !!STEAM_API_KEY,
     statsIngest: !!RUST_STATS_INGEST_SECRET, discord: !!DISCORD_CLIENT_ID, owners: CMS_OWNER_IDS.size,
