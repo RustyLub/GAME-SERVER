@@ -2507,7 +2507,7 @@ app.get("/public/player-stats", async (req, res) => {
     if (req.supabaseIdentity) {
       if (!supabaseRustStatsSessionRead) return res.status(503).json({ error: "stats_unavailable" });
       const result = await supabaseRustStatsSessionRead.getPublicPlayerStats({ scope, wipeId: typeof req.query.wipeId === "string" ? req.query.wipeId : null, sort, limit });
-      res.setHeader("Cache-Control", "public, max-age=15, stale-while-revalidate=15");
+      res.setHeader("Cache-Control", "private, no-store");
       return res.status(200).json(result);
     }
     let collection;
@@ -2529,7 +2529,7 @@ app.get("/public/player-stats", async (req, res) => {
     const cacheKey = [scope, wipeId, sort, limit].join("|");
     const cached = publicStatsCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
-      res.setHeader("Cache-Control", "public, max-age=15, stale-while-revalidate=15");
+      res.setHeader("Cache-Control", "private, no-store");
       return res.status(200).json(cached.payload);
     }
     let consentRows = [];
@@ -2575,7 +2575,7 @@ app.get("/public/player-stats", async (req, res) => {
     };
     if (publicStatsCache.size > 200) publicStatsCache.clear();
     publicStatsCache.set(cacheKey, { expiresAt: Date.now() + 15_000, payload });
-    res.setHeader("Cache-Control", "public, max-age=15, stale-while-revalidate=15");
+    res.setHeader("Cache-Control", "private, no-store");
     return res.status(200).json(payload);
   } catch (error) {
     console.error("Public Rust stats read failed:", error?.message || "unknown error");
