@@ -106,3 +106,14 @@ test("fails closed when the Supabase Auth API is unavailable", async () => {
   const adapter = makeAdapter(async () => { throw new Error("network down"); });
   await assert.rejects(adapter.verifyAccessToken("a".repeat(64)), /supabase_auth_unavailable/);
 });
+
+
+test("routes only tokens issued by this Supabase project's Auth endpoint to Supabase verification", async () => {
+  const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const token = "e30." + encode({ iss: "https://project.supabase.co/auth/v1", sub: userId }) + ".signature";
+  const otherProjectToken = "e30." + encode({ iss: "https://other.supabase.co/auth/v1", sub: userId }) + ".signature";
+  const { isSupabaseAccessToken } = await import("./supabase-auth.js");
+  assert.equal(isSupabaseAccessToken(token, "https://project.supabase.co"), true);
+  assert.equal(isSupabaseAccessToken(otherProjectToken, "https://project.supabase.co"), false);
+  assert.equal(isSupabaseAccessToken("not-a-jwt", "https://project.supabase.co"), false);
+});
