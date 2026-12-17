@@ -964,14 +964,14 @@ app.get("/auth/steam/profile", async (req, res) => {
     const shouldRetryMissingData = missingProfileData && Date.now() - attemptedAt >= retryAfterMs;
     const shouldRefreshExistingData = !missingProfileData && Date.now() - syncedAt >= refreshAfterMs;
     if (shouldRetryMissingData || shouldRefreshExistingData) {
-      await profileRef.set({ steamProfileAttemptAt: FieldValue.serverTimestamp() }, { merge: true });
+      await profileRef.set({ steamProfileAttemptAt: FieldValue.serverTimestamp() }, { merge: true }).catch((error) => console.warn("Steam profile retry marker deferred:", error?.message || "unknown error"));
       const fresh = await getSteamProfile(uid.slice("steam_".length));
       const update = {};
       if (fresh?.displayName) update.displayName = fresh.displayName;
       if (fresh?.avatarUrl) update.avatarUrl = fresh.avatarUrl;
       if (fresh?.displayName || fresh?.avatarUrl) {
         update.steamSyncedAt = FieldValue.serverTimestamp();
-        await profileRef.set(update, { merge: true });
+        await profileRef.set(update, { merge: true }).catch((error) => console.warn("Steam profile Firestore update deferred:", error?.message || "unknown error"));
         await auth.updateUser(uid, {
           ...(fresh.displayName ? { displayName: fresh.displayName } : {}),
           ...(fresh.avatarUrl ? { photoURL: fresh.avatarUrl } : {}),
