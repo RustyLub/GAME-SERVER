@@ -206,6 +206,8 @@ export function registerAdminRoutes({
       if (isQuotaError(error) && req.method === "GET") {
         const cached = stateStore.get(stateCacheKey);
         if (cached) return res.status(200).json({ ...cached, quotaExceeded: true, stale: true });
+        if (req.path === "/cms/private-logs/online") return res.status(200).json({ ...privateLogsFromMemory(req, context, true), quotaExceeded: true });
+        if (req.path === "/cms/private-logs") return res.status(200).json({ ...privateLogsFromMemory(req, context), quotaExceeded: true });
         const fallback = quotaFallback(req.path);
         if (fallback) return res.status(200).json({ ...fallback, quotaExceeded: true });
       }
