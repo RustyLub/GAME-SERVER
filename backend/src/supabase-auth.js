@@ -406,11 +406,11 @@ export function createSupabaseAuthAdapter({
   }
 
   async function linkDiscordAccount(steamId64, discordId, username, avatarUrl, guildJoinStatus, guildId = null) {
-    if (!validSteamId64(steamId64) || !/^\\d{17,20}$/.test(String(discordId)) ||
+    if (!validSteamId64(steamId64) || !/^\d{17,20}$/.test(String(discordId)) ||
         typeof username !== "string" || !username.trim() || username.length > 80 ||
         !["joined", "failed", "not_configured"].includes(guildJoinStatus) ||
         (avatarUrl !== null && avatarUrl !== undefined &&
-          (typeof avatarUrl !== "string" || !/^https:\\/\\/cdn\\.discordapp\\.com\\/avatars\\/[0-9]{17,20}\\/[A-Za-z0-9_-]+\\.png\\?size=128$/.test(avatarUrl)))) {
+          (typeof avatarUrl !== "string" || !/^https:\/\/cdn\.discordapp\.com\/avatars\/[0-9]{17,20}\/[A-Za-z0-9_-]+\.png\?size=128$/.test(avatarUrl)))) {
       throw new Error("invalid_discord_link");
     }
     const result = await request("rpc/link_discord_account", {
