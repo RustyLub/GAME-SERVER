@@ -902,14 +902,15 @@ app.get("/auth/steam/callback", async (req, res) => {
 const steamProfileMemoryTtlMs = 6 * 60 * 60 * 1000;
 app.get("/auth/steam/profile", async (req, res) => {
   let authenticatedUid = "";
+  let sessionFallbackProfile = null;
   try {
     const uid = authenticatedUid = await authenticatedSteamUid(req);
-    const bearerToken = /^Bearer\\s+(.+)$/i.exec(req.headers.authorization || "")?.[1] || "";
+    const bearerToken = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || "")?.[1] || "";
     const tokenClaims = bearerToken ? await verifyFirebaseIdToken(auth, bearerToken) : {};
     const steamId64 = uid.slice("steam_".length);
     const tokenPersonaName = typeof tokenClaims.name === "string" && tokenClaims.name.trim() ? tokenClaims.name.trim() : "Steam Player";
     const tokenAvatar = typeof tokenClaims.picture === "string" && tokenClaims.picture.startsWith("https://") ? tokenClaims.picture : "";
-    const sessionFallbackProfile = {
+    sessionFallbackProfile = {
       ok: true, steamId: steamId64, steamId64,
       personaName: tokenPersonaName, displayName: tokenPersonaName,
       avatar: tokenAvatar, avatarUrl: tokenAvatar,
@@ -971,7 +972,7 @@ app.get("/auth/steam/profile", async (req, res) => {
       if (cached && cached.expiresAt > Date.now()) return res.status(200).json(cached.profile);
       const linkedDiscord = [...discordLinksMemory.values()].find((link) => link.uid === authenticatedUid);
       return res.status(200).json({
-        ...sessionFallbackProfile,
+        ...(sessionFallbackProfile || { ok: true, steamId: authenticatedUid.slice(6), steamId64: authenticatedUid.slice(6), personaName: "Steam Player", displayName: "Steam Player", avatar: "", avatarUrl: "", role: "player", isOwner: isOwnerUid(authenticatedUid), cmsAccess: CMS_OWNER_IDS.has(authenticatedUid.slice(6)) }),
         ...(linkedDiscord ? { discordId: linkedDiscord.discordId, discordUsername: linkedDiscord.username, discordAvatarUrl: linkedDiscord.avatarUrl, discordGuildJoinStatus: linkedDiscord.guildJoinStatus } : {}),
       });
     }
