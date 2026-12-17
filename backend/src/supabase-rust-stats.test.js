@@ -38,6 +38,33 @@ test("sends Carbon events to the transactional Supabase RPC using the server sec
   });
 });
 
+test("sends a prepared wipe event through the transactional Supabase RPC", async () => {
+  let sent;
+  const adapter = makeAdapter(async (url, options) => {
+    sent = { url: String(url), options };
+    return jsonResponse({ ok: true, duplicate: false, prepared: true, wipeId: "wipe-20261217" });
+  });
+  const payload = {
+    wipeId: "wipe-20261217",
+    wipeKind: "map",
+    startsAt: "2026-12-17T16:00:00Z",
+    label: "2026-12-17 19:00 MSK",
+  };
+  const result = await adapter.ingestEvent({
+    eventKey: "e".repeat(64),
+    eventType: "wipe_prepare",
+    payload,
+  });
+  assert.equal(result.prepared, true);
+  assert.equal(new URL(sent.url).pathname, "/rest/v1/rpc/ingest_rust_stats_event");
+  assert.deepEqual(JSON.parse(sent.options.body), {
+    p_event_key: "e".repeat(64),
+    p_event_type: "wipe_prepare",
+    p_payload: payload,
+    p_points_settings: {},
+  });
+});
+
 test("rejects invalid event identifiers and event types before making a request", async () => {
   let calls = 0;
   const adapter = makeAdapter(async () => { calls += 1; return jsonResponse({ ok: true }); });
