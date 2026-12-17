@@ -1,6 +1,6 @@
 # Firebase → Supabase migration audit
 
-Status: discovery and architecture phase. This document does not change runtime behavior. Firebase remains the production identity and data source until each migration stage is implemented, verified, and explicitly cut over.
+Status: incremental implementation phase. The isolated Steam OAuth2 bridge is implemented and covered by backend tests, but is not configured as a Supabase Auth provider. Firebase remains the production identity and data source until each migration stage is implemented, verified, and explicitly cut over.
 
 ## Confirmed project configuration
 
@@ -141,7 +141,7 @@ A separate custom OIDC issuer that supplies JWTs directly to Supabase Data API i
 1. Finish repository-wide and operational inventory, including every scheduled task, admin route, frontend read, Firestore rule/index, and external writer.
 2. Define SQL tables, constraints, indexes, RLS policies, TTL/cleanup jobs, and a lossless export/import mapping.
 3. Add Supabase client/server dependencies with lockfile updates; keep Firebase operational.
-4. Implement and test the Steam-to-Supabase Auth bridge independently before changing browser session code.
+4. Implement and test the Steam-to-Supabase Auth bridge independently before changing browser session code. (Initial isolated bridge implementation and backend tests are now complete; provider configuration and identity mapping remain.)
 5. Add server-side Supabase access using a secret key stored only in Render environment; do not put it in Vite variables or source control.
 6. Migrate one domain at a time with row counts, uniqueness checks, and read-back comparisons.
 7. Move direct browser Firestore reads behind authenticated backend APIs or Supabase RLS.
@@ -204,7 +204,7 @@ Planned bridge contract:
 - UserInfo endpoint resolves the verified SteamID64 and returns a stable `sub`, profile claims, and no fabricated email.
 - Supabase Auth then owns the browser session; the backend maps its Supabase UUID to the legacy Firebase UID/SteamID64 and enforces roles, bans, and disabled state from PostgreSQL.
 
-No bridge runtime code or provider configuration has been changed yet. The bridge must be implemented and tested alongside a server-side Supabase identity adapter before changing the current Steam login route.
+The first bridge runtime implementation is now in place and covered by focused backend tests. Provider configuration and the server-side Supabase identity/session adapter are still outstanding; the current Steam login route must not be switched until both are completed and verified.
 
 
 ## Steam OAuth bridge persistence and first runtime implementation (2026-12-17)
