@@ -755,7 +755,7 @@ export function createSupabaseCommerceReadAdapter({ projectUrl, secretKey, fetch
         nextWipeAt: iso(metadata.nextWipeAt),
         siteId: metadata.siteId || null,
       };
-    }).filter((row) => !siteId || (row.siteId || "rusty-lub-online") === siteId);
+    }).filter((row) => row.kind !== "tracking" && (!siteId || (row.siteId || "rusty-lub-online") === siteId));
   }
 
   return { listUserOrders, listOverviewOrders, listOverviewEntitlements, listOverviewWipes, getVipEntitlement, getCmsSite, listCmsSites, findCmsSiteByDomain, saveCmsSite, listCmsPages, getCmsPage, saveCmsPage, deleteCmsPage, listCmsPageVersions, createCmsPageVersion, getCmsPageVersion, deleteCmsPageVersions, deleteCmsPageVersion, getCmsPrivateData, saveCmsPrivateData, listCmsApiKeys, createCmsApiKey, revokeCmsApiKey, findCmsApiKeyByHash, getSiteContent, saveSiteContent, getPromoCode, listPromoCodes, savePromoCode, deletePromoCode, recordAdminAudit, listAdminAudit, getPrivateAccess, upsertPrivateAccess, listPrivateAccess, isIpBlocked, setIpBlocked, getUserPrivateSecurity, saveUserPrivateSecurity, purgeExpiredPrivateAccess, createF7Report, listF7Reports, updateF7Report, recordPunishment, listPunishments };

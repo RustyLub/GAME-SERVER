@@ -315,6 +315,7 @@ test("loads site-scoped overview orders, entitlements and wipes from Supabase", 
     ]);
     if (parsed.pathname.endsWith("/rust_stats_wipes")) return json([
       { id: "tracking-20261217", kind: "tracking", started_at: "2026-12-17T06:00:00Z", created_at: "2026-12-17T06:00:00Z", metadata: { label: "Tracking", nextWipeAt: "2026-12-24T19:00:00Z" } },
+      { id: "map-wipe", kind: "map", started_at: "2026-12-10T19:00:00Z", created_at: "2026-12-10T19:00:00Z", metadata: { nextWipeAt: "2026-12-24T19:00:00Z" } },
       { id: "other-wipe", kind: "map", started_at: "2026-12-16T06:00:00Z", created_at: "2026-12-16T06:00:00Z", metadata: { siteId: "other-site" } },
     ]);
     return json([]);
