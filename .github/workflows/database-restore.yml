@@ -33,9 +33,12 @@ jobs:
           RESTORE_SUPABASE_URL: ${{ secrets.RESTORE_SUPABASE_URL }}
           RESTORE_SUPABASE_SECRET_KEY: ${{ secrets.RESTORE_SUPABASE_SECRET_KEY }}
           AGE_IDENTITY: ${{ secrets.AGE_IDENTITY }}
+          RESTORE_FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.RESTORE_FIREBASE_SERVICE_ACCOUNT_JSON }}
+          RESTORE_FIREBASE_PROJECT_ID: ${{ secrets.RESTORE_FIREBASE_PROJECT_ID }}
+          RESTORE_FIRESTORE_DATABASE_ID: ${{ secrets.RESTORE_FIRESTORE_DATABASE_ID }}
         run: |
           set -euo pipefail
-          for name in RESTORE_DB_URL RESTORE_SUPABASE_URL RESTORE_SUPABASE_SECRET_KEY AGE_IDENTITY; do
+          for name in RESTORE_DB_URL RESTORE_SUPABASE_URL RESTORE_SUPABASE_SECRET_KEY AGE_IDENTITY RESTORE_FIREBASE_SERVICE_ACCOUNT_JSON RESTORE_FIREBASE_PROJECT_ID RESTORE_FIRESTORE_DATABASE_ID; do
             [[ -n "${!name:-}" ]] || { echo "::error::Missing $name"; exit 1; }
           done
       - name: Check restore scripts and install Firebase Admin SDK
