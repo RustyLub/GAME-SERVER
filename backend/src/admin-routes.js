@@ -65,6 +65,7 @@ export function registerAdminRoutes({
       avatarUrl: null, profileUrl: "https://steamcommunity.com/profiles/" + steamId64, role: "owner", discord: null, multiAccount: 0,
       createdAt: null, updatedAt: null, lastIp: null, lastIpAt: null, banned: false, ban: null,
     })), next: null };
+    if (path === "/cms/pages") return { pages: DEFAULT_PAGE_FALLBACK };
     return exact[path] || null;
   };
   const buildOverviewQuotaFallback = async () => {
@@ -274,6 +275,19 @@ export function registerAdminRoutes({
     name: "Rusty.Lub",
     status: "active",
   };
+  const DEFAULT_PAGE_FALLBACK = [
+    { id: "home", slug: "/", title: "Главная", order: 0, status: "published", seo: { title: "Rusty.Lub — европейский сервер Rust Vanilla x1", description: "Rusty.Lub EU Medium — классический Vanilla x1.", image: "/brand/rustylub-logo.jpeg" }, createdAt: null, updatedAt: null, sections: [
+      { id: "hero", type: "hero", title: "Добро пожаловать на Rusty.Lub", visible: true, content: { eyebrow: "RUSTY.LUB · EU MEDIUM", text: "Классический Vanilla без плагинов и упрощений. Рейты X1, команды до 12 игроков, союзы разрешены.", buttonText: "Подключиться", buttonUrl: "steam://connect/202.36.95.233:26536" } },
+      { id: "server", type: "cards", title: "Rusty.Lub EU Medium", visible: true, content: { items: [{ title: "Режим", text: "Vanilla x1" }, { title: "Карта", text: "Процедурная" }, { title: "Команда", text: "До 12 игроков" }, { title: "Слоты", text: "200" }, { title: "Регион", text: "Европа" }, { title: "Подключение", text: "202.36.95.233:26536" }] } },
+      { id: "wipes", type: "cards", title: "Два вайпа в месяц", visible: true, content: { items: [{ title: "Global wipe", text: "Первый четверг месяца вместе с обновлением игры. Чертежи сбрасываются." }, { title: "Вайп карты", text: "Третий четверг месяца. Чертежи сохраняются." }] } },
+      { id: "rules", type: "cards", title: "Три правила", visible: true, content: { items: [{ title: "Без читов", text: "Читы и сторонние программы, дающие нечестное преимущество, запрещены." }, { title: "Без травли", text: "Нельзя травить, угрожать и целенаправленно оскорблять игроков." }, { title: "Команда до 12", text: "Кланы и альянсы разрешены, в одной команде не больше 12 человек." }] } },
+    ] },
+    { id: "server", slug: "servers", title: "Сервер", order: 1, status: "published", seo: { title: "Сервер Rusty.Lub EU Medium", description: "Параметры и подключение к Rusty.Lub EU Medium." }, createdAt: null, updatedAt: null, sections: [{ id: "server-hero", type: "hero", title: "Rusty.Lub EU Medium", visible: true, content: { eyebrow: "ЕВРОПА · VANILLA X1", text: "Европейский Vanilla x1 без игровых плагинов. Без доната. Команды до 12 игроков.", buttonText: "Подключиться", buttonUrl: "steam://connect/202.36.95.233:26536" } }] },
+    { id: "rules", slug: "rules", title: "Правила", order: 2, status: "published", seo: { title: "Правила Rusty.Lub", description: "Правила сервера Rusty.Lub." }, createdAt: null, updatedAt: null, sections: [{ id: "rules-list", type: "cards", title: "Правила Rusty.Lub", visible: true, content: { items: [{ title: "Без читов", text: "Читы и сторонние программы, дающие нечестное преимущество, запрещены." }, { title: "Без травли", text: "Нельзя травить, угрожать и целенаправленно оскорблять игроков." }, { title: "Команда до 12", text: "Кланы и альянсы разрешены, в одной команде не больше 12 человек." }] } }] },
+    { id: "wipe", slug: "wipes", title: "Вайпы", order: 3, status: "published", seo: { title: "Расписание вайпов Rusty.Lub", description: "Global wipe в первый четверг, вайп карты в третий четверг." }, createdAt: null, updatedAt: null, sections: [{ id: "wipe-schedule", type: "cards", title: "Расписание вайпов", visible: true, content: { items: [{ title: "Global wipe", text: "Первый четверг месяца вместе с обновлением игры. Чертежи сбрасываются." }, { title: "Вайп карты", text: "Третий четверг месяца, через две недели после Global. Чертежи сохраняются." }, { title: "Время", text: "22:00 МСК зимой, 21:00 МСК летом." }, { title: "Ближайший вайп", text: "17 декабря 2026 года, 22:00 МСК." }] } }] },
+    { id: "news", slug: "news", title: "Новости", order: 4, status: "draft", seo: { title: "Новости Rusty.Lub", description: "Новости и объявления Rusty.Lub." }, createdAt: null, updatedAt: null, sections: [] },
+  ];
+
   const siteRow = (doc) => {
     const data = doc.data();
     return {
@@ -1854,7 +1868,7 @@ export function registerAdminRoutes({
       site: { id: DEFAULT_SITE.id, domain: DEFAULT_SITE.domain, name: DEFAULT_SITE.name },
       settings: publicSettings(fallbackSettings), seo: fallbackSettings.seo, contacts: { email: fallbackSettings.public.contactEmail, discord: fallbackSettings.public.discordUrl, telegram: fallbackSettings.public.telegramUrl },
       server: fallbackSettings.public, wipeSchedule: { timezone: "Europe/Moscow", globalRule: "Первый четверг месяца", mapRule: "Третий четверг месяца", nextWipeAt: "2026-12-17T19:00:00.000Z", nextWipeKind: "map", hour: 22 },
-      content: sanitizeSiteContent({}), pages: [], wipes: [], activePromos: [],
+      content: sanitizeSiteContent({}), pages: DEFAULT_PAGE_FALLBACK.filter((page) => page.status === "published"), wipes: [], activePromos: [],
       vipPlans: [{ id: "vip_queue_pass_10d", name: "VIP Queue Pass", durationDays: 10, priceRub: Number(status?.vipPriceRub) || null, enabled: status?.vipCheckout === true }, { id: "discord_boost", name: "Discord Boost", priceRub: 36, enabled: true }],
     };
     const stateCacheKey = attachStateCache(req, res, siteId);
