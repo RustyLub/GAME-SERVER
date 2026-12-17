@@ -12,7 +12,7 @@ import { buildPlategaCreateRequest, constantTimeEqual, isFullyRefunded, paymentE
 import { createCachedServerStatusReader } from "./server-status.js";
 import { readPlayerStats, readPlayerRank, emptyPlayerStats } from "./my-stats.js";
 import { cleanPlayerStats } from "./stat-keys.js";
-import { queueActivityReward, serializeActivityLeaderboard } from "./activity-points.js";
+import { calculateActivityReward, serializeActivityLeaderboard } from "./activity-points.js";
 import { clientIp, createFirestoreRateLimiter, normalizePromoCode, parseOwnerIds, promoPrice, promoProblem, sanitizeSiteContent } from "./admin-tools.js";
 import { ensurePublicId, getActiveBan, recordAccess } from "./user-registry.js";
 import { registerAdminRoutes } from "./admin-routes.js";
@@ -1668,6 +1668,23 @@ function addPlayerStatsUpdate(transaction, playerId, displayName, wipeId, deltas
   for (const update of updates) transaction.set(update.ref, update.data, { merge: true });
 }
 
+function buildActivityRewardPatch(existing, deltaSeconds, settings, fieldValue) {
+  const reward = calculateActivityReward(
+    existing?.unrewardedPlaytimeSec,
+    deltaSeconds,
+    settings?.baseRate ?? 100,
+    settings?.multiplier ?? 1,
+  );
+  return {
+    reward,
+    patch: {
+      unrewardedPlaytimeSec: reward.unrewardedPlaytimeSec,
+      activityPoints: fieldValue.increment(reward.amount),
+      activityPointsUpdatedAt: fieldValue.serverTimestamp(),
+    },
+  };
+}
+
 // One event carries up to 40 players, which keeps Firestore writes low.
 async function addStatsBatch(transaction, players, wipeId, publicStatsByPlayer, eventKey) {
   if (!Array.isArray(players) || players.length < 1 || players.length > 40) throw new Error("invalid_batch");
@@ -1688,6 +1705,11 @@ async function addStatsBatch(transaction, players, wipeId, publicStatsByPlayer, 
   const settingsSnapshot=await transaction.get(db.collection("cmsSites").doc("rusty-lub-online").collection("private").doc("settings"));
   const pointsSettings=settingsSnapshot.data()?.activityPoints||{},pointsEnabled=pointsSettings.enabled!==false,baseRate=Number.isFinite(Number(pointsSettings.baseRate))?Number(pointsSettings.baseRate):100,multiplier=[1,1.5,2].includes(Number(pointsSettings.multiplier))?Number(pointsSettings.multiplier):1;
   for (const row of rows) {
+    const lifetimeRef = row.refs[0];
+    const old = before.get(lifetimeRef.path) || {};
+    const activityReward = pointsEnabled
+      ? buildActivityRewardPatch(old, row.add.playtimeSeconds || 0, { baseRate, multiplier }, FieldValue)
+      : null;
     for (const ref of row.refs) {
       const data = {
         steamId64: row.id,
@@ -1700,9 +1722,21 @@ async function addStatsBatch(transaction, players, wipeId, publicStatsByPlayer, 
       for (const key of ["kills", "deaths", "pvpKills", "playtimeSeconds", "resourcesGathered"]) data[key] = FieldValue.increment(row.add[key] || 0);
       for (const [key, amount] of Object.entries(row.add)) data[key] = FieldValue.increment(amount);
       for (const [key, value] of Object.entries(row.max)) data[key] = Math.max(value, Number(before.get(ref.path)?.[key] || 0));
+      if (activityReward && ref.path === lifetimeRef.path) Object.assign(data, activityReward.patch);
       transaction.set(ref, data, { merge: true });
     }
-    if(pointsEnabled){const lifetimeRef=row.refs[0],old=before.get(lifetimeRef.path)||{};queueActivityReward(transaction,lifetimeRef,old,row.add.playtimeSeconds||0,{baseRate,multiplier},eventKey,row.id,FieldValue);}
+    if (activityReward?.reward.amount > 0) {
+      const history = lifetimeRef.collection("pointsHistory").doc(String(eventKey) + "-" + row.id);
+      transaction.set(history, {
+        id: history.id,
+        uid: "steam_" + row.id,
+        steamId64: row.id,
+        type: "playtime",
+        amount: activityReward.reward.amount,
+        reason: activityReward.reward.hoursToReward + " ч. активной игры",
+        createdAt: FieldValue.serverTimestamp(),
+      });
+    }
   }
 }
 
@@ -2917,4 +2951,4 @@ if (process.env.NODE_ENV !== "test") {
   });
 }
 
-export { hasActiveBan, parseSteamCommunityXml, app, parseCookies, sha256, steamIdFromClaim, buildSteamOpenIdUrl, verifySteamAssertion, buildDiscordAuthorizeUrl, parseRustServerInfo, sendRconCommand, sendWebRconCommand, processVipQueueWorker, isVipCheckoutEnabled, isVipSchedulerRequest, requestFrontendOrigin, loadPublicStatsConsents };
+export { hasActiveBan, parseSteamCommunityXml, app, parseCookies, sha256, steamIdFromClaim, buildSteamOpenIdUrl, verifySteamAssertion, buildDiscordAuthorizeUrl, parseRustServerInfo, sendRconCommand, sendWebRconCommand, processVipQueueWorker, isVipCheckoutEnabled, isVipSchedulerRequest, requestFrontendOrigin, loadPublicStatsConsents, buildActivityRewardPatch };
