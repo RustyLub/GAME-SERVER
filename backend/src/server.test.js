@@ -71,6 +71,42 @@ test("rejects an OpenID response with a mismatched state before network verifica
   await assert.rejects(verifySteamAssertion(params, "expected-state"), /State mismatch/);
 });
 
+test("Steam OpenID verifier supports the bridge callback URL and atomic nonce store", async () => {
+  const state = "bridge-state-test";
+  const returnTo = "https://auth.example.com/auth/steam/oauth/callback?state=" + state;
+  const nonce = new Date().toISOString().slice(0, 19) + "Z/steam-nonce-test";
+  const signed = "claimed_id,identity,return_to,op_endpoint,response_nonce,assoc_handle";
+  const params = new URLSearchParams({
+    state,
+    "openid.ns": "http://specs.openid.net/auth/2.0",
+    "openid.mode": "id_res",
+    "openid.op_endpoint": "https://steamcommunity.com/openid/login",
+    "openid.return_to": returnTo,
+    "openid.claimed_id": "https://steamcommunity.com/openid/id/76561198000000000",
+    "openid.identity": "https://steamcommunity.com/openid/id/76561198000000000",
+    "openid.response_nonce": nonce,
+    "openid.assoc_handle": "test-association",
+    "openid.signed": signed,
+    "openid.sig": "test-signature",
+  });
+  const previousFetch = globalThis.fetch;
+  let consumedNonce = "";
+  globalThis.fetch = async (_url, options) => {
+    assert.match(String(options.body), /openid.mode=check_authentication/);
+    return new Response("is_valid:true\\n", { status: 200 });
+  };
+  try {
+    const steamId64 = await verifySteamAssertion(params, state, {
+      returnTo,
+      consumeNonce: async (value) => { consumedNonce = value; },
+    });
+    assert.equal(steamId64, "76561198000000000");
+    assert.equal(consumedNonce, nonce);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
 
 test("builds Discord OAuth URL with the exact callback and identify-only scope", () => {
   const url = new URL(buildDiscordAuthorizeUrl("discord-state"));
