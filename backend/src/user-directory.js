@@ -1,14 +1,19 @@
-import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 export function createUserDirectory({
   backupPath = process.env.RUSTYLUB_USER_REGISTRY_FILE?.trim() || ((process.env.RUSTYLUB_LOCAL_BACKUP_DIR?.trim() || "/tmp") + "/rustylub-users.jsonl"),
 } = {}) {
   const users = new Map();
+  const compactBackup = () => {
+    const content = [...users.values()].map((row) => JSON.stringify(row)).join("\n");
+    writeFileSync(backupPath, content ? content + "\n" : "", { encoding: "utf8", mode: 0o600 });
+  };
   const validSteamId = (value) => typeof value === "string" && /^\d{17}$/.test(value);
   const upsert = (value) => {
     const steamId64 = value?.steamId64;
     if (!validSteamId(steamId64)) return null;
+    const existed = users.has(steamId64);
     const previous = users.get(steamId64) || {};
     const row = {
       ...previous, ...value, uid: "steam_" + steamId64, steamId64,
@@ -22,7 +27,8 @@ export function createUserDirectory({
     users.set(steamId64, row);
     try {
       mkdirSync(dirname(backupPath), { recursive: true });
-      appendFileSync(backupPath, JSON.stringify(row) + "\n", { encoding: "utf8", mode: 0o600 });
+      if (existed) compactBackup();
+      else appendFileSync(backupPath, JSON.stringify(row) + "\n", { encoding: "utf8", mode: 0o600 });
     } catch (error) {
       console.warn("User registry JSONL backup failed:", error?.message || "unknown error");
     }
