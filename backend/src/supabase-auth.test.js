@@ -288,68 +288,55 @@ test("loads Supabase admin user detail with stats, IP history, orders and VIP en
   assert.equal(detail.user.vip.permanent, true);
 });
 
-test("updates a Supabase user role and records the admin audit event", async () => {
-  const calls = [];
-  const actorSteamId = "76561198000000001";
-  const actorId = "5f5b3d8a-ef17-4a15-9d22-4a31d8a9e202";
+test("updates a Supabase user role through one atomic RPC", async () => {
+  let call;
   const adapter = makeAdapter(async (url, options) => {
-    calls.push({ url: String(url), options });
-    const parsed = new URL(String(url));
-    if (parsed.pathname.endsWith("/app_users") && !options.method) {
-      if (parsed.searchParams.get("steam_id64") === "eq." + steamId64) return jsonResponse([{ id: userId, role: "user" }]);
-      if (parsed.searchParams.get("steam_id64") === "eq." + actorSteamId) return jsonResponse([{ id: actorId }]);
-    }
-    if (parsed.pathname.endsWith("/app_users") && options.method === "PATCH") return new Response(null, { status: 204 });
-    if (parsed.pathname.endsWith("/admin_audit") && options.method === "POST") return new Response(null, { status: 201 });
-    throw new Error("Unexpected request: " + parsed.pathname);
-  }, { now: () => new Date("2026-12-17T00:00:00.000Z") });
-  const result = await adapter.updateAppUserRole(steamId64, "moderator", "steam_" + actorSteamId);
-  assert.deepEqual(result, { previousRole: "user", role: "moderator" });
-  assert.equal(calls.length, 4);
-  assert.equal(JSON.parse(calls[2].options.body).role, "moderator");
-  assert.equal(JSON.parse(calls[3].options.body).action, "role");
-});
-
-
-test("creates a Supabase ban with actor linkage and audit record", async () => {
-  const calls = [];
-  const actorSteamId = "76561198000000001";
-  const actorId = "5f5b3d8a-ef17-4a15-9d22-4a31d8a9e202";
-  const adapter = makeAdapter(async (url, options) => {
-    calls.push({ url: String(url), options });
-    const parsed = new URL(String(url));
-    if (parsed.pathname.endsWith("/app_users") && !options.method) {
-      return jsonResponse(parsed.searchParams.get("steam_id64") === "eq." + steamId64
-        ? [{ id: userId }] : [{ id: actorId }]);
-    }
-    if (parsed.pathname.endsWith("/bans") && options.method === "POST") return new Response(null, { status: 201 });
-    if (parsed.pathname.endsWith("/admin_audit") && options.method === "POST") return new Response(null, { status: 201 });
-    throw new Error("Unexpected request: " + parsed.pathname);
-  }, { now: () => new Date("2026-12-17T00:00:00.000Z") });
-  const result = await adapter.setAdminBan(steamId64, "Cheating", 7, "steam_" + actorSteamId);
-  assert.equal(result.expiresAt, "2026-12-24T00:00:00.000Z");
-  const ban = JSON.parse(calls[2].options.body);
-  assert.equal(ban.user_id, userId);
-  assert.equal(ban.issued_by, actorId);
-  assert.equal(ban.status, "active");
-  assert.equal(JSON.parse(calls[3].options.body).action, "ban");
-});
-
-test("revokes an existing Supabase ban without deleting its audit history", async () => {
-  const calls = [];
-  const adapter = makeAdapter(async (url, options) => {
-    calls.push({ url: String(url), options });
-    const parsed = new URL(String(url));
-    if (parsed.pathname.endsWith("/app_users")) return jsonResponse([{ id: userId }]);
-    if (parsed.pathname.endsWith("/bans") && options.method === "PATCH") return new Response(null, { status: 204 });
-    if (parsed.pathname.endsWith("/admin_audit") && options.method === "POST") return new Response(null, { status: 201 });
-    throw new Error("Unexpected request: " + parsed.pathname);
+    call = { url: String(url), options };
+    return jsonResponse({ ok: true, previousRole: "user", role: "moderator" });
   });
-  await adapter.revokeAdminBan(steamId64, "steam_" + steamId64);
-  assert.equal(calls.length, 3);
-  assert.equal(calls[1].options.method, "PATCH");
-  assert.equal(JSON.parse(calls[1].options.body).status, "revoked");
-  assert.equal(JSON.parse(calls[2].options.body).action, "unban");
+  const result = await adapter.updateAppUserRole(steamId64, "moderator", "steam_76561198000000001", "owner");
+  assert.deepEqual(result, { previousRole: "user", role: "moderator" });
+  assert.equal(new URL(call.url).pathname, "/rest/v1/rpc/admin_update_app_user_role");
+  assert.deepEqual(JSON.parse(call.options.body), {
+    p_steam_id64: steamId64, p_role: "moderator",
+    p_actor_uid: "steam_76561198000000001", p_actor_role: "owner",
+  });
+});
+
+test("rejects a forbidden role change returned by the atomic RPC", async () => {
+  const adapter = makeAdapter(async () => jsonResponse({ ok: false, error: "owner_only" }));
+  await assert.rejects(adapter.updateAppUserRole(steamId64, "admin", "steam_76561198000000001", "admin"), /owner_only/);
+});
+
+test("creates a Supabase ban and audit entry through one atomic RPC", async () => {
+  let call;
+  const adapter = makeAdapter(async (url, options) => {
+    call = { url: String(url), options };
+    return jsonResponse({ ok: true, expiresAt: "2026-12-24T00:00:00.000Z" });
+  });
+  const result = await adapter.setAdminBan(steamId64, "Cheating", 7, "steam_76561198000000001", "admin");
+  assert.equal(result.expiresAt, "2026-12-24T00:00:00.000Z");
+  assert.equal(new URL(call.url).pathname, "/rest/v1/rpc/admin_set_app_user_ban");
+  assert.deepEqual(JSON.parse(call.options.body), {
+    p_steam_id64: steamId64, p_reason: "Cheating", p_days: 7,
+    p_actor_uid: "steam_76561198000000001", p_actor_role: "admin",
+  });
+});
+
+test("revokes a Supabase ban through one atomic RPC", async () => {
+  let call;
+  const adapter = makeAdapter(async (url, options) => {
+    call = { url: String(url), options };
+    return jsonResponse({ ok: true, changed: true });
+  });
+  const result = await adapter.revokeAdminBan(steamId64, "steam_76561198000000001", "owner");
+  assert.deepEqual(result, { changed: true });
+  assert.equal(new URL(call.url).pathname, "/rest/v1/rpc/admin_revoke_app_user_ban");
+  assert.deepEqual(JSON.parse(call.options.body), {
+    p_steam_id64: steamId64,
+    p_actor_uid: "steam_76561198000000001",
+    p_actor_role: "owner",
+  });
 });
 
 test("links a Discord account through the atomic Supabase RPC", async () => {

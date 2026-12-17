@@ -1006,7 +1006,7 @@ export function registerAdminRoutes({
     const days = Number(req.body?.days || 0);
     if (!Number.isInteger(days) || days < 0 || days > 3650) return res.status(400).json({ error: "invalid_days" });
     if (req.supabaseIdentity && supabaseAuth?.setAdminBan) {
-      await supabaseAuth.setAdminBan(target.steam, reason, days, context.uid);
+      await supabaseAuth.setAdminBan(target.steam, reason, days, context.uid, context.role);
       onBanChanged(target.uid);
       let game = "skipped";
       if (req.body?.gameBan === true) {
@@ -1044,7 +1044,7 @@ export function registerAdminRoutes({
     const target = await loadTarget(req, res, context);
     if (!target) return;
     if (req.supabaseIdentity && supabaseAuth?.revokeAdminBan) {
-      await supabaseAuth.revokeAdminBan(target.steam, context.uid);
+      await supabaseAuth.revokeAdminBan(target.steam, context.uid, context.role);
       onBanChanged(target.uid);
       let game = "skipped";
       if (req.body?.gameBan === true) {
@@ -1076,7 +1076,7 @@ export function registerAdminRoutes({
     if (role === "admin" && context.role !== "owner") return res.status(403).json({ error: "owner_only" });
     if (context.role !== "owner" && target.data.role === "admin") return res.status(403).json({ error: "owner_only" });
     if (req.supabaseIdentity && supabaseAuth?.updateAppUserRole) {
-      await supabaseAuth.updateAppUserRole(target.steam, role, context.uid);
+      await supabaseAuth.updateAppUserRole(target.steam, role, context.uid, context.role);
       upsertUserDirectory({ steamId64: target.steam, personaName: target.data.displayName || ("Игрок " + target.steam.slice(-4)), displayName: target.data.displayName || ("Игрок " + target.steam.slice(-4)), avatarUrl: target.data.avatarUrl || null, role, updatedAt: new Date().toISOString() });
       return res.json({ ok: true, role, firestoreSynced: false });
     }

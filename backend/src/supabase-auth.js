@@ -356,82 +356,57 @@ export function createSupabaseAuthAdapter({
     };
   }
 
-  async function updateAppUserRole(steamId64, role, actorUid) {
-    if (!validSteamId64(steamId64) || !["admin", "moderator", "user"].includes(role)) {
+  async function updateAppUserRole(steamId64, role, actorUid, actorRole) {
+    if (!validSteamId64(steamId64) || !["admin", "moderator", "user"].includes(role) ||
+        !["owner", "admin"].includes(actorRole) || typeof actorUid !== "string") {
       throw new Error("invalid_supabase_role_update");
     }
-    const targetQuery = new URLSearchParams({ select: "id,role", steam_id64: "eq." + steamId64, limit: "1" });
-    const targets = await request("app_users?" + targetQuery.toString());
-    const target = targets[0];
-    if (!target) throw new Error("supabase_user_not_found");
-    const actorMatch = /^steam_(7\d{16})$/.exec(String(actorUid || ""));
-    const actorSteamId = actorMatch?.[1] || "";
-    const actorQuery = new URLSearchParams({ select: "id", steam_id64: "eq." + actorSteamId, limit: "1" });
-    const actors = actorSteamId ? await request("app_users?" + actorQuery.toString()) : [];
-    const actorId = actors[0]?.id || null;
-    await request("app_users?" + new URLSearchParams({ id: "eq." + target.id }).toString(), {
-      method: "PATCH",
-      headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({ role, updated_at: now().toISOString() }),
-    });
-    await request("admin_audit", {
+    const result = await request("rpc/admin_update_app_user_role", {
       method: "POST",
-      headers: { Prefer: "return=minimal" },
       body: JSON.stringify({
-        actor_uid: actorUid || null, action: "role", target: "steam_" + steamId64,
-        payload: { role, actor_user_id: actorId, target_user_id: target.id },
+        p_steam_id64: steamId64,
+        p_role: role,
+        p_actor_uid: actorUid,
+        p_actor_role: actorRole,
       }),
     });
-    return { previousRole: target.role || "user", role };
+    if (result?.ok !== true) throw new Error(result?.error || "supabase_role_update_failed");
+    return { previousRole: result.previousRole || "user", role: result.role || role };
   }
 
-  async function setAdminBan(steamId64, reason, days, actorUid) {
+  async function setAdminBan(steamId64, reason, days, actorUid, actorRole) {
     if (!validSteamId64(steamId64) || typeof reason !== "string" || reason.trim().length < 3 ||
-        !Number.isInteger(days) || days < 0 || days > 3650) throw new Error("invalid_supabase_ban");
-    const targetRows = await request("app_users?" + new URLSearchParams({
-      select: "id", steam_id64: "eq." + steamId64, limit: "1",
-    }).toString());
-    const target = targetRows[0];
-    if (!target) throw new Error("supabase_user_not_found");
-    const actorMatch = /^steam_(7\d{16})$/.exec(String(actorUid || ""));
-    const actorSteamId = actorMatch?.[1] || "";
-    const actorRows = actorSteamId ? await request("app_users?" + new URLSearchParams({
-      select: "id", steam_id64: "eq." + actorSteamId, limit: "1",
-    }).toString()) : [];
-    const expiresAt = days ? new Date(now().getTime() + days * 86400_000).toISOString() : null;
-    await request("bans?on_conflict=user_id", {
+        !Number.isInteger(days) || days < 0 || days > 3650 ||
+        !["owner", "admin", "moderator"].includes(actorRole) || typeof actorUid !== "string") {
+      throw new Error("invalid_supabase_ban");
+    }
+    const result = await request("rpc/admin_set_app_user_ban", {
       method: "POST",
-      headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
       body: JSON.stringify({
-        user_id: target.id, status: "active", reason: reason.trim(),
-        expires_at: expiresAt, issued_by: actorRows[0]?.id || null,
-        metadata: { actor_uid: actorUid || null },
-        updated_at: now().toISOString(),
+        p_steam_id64: steamId64,
+        p_reason: reason.trim(),
+        p_days: days,
+        p_actor_uid: actorUid,
+        p_actor_role: actorRole,
       }),
     });
-    await request("admin_audit", {
-      method: "POST", headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({ actor_uid: actorUid || null, action: "ban", target: "steam_" + steamId64, payload: { reason: reason.trim(), days, expires_at: expiresAt } }),
-    });
-    return { expiresAt };
+    if (result?.ok !== true) throw new Error(result?.error || "supabase_ban_failed");
+    return { expiresAt: result.expiresAt || null };
   }
 
-  async function revokeAdminBan(steamId64, actorUid) {
-    if (!validSteamId64(steamId64)) throw new Error("invalid_steam_id");
-    const targetRows = await request("app_users?" + new URLSearchParams({
-      select: "id", steam_id64: "eq." + steamId64, limit: "1",
-    }).toString());
-    const target = targetRows[0];
-    if (!target) throw new Error("supabase_user_not_found");
-    await request("bans?" + new URLSearchParams({ user_id: "eq." + target.id, status: "eq.active" }).toString(), {
-      method: "PATCH",
-      headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({ status: "revoked", updated_at: now().toISOString() }),
+  async function revokeAdminBan(steamId64, actorUid, actorRole) {
+    if (!validSteamId64(steamId64) || !["owner", "admin", "moderator"].includes(actorRole) ||
+        typeof actorUid !== "string") throw new Error("invalid_steam_id");
+    const result = await request("rpc/admin_revoke_app_user_ban", {
+      method: "POST",
+      body: JSON.stringify({
+        p_steam_id64: steamId64,
+        p_actor_uid: actorUid,
+        p_actor_role: actorRole,
+      }),
     });
-    await request("admin_audit", {
-      method: "POST", headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({ actor_uid: actorUid || null, action: "unban", target: "steam_" + steamId64, payload: {} }),
-    });
+    if (result?.ok !== true) throw new Error(result?.error || "supabase_unban_failed");
+    return { changed: result.changed === true };
   }
 
   async function unlinkDiscordAccount(steamId64) {
