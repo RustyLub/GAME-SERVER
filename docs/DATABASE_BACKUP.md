@@ -23,7 +23,7 @@ Create these under repository Settings → Secrets and variables → Actions:
 | SUPABASE_SECRET_KEY | Source Supabase secret/service-role key |
 | AGE_IDENTITY | Private age identity; keep a second offline copy |
 | FIREBASE_SERVICE_ACCOUNT_JSON | JSON contents of a service-account key with Firebase Auth and Firestore read access |
-| FIREBASE_HASH_CONFIG (only if Firebase users have password hashes) | JSON with algorithm, key, saltSeparator, rounds and memoryCost from Firebase Authentication password-hash settings |
+| FIREBASE_HASH_CONFIG (only if Firebase users have password hashes) | JSON with algorithm, key, saltSeparator, rounds and memoryCost from Firebase Authentication password-hash settings (sensitive; only needed if exported users contain password hashes) |
 | AGE_RECIPIENT (variable) | Public age recipient corresponding to the private identity |
 
 Generate the key pair on a trusted computer with `age-keygen -o rustylub-backup.agekey`, then print its public recipient with `age-keygen -y rustylub-backup.agekey`. Keep the private identity offline and never commit it. Store its contents in AGE_IDENTITY; store the public recipient in the AGE_RECIPIENT Actions variable.
@@ -44,4 +44,4 @@ Do not point the restore workflow at the only production database unless you del
 
 The project inventory at setup time showed 50 public tables, 3 Auth users, 3 Auth identities, one public clan-logos bucket and zero Storage objects. These counts are an initial inventory, not proof of a successful backup.
 
-Supabase database dumps do not contain Storage object bytes, which is why the workflow exports them separately. Restore does not clone Edge Functions, project-level secrets, Firebase/Supabase OAuth provider configuration, SMTP, custom domains or external integrations. Firebase password-hash settings are required only if the Firebase export contains password hashes; the backup fails closed if hashes are present but FIREBASE_HASH_CONFIG is absent. Keep an offline copy of the age identity: without it, encrypted archives cannot be recovered. Perform a restore drill periodically.
+Supabase database dumps do not contain Storage object bytes, which is why the workflow exports them separately. Restore does not clone Edge Functions, project-level secrets, Firebase/Supabase OAuth provider configuration, SMTP, custom domains or external integrations. Firebase password-hash settings are required only if the Firebase export contains password hashes; the backup fails closed if hashes are present but FIREBASE_HASH_CONFIG is absent. Obtain the source hash parameters in Firebase Console → Authentication → Users → Password hash parameters. Normalize them into JSON keys algorithm, key, saltSeparator, rounds and memoryCost before storing the secret. Keep an offline copy of the age identity: without it, encrypted archives cannot be recovered. Perform a restore drill periodically.
