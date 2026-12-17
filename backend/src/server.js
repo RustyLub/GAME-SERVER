@@ -26,6 +26,7 @@ import { createCarbonVipBridge, createStaleSafeSnapshotCache, isValidCarbonAck }
 import { parseFrontendOrigins, resolveFrontendOrigin, resolveDiscordFrontendOrigin } from "./frontend-origin.js";
 import { createDiscordBoostOrder, getDiscordBoostOrder, getDiscordBoostStock, extractHoldBoostOrder, validateDiscordBoostAmount, normalizeDiscordInvite } from "./holdboost.js";
 import { createUserActivityLog } from "./user-activity-log.js";
+import { createUserDirectory } from "./user-directory.js";
 
 function requiredEnv(name) {
   const value = process.env[name]?.trim();
@@ -64,6 +65,7 @@ const isOwnerUid = (uid) => uid === "steam_" + OWNER_STEAM_ID64;
 // The owner above plus any extra owners from OWNER_STEAM_IDS (comma separated SteamID64).
 const CMS_OWNER_IDS = new Set([OWNER_STEAM_ID64, ...parseOwnerIds(process.env.OWNER_STEAM_IDS)]);
 const userActivityLog = createUserActivityLog();
+const userDirectory = createUserDirectory();
 const recordUserEvent = (event) => userActivityLog.record(event);
 
 const DISCORD_CLIENT_ID = process.env.DISCORD_CLIENT_ID?.trim() || "";
@@ -372,9 +374,13 @@ async function getSteamCommunityProfile(steamId64) {
 }
 
 async function getSteamProfile(steamId64) {
-  if (!STEAM_API_KEY) return getSteamCommunityProfile(steamId64);
-  const viaApi = await getSteamApiProfile(steamId64);
-  return viaApi?.displayName && viaApi?.avatarUrl ? viaApi : (await getSteamCommunityProfile(steamId64)) || viaApi;
+  const viaApi = STEAM_API_KEY ? await getSteamApiProfile(steamId64) : null;
+  if (viaApi?.displayName && viaApi?.avatarUrl) return viaApi;
+  const viaXml = await getSteamCommunityProfile(steamId64);
+  return {
+    displayName: viaApi?.displayName || viaXml?.displayName || null,
+    avatarUrl: viaApi?.avatarUrl || viaXml?.avatarUrl || null,
+  };
 }
 
 async function getSteamApiProfile(steamId64) {
@@ -402,64 +408,42 @@ async function getSteamApiProfile(steamId64) {
 async function createOrUpdateSteamUser(steamId64) {
   const uid = "steam_" + steamId64;
   const profileRef = db.collection("users").doc(uid);
-  const existingProfile = await profileRef.get();
-  const existingData = existingProfile.data() || {};
-  const hasDisplayName = typeof existingData.displayName === "string" &&
-    existingData.displayName.trim().length > 0 && existingData.displayName !== "Steam Player";
-  const hasAvatar = typeof existingData.avatarUrl === "string" && existingData.avatarUrl.startsWith("https://");
-  const syncedAt = existingData.steamSyncedAt?.toMillis?.() || 0;
-  const attemptedAt = existingData.steamProfileAttemptAt?.toMillis?.() || 0;
-  const missingProfileData = !hasDisplayName || !hasAvatar;
-  const shouldLookupProfile = (missingProfileData && Date.now() - attemptedAt >= 5 * 60 * 1000) ||
-    (!missingProfileData && Date.now() - syncedAt >= 24 * 60 * 60 * 1000);
-  const profile = shouldLookupProfile ? await getSteamProfile(steamId64) : null;
-  const storedDisplayName = existingData.displayName === "Steam Player" ? null : existingData.displayName;
-  const displayName = profile?.displayName || storedDisplayName || null;
-  const avatarUrl = profile?.avatarUrl || existingData.avatarUrl || null;
+  const [existingAuthUser, existingProfile] = await Promise.all([
+    auth.getUser(uid).catch((error) => error?.code === "auth/user-not-found" ? null : Promise.reject(error)),
+    profileRef.get().catch((error) => {
+      console.warn("Steam profile Firestore read skipped:", error?.message || "unknown error");
+      return null;
+    }),
+  ]);
+  const existingData = existingProfile?.data() || {};
+  const profile = await getSteamProfile(steamId64);
+  const personaName = profile?.displayName || existingData.displayName ||
+    ("Игрок " + steamId64.slice(-4));
+  const avatarUrl = profile?.avatarUrl || existingData.avatarUrl ||
+    "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/avatars/00/0000000000000000000000000000000000000000_full.jpg";
+  const role = CMS_OWNER_IDS.has(steamId64) ? "owner" :
+    (["admin", "moderator"].includes(existingData.role) ? existingData.role : "user");
+  const isNewUser = !existingAuthUser;
+  const authProfile = { displayName: personaName, photoURL: avatarUrl };
+  if (existingAuthUser) await auth.updateUser(uid, authProfile);
+  else await auth.createUser({ uid, ...authProfile });
 
-  try {
-    const existingAuthUser = await auth.getUser(uid);
-    const authUpdates = {};
-    if (profile?.displayName) authUpdates.displayName = profile.displayName;
-    if (profile?.avatarUrl) authUpdates.photoURL = profile.avatarUrl;
-    if (Object.keys(authUpdates).length) await auth.updateUser(uid, authUpdates);
-    if (!existingAuthUser) throw new Error("Firebase user lookup returned no user.");
-  } catch (error) {
-    if (error?.code !== "auth/user-not-found") throw error;
-    try {
-      await auth.createUser({
-        uid,
-        ...(displayName ? { displayName } : {}),
-        ...(avatarUrl ? { photoURL: avatarUrl } : {}),
-      });
-    } catch (createError) {
-      if (createError?.code !== "auth/uid-already-exists") throw createError;
-      const authUpdates = {};
-      if (profile?.displayName) authUpdates.displayName = profile.displayName;
-      if (profile?.avatarUrl) authUpdates.photoURL = profile.avatarUrl;
-      if (Object.keys(authUpdates).length) await auth.updateUser(uid, authUpdates);
-    }
-  }
-
-  let isNewUser = false;
-  await db.runTransaction(async (transaction) => {
-    const snapshot = await transaction.get(profileRef);
-    isNewUser = !snapshot.exists;
-    const data = {
-      steamId: steamId64,
-      steamId64,
-      authProvider: "steam",
-      updatedAt: FieldValue.serverTimestamp(),
-      lastLoginAt: FieldValue.serverTimestamp(),
-      ...(displayName ? { displayName } : {}),
-      ...(avatarUrl ? { avatarUrl } : {}),
-      ...(shouldLookupProfile ? { steamProfileAttemptAt: FieldValue.serverTimestamp() } : {}),
-      ...(profile?.displayName || profile?.avatarUrl ? { steamSyncedAt: FieldValue.serverTimestamp() } : {}),
-    };
-    if (!snapshot.exists) data.createdAt = FieldValue.serverTimestamp();
-    transaction.set(profileRef, data, { merge: true });
+  const now = new Date().toISOString();
+  userDirectory.upsert({
+    uid, steamId64, personaName, displayName: personaName, avatarUrl, role,
+    createdAt: existingData.createdAt?.toDate?.()?.toISOString?.() || existingAuthUser?.metadata?.creationTime || now,
+    lastSeenAt: now, updatedAt: now,
   });
-  return { uid, isNewUser, displayName, avatarUrl };
+  const firestoreData = {
+    steamId: steamId64, steamId64, authProvider: "steam", displayName: personaName, avatarUrl,
+    role, updatedAt: FieldValue.serverTimestamp(), lastLoginAt: FieldValue.serverTimestamp(),
+    lastSeenAt: FieldValue.serverTimestamp(), steamProfileAttemptAt: FieldValue.serverTimestamp(),
+    ...(profile?.displayName || profile?.avatarUrl ? { steamSyncedAt: FieldValue.serverTimestamp() } : {}),
+    ...(!existingProfile?.exists ? { createdAt: FieldValue.serverTimestamp() } : {}),
+  };
+  void profileRef.set(firestoreData, { merge: true }).catch((error) =>
+    console.warn("Steam profile Firestore save deferred:", error?.message || "unknown error"));
+  return { uid, isNewUser, displayName: personaName, avatarUrl };
 }
 
 function setDiscordStateCookie(res, state) {
@@ -929,8 +913,9 @@ app.get("/auth/steam/profile", async (req, res) => {
     const bearerToken = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || "")?.[1] || "";
     const tokenClaims = bearerToken ? await verifyFirebaseIdToken(auth, bearerToken) : {};
     const steamId64 = uid.slice("steam_".length);
-    const tokenPersonaName = typeof tokenClaims.name === "string" && tokenClaims.name.trim() ? tokenClaims.name.trim() : "Steam Player";
-    const tokenAvatar = typeof tokenClaims.picture === "string" && tokenClaims.picture.startsWith("https://") ? tokenClaims.picture : "";
+    const authProfile = await auth.getUser(uid).catch(() => null);
+    const tokenPersonaName = authProfile?.displayName || (typeof tokenClaims.name === "string" && tokenClaims.name.trim() ? tokenClaims.name.trim() : "Игрок " + uid.slice(-4));
+    const tokenAvatar = authProfile?.photoURL || (typeof tokenClaims.picture === "string" && tokenClaims.picture.startsWith("https://") ? tokenClaims.picture : "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/avatars/00/0000000000000000000000000000000000000000_full.jpg");
     sessionFallbackProfile = {
       ok: true, steamId: steamId64, steamId64,
       personaName: tokenPersonaName, displayName: tokenPersonaName,
@@ -968,8 +953,11 @@ app.get("/auth/steam/profile", async (req, res) => {
           ...(fresh.displayName ? { displayName: fresh.displayName } : {}),
           ...(fresh.avatarUrl ? { photoURL: fresh.avatarUrl } : {}),
         }).catch(() => {});
+        userDirectory.upsert({ uid, steamId64: steamIdOfUser, personaName: update.displayName || sessionFallbackProfile.personaName, displayName: update.displayName || sessionFallbackProfile.personaName, avatarUrl: update.avatarUrl || sessionFallbackProfile.avatarUrl, role: CMS_OWNER_IDS.has(steamIdOfUser) ? "owner" : (profileData.role || "user"), lastSeenAt: new Date().toISOString() });
+        recordUserEvent({ steamId64: steamIdOfUser, personaName: update.displayName || sessionFallbackProfile.personaName, status: "success", action: "profile_sync", message: "Профиль Steam синхронизирован." });
       }
-      snapshot = await profileRef.get();
+      snapshot = await profileRef.get().catch(() => snapshot);
+      if (!fresh?.displayName && !fresh?.avatarUrl) recordUserEvent({ steamId64: uid.slice("steam_".length), personaName: sessionFallbackProfile.personaName, status: "error", action: "profile_sync", message: "Не удалось получить ник и аватар Steam.", details: "steam_profile_unavailable" });
     }
     const steamIdOfUser = uid.slice("steam_".length);
     const cmsAccess = CMS_OWNER_IDS.has(steamIdOfUser) || snapshot.data()?.role === "admin";
@@ -2928,6 +2916,8 @@ registerAdminRoutes({
   recordUserEvent,
   getUserActivityPlayers: () => userActivityLog.getPlayers(),
   getUserActivityLogs: (steamId64, status) => userActivityLog.getLogs(steamId64, status),
+  getUserDirectoryUsers: () => userDirectory.getUsers(),
+  upsertUserDirectory: (user) => userDirectory.upsert(user),
   status: {
     vipCheckout: isVipCheckoutEnabled(), vipPriceRub: Number.isInteger(VIP_PRICE_RUB) && VIP_PRICE_RUB > 0 ? VIP_PRICE_RUB : null, discordBoostCheckout: Boolean(HOLDBOOST_API_KEY && isPlategaCheckoutEnabled()), rcon: !!(RCON_HOST && RCON_PASSWORD), steamApiKey: !!STEAM_API_KEY,
     statsIngest: !!RUST_STATS_INGEST_SECRET, discord: !!DISCORD_CLIENT_ID, owners: CMS_OWNER_IDS.size,

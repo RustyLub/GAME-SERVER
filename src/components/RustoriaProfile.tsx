@@ -21,11 +21,12 @@ type Props = {
   onUnlinkDiscord: () => void;
   discordLinked: boolean;
   ordersPanel?: ReactNode;
+  activityLogPanel?: ReactNode;
 };
-type Tab = "stats" | "wipes" | "clan" | "orders";
+type Tab = "stats" | "wipes" | "clan" | "orders" | "logs";
 
 export default function RustoriaProfile({
-  user, apiBase, profile, language, onLogout, onLinkDiscord, onUnlinkDiscord, discordLinked, ordersPanel,
+  user, apiBase, profile, language, onLogout, onLinkDiscord, onUnlinkDiscord, discordLinked, ordersPanel, activityLogPanel,
 }: Props) {
   const en = language === "en";
   const t = (ru: string, english: string) => en ? english : ru;
@@ -80,9 +81,9 @@ export default function RustoriaProfile({
       </section>
 
       <nav className="rustoria-tabs" aria-label={t("Разделы профиля", "Profile tabs")}>
-        {(["stats", "wipes", "clan", "orders"] as Tab[]).map((key) =>
+        {(["stats", "wipes", "clan", "orders", "logs"] as Tab[]).map((key) =>
           <button type="button" key={key} className={tab === key ? "active" : ""} onClick={() => setTab(key)}>
-            {key === "stats" ? t("СТАТИСТИКА", "STATS") : key === "wipes" ? t("ВАЙПЫ", "WIPES") : key === "clan" ? t("КОМАНДА", "CLAN") : t("ЗАКАЗЫ", "ORDERS")}
+            {key === "stats" ? t("СТАТИСТИКА", "STATS") : key === "wipes" ? t("ВАЙПЫ", "WIPES") : key === "clan" ? t("КОМАНДА", "CLAN") : key === "orders" ? t("ЗАКАЗЫ", "ORDERS") : t("МОИ ЛОГИ", "MY LOGS")}
           </button>
         )}
       </nav>
@@ -110,6 +111,7 @@ export default function RustoriaProfile({
       </section>}
 
       {tab === "orders" && <section className="rustoria-content">{ordersPanel}</section>}
+      {tab === "logs" && <section className="rustoria-content">{activityLogPanel}</section>}
     </div>
     <footer className="rustoria-footer">
       <span>© Rusty.Lub 2026</span>

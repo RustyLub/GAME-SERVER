@@ -25,6 +25,7 @@ import { Route as AuthenticatedVipRouteImport } from './routes/_authenticated/vi
 import { Route as AuthenticatedWipesRouteImport } from './routes/_authenticated/wipes'
 import { Route as AuthenticatedPrivateLogsIndexRouteImport } from './routes/_authenticated/private-logs/index'
 import { Route as AuthenticatedUsersIndexRouteImport } from './routes/_authenticated/users/index'
+import { Route as AuthenticatedUserLogsRouteImport } from './routes/_authenticated/user-logs'
 
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
   id: '/_authenticated',
@@ -106,6 +107,11 @@ const AuthenticatedUsersIndexRoute = AuthenticatedUsersIndexRouteImport.update({
   path: '/users/',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedUserLogsRoute = AuthenticatedUserLogsRouteImport.update({
+  id: '/user-logs',
+  path: '/user-logs',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
@@ -123,6 +129,7 @@ export interface FileRoutesByFullPath {
   '/wipes': typeof AuthenticatedWipesRoute
   '/private-logs/': typeof AuthenticatedPrivateLogsIndexRoute
   '/users/': typeof AuthenticatedUsersIndexRoute
+  '/user-logs': typeof AuthenticatedUserLogsRoute
 }
 export interface FileRoutesByTo {
   '/sign-in': typeof authSignInRoute
@@ -140,6 +147,7 @@ export interface FileRoutesByTo {
   '/': typeof AuthenticatedIndexRoute
   '/private-logs': typeof AuthenticatedPrivateLogsIndexRoute
   '/users': typeof AuthenticatedUsersIndexRoute
+  '/user-logs': typeof AuthenticatedUserLogsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -159,6 +167,7 @@ export interface FileRoutesById {
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/private-logs/': typeof AuthenticatedPrivateLogsIndexRoute
   '/_authenticated/users/': typeof AuthenticatedUsersIndexRoute
+  '/_authenticated/user-logs': typeof AuthenticatedUserLogsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -178,6 +187,7 @@ export interface FileRouteTypes {
     | '/wipes'
     | '/private-logs/'
     | '/users/'
+    | '/user-logs'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/sign-in'
@@ -195,6 +205,7 @@ export interface FileRouteTypes {
     | '/'
     | '/private-logs'
     | '/users'
+    | '/user-logs'
   id:
     | '__root__'
     | '/_authenticated'
@@ -213,6 +224,7 @@ export interface FileRouteTypes {
     | '/_authenticated/'
     | '/_authenticated/private-logs/'
     | '/_authenticated/users/'
+    | '/_authenticated/user-logs'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -337,6 +349,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedUsersIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/user-logs': {
+      id: '/_authenticated/user-logs'
+      path: '/user-logs'
+      fullPath: '/user-logs'
+      preLoaderRoute: typeof AuthenticatedUserLogsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
   }
 }
 
@@ -352,6 +371,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedPrivateLogsIndexRoute: typeof AuthenticatedPrivateLogsIndexRoute
   AuthenticatedUsersIndexRoute: typeof AuthenticatedUsersIndexRoute
+  AuthenticatedUserLogsRoute: typeof AuthenticatedUserLogsRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
@@ -366,6 +386,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
   AuthenticatedPrivateLogsIndexRoute: AuthenticatedPrivateLogsIndexRoute,
   AuthenticatedUsersIndexRoute: AuthenticatedUsersIndexRoute,
+  AuthenticatedUserLogsRoute: AuthenticatedUserLogsRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =

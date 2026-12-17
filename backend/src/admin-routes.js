@@ -19,6 +19,7 @@ export function registerAdminRoutes({
   app, db, auth, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
   ownerIds, setBlockedIpCache = () => {}, onBanChanged = () => {}, sendRconCommand, sendWebRconCommand, webRconEventStream, muteCommandTemplate = "mute {steamId64}", unmuteCommandTemplate = "unmute {steamId64}", f7ServerToken = "", status, ensurePublicId, listRecentAccess = () => [],
   recordUserEvent = () => {}, getUserActivityPlayers = () => [], getUserActivityLogs = () => [],
+  getUserDirectoryUsers = () => [], upsertUserDirectory = () => null,
 }) {
   const configuredOwnerIds = new Set([...ownerIds].map(normalizeSteamId64).filter(Boolean));
   const stateStore = createAdminStateStore({ db, FieldValue });
@@ -313,12 +314,14 @@ export function registerAdminRoutes({
     const selectedSteamId = normalizeSteamId64(req.query.steamId64);
     const status = String(req.query.status || "all");
     if (!["all", "success", "error"].includes(status)) return res.status(400).json({ error: "invalid_log_status" });
-    const [storedUsers, logUsers] = await Promise.all([
-      db.collection("users").limit(2000).get(),
+    const [storedUsers, logUsers, directoryUsers] = await Promise.all([
+      db.collection("users").limit(2000).get().catch(() => ({ docs: [] })),
       Promise.resolve(getUserActivityPlayers()),
+      Promise.resolve(getUserDirectoryUsers()),
     ]);
     const allPlayers = new Map();
     for (const player of logUsers) allPlayers.set(player.steamId64, { ...player });
+    for (const player of directoryUsers) allPlayers.set(player.steamId64, { ...(allPlayers.get(player.steamId64) || {}), ...player, personaName: player.personaName || player.displayName });
     for (const doc of storedUsers.docs) {
       const data = doc.data() || {};
       const steamId64 = normalizeSteamId64(data.steamId64 || data.steamId || doc.id.replace(/^steam_/, ""));
@@ -669,44 +672,82 @@ export function registerAdminRoutes({
   }
 
   app.get("/cms/users", guard("moderator", async (req, res, context) => {
-    const q = cleanText(String(req.query.q || ""), 64);
+    const q = cleanText(String(req.query.q || ""), 64).toLowerCase();
     const roleFilter = ["owner", "admin", "moderator", "user"].includes(req.query.role) ? req.query.role : "";
     const statusFilter = ["active", "banned"].includes(req.query.status) ? req.query.status : "";
-    const limit = Math.max(1, Math.min(100, Number.parseInt(String(req.query.limit || "30"), 10) || 30));
-    let docs = [];
-    let next = null;
-    if (/^\d{17}$/.test(q)) {
-      const doc = await db.collection("users").doc("steam_" + q).get();
-      docs = doc.exists ? [doc] : [];
-    } else if (/^[A-Za-z0-9]{32}$/.test(q)) {
-      const pointer = await db.collection("publicIds").doc(q).get();
-      const doc = pointer.exists ? await db.collection("users").doc(pointer.data().uid).get() : null;
-      docs = doc?.exists ? [doc] : [];
-    } else if (q) {
-      const snapshot = await db.collection("users").orderBy("displayName").startAt(q).endAt(q + "").limit(limit).get();
-      docs = snapshot.docs;
-    } else {
-      let query = db.collection("users").orderBy("createdAt", "desc").limit(limit);
-      const after = Number(req.query.after);
-      if (Number.isFinite(after) && after > 0) query = query.startAfter(Timestamp.fromMillis(after));
-      const snapshot = await query.get();
-      docs = snapshot.docs;
-      if (docs.length === limit) next = docs[docs.length - 1].data().createdAt?.toMillis?.() || null;
+    const merged = new Map();
+    const authUsers = [];
+    try {
+      let pageToken;
+      do {
+        const page = await auth.listUsers(1000, pageToken);
+        authUsers.push(...page.users);
+        pageToken = page.pageToken;
+      } while (pageToken);
+    } catch (error) {
+      console.warn("Firebase Auth user listing unavailable:", error?.message || "unknown error");
     }
-    let users = await userRows(docs);
-    if (context.role !== "moderator") {
-      const existingSteamIds = new Set(users.map((row) => row.steamId64));
-      for (const steamId64 of configuredOwnerIds) {
-        const ownerName = steamId64 === "76561199180387602" ? "[EAC]{CHEATER} Rusty.Lub" : "Owner";
-        if (existingSteamIds.has(steamId64) || (q && !steamId64.includes(q) && !ownerName.toLowerCase().includes(q.toLowerCase()))) continue;
-        users.unshift({ uid: "steam_" + steamId64, publicId: null, steamId64, displayName: ownerName, avatarUrl: null, profileUrl: "https://steamcommunity.com/profiles/" + steamId64, role: "owner", discord: null, multiAccount: 0, createdAt: null, updatedAt: null, lastIp: null, lastIpAt: null, banned: false, ban: null });
+    for (const user of authUsers) {
+      const match = /^steam_(\d{17})$/.exec(user.uid);
+      if (!match) continue;
+      const steamId64 = match[1];
+      merged.set(steamId64, {
+        uid: user.uid, steamId64, displayName: user.displayName || ("Игрок " + steamId64.slice(-4)),
+        avatarUrl: user.photoURL || null, profileUrl: "https://steamcommunity.com/profiles/" + steamId64,
+        role: configuredOwnerIds.has(steamId64) ? "owner" : (["admin", "moderator"].includes(user.customClaims?.role) ? user.customClaims.role : "user"),
+        discord: null, multiAccount: 0, createdAt: user.metadata?.creationTime || null,
+        updatedAt: user.metadata?.lastRefreshTime || null, lastIp: null, lastIpAt: user.metadata?.lastSignInTime || null,
+        banned: user.disabled === true, ban: null, publicId: null,
+      });
+    }
+    for (const row of getUserDirectoryUsers()) {
+      if (!row?.steamId64) continue;
+      const previous = merged.get(row.steamId64) || {};
+      merged.set(row.steamId64, { ...previous, ...row, uid: "steam_" + row.steamId64,
+        displayName: row.displayName || row.personaName || previous.displayName,
+        avatarUrl: row.avatarUrl || previous.avatarUrl,
+        role: configuredOwnerIds.has(row.steamId64) ? "owner" : (row.role || previous.role || "user"),
+        profileUrl: "https://steamcommunity.com/profiles/" + row.steamId64,
+        createdAt: previous.createdAt || row.createdAt || null,
+        lastIp: previous.lastIp || null, lastIpAt: previous.lastIpAt || row.lastSeenAt || null,
+        banned: previous.banned === true, ban: previous.ban || null,
+      });
+    }
+    let docs = [];
+    try {
+      const snapshot = await db.collection("users").limit(5000).get();
+      docs = snapshot.docs;
+    } catch (error) {
+      console.warn("Firestore user listing unavailable; using Auth/RAM registry:", error?.message || "unknown error");
+    }
+    if (docs.length) {
+      try {
+        const rows = await userRows(docs);
+        for (const row of rows) {
+          const previous = merged.get(row.steamId64) || {};
+          merged.set(row.steamId64, { ...previous, ...row,
+            displayName: previous.displayName || row.displayName,
+            avatarUrl: previous.avatarUrl || row.avatarUrl,
+            role: configuredOwnerIds.has(row.steamId64) ? "owner" : row.role,
+          });
+        }
+      } catch (error) {
+        console.warn("Firestore user enrichment skipped:", error?.message || "unknown error");
       }
     }
-    if (context.role === "moderator") users = users.filter((row) => row.role === "user");
-    if (context.role === "moderator") users = users.map((row) => ({ ...row, lastIp: null, lastIpAt: null }));
-    if (roleFilter) users = users.filter((row) => row.role === roleFilter);
-    if (statusFilter) users = users.filter((row) => statusFilter === "banned" ? row.banned : !row.banned);
-    return res.json({ users, next });
+    for (const steamId64 of configuredOwnerIds) {
+      const previous = merged.get(steamId64) || {};
+      merged.set(steamId64, { uid: "steam_" + steamId64, steamId64, displayName: previous.displayName || (steamId64 === "76561199180387602" ? "[EAC]{CHEATER} Rusty.Lub" : "Owner"), avatarUrl: previous.avatarUrl || null, profileUrl: "https://steamcommunity.com/profiles/" + steamId64, role: "owner", publicId: previous.publicId || null, discord: previous.discord || null, multiAccount: previous.multiAccount || 0, createdAt: previous.createdAt || null, updatedAt: previous.updatedAt || null, lastIp: previous.lastIp || null, lastIpAt: previous.lastIpAt || null, banned: previous.banned === true, ban: previous.ban || null });
+    }
+    let users = [...merged.values()].filter((row) =>
+      (!q || [row.displayName, row.steamId64, row.publicId].some((value) => String(value || "").toLowerCase().includes(q))) &&
+      (!roleFilter || row.role === roleFilter) &&
+      (!statusFilter || (statusFilter === "banned" ? row.banned : !row.banned))
+    );
+    if (context.role === "moderator") users = users.filter((row) => row.role === "user").map((row) => ({ ...row, lastIp: null, lastIpAt: null }));
+    users.sort((a, b) => String(b.lastIpAt || b.createdAt || "").localeCompare(String(a.lastIpAt || a.createdAt || "")));
+    res.setHeader("Cache-Control", "private, no-store");
+    return res.json({ users, next: null });
   }));
 
   app.get("/cms/users/:uid", guard("moderator", async (req, res, context) => {
@@ -816,6 +857,7 @@ export function registerAdminRoutes({
     if (role === "admin" && context.role !== "owner") return res.status(403).json({ error: "owner_only" });
     if (context.role !== "owner" && target.data.role === "admin") return res.status(403).json({ error: "owner_only" });
     await db.collection("users").doc(target.uid).set({ role, roleUpdatedAt: FieldValue.serverTimestamp(), roleUpdatedBy: context.uid }, { merge: true });
+    upsertUserDirectory({ steamId64: target.steamId, personaName: target.data.displayName || ("Игрок " + target.steamId.slice(-4)), displayName: target.data.displayName || ("Игрок " + target.steamId.slice(-4)), avatarUrl: target.data.avatarUrl || null, role, updatedAt: new Date().toISOString() });
     if (context.siteId) await auditSite(context, context.siteId, "role", target.uid, { role }); else await audit(context, "role", target.uid, { role });
     return res.json({ ok: true, role });
   }));
