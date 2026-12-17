@@ -7,7 +7,7 @@ import { useSiteContent } from "../lib/siteContent";
 import { usePublicSiteConfig } from "../lib/publicSiteConfig";
 
 export type Lang = "ru" | "en";
-type Server = (typeof SITE_CONFIG.servers)[number];
+type Server = { id: string; slug: string; name: string; host: string; port: number; address: string; maxPlayers: number; region: string; rates: string; teamLimit: number; wipe: string; statusAvailable: boolean; battlemetricsId: string; map: string };
 const hasStatus = Boolean(import.meta.env.VITE_API_BASE_URL?.trim());
 const RUSTMAPS_URL = "https://rustmaps.com/map/3750_1016260499";
 const RUSTMAPS_EMBED_IMAGE = "https://content.rustmaps.com/maps/291/ad65666e9dc347d1a93d9c5c99f72839/map_icons.png";
@@ -46,8 +46,10 @@ export function ConnectBox({ server, lang, play = true }: { server: Server; lang
 
 export function BattleMetricsLinks({ lang }: { lang: Lang }) {
   const en = lang === "en";
+  const config = usePublicSiteConfig();
+  const battleMetricsUrl = config?.server?.battleMetricsUrl || "https://battlemetrics.ru/game/rust/server/54724752?from=widget";
   return <div className="battlemetrics-links" style={{ display: "flex", flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 14, marginTop: 22, width: "100%" }}>
-    <a href="https://battlemetrics.ru/game/rust/server/54724752?from=widget" target="_blank" rel="noreferrer" aria-label={en ? "Open Rusty.Lub EU Medium on BattleMetrics" : "Открыть Rusty.Lub EU Medium на BattleMetrics"} style={{ display: "block", flex: "1 1 320px", width: "100%", maxWidth: 560 }}>
+    <a href={battleMetricsUrl} target="_blank" rel="noreferrer" aria-label={en ? "Open Rusty.Lub EU Medium on BattleMetrics" : "Открыть Rusty.Lub EU Medium на BattleMetrics"} style={{ display: "block", flex: "1 1 320px", width: "100%", maxWidth: 560 }}>
       <img src="https://battlemetrics.ru/w/560/54724752-light-ff5d6e.svg" alt="Rusty.Lub EU Medium" width="560" style={{ display: "block", width: "100%", maxWidth: 560, height: "auto" }} />
     </a>
     <a href={"steam://connect/" + SITE_CONFIG.server.address} aria-label={en ? "Connect to Rusty.Lub EU Medium" : "Подключиться к Rusty.Lub EU Medium"} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "0 0 auto" }}>
@@ -94,11 +96,11 @@ export function WipeBanner({ lang, href }: { lang: Lang; href: string }) {
 export function ServerFacts({ server, lang }: { server: Server; lang: Lang }) {
   const en = lang === "en";
   const rows = [
-    [en ? "Mode" : "Режим", "Vanilla x1"],
-    [en ? "Map" : "Карта", en ? "Procedural" : "Процедурная"],
+    [en ? "Mode" : "Режим", server.rates],
+    [en ? "Map" : "Карта", server.map],
     [en ? "Team limit" : "Команда", en ? `up to ${server.teamLimit} players` : `до ${server.teamLimit} человек`],
     [en ? "Slots" : "Слоты", String(server.maxPlayers)],
-    [en ? "Region" : "Регион", en ? "Europe" : "Европа"],
+    [en ? "Region" : "Регион", en ? server.region : server.region === "Europe" ? "Европа" : server.region],
     [en ? "Wipe" : "Вайп", en ? "Global on the 1st Thursday · map on the 3rd Thursday" : "Global — 1-й четверг · карта — 3-й четверг"],
   ];
   return <dl className="facts">{rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>;
@@ -112,7 +114,7 @@ export function ServerList({ lang }: { lang: Lang }) {
   return <ul className="server-list">{servers.map((server) => <li key={server.id}>
     <div>
       <h2><a href={prefix + "/servers/" + server.slug}>{server.name}</a></h2>
-      <p>{en ? `Vanilla x1, Europe, teams up to ${server.teamLimit}, ${server.maxPlayers} slots` : `Vanilla x1, Европа, команды до ${server.teamLimit}, ${server.maxPlayers} слотов`}</p>
+      <p>{en ? `${server.rates}, ${server.region}, teams up to ${server.teamLimit}, ${server.maxPlayers} slots` : `${server.rates}, ${server.region === "Europe" ? "Европа" : server.region}, команды до ${server.teamLimit}, ${server.maxPlayers} слотов`}</p>
       <OnlineCount id={server.battlemetricsId} lang={lang} />
       <NextWipe lang={lang} />
       {hasStatus && server.statusAvailable && <ServerStatus language={lang} />}
@@ -128,6 +130,7 @@ export function ServerShowcase({ server, lang }: { server: Server; lang: Lang })
   const en = lang === "en";
   const config = usePublicSiteConfig();
   const activeServer = configuredServer(server, config);
+  const mapUrl = config?.server?.rustMapsUrl || RUSTMAPS_URL;
   return <>
     <section className="showcase">
       <div className="showcase-info">
@@ -141,7 +144,7 @@ export function ServerShowcase({ server, lang }: { server: Server; lang: Lang })
         <BattleMetricsLinks lang={lang} />
       </div>
       <figure className="showcase-map">
-        <a href={RUSTMAPS_URL} target="_blank" rel="noreferrer"><img src={RUSTMAPS_EMBED_IMAGE} width="1200" height="1200" alt={en ? "Current server map" : "Текущая карта сервера"} /></a>
+        <a href={mapUrl} target="_blank" rel="noreferrer"><img src={RUSTMAPS_EMBED_IMAGE} width="1200" height="1200" alt={en ? "Current server map" : "Текущая карта сервера"} /></a>
         <figcaption><a href={RUSTMAPS_URL} target="_blank" rel="noreferrer">{en ? "Open the full map on RustMaps" : "Открыть полную карту на RustMaps"}</a></figcaption>
       </figure>
     </section>
@@ -182,6 +185,7 @@ export function ServerOverview({ server, lang }: { server: Server; lang: Lang })
   const en = lang === "en";
   const config = usePublicSiteConfig();
   const activeServer = configuredServer(server, config);
+  const mapUrl = config?.server?.rustMapsUrl || RUSTMAPS_URL;
   return <article className="server-card server-overview">
     <div className="server-overview-heading">
       <div>
@@ -232,7 +236,7 @@ export function Home({ lang }: { lang: Lang }) {
       <p>{edtag || (en ? "Classic Vanilla with no gameplay-altering plugins. X1 rates, teams of up to 12, alliances allowed." : "Классический Vanilla без плагинов и упрощений. Рейты X1, команды до 12 игроков, союзы разрешены.")}</p>
       <div className="hero-actions">
         <a className="btn btn-red" href={"steam://connect/" + server.address}>{en ? "Play" : "Играть"}</a>
-        <a className="btn btn-ghost" href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">{en ? "Join Discord" : "Зайти в Discord"}</a>
+        <a className="btn btn-ghost" href={config?.contacts?.discord || "https://discord.gg/rustylub"} target="_blank" rel="noreferrer">{en ? "Join Discord" : "Зайти в Discord"}</a>
       </div>
     </section>
     <NewsSection lang={lang} />
