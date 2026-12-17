@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { apiFetch } from '@/lib/api'
+import { sanitizeInputValue } from '@/lib/input-validation'
 
 type Visitor = {
   id: string
@@ -159,7 +160,7 @@ export function PrivateLogsPage() {
         <div className="card-header"><h3 className="card-title">Полный журнал IP и активности</h3><div className="card-actions text-secondary">{logs.data?.total ?? 0} записей</div></div>
         <div className="card-body border-bottom">
           <form className="row g-2 align-items-center" onSubmit={runSearch}>
-            <div className="col-12 col-md-5"><input className="form-control" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="IP, SteamID64, никнейм или URL" /></div>
+            <div className="col-12 col-md-5"><input className="form-control" value={search} onChange={(event) => setSearch(sanitizeInputValue(event.target.value))} placeholder="IP, SteamID64, никнейм или URL" /></div>
             <div className="col-auto"><button className="btn btn-primary" type="submit">Найти</button></div>
             <div className="col-auto"><label className="form-check"><input className="form-check-input" type="checkbox" checked={onlyMatches} onChange={(event) => { setPage(1); setOnlyMatches(event.target.checked) }} /><span className="form-check-label">Совпадения IP / твинки</span></label></div>
             <div className="col-auto"><label className="form-check"><input className="form-check-input" type="checkbox" checked={restrictedOnly} onChange={(event) => { setPage(1); setRestrictedOnly(event.target.checked) }} /><span className="form-check-label">Попытки закрытого доступа</span></label></div>
@@ -195,7 +196,7 @@ export function PrivateLogsPage() {
         <div className="card-header"><h3 className="card-title">Разблокировка IP</h3></div>
         <div className="card-body">
           <form className="d-flex gap-2" onSubmit={(event) => { event.preventDefault(); if (unblockIp.trim()) unblock.mutate(unblockIp.trim()) }}>
-            <input className="form-control" value={unblockIp} onChange={(event) => setUnblockIp(event.target.value)} placeholder="IPv4 или IPv6" />
+            <input className="form-control" value={unblockIp} onChange={(event) => setUnblockIp(sanitizeInputValue(event.target.value, 'ip'))} placeholder="IPv4 или IPv6" />
             <button className="btn btn-outline-warning" type="submit" disabled={unblock.isPending || block.isPending || !unblockIp.trim()}>{unblock.isPending ? 'Разблокировка…' : 'Разблокировать'}</button>
           </form>
         </div>
