@@ -16,7 +16,7 @@ const normalizeSteamId64 = (value) => {
 
 // Admin panel API. Every route needs a verified Steam session of an owner or admin.
 export function registerAdminRoutes({
-  app, db, auth, supabaseAuth = null, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
+  app, db, auth, supabaseAuth = null, supabaseUserActivityLog = null, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
   ownerIds, setBlockedIpCache = () => {}, onBanChanged = () => {}, sendRconCommand, sendWebRconCommand, webRconEventStream, muteCommandTemplate = "mute {steamId64}", unmuteCommandTemplate = "unmute {steamId64}", f7ServerToken = "", status, ensurePublicId, listRecentAccess = () => [],
   recordUserEvent = () => {}, getUserActivityPlayers = () => [], getUserActivityLogs = () => [],
   getUserDirectoryUsers = () => [], upsertUserDirectory = () => null,
@@ -331,22 +331,45 @@ export function registerAdminRoutes({
     const status = String(req.query.status || "all");
     if (!["all", "success", "error"].includes(status)) return res.status(400).json({ error: "invalid_log_status" });
     const [storedUsers, logUsers, directoryUsers] = await Promise.all([
-      db.collection("users").limit(2000).get().catch(() => ({ docs: [] })),
-      Promise.resolve(getUserActivityPlayers()),
+      req.supabaseIdentity ? Promise.resolve({ docs: [] }) : db.collection("users").limit(2000).get().catch(() => ({ docs: [] })),
+      req.supabaseIdentity && supabaseUserActivityLog
+        ? supabaseUserActivityLog.getPlayers().catch((error) => {
+          console.warn("Supabase user activity list unavailable:", error?.message || "unknown error");
+          return getUserActivityPlayers();
+        })
+        : Promise.resolve(getUserActivityPlayers()),
       Promise.resolve(getUserDirectoryUsers()),
     ]);
     const authPlayers = [];
-    try {
-      let pageToken;
-      do {
-        const page = await auth.listUsers(1000, pageToken);
-        for (const user of page.users) {
-          const match = /^steam_(\d{17})$/.exec(user.uid);
-          if (match) authPlayers.push({ steamId64: match[1], personaName: user.displayName || ("Игрок " + match[1].slice(-4)), count: 0, lastEventAt: user.metadata?.lastSignInTime || null });
+    if (req.supabaseIdentity && supabaseAuth?.listAdminUsers) {
+      try {
+        const users = await supabaseAuth.listAdminUsers();
+        for (const user of users) if (user.steamId64) {
+          authPlayers.push({
+            steamId64: user.steamId64,
+            personaName: user.displayName || ("Игрок " + user.steamId64.slice(-4)),
+            count: 0,
+            lastEventAt: user.updatedAt || user.createdAt || null,
+          });
         }
-        pageToken = page.pageToken;
-      } while (pageToken);
-    } catch (error) { console.warn("Auth users unavailable for user logs:", error?.message || "unknown error"); }
+      } catch (error) {
+        console.warn("Supabase users unavailable for user logs:", error?.message || "unknown error");
+      }
+    } else {
+      try {
+        let pageToken;
+        do {
+          const page = await auth.listUsers(1000, pageToken);
+          for (const user of page.users) {
+            const match = /^steam_(\\d{17})$/.exec(user.uid);
+            if (match) authPlayers.push({ steamId64: match[1], personaName: user.displayName || ("Игрок " + match[1].slice(-4)), count: 0, lastEventAt: user.metadata?.lastSignInTime || null });
+          }
+          pageToken = page.pageToken;
+        } while (pageToken);
+      } catch (error) {
+        console.warn("Auth users unavailable for user logs:", error?.message || "unknown error");
+      }
+    }
     const allPlayers = new Map();
     for (const player of logUsers) allPlayers.set(player.steamId64, { ...player });
     for (const player of directoryUsers) allPlayers.set(player.steamId64, { ...(allPlayers.get(player.steamId64) || {}), ...player, personaName: player.personaName || player.displayName });
@@ -369,7 +392,12 @@ export function registerAdminRoutes({
     const selectedUser = selectedSteamId ? {
       steamId64: selectedSteamId,
       personaName: allPlayers.get(selectedSteamId)?.personaName || "Steam Player",
-      events: getUserActivityLogs(selectedSteamId, status),
+      events: req.supabaseIdentity && supabaseUserActivityLog
+        ? await supabaseUserActivityLog.getLogs(selectedSteamId, status).catch((error) => {
+          console.warn("Supabase user activity detail unavailable:", error?.message || "unknown error");
+          return getUserActivityLogs(selectedSteamId, status);
+        })
+        : getUserActivityLogs(selectedSteamId, status),
     } : null;
     res.setHeader("Cache-Control", "private, no-store");
     return res.json({ players, selectedUser });
