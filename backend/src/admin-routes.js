@@ -105,7 +105,7 @@ export function registerAdminRoutes({
     const pageCounts = new Map();
     for (const row of recent) if (row.path) pageCounts.set(row.path, (pageCounts.get(row.path) || 0) + 1);
     const sessionEntries = visitors.filter((row) => configuredOwnerIds.has(row.steamId64)).map((row) => ({ id: "session-" + row.id, actor: row.uid || "steam_" + row.steamId64, role: "owner", action: "admin_session", target: "/admin-v2", at: row.lastSeenAt }));
-    let rust = { available: false, online: null, slots: null, fps: null, status: "offline", players: [], lastWipeAt: null, nextWipeAt: "2026-12-17T19:00:00.000Z" };
+    let rust = { available: false, online: null, slots: null, fps: null, status: "offline", players: [], lastWipeAt: null, nextWipeAt: "2026-12-17T16:00:00.000Z" };
     try {
       const raw = await sendRconCommand("serverinfo", 4500);
       const info = typeof raw === "string" ? JSON.parse(raw) : raw;
@@ -2557,7 +2557,7 @@ export function registerAdminRoutes({
     const fallback = {
       site: { id: DEFAULT_SITE.id, domain: DEFAULT_SITE.domain, name: DEFAULT_SITE.name },
       settings: publicSettings(fallbackSettings), seo: fallbackSettings.seo, contacts: { email: fallbackSettings.public.contactEmail, discord: fallbackSettings.public.discordUrl, telegram: fallbackSettings.public.telegramUrl },
-      server: fallbackSettings.public, wipeSchedule: { timezone: "Europe/Moscow", globalRule: "Первый четверг месяца", mapRule: "Третий четверг месяца", nextWipeAt: "2026-12-17T19:00:00.000Z", nextWipeKind: "map", hour: 22 },
+      server: fallbackSettings.public, wipeSchedule: { timezone: "Europe/Moscow", globalRule: "Первый четверг месяца", mapRule: "Третий четверг месяца", nextWipeAt: "2026-12-17T16:00:00.000Z", nextWipeKind: "map", hour: 19 },
       content: sanitizeSiteContent({}), pages: DEFAULT_PAGE_FALLBACK.filter((page) => page.status === "published"), wipes: [], activePromos: [],
       vipPlans: [{ id: "vip_queue_pass_10d", name: "VIP Queue Pass", durationDays: 10, priceRub: Number(status?.vipPriceRub) || null, enabled: status?.vipCheckout === true }, { id: "discord_boost", name: "Discord Boost", priceRub: 36, enabled: status?.discordBoostCheckout === true }],
     };
