@@ -80,3 +80,21 @@ test("fails closed when the Supabase read API is unavailable", async () => {
   const adapter = adapterFor(async () => new Response("unavailable", { status: 503 }));
   await assert.rejects(adapter.readPlayerStats("76561199180387602"), /supabase_rust_stats_read_failed/);
 });
+
+test("uses the exact SQL rank function instead of a truncated PostgREST page", async () => {
+  let sent;
+  const adapter = adapterFor(async (url, options) => {
+    sent = { url: String(url), options };
+    return json({ total: 12000, ranks: { kills: 2, resourcesGathered: 4, playtimeSeconds: 8 } });
+  });
+  const result = await adapter.readPlayerRank("76561199180387602", "wipe-current");
+  assert.deepEqual(result, {
+    total: 12000,
+    ranks: { kills: 2, resourcesGathered: 4, playtimeSeconds: 8 },
+  });
+  assert.equal(new URL(sent.url).pathname, "/rest/v1/rpc/get_rust_stats_rank");
+  assert.deepEqual(JSON.parse(sent.options.body), {
+    p_steam_id64: "76561199180387602",
+    p_wipe_id: "wipe-current",
+  });
+});
