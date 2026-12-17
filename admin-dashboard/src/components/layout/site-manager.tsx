@@ -11,7 +11,6 @@ const DEFAULT_SITE: CmsSite = { id: 'rusty-lub-online', domain: 'rusty-lub.onlin
 
 export function SiteManager({ role }: { role: 'owner' | 'admin' | 'moderator' }) {
   const [sites, setSites] = useState<CmsSite[]>([DEFAULT_SITE])
-  const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [showAdd, setShowAdd] = useState(false)
   const [editingSite, setEditingSite] = useState<CmsSite | null>(null)
@@ -31,7 +30,6 @@ export function SiteManager({ role }: { role: 'owner' | 'admin' | 'moderator' })
   const roleLabel = role === 'owner' ? 'Owner' : role === 'admin' ? 'Admin' : 'Moderator'
 
   async function loadSites() {
-    setLoading(true)
     setError('')
     try {
       const result = await apiFetch<{ sites: CmsSite[] }>('/cms/sites')
@@ -39,7 +37,6 @@ export function SiteManager({ role }: { role: 'owner' | 'admin' | 'moderator' })
     } catch {
       setError('Не удалось загрузить список сайтов')
     } finally {
-      setLoading(false)
     }
   }
 
