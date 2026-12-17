@@ -66,6 +66,8 @@ jobs:
           test -s "$BACKUP_DIR/public.dump"
           test -s "$BACKUP_DIR/auth-users.dump"
           test -s "$BACKUP_DIR/storage-manifest.json"
+          test -s "$BACKUP_DIR/firestore-documents.json"
+          test -s "$BACKUP_DIR/firebase-auth-users.json"
       - name: Encrypt archive
         id: archive
         env:
