@@ -1363,7 +1363,7 @@ app.post("/admin/orders/test-vip", async (req, res) => {
       }
       const currentExpiry = current.expiresAt?.toMillis?.();
       const permanent = current.permanent === true;
-      const period = permanent ? null : calculateVipPeriod(currentExpiry, Date.now(), Number(order.vipDurationDays || getVipDurationDays()) * 86400000);
+      const period = permanent ? null : calculateVipPeriod(currentExpiry, Date.now(), VIP_DURATION_MS);
       const periodStartsAt = period ? Timestamp.fromMillis(period.startsAtMs) : null;
       const expiry = period ? Timestamp.fromMillis(period.endsAtMs) : null;
       transaction.create(orderRef, {
@@ -3666,7 +3666,7 @@ app.post("/payments/platega/callback", async (req, res) => {
           } else {
             const period = disputeResolved
               ? restoreVipPeriod(currentExpiry, currentOrder.data()?.vipPeriodStartsAt?.toMillis?.(), Date.now())
-              : calculateVipPeriod(currentExpiry, Date.now(), VIP_DURATION_MS);
+              : calculateVipPeriod(currentExpiry, Date.now(), Number(order.vipDurationDays || getVipDurationDays()) * 86400000);
             if (!period) {
               orderUpdate.vipStatus = "expired";
               if (entitlementSnapshot.exists) transaction.update(entitlementRef, {
