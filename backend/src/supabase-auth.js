@@ -1,4 +1,5 @@
 import { URLSearchParams } from "node:url";
+import { generatePublicId, isPublicId } from "./admin-tools.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -160,6 +161,59 @@ export function createSupabaseAuthAdapter({
     return profile;
   }
 
+  async function ensurePublicId(userId) {
+    if (!UUID_PATTERN.test(userId || "")) throw new Error("invalid_supabase_user_id");
+    const query = new URLSearchParams({ select: "public_id", id: "eq." + userId, limit: "1" });
+    const rows = await request("app_users?" + query.toString());
+    if (!rows[0]) throw new Error("supabase_user_not_found");
+    if (isPublicId(rows[0].public_id)) return rows[0].public_id;
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      const candidate = generatePublicId();
+      const updateQuery = new URLSearchParams({ id: "eq." + userId, public_id: "is.null" });
+      try {
+        const updated = await request("app_users?" + updateQuery.toString(), {
+          method: "PATCH",
+          headers: { Prefer: "return=representation" },
+          body: JSON.stringify({ public_id: candidate, updated_at: now().toISOString() }),
+        });
+        if (updated[0] && isPublicId(updated[0].public_id)) return updated[0].public_id;
+      } catch (error) {
+        if (error.status !== 409) throw error;
+      }
+      const refreshed = await request("app_users?" + query.toString());
+      if (isPublicId(refreshed[0]?.public_id)) return refreshed[0].public_id;
+    }
+    throw new Error("supabase_public_id_assignment_failed");
+  }
+
+  async function recordAccess(userId, ip) {
+    if (!UUID_PATTERN.test(userId || "")) throw new Error("invalid_supabase_user_id");
+    if (typeof ip !== "string" || !ip.trim()) return;
+    const normalizedIp = ip.trim().replace(/^::ffff:/, "");
+    const query = new URLSearchParams({ select: "ip_history", user_id: "eq." + userId, limit: "1" });
+    const rows = await request("user_access?" + query.toString());
+    const history = Array.isArray(rows[0]?.ip_history) ? rows[0].ip_history : [];
+    const timestamp = now();
+    const nowMs = timestamp.getTime();
+    const existing = history.find((entry) => entry?.ip === normalizedIp);
+    if (existing && nowMs - Number(existing.lastAt) < 30 * 60 * 1000) return;
+    const nextHistory = [
+      { ip: normalizedIp, firstAt: existing?.firstAt || nowMs, lastAt: nowMs, count: (Number(existing?.count) || 0) + 1 },
+      ...history.filter((entry) => entry?.ip !== normalizedIp),
+    ].slice(0, 20);
+    await request("user_access?on_conflict=user_id", {
+      method: "POST",
+      headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+      body: JSON.stringify({
+        user_id: userId,
+        last_ip: normalizedIp,
+        last_ip_at: timestamp.toISOString(),
+        ip_history: nextHistory,
+        updated_at: timestamp.toISOString(),
+      }),
+    });
+  }
+
   async function hasActiveBan(userId) {
     if (!UUID_PATTERN.test(userId || "")) throw new Error("invalid_supabase_user_id");
     const query = new URLSearchParams({
@@ -173,7 +227,7 @@ export function createSupabaseAuthAdapter({
     return rows.length > 0;
   }
 
-  return { verifyAccessToken, ensureAppUser, getAppUserProfile, updateAppUserProfile, hasActiveBan };
+  return { verifyAccessToken, ensureAppUser, ensurePublicId, recordAccess, getAppUserProfile, updateAppUserProfile, hasActiveBan };
 }
 
 export function isSupabaseAccessToken(token, projectUrl) {
