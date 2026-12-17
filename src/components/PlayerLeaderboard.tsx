@@ -31,8 +31,6 @@ export default function PlayerLeaderboard({ lang }: Props) {
   const [wipes, setWipes] = useState<Wipe[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
-  return <section className="player-stats" aria-label={t.title}>
-
   useEffect(() => {
     let active = true;
     const loadWipes = async () => {
