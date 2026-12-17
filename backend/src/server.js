@@ -2824,7 +2824,7 @@ registerAdminRoutes({
   muteCommandTemplate: RCON_MUTE_COMMAND_TEMPLATE, unmuteCommandTemplate: RCON_UNMUTE_COMMAND_TEMPLATE,
   ensurePublicId: (uid) => ensurePublicId(db, FieldValue, uid),
   status: {
-    vipCheckout: isVipCheckoutEnabled(), rcon: !!(RCON_HOST && RCON_PASSWORD), steamApiKey: !!STEAM_API_KEY,
+    vipCheckout: isVipCheckoutEnabled(), vipPriceRub: Number.isInteger(VIP_PRICE_RUB) && VIP_PRICE_RUB > 0 ? VIP_PRICE_RUB : null, rcon: !!(RCON_HOST && RCON_PASSWORD), steamApiKey: !!STEAM_API_KEY,
     statsIngest: !!RUST_STATS_INGEST_SECRET, discord: !!DISCORD_CLIENT_ID, owners: CMS_OWNER_IDS.size,
   },
 });
