@@ -1,7 +1,15 @@
 import * as React from 'react'
 import { cn } from '@/lib/utils'
+import { sanitizeInputValue, validationProfile } from '@/lib/input-validation'
 
-function Input({ className, type, ...props }: React.ComponentProps<'input'>) {
+function Input({ className, type, onChange, ...props }: React.ComponentProps<'input'>) {
+  const handleChange: React.ChangeEventHandler<HTMLInputElement> = (event) => {
+    if (props['data-validation'] !== 'none') {
+      const profile = validationProfile({ dataset: event.currentTarget.dataset, id: props.id, ariaLabel: typeof props['aria-label'] === 'string' ? props['aria-label'] : undefined, placeholder: props.placeholder, type });
+      if (profile) event.currentTarget.value = sanitizeInputValue(event.currentTarget.value, profile);
+    }
+    onChange?.(event);
+  };
   return (
     <input
       type={type}
@@ -13,6 +21,7 @@ function Input({ className, type, ...props }: React.ComponentProps<'input'>) {
         className
       )}
       {...props}
+      onChange={handleChange}
     />
   )
 }
