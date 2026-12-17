@@ -1,7 +1,7 @@
 const GENERAL_TEXT = /[^A-Za-zА-Яа-яЁё0-9 .,!?_:;()@#№+=/-]/gu;
 const CODE = /[^a-zA-Z0-9_-]/g;
 
-export function sanitizeInputValue(value: string, profile: "generalText" | "multilineText" | "code" | "steamId" | "rconCommand" = "generalText"): string {
+export function sanitizeInputValue(value: string, profile: "generalText" | "multilineText" | "code" | "steamId" | "rconCommand" | "ip" = "generalText"): string {
   if (profile === "code") return value.replace(CODE, "").slice(0, 64);
   if (profile === "steamId") return value.replace(/\D/g, "").slice(0, 17);
   if (profile === "rconCommand") return value.replace(/[\u0000\r\n;]/g, "").slice(0, 500);
