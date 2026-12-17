@@ -1762,9 +1762,14 @@ export function registerAdminRoutes({
         .filter((promo, index) => { const data = promosSnapshot.docs[index].data(); return (data.siteId || DEFAULT_SITE.id) === siteId && data.active !== false && (!data.expiresAt || (data.expiresAt.toMillis?.() || Date.parse(data.expiresAt)) > now) && Number(data.usedCount || 0) < Number(data.maxUses || 0); });
       const wipes = wipesSnapshot.docs.map((doc) => ({ wipeId: doc.id, kind: doc.data().kind || "map", label: doc.data().label || doc.id, startedAt: iso(doc.data().startedAt) }))
         .filter((wipe, index) => { const data = wipesSnapshot.docs[index].data(); return !data.siteId || data.siteId === siteId; });
-      const pages = pagesSnapshot.docs.map(pageRow).filter((page) => page.status === "published");
+      const pages = pagesSnapshot.docs.map(pageRow).filter((page) => page.status === "published").map((page) => ({
+        ...page,
+        sections: page.sections.filter((section) => section.visible).map((section) => ({
+          ...section, content: { ...section.content, image: safePublicUrl(section.content.image, true), buttonUrl: safePublicUrl(section.content.buttonUrl), items: (section.content.items || []).map((item) => ({ ...item, image: safePublicUrl(item.image, true) })), ...(section.type === "html" ? { html: sanitizePublicHtml(section.content.html || "") } : {}) },
+        })),
+      }));
       const siteData = siteSnapshot.exists ? siteSnapshot.data() : DEFAULT_SITE;
-      return res.json({ ...fallback, site: { id: siteId, domain: siteData.domain || DEFAULT_SITE.domain, name: siteData.name || DEFAULT_SITE.name }, settings, seo: settings.seo, contacts: { email: settings.public.contactEmail, discord: settings.public.discordUrl, telegram: settings.public.telegramUrl }, server: settings.public, content: sanitizeSiteContent(contentSnapshot.data()), pages, wipes, activePromos });
+      return res.json({ ...fallback, site: { id: siteId, domain: siteData.domain || DEFAULT_SITE.domain, name: siteData.name || DEFAULT_SITE.name }, settings: publicSettings(settings), seo: settings.seo, contacts: { email: settings.public.contactEmail, discord: settings.public.discordUrl, telegram: settings.public.telegramUrl }, server: settings.public, content: sanitizeSiteContent(contentSnapshot.data()), pages, wipes, activePromos });
     } catch (error) {
       console.warn("Public site config fallback:", error?.message || "unknown error");
       if (siteId === DEFAULT_SITE.id) return res.status(200).json(fallback);
