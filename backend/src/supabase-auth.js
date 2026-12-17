@@ -269,7 +269,7 @@ export function createSupabaseAuthAdapter({
     const [accessRows, banRows, statsRows, orderRows, entitlementRows] = await Promise.all([
       request("user_access?" + new URLSearchParams({ select: "last_ip,last_ip_at,ip_history", user_id: "eq." + row.id, limit: "1" }).toString()),
       request("bans?" + new URLSearchParams({ select: "status,reason,expires_at,created_at", user_id: "eq." + row.id, limit: "1" }).toString()),
-      request("rust_stats_players?" + new URLSearchParams({ select: "stats,activity_points,unrewarded_playtime_sec,last_seen_at", steam_id64: "eq." + steamId64, order: "last_seen_at.desc.nullslast", limit: "1" }).toString()),
+      request("rust_stats_lifetime?" + new URLSearchParams({ select: "stats,activity_points,unrewarded_playtime_sec,last_seen_at", steam_id64: "eq." + steamId64, limit: "1" }).toString()),
       request("orders?" + new URLSearchParams({ select: "id,amount,status,created_at,payload", user_id: "eq." + row.id, order: "created_at.desc", limit: "10" }).toString()),
       request("entitlements?" + new URLSearchParams({ select: "id,status,expires_at,granted_at,revoked_at,payload", user_id: "eq." + row.id, order: "updated_at.desc", limit: "20" }).toString()),
     ]);
