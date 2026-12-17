@@ -17,7 +17,7 @@ const OTHER_ADMIN = "76561198000000003";
 const MODERATOR = "76561198000000004";
 const ENV_OWNER = "76561198000000005";
 
-async function setup({ extraOwnerIds = [], f7ServerToken = "", listRecentAccess = () => [], supabaseAuth = null, supabaseAdminOverviewRead = null } = {}) {
+async function setup({ extraOwnerIds = [], f7ServerToken = "", listRecentAccess = () => [], supabaseAuth = null, supabaseAdminOverviewRead = null, supabaseCommerceRead = null } = {}) {
   const db = createFakeDb();
   const calls = { updateUser: [], revoke: [], rcon: [], rconWeb: [] };
   const auth = {
@@ -51,7 +51,7 @@ async function setup({ extraOwnerIds = [], f7ServerToken = "", listRecentAccess 
     next();
   });
   registerAdminRoutes({
-    app, db, auth, supabaseAuth, supabaseAdminOverviewRead, FieldValue, Timestamp,
+    app, db, auth, supabaseAuth, supabaseAdminOverviewRead, supabaseCommerceRead, FieldValue, Timestamp,
     authenticatedSteamUid: async (req) => { const uid = req.headers["x-uid"]; if (!uid) throw new Error("unauthorized"); return String(uid); },
     requestFrontendOrigin: () => "https://rusty-lub.online",
     ownerIds: new Set([OWNER, ...extraOwnerIds]),
@@ -424,6 +424,59 @@ test("promo codes: create, duplicate, toggle, delete rules", async () => {
     assert.equal((await t.call(ADMIN, "DELETE", "/cms/promos/WINTER25")).body.error, "promo_was_used");
     assert.equal((await t.call(ADMIN, "DELETE", "/cms/promos/" + random.body.promo.code)).status, 200);
     assert.equal((await t.call(PLAYER, "POST", "/cms/promos", { type: "percent", value: 5, maxUses: 1 })).status, 403);
+  } finally { await t.close(); }
+});
+
+test("promo codes use PostgreSQL for Supabase sessions and keep Firestore for legacy sessions", async () => {
+  const adapter = {
+    promoCodes: new Map(),
+    audits: [],
+    listPromoCodes: async (siteId) => [...adapter.promoCodes.values()].filter((row) => row.siteId === siteId),
+    getPromoCode: async (code) => adapter.promoCodes.get(code) || null,
+    savePromoCode: async (code, data, { createOnly = false } = {}) => {
+      if (createOnly && adapter.promoCodes.has(code)) throw new Error("duplicate key");
+      const saved = { ...data, code };
+      adapter.promoCodes.set(code, saved);
+      return saved;
+    },
+    deletePromoCode: async (code) => adapter.promoCodes.delete(code),
+    recordAdminAudit: async (entry) => { adapter.audits.push(entry); },
+  };
+  const t = await setup({ supabaseCommerceRead: adapter });
+  try {
+    const legacy = await t.call(ADMIN, "POST", "/cms/promos", {
+      code: "LEGACY1", type: "percent", value: 10, maxUses: 5,
+    });
+    assert.equal(legacy.status, 201);
+    assert.equal((await t.db.collection("promoCodes").doc("LEGACY1").get()).exists, true);
+    assert.equal(adapter.promoCodes.has("LEGACY1"), false);
+
+    const created = await t.call(ADMIN, "POST", "/cms/promos", {
+      code: "PG10", type: "percent", value: 10, maxUses: 5,
+    }, "rusty-lub-online", "admin");
+    assert.equal(created.status, 201);
+    assert.equal(adapter.promoCodes.has("PG10"), true);
+    assert.equal((await t.db.collection("promoCodes").doc("PG10").get()).exists, false);
+
+    const listed = await t.call(ADMIN, "GET", "/cms/promos", undefined, "rusty-lub-online", "admin");
+    assert.deepEqual(listed.body.promos.map((row) => row.code), ["PG10"]);
+
+    const updated = await t.call(ADMIN, "PATCH", "/cms/promos/PG10", {
+      code: "PG15", value: 15,
+    }, "rusty-lub-online", "admin");
+    assert.equal(updated.status, 200);
+    assert.equal(updated.body.promo.code, "PG15");
+    assert.equal(adapter.promoCodes.has("PG10"), false);
+    assert.equal(adapter.promoCodes.has("PG15"), true);
+
+    adapter.promoCodes.set("PG15", { ...adapter.promoCodes.get("PG15"), usedCount: 1 });
+    const usedDelete = await t.call(ADMIN, "DELETE", "/cms/promos/PG15", undefined, "rusty-lub-online", "admin");
+    assert.equal(usedDelete.status, 409);
+    adapter.promoCodes.set("PG15", { ...adapter.promoCodes.get("PG15"), usedCount: 0 });
+    const deleted = await t.call(ADMIN, "DELETE", "/cms/promos/PG15", undefined, "rusty-lub-online", "admin");
+    assert.equal(deleted.status, 200);
+    assert.equal(adapter.promoCodes.has("PG15"), false);
+    assert.ok(adapter.audits.some((entry) => entry.action === "promo_create" && entry.target === "PG10"));
   } finally { await t.close(); }
 });
 

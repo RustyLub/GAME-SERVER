@@ -191,11 +191,11 @@ export function registerAdminRoutes({
   };
 
   const audit = (context, action, target, details = {}) =>
-    Boolean(supabaseCommerceRead)
+    Boolean(context.isSupabase && supabaseCommerceRead)
       ? supabaseCommerceRead.recordAdminAudit({ actorUid: context.uid, role: context.role, action, target, details, siteId: context.siteId || DEFAULT_SITE.id })
       : db.collection("adminAudit").add({ actor: context.uid, role: context.role, action, target, details, at: FieldValue.serverTimestamp() });
   const auditSite = (context, siteId, action, target, details = {}) =>
-    Boolean(supabaseCommerceRead)
+    Boolean(context.isSupabase && supabaseCommerceRead)
       ? supabaseCommerceRead.recordAdminAudit({ actorUid: context.uid, role: context.role, action, target, details, siteId })
       : db.collection("adminAudit").add({ actor: context.uid, role: context.role, siteId, action, target, details, at: FieldValue.serverTimestamp() });
 
@@ -2342,7 +2342,8 @@ export function registerAdminRoutes({
 
   app.get("/cms/promos", guard("admin", async (req, res, context) => {
     const siteId = context.siteId || DEFAULT_SITE.id;
-    if (supabaseCommerceEnabled && supabaseCommerceRead) {
+    if (context.isSupabase) {
+      if (!supabaseCommerceRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
       const promos = await supabaseCommerceRead.listPromoCodes(siteId, { limit: 500 });
       return res.json({ promos: promos.slice(0, 200).map((promo) => ({
         code: promo.code, type: promo.type, value: promo.value, maxUses: promo.maxUses,
@@ -2358,7 +2359,8 @@ export function registerAdminRoutes({
   app.post("/cms/promos", guard("admin", async (req, res, context) => {
     const input = validatePromoInput(req.body);
     if (input.error) return res.status(400).json({ error: input.error });
-    if (supabaseCommerceEnabled && supabaseCommerceRead) {
+    if (context.isSupabase) {
+      if (!supabaseCommerceRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
       if (await supabaseCommerceRead.getPromoCode(input.code)) return res.status(409).json({ error: "code_exists" });
       const createdAt = new Date().toISOString();
       const data = {
@@ -2396,7 +2398,8 @@ export function registerAdminRoutes({
     if (!currentCode || !req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
       return res.status(400).json({ error: "invalid_request" });
     }
-    if (supabaseCommerceEnabled && supabaseCommerceRead) {
+    if (context.isSupabase) {
+      if (!supabaseCommerceRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
       const current = await supabaseCommerceRead.getPromoCode(currentCode);
       if (!current || (current.siteId || DEFAULT_SITE.id) !== (context.siteId || DEFAULT_SITE.id)) return res.status(404).json({ error: "not_found" });
       const body = req.body;
@@ -2512,7 +2515,8 @@ export function registerAdminRoutes({
   app.delete("/cms/promos/:code", guard("admin", async (req, res, context) => {
     const code = normalizePromoCode(req.params.code);
     if (!code) return res.status(400).json({ error: "invalid_request" });
-    if (supabaseCommerceEnabled && supabaseCommerceRead) {
+    if (context.isSupabase) {
+      if (!supabaseCommerceRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
       const current = await supabaseCommerceRead.getPromoCode(code);
       if (!current || (current.siteId || DEFAULT_SITE.id) !== (context.siteId || DEFAULT_SITE.id)) return res.status(404).json({ error: "not_found" });
       if ((current.usedCount || 0) > 0) return res.status(409).json({ error: "promo_was_used" });
