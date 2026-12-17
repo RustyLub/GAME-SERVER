@@ -17,7 +17,7 @@ const OTHER_ADMIN = "76561198000000003";
 const MODERATOR = "76561198000000004";
 const ENV_OWNER = "76561198000000005";
 
-async function setup({ extraOwnerIds = [], f7ServerToken = "", listRecentAccess = () => [], supabaseAuth = null, supabaseAdminOverviewRead = null, supabaseCommerceRead = null, supabaseCmsRead = null, supabaseRustStatsSessionRead = null } = {}) {
+async function setup({ extraOwnerIds = [], f7ServerToken = "", listRecentAccess = () => [], supabaseAuth = null, supabaseAdminOverviewRead = null, supabaseCommerceRead = null, supabaseCmsRead = null, supabaseRustStatsSessionRead = null, supabaseRustStatsSessionWrite = null } = {}) {
   const db = createFakeDb();
   const calls = { updateUser: [], revoke: [], rcon: [], rconWeb: [] };
   const auth = {
@@ -51,7 +51,7 @@ async function setup({ extraOwnerIds = [], f7ServerToken = "", listRecentAccess 
     next();
   });
   registerAdminRoutes({
-    app, db, auth, supabaseAuth, supabaseAdminOverviewRead, supabaseCommerceRead, supabaseCmsRead, supabaseRustStatsSessionRead, FieldValue, Timestamp,
+    app, db, auth, supabaseAuth, supabaseAdminOverviewRead, supabaseCommerceRead, supabaseCmsRead, supabaseRustStatsSessionRead, supabaseRustStatsSessionWrite, FieldValue, Timestamp,
     authenticatedSteamUid: async (req) => { const uid = req.headers["x-uid"]; if (!uid) throw new Error("unauthorized"); return String(uid); },
     requestFrontendOrigin: () => "https://rusty-lub.online",
     ownerIds: new Set([OWNER, ...extraOwnerIds]),
@@ -1033,24 +1033,33 @@ test("site registry supports domain editing, duplicate protection and disabling 
   }
 });
 
-test("CMS wipe reads use the dedicated Supabase Rust stats adapter for Supabase sessions", async () => {
+test("CMS wipe writes and reads use dedicated Supabase Rust stats adapters", async () => {
   const calls = [];
+  let createdWipeId = null;
   const supabaseRustStatsSessionRead = {
-    listWipeRecords: async () => {
-      calls.push("listWipeRecords");
-      return { wipes: [{ wipeId: "supabase-wipe", kind: "global", label: "Supabase Wipe", startedAt: "2026-12-17T00:00:00.000Z", isCurrent: true }], currentWipeId: "supabase-wipe" };
-    },
+    listWipeRecords: async () => ({
+      wipes: createdWipeId ? [{ wipeId: createdWipeId, kind: "global", label: "Supabase Wipe", startedAt: "2026-12-17T00:00:00.000Z", isCurrent: true }] : [],
+      currentWipeId: createdWipeId,
+    }),
+  };
+  const supabaseRustStatsSessionWrite = {
+    ingestEvent: async (event) => { calls.push(event); createdWipeId = event.payload.wipeId; },
   };
   const t = await setup({
-    supabaseRustStatsSessionRead,
+    supabaseRustStatsSessionRead, supabaseRustStatsSessionWrite,
     supabaseCmsRead: { getCmsSite: async (id) => ({ id, status: "active" }) },
   });
   try {
-    const response = await t.call(OWNER, "GET", "/cms/wipes", undefined, "rusty-lub-online", "admin");
-    assert.equal(response.status, 200);
-    assert.equal(response.body.currentWipeId, "supabase-wipe");
-    assert.equal(response.body.wipes[0].wipeId, "supabase-wipe");
-    assert.deepEqual(calls, ["listWipeRecords"]);
+    const created = await t.call(OWNER, "POST", "/cms/wipes", { label: "Supabase Wipe", kind: "global" }, "rusty-lub-online", "admin");
+    assert.equal(created.status, 201);
+    assert.equal(created.body.wipe.wipeId, createdWipeId);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].eventType, "wipe_start");
+    assert.equal(calls[0].payload.label, "Supabase Wipe");
+    const listed = await t.call(OWNER, "GET", "/cms/wipes", undefined, "rusty-lub-online", "admin");
+    assert.equal(listed.status, 200);
+    assert.equal(listed.body.currentWipeId, createdWipeId);
+    assert.equal(listed.body.wipes[0].wipeId, createdWipeId);
   } finally {
     await t.close();
   }
