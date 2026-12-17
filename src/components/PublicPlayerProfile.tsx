@@ -54,7 +54,9 @@ export default function PublicPlayerProfile({ publicId, language }: { publicId: 
   }, [publicId]);
 
   const pageTitle = language === "en" ? "Player profile" : "Профиль игрока";
-  const pageSubtitle = language === "en" ? "Rusty.Lub player profile, statistics and game history." : "Профиль игрока Rusty.Lub, статистика и история игры.";
+  const pageSubtitle = profile?.profileVisibility === "private"
+    ? (language === "en" ? "Private Rusty.Lub player profile." : "Закрытый профиль игрока Rusty.Lub.")
+    : (language === "en" ? "Rusty.Lub player profile, statistics and game history." : "Профиль игрока Rusty.Lub, статистика и история игры.");
   if (loading) return <section className="content-section page-section public-player-profile-page"><div className="section-heading page-heading"><div><h1>{pageTitle}</h1><p className="page-lead">{pageSubtitle} · {publicId}</p></div></div><div className="page-account"><div className="page-panel" role="status">{language === "en" ? "Loading profile…" : "Загружаем профиль…"}</div></div></section>;
   if (failed || !profile) return <section className="content-section page-section public-player-profile-page"><div className="section-heading page-heading"><div><h1>{pageTitle}</h1><p className="page-lead">{pageSubtitle} · {publicId}</p></div></div><div className="page-account"><section className="page-panel"><h2>{language === "en" ? "Profile not found" : "Профиль не найден"}</h2><p>{language === "en" ? "This player profile does not exist or is unavailable." : "Такого профиля нет или он недоступен."}</p><a href="/">{language === "en" ? "Back to home" : "На главную"}</a></section></div></section>;
 
