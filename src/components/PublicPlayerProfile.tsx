@@ -30,10 +30,15 @@ export default function PublicPlayerProfile({ publicId, language }: { publicId: 
     return () => { active = false; };
   }, [publicId]);
 
-  if (loading) return <div className="rustoria-page"><div className="rustoria-profile-shell"><p>{language === "en" ? "Loading profile…" : "Загружаем профиль…"}</p></div></div>;
-  if (failed || !profile) return <div className="rustoria-page"><div className="rustoria-profile-shell"><section className="rustoria-profile-card"><h1>{language === "en" ? "Profile not found" : "Профиль не найден"}</h1><p>{language === "en" ? "This player profile does not exist or is unavailable." : "Такого профиля нет или он недоступен."}</p><a href="/">{language === "en" ? "Back to home" : "На главную"}</a></section></div></div>;
+  const pageTitle = language === "en" ? "Player profile" : "Профиль игрока";
+  const pageSubtitle = language === "en" ? "Rusty.Lub player profile, statistics and game history." : "Профиль игрока Rusty.Lub, статистика и история игры.";
+  if (loading) return <section className="content-section page-section public-player-profile-page"><div className="section-heading page-heading"><div><h1>{pageTitle}</h1><p className="page-lead">{pageSubtitle} · {publicId}</p></div></div><div className="page-account"><div className="page-panel" role="status">{language === "en" ? "Loading profile…" : "Загружаем профиль…"}</div></div></section>;
+  if (failed || !profile) return <section className="content-section page-section public-player-profile-page"><div className="section-heading page-heading"><div><h1>{pageTitle}</h1><p className="page-lead">{pageSubtitle} · {publicId}</p></div></div><div className="page-account"><section className="page-panel"><h2>{language === "en" ? "Profile not found" : "Профиль не найден"}</h2><p>{language === "en" ? "This player profile does not exist or is unavailable." : "Такого профиля нет или он недоступен."}</p><a href="/">{language === "en" ? "Back to home" : "На главную"}</a></section></div></section>;
 
-  return <RustoriaProfile
+  return <section className="content-section page-section public-player-profile-page">
+    <div className="section-heading page-heading"><div><h1>{pageTitle}</h1><p className="page-lead">{pageSubtitle} · {profile.publicId}</p></div></div>
+    <div className="page-account">
+    <RustoriaProfile
     apiBase={apiBase}
     profile={{ publicId: profile.publicId, displayName: profile.displayName, avatarUrl: profile.avatarUrl || undefined }}
     language={language}
@@ -43,5 +48,7 @@ export default function PublicPlayerProfile({ publicId, language }: { publicId: 
     vipPermanent={profile.vip.permanent}
     vipExpiresAt={profile.vip.expiresAt}
     discordLinked={false}
-  />;
+  />
+    </div>
+  </section>;
 }
