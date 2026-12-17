@@ -493,7 +493,12 @@ main { flex: 1; }
 .rustoria-privacy .rustoria-discord-button:hover { border-color:#91abc4; background:#24384e; }
 .rustoria-private-pill { display:flex; align-items:center; gap:7px; color:#c1c7d1; font-size:8px; font-weight:900; letter-spacing:.08em; }
 .rustoria-private-pill i { width:6px; height:6px; border-radius:50%; background:#d49b54; }
-.rustoria-privacy button { padding:0; border:0; background:none; color:#d5d9e1; font-size:9px; font-weight:850; letter-spacing:.1em; cursor:pointer; }
+.rustoria-account-actions { display:flex; flex-wrap:wrap; align-items:center; gap:14px; }
+.rustoria-privacy .rustoria-account-actions button { min-height:30px; padding:0 10px; border:1px solid #343b49; border-radius:4px; background:#171b24; color:#c7ced9; font-size:9px; font-weight:850; letter-spacing:.08em; cursor:pointer; }
+.rustoria-privacy .rustoria-account-actions button:hover { border-color:#697487; color:#fff; background:#202633; }
+.rustoria-privacy .rustoria-join-discord { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:28px; width:max-content; max-width:100%; padding:0 10px; border:1px solid #465b78; border-radius:4px; background:#202d40; color:#dce8f8; font-size:9px; font-weight:850; letter-spacing:.06em; text-decoration:none; transition:background .16s,border-color .16s; }
+.rustoria-privacy .rustoria-join-discord:hover { border-color:#8299ba; background:#2a3c55; color:#fff; }
+.rustoria-privacy .rustoria-join-discord span { font-size:12px; line-height:1; }
 .rustoria-tabs { display:grid; grid-template-columns:repeat(4,1fr); border-bottom:1px solid #2a2e39; background:#11141a; }
 .rustoria-tabs button { min-height:62px; position:relative; border:0; background:transparent; color:#8d94a3; cursor:pointer; font-size:10px; font-weight:900; letter-spacing:.16em; }
 .rustoria-tabs button:hover { color:#fff; background:#171b24; }

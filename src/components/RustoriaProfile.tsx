@@ -74,8 +74,14 @@ export default function RustoriaProfile({
             <button type="button" className="rustoria-discord-button" onClick={onLinkDiscord}>
               {discordLinked ? t("ПЕРЕПРИВЯЗАТЬ DISCORD", "RECONNECT DISCORD") : t("ПРИВЯЗАТЬ DISCORD", "LINK DISCORD")}
             </button>
-            {discordLinked && <button type="button" onClick={onUnlinkDiscord}>{t("ОТВЯЗАТЬ", "UNLINK")}</button>}
-            <button type="button" onClick={onLogout}>{t("ВЫЙТИ", "SIGN OUT")}</button>
+            <div className="rustoria-account-actions">
+              {discordLinked && <button type="button" onClick={onUnlinkDiscord}>{t("ОТВЯЗАТЬ", "UNLINK")}</button>}
+              <button type="button" onClick={onLogout}>{t("ВЫЙТИ", "SIGN OUT")}</button>
+            </div>
+            <a className="rustoria-join-discord" href="https://discord.gg/rustylub" target="_blank" rel="noopener noreferrer">
+              {t("ПРИСОЕДИНИТЬСЯ К DISCORD", "JOIN DISCORD")}
+              <span aria-hidden="true">↗</span>
+            </a>
           </div>
         </div>
       </section>
