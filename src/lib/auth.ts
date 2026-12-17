@@ -46,7 +46,7 @@ function readSteamIdentity(user: SupabaseUser | undefined) {
   const displayName = [metadata.name, metadata.display_name, identityData.name, identityData.preferred_username]
     .find((value) => typeof value === "string" && value.trim());
   const photoURL = [metadata.picture, metadata.avatar_url, identityData.picture]
-    .find((value) => typeof value === "string" && /^https:\/\//.test(value));
+    .find((value): value is string => typeof value === "string" && /^https:\/\//.test(value));
   return { steamId64, displayName: displayName ? String(displayName).trim() : null, photoURL: photoURL || null };
 }
 
@@ -191,7 +191,7 @@ class SupabaseSteamAuth {
   subscribe(listener: Listener) {
     this.listeners.add(listener);
     void this.readyPromise.then(() => listener(this.currentUser));
-    return () => this.listeners.delete(listener);
+    return () => { this.listeners.delete(listener); };
   }
 
   async getAccessToken(forceRefresh = false): Promise<string> {
