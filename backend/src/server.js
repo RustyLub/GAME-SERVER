@@ -1990,6 +1990,11 @@ app.get("/public/player-stats", async (req, res) => {
   const sort = allowedSort.includes(String(req.query.sort)) ? String(req.query.sort) : "kills";
   const limit = Math.max(1, Math.min(100, Number.parseInt(String(req.query.limit || "50"), 10) || 50));
   try {
+    if (req.supabaseIdentity && supabaseRustStatsRead) {
+      const result = await supabaseRustStatsRead.getPublicPlayerStats({ scope, wipeId: typeof req.query.wipeId === "string" ? req.query.wipeId : null, sort, limit });
+      res.setHeader("Cache-Control", "public, max-age=15, stale-while-revalidate=15");
+      return res.status(200).json(result);
+    }
     let collection;
     let wipeId = "";
     if (scope === "alltime") {
@@ -2068,6 +2073,11 @@ app.get("/me/player-stats/public-consent", async (req, res) => {
   try {
     const uid = await authenticatedSteamUid(req);
     const steamId64 = uid.slice("steam_".length);
+    if (req.supabaseIdentity && supabaseRustStatsRead) {
+      const consent = await supabaseRustStatsRead.getPublicStatsConsent(steamId64);
+      res.setHeader("Cache-Control", "private, no-store");
+      return res.status(200).json(consent);
+    }
     const cached = publicStatsConsentMemory.get(steamId64);
     if (cached) {
       res.setHeader("Cache-Control", "private, no-store");
@@ -2117,12 +2127,21 @@ app.post("/me/player-stats/public-consent", async (req, res) => {
   const consent = { steamId64, userId: uid, enabled, dataCategories, documentVersion, documentHash,
     conditions: "Use only for display in the Rusty.Lub public leaderboard; no transfer by the project to third parties for other purposes.",
     publicId: previousData.publicId || crypto.randomUUID(), updatedAt: new Date().toISOString() };
+  if (req.supabaseIdentity && supabaseRustStatsRead) {
+    try {
+      await supabaseRustStatsRead.savePublicStatsConsent({ ...consent, userId: req.supabaseIdentity.id }, enabled ? "granted" : "withdrawn");
+    } catch (error) {
+      console.error("Supabase public stats consent save failed:", error?.message || "unknown error");
+      return res.status(503).json({ error: "consent_save_failed" });
+    }
+  }
   publicStatsConsentMemory.set(steamId64, consent);
   appendLocalBackup(PUBLIC_STATS_BACKUP, consent);
   recordUserEvent({ steamId64, personaName: steamProfileMemory.get(uid)?.profile?.displayName || "Steam Player", status: "success", action: "privacy_update", message: enabled ? "Публичная статистика включена." : "Публичная статистика отключена.", details: { enabled, dataCategories } });
   publicStatsCache.clear();
   res.setHeader("Cache-Control", "private, no-store");
   res.status(200).json({ ok: true, enabled, dataCategories });
+  if (req.supabaseIdentity && supabaseRustStatsRead) return;
   const persistConsent = async () => {
     const consentRef = db.collection("publicStatsConsents").doc(steamId64);
     const consentEventRef = db.collection("publicStatsConsentEvents").doc(crypto.randomUUID());
