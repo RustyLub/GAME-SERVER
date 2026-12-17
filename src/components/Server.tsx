@@ -158,7 +158,7 @@ export function ServerShowcase({ server, lang }: { server: Server; lang: Lang })
         <BattleMetricsLinks lang={lang} />
       </div>
       <figure className="showcase-map">
-        <a href={mapUrl} target="_blank" rel="noreferrer"><img src={RUSTMAPS_EMBED_IMAGE} width="1200" height="1200" alt={en ? "Current server map" : "Текущая карта сервера"} /></a>
+        <iframe src={RUSTMAPS_EMBED_IMAGE} title={en ? "Current server map" : "Текущая карта сервера"} loading="lazy" referrerPolicy="strict-origin-when-cross-origin" />
         <figcaption><a href={mapUrl} target="_blank" rel="noreferrer">{en ? "Open the full map on RustMaps" : "Открыть полную карту на RustMaps"}</a></figcaption>
       </figure>
     </section>
@@ -215,9 +215,9 @@ export function ServerOverview({ server, lang }: { server: Server; lang: Lang })
     </div>
     <div className="server-overview-toolbar">
       <figure className="server-overview-map">
-        <a href={mapUrl} target="_blank" rel="noreferrer">
-          <img src={RUSTMAPS_EMBED_IMAGE} width="1200" height="1200" loading="lazy" alt={en ? "Rusty.Lub current server map on RustMaps" : "Мини-карта Rusty.Lub на RustMaps"} />
-        </a>
+        <div className="server-overview-map-frame">
+          <iframe src={RUSTMAPS_EMBED_IMAGE} title={en ? "Rusty.Lub current server map on RustMaps" : "Мини-карта Rusty.Lub на RustMaps"} loading="lazy" referrerPolicy="strict-origin-when-cross-origin" />
+        </div>
         <figcaption><a href={mapUrl} target="_blank" rel="noreferrer">{en ? "RustMaps" : "Rust Maps"}</a></figcaption>
       </figure>
       <BattleMetricsLinks lang={lang} />
