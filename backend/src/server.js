@@ -1942,13 +1942,7 @@ app.post("/internal/rust-stats/event", async (req, res) => {
       let payload = body;
       let pointsSettings = {};
       if (type === "stats_batch") {
-        let settings = {};
-        try {
-          const settingsSnapshot = await db.collection("cmsSites").doc("rusty-lub-online").collection("private").doc("settings").get();
-          settings = settingsSnapshot.data()?.activityPoints || {};
-        } catch (error) {
-          console.warn("Activity points settings unavailable; using safe defaults:", error?.message || "unknown error");
-        }
+        const settings = {};
         pointsSettings = {
           enabled: settings.enabled !== false,
           baseRate: Number.isFinite(Number(settings.baseRate)) ? Number(settings.baseRate) : 100,
