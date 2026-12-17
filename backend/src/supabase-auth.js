@@ -356,6 +356,55 @@ export function createSupabaseAuthAdapter({
     return { previousRole: target.role || "user", role };
   }
 
+  async function setAdminBan(steamId64, reason, days, actorUid) {
+    if (!validSteamId64(steamId64) || typeof reason !== "string" || reason.trim().length < 3 ||
+        !Number.isInteger(days) || days < 0 || days > 3650) throw new Error("invalid_supabase_ban");
+    const targetRows = await request("app_users?" + new URLSearchParams({
+      select: "id", steam_id64: "eq." + steamId64, limit: "1",
+    }).toString());
+    const target = targetRows[0];
+    if (!target) throw new Error("supabase_user_not_found");
+    const actorMatch = /^steam_(7\d{16})$/.exec(String(actorUid || ""));
+    const actorSteamId = actorMatch?.[1] || "";
+    const actorRows = actorSteamId ? await request("app_users?" + new URLSearchParams({
+      select: "id", steam_id64: "eq." + actorSteamId, limit: "1",
+    }).toString()) : [];
+    const expiresAt = days ? new Date(now().getTime() + days * 86400_000).toISOString() : null;
+    await request("bans?on_conflict=user_id", {
+      method: "POST",
+      headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+      body: JSON.stringify({
+        user_id: target.id, status: "active", reason: reason.trim(),
+        expires_at: expiresAt, issued_by: actorRows[0]?.id || null,
+        metadata: { actor_uid: actorUid || null },
+        updated_at: now().toISOString(),
+      }),
+    });
+    await request("admin_audit", {
+      method: "POST", headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ actor_uid: actorUid || null, action: "ban", target: "steam_" + steamId64, payload: { reason: reason.trim(), days, expires_at: expiresAt } }),
+    });
+    return { expiresAt };
+  }
+
+  async function revokeAdminBan(steamId64, actorUid) {
+    if (!validSteamId64(steamId64)) throw new Error("invalid_steam_id");
+    const targetRows = await request("app_users?" + new URLSearchParams({
+      select: "id", steam_id64: "eq." + steamId64, limit: "1",
+    }).toString());
+    const target = targetRows[0];
+    if (!target) throw new Error("supabase_user_not_found");
+    await request("bans?" + new URLSearchParams({ user_id: "eq." + target.id, status: "eq.active" }).toString(), {
+      method: "PATCH",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ status: "revoked", updated_at: now().toISOString() }),
+    });
+    await request("admin_audit", {
+      method: "POST", headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ actor_uid: actorUid || null, action: "unban", target: "steam_" + steamId64, payload: {} }),
+    });
+  }
+
   async function hasActiveBan(userId) {
     if (!UUID_PATTERN.test(userId || "")) throw new Error("invalid_supabase_user_id");
     const query = new URLSearchParams({
@@ -369,7 +418,7 @@ export function createSupabaseAuthAdapter({
     return rows.length > 0;
   }
 
-  return { verifyAccessToken, ensureAppUser, ensurePublicId, recordAccess, getAppUserProfile, updateAppUserProfile, listAdminUsers, getAdminUserDetails, updateAppUserRole, hasActiveBan };
+  return { verifyAccessToken, ensureAppUser, ensurePublicId, recordAccess, getAppUserProfile, updateAppUserProfile, listAdminUsers, getAdminUserDetails, updateAppUserRole, setAdminBan, revokeAdminBan, hasActiveBan };
 }
 
 export function isSupabaseAccessToken(token, projectUrl) {
