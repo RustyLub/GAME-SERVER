@@ -9,13 +9,13 @@ import TextOverrides from "./components/TextOverrides";
 import { CookieConsent } from "./components/CookieConsent";
 import {
   HomePage, ServersPage, CommunityPage, ServerDetailsPage, WipesPage, RulesPage, SupportPage, PrivacyPage, CookiesPage, TermsPage,
-  AccountPage, LinkPage, LeaderboardsPage, StorePage, NotFoundPage, pageMeta,
+  AccountPage, LinkPage, LeaderboardsPage, StorePage, StoreVipPage, StoreDiscordBoostsPage, NotFoundPage, pageMeta,
 } from "./pages/Pages";
 import ClansPage from "./components/ClansPage";
 import PublicPlayerProfile from "./components/PublicPlayerProfile";
 import {
   HomePageEn, ServersPageEn, CommunityPageEn, ServerDetailsPageEn, WipesPageEn, RulesPageEn, SupportPageEn, PrivacyPageEn, CookiesPageEn,
-  TermsPageEn, AccountPageEn, LinkPageEn, LeaderboardsPageEn, StorePageEn, NotFoundPageEn,
+  TermsPageEn, AccountPageEn, LinkPageEn, LeaderboardsPageEn, StorePageEn, StoreVipPageEn, StoreDiscordBoostsPageEn, NotFoundPageEn,
 } from "./pages/EnglishPages";
 
 type ToastType = "success" | "error";
@@ -92,7 +92,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
   const isEnglish = path === "/en" || path.startsWith("/en/");
   const routePath = isEnglish ? path.slice(3) || "/" : path;
   const publicProfileId = /^\/profile\/(RL-\d{6,})$/.exec(routePath)?.[1] || "";
-  const isKnownPublicPath = new Set(["/", "/servers", "/community", "/wipes", "/rules", "/support", "/privacy", "/cookies", "/terms", "/account", "/link", "/leaderboards", "/store", "/clans"]).has(routePath) || /^\/servers\/[a-z0-9-]+$/.test(routePath) || Boolean(publicProfileId);
+  const isKnownPublicPath = new Set(["/", "/servers", "/community", "/wipes", "/rules", "/support", "/privacy", "/cookies", "/terms", "/account", "/link", "/leaderboards", "/store", "/store/vip", "/store/discord-boosts", "/clans"]).has(routePath) || /^\/servers\/[a-z0-9-]+$/.test(routePath) || Boolean(publicProfileId);
   const nav = isEnglish ? enNav : ruNav;
   const localize = (route: string) => isEnglish
     ? (route === "/" ? "/en" : "/en" + route)
@@ -206,13 +206,13 @@ function App({ initialPath }: { initialPath?: string } = {}) {
     "/": <HomePage />, "/servers": <ServersPage />, "/community": <CommunityPage />, "/wipes": <WipesPage />,
     "/rules": <RulesPage />, "/support": <SupportPage />, "/privacy": <PrivacyPage />, "/cookies": <CookiesPage />,
     "/terms": <TermsPage />, "/account": <AccountPage />, "/link": <LinkPage />,
-    "/leaderboards": <LeaderboardsPage />, "/store": <StorePage />, "/clans": <ClansPage language="ru" />,
+    "/leaderboards": <LeaderboardsPage />, "/store": <StorePage />, "/store/vip": <StoreVipPage />, "/store/discord-boosts": <StoreDiscordBoostsPage />, "/clans": <ClansPage language="ru" />,
   };
   const enPages: Record<string, ReactNode> = {
     "/": <HomePageEn />, "/servers": <ServersPageEn />, "/community": <CommunityPageEn />, "/wipes": <WipesPageEn />,
     "/rules": <RulesPageEn />, "/support": <SupportPageEn />, "/privacy": <PrivacyPageEn />, "/cookies": <CookiesPageEn />,
     "/terms": <TermsPageEn />, "/account": <AccountPageEn />, "/link": <LinkPageEn />,
-    "/leaderboards": <LeaderboardsPageEn />, "/store": <StorePageEn />, "/clans": <ClansPage language="en" />,
+    "/leaderboards": <LeaderboardsPageEn />, "/store": <StorePageEn />, "/store/vip": <StoreVipPageEn />, "/store/discord-boosts": <StoreDiscordBoostsPageEn />, "/clans": <ClansPage language="en" />,
   };
   const currentPages = isEnglish ? enPages : ruPages;
   const serverSlug = /^\/servers\/([a-z0-9-]+)$/.exec(routePath)?.[1];
@@ -222,7 +222,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
     : null;
   const activePage = currentPages[routePath] ?? (publicProfileId ? <PublicPlayerProfile publicId={publicProfileId} language={isEnglish ? "en" : "ru"} /> : null) ?? dynamicServerPage;
 
-  const navLink = ([url, label]: NavItem) => <a key={url} href={localize(url)} aria-current={routePath === url ? "page" : undefined} onClick={() => setMenuOpen(false)}>{label}</a>;
+  const navLink = ([url, label]: NavItem) => <a key={url} href={localize(url)} aria-current={routePath === url || (url === "/store" && routePath.startsWith("/store/")) ? "page" : undefined} onClick={() => setMenuOpen(false)}>{label}</a>;
 
   return <div className="app-shell">
     <ToastViewport language={isEnglish ? "en" : "ru"} />
