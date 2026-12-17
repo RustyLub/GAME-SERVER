@@ -7,7 +7,7 @@ export type PublicSiteConfig = {
   seo?: { title?: string; description?: string; keywords?: string; ogTitle?: string; ogDescription?: string; ogImage?: string; favicon?: string };
   contacts?: { email?: string; discord?: string; telegram?: string };
   server?: { logoUrl?: string; serverName?: string; serverAddress?: string; serverHost?: string; serverPort?: number; serverMode?: string; teamLimit?: number; maxPlayers?: number; region?: string; map?: string; battleMetricsUrl?: string; rustMapsUrl?: string };
-  wipeSchedule?: { timezone?: string; globalRule?: string; mapRule?: string; nextWipeAt?: string; hour?: number };
+  wipeSchedule?: { timezone?: string; globalRule?: string; mapRule?: string; nextWipeAt?: string; nextWipeKind?: "global" | "map"; hour?: number };
   content?: { texts?: { from: string; to: string }[]; banner?: { enabled: boolean; ru: string; en: string; url: string }; home?: { titleRu: string; titleEn: string; taglineRu: string; taglineEn: string }; news?: unknown[] };
   pages?: unknown[];
   wipes?: { wipeId: string; kind: string; label: string; startedAt: string | null }[];
