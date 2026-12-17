@@ -6,7 +6,7 @@ import { auth, db } from "./lib/firebase";
 import { sanitizeInputValue } from "./lib/inputValidation";
 import RustoriaProfile from "./components/RustoriaProfile";
 
-type SteamProfile = { displayName?: string; steamId?: string; publicId?: string; cmsAccess?: boolean; avatarUrl?: string; discordId?: string; discordUsername?: string; discordAvatarUrl?: string; discordGuildJoinStatus?: string };
+type SteamProfile = { displayName?: string; personaName?: string; steamId?: string; publicId?: string; cmsAccess?: boolean; avatarUrl?: string; avatar?: string; discordId?: string; discordUsername?: string; discordAvatarUrl?: string; discordGuildJoinStatus?: string };
 type ActivityLogEntry = { id: string; steamId64: string; personaName: string; status: "success" | "error"; action: string; message: string; details: string | null; timestamp: string };
 type OrderRow = {
   id: string; status?: string; amount?: number; currency?: string; product?: string; boostAmount?: number; boostStatus?: string; boostProgress?: number | null;
@@ -218,11 +218,11 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     }).then((data: SteamProfile & { steamId64?: string }) => {
       if (!active) return;
       setProfile({
-        displayName: typeof data.displayName === "string" && data.displayName !== "Steam Player" ? data.displayName : (user.displayName && user.displayName !== "Steam Player" ? user.displayName : t("Игрок Steam", "Steam player")),
+        displayName: typeof data.displayName === "string" && data.displayName.trim() && data.displayName !== "Steam Player" ? data.displayName : (typeof data.personaName === "string" && data.personaName.trim() ? data.personaName : (user.displayName && user.displayName !== "Steam Player" ? user.displayName : t("Игрок Steam", "Steam player"))),
         steamId: typeof data.steamId64 === "string" ? data.steamId64 : data.steamId,
         cmsAccess: (data as { cmsAccess?: unknown }).cmsAccess === true,
         publicId: typeof (data as { publicId?: unknown }).publicId === "string" ? (data as { publicId: string }).publicId : undefined,
-        avatarUrl: typeof data.avatarUrl === "string" ? data.avatarUrl : undefined,
+        avatarUrl: typeof data.avatarUrl === "string" && data.avatarUrl.startsWith("https://") ? data.avatarUrl : (typeof data.avatar === "string" && data.avatar.startsWith("https://") ? data.avatar : (user.photoURL || undefined)),
         discordId: typeof data.discordId === "string" ? data.discordId : undefined,
         discordUsername: typeof data.discordUsername === "string" ? data.discordUsername : undefined,
         discordAvatarUrl: typeof data.discordAvatarUrl === "string" ? data.discordAvatarUrl : undefined,
