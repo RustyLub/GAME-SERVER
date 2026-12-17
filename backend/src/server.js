@@ -13,7 +13,7 @@ import { createCachedServerStatusReader } from "./server-status.js";
 import { readPlayerStats, readPlayerRank, emptyPlayerStats } from "./my-stats.js";
 import { cleanPlayerStats } from "./stat-keys.js";
 import { calculateActivityReward, serializeActivityLeaderboard } from "./activity-points.js";
-import { clientIp, createFirestoreRateLimiter, normalizePromoCode, promoPrice, promoProblem, sanitizeSiteContent } from "./admin-tools.js";
+import { clientIp, createFirestoreRateLimiter, createRateLimiter, normalizePromoCode, promoPrice, promoProblem, sanitizeSiteContent } from "./admin-tools.js";
 import { ensurePublicId, getActiveBan, recordAccess } from "./user-registry.js";
 import { registerAdminRoutes } from "./admin-routes.js";
 import { validateInputMiddleware } from "./input-validation.js";
@@ -2566,13 +2566,7 @@ app.get("/discord-boosts/orders/:orderId", async (req, res) => {
   }
 });
 
-const promoCheckAllowed = createFirestoreRateLimiter({
-  db,
-  collection: "promoCheckRateLimits",
-  windowMs: 60_000,
-  max: 15,
-  hashKey: RATE_LIMIT_HASH_SECRET,
-});
+const promoCheckAllowed = createRateLimiter({ windowMs: 60_000, max: 15 });
 
 // Shows the discounted price for a code. It does not use the code up.
 app.get("/promo/check", async (req, res) => {
@@ -2585,14 +2579,16 @@ app.get("/promo/check", async (req, res) => {
   const code = normalizePromoCode(String(req.query.code || ""));
   if (!code) return res.status(400).json({ error: "promo_not_found" });
   try {
-    const snapshot = await db.collection("promoCodes").doc(code).get();
-    const problem = promoProblem(snapshot.exists ? snapshot.data() : null);
+    const promo = supabaseCommerceRead
+      ? await supabaseCommerceRead.getPromoCode(code)
+      : await db.collection("promoCodes").doc(code).get().then((snapshot) => snapshot.exists ? snapshot.data() : null);
+    const problem = promoProblem(promo);
     if (problem) {
       if (activitySteamId64) recordUserEvent({ steamId64: activitySteamId64, status: "error", action: "promo_apply", message: "Промокод не применён.", details: problem });
       return res.status(200).json({ valid: false, error: problem });
     }
     if (activitySteamId64) recordUserEvent({ steamId64: activitySteamId64, status: "success", action: "promo_apply", message: "Промокод проверен и принят.", details: { code } });
-    return res.status(200).json({ valid: true, code, price: promoPrice(VIP_PRICE_RUB, snapshot.data()), listPrice: VIP_PRICE_RUB });
+    return res.status(200).json({ valid: true, code, price: promoPrice(VIP_PRICE_RUB, promo), listPrice: VIP_PRICE_RUB });
   } catch (error) {
     if (activitySteamId64) recordUserEvent({ steamId64: activitySteamId64, status: "error", action: "promo_apply", message: "Не удалось проверить промокод.", details: error?.message || "promo_unavailable" });
     return res.status(503).json({ error: "promo_unavailable" });
@@ -2601,9 +2597,11 @@ app.get("/promo/check", async (req, res) => {
 
 app.get("/public/site-content", async (_req, res) => {
   try {
-    const snapshot = await db.collection("siteContent").doc("main").get();
+    const content = supabaseCommerceRead
+      ? await supabaseCommerceRead.getSiteContent()
+      : await db.collection("siteContent").doc("main").get().then((snapshot) => snapshot.data());
     res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
-    return res.status(200).json(sanitizeSiteContent(snapshot.data()));
+    return res.status(200).json(sanitizeSiteContent(content));
   } catch {
     return res.status(503).json({ error: "content_unavailable" });
   }
