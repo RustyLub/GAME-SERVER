@@ -60,6 +60,12 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   const [activityPoints,setActivityPoints]=useState<{activityPoints:number;progress:number;remainingMinutes:number;nextReward:number;seasonRank:number|null}|null>(null);
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (error) window.dispatchEvent(new CustomEvent("rustylub:toast", { detail: { type: "error", message: error } }));
+    else if (message) window.dispatchEvent(new CustomEvent("rustylub:toast", { detail: { type: "success", message } }));
+  }, [error, message]);
+
+  useEffect(() => {
     if (!apiBase) return;
     let active = true;
     fetch(apiBase + "/vip/config", { cache: "no-store" }).then((response) => response.json())
@@ -436,13 +442,20 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   async function applyPromo() {
     setMessage(""); setError(""); setPromo(null);
     const code = promoInput.trim();
-    if (!code) return;
+    if (!code) {
+      setError(t("Введи промокод.", "Enter a promo code."));
+      return;
+    }
     try {
       const response = await fetch(apiBase + "/promo/check?code=" + encodeURIComponent(code), { cache: "no-store" });
       const data = await response.json().catch(() => ({}));
       if (response.status === 429) throw new Error(t("Слишком много попыток. Подожди минуту.", "Too many attempts. Wait a minute."));
-      if (!data.valid) {
+      if (response.status === 503 || data.error === "promo_unavailable") {
+        throw new Error(t("Не удалось проверить промокод. Попробуй позже.", "The promo code could not be checked. Please try again later."));
+      }
+      if (!response.ok || !data.valid) {
         const reasons: Record<string, string> = {
+          promo_not_found: t("Такого промокода нет.", "No such promo code."),
           promo_expired: t("Срок действия промокода истёк.", "This promo code has expired."),
           promo_used_up: t("Промокод уже использован максимальное число раз.", "This promo code has been used up."),
           promo_inactive: t("Промокод отключён.", "This promo code is switched off."),
@@ -450,9 +463,11 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
         throw new Error(reasons[data.error] || t("Такого промокода нет.", "No such promo code."));
       }
       setPromo({ code: data.code, price: data.price });
-      setMessage(t("Промокод применён: цена ", "Promo code applied: price ") + data.price + " ₽.");
+      setMessage(t("Промокод применён. Новая цена: ", "Promo code applied. New price: ") + data.price + " ₽.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("Не удалось проверить промокод.", "Could not check the promo code."));
+      setError(cause instanceof TypeError
+        ? t("Не удалось связаться с сервером. Попробуй позже.", "Could not reach the server. Please try again later.")
+        : cause instanceof Error ? cause.message : t("Не удалось проверить промокод.", "Could not check the promo code."));
     }
   }
 
