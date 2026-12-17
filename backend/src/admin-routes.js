@@ -717,39 +717,32 @@ export function registerAdminRoutes({
     };
 
     if (privileged) {
-      const logsRef = db.collection("cmsSites").doc(siteId).collection("privateAccessLogs");
-      // Read a bounded set once and apply the five-minute window in memory.
-      // This avoids relying on composite-index/query-emulator behavior for live counts.
-      const recentLogsSnapshot = await logsRef.limit(2000).get();
-      const liveDocs = recentLogsSnapshot.docs.filter((doc) =>
-        toMillis(doc.data().lastSeenAt) >= since5m.toMillis()
-      ).slice(0, 1000);
-      const liveSnapshot = { docs: liveDocs };
-      const uniqueLive = new Map();
-      for (const doc of liveSnapshot.docs) {
-        const row = doc.data();
-        const key = row.sessionHash || doc.id;
-        const previous = uniqueLive.get(key);
-        if (!previous || toMillis(row.lastSeenAt) > toMillis(previous.lastSeenAt)) uniqueLive.set(key, row);
+      const recentLogsRows = supabaseCommerceRead
+        ? await supabaseCommerceRead.listPrivateAccess(siteId, { limit: 2000 })
+        : (await db.collection("cmsSites").doc(siteId).collection("privateAccessLogs").limit(2000).get())
+          .docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+      const liveRowsBySession = new Map();
+      for (const row of recentLogsRows.filter((entry) => toMillis(entry.lastSeenAt) >= since5m.toMillis()).slice(0, 1000)) {
+        const key = row.sessionHash || row.id;
+        const previous = liveRowsBySession.get(key);
+        if (!previous || toMillis(row.lastSeenAt) > toMillis(previous.lastSeenAt)) liveRowsBySession.set(key, row);
       }
-      const liveRows = [...uniqueLive.values()];
+      const liveRows = [...liveRowsBySession.values()];
       const popular = new Map();
-      for (const doc of recentLogsSnapshot.docs) {
-        const row = doc.data();
+      for (const row of recentLogsRows) {
         if (toMillis(row.lastSeenAt || row.createdAt) < nowMs - 86400_000) continue;
         const path = String(row.path || "/").slice(0, 200);
         popular.set(path, (popular.get(path) || 0) + (Number(row.hits) || 1));
       }
       const byIp = new Map();
-      for (const doc of recentLogsSnapshot.docs) {
-        const row = doc.data();
+      for (const row of recentLogsRows) {
         if (!row.ip || !row.steamId64 || toMillis(row.lastSeenAt || row.createdAt) < nowMs - 30 * 86400_000) continue;
         const ids = byIp.get(row.ip) || new Set(); ids.add(row.steamId64); byIp.set(row.ip, ids);
       }
-      const anomalies = recentLogsSnapshot.docs.filter((doc) => {
-        const row = doc.data();
-        return row.restrictedAttempt === true && toMillis(row.lastSeenAt || row.createdAt) >= nowMs - 3600_000 && [403, 404].includes(Number(row.statusCode || row.httpStatus));
-      });
+      const anomalies = recentLogsRows.filter((row) =>
+        row.restrictedAttempt === true && toMillis(row.lastSeenAt || row.createdAt) >= nowMs - 3600_000 &&
+        [403, 404].includes(Number(row.statusCode || row.httpStatus))
+      );
       result.privateMetrics = {
         live: { total: liveRows.length, steam: liveRows.filter((row) => Boolean(row.steamId64)).length, guests: liveRows.filter((row) => !row.steamId64).length },
         popularPages: [...popular].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([path, views]) => ({ path, views })),
