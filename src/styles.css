@@ -1921,12 +1921,12 @@ body.is-text-editing main :hover { outline: 1px dashed #c6402e; outline-offset: 
 
 /* Rusty.Lub store — light-theme product cards based on the approved compact layout. */
 .store-layout {
-  width: min(100%, 1120px);
+  width: min(100%, 1060px);
   margin: 0 auto;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: stretch;
-  gap: 22px;
+  gap: 18px;
 }
 .store-product-card {
   position: relative;
@@ -1935,7 +1935,7 @@ body.is-text-editing main :hover { outline: 1px dashed #c6402e; outline-offset: 
   height: 100%;
   flex-direction: column;
   overflow: hidden;
-  padding: clamp(22px, 2.4vw, 30px);
+  padding: clamp(20px, 2.1vw, 26px);
   border: 1px solid #dfe3e8;
   border-radius: 12px;
   background: linear-gradient(145deg, #fff 0%, #fcfcfd 62%, #f5f6f8 100%);
