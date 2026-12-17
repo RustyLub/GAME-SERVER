@@ -2296,31 +2296,3 @@ body.is-text-editing main :hover { outline: 1px dashed #c6402e; outline-offset: 
 .rustoria-status-strip .rustoria-status-item strong,
 .rustoria-status-strip .rustoria-status-item span { display: block; min-width: 0; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }
 
-
-/* RustMaps provides an embeddable view; render it in a frame rather than treating its URL as an image file. */
-.showcase-map > iframe {
-  display: block;
-  width: 100%;
-  aspect-ratio: 1 / 1;
-  border: 0;
-  border-radius: 7px;
-  background: #101820;
-}
-.server-overview-map-frame {
-  width: 100%;
-  max-width: 240px;
-  aspect-ratio: 1 / 1;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: #101820;
-}
-.server-overview-map-frame iframe {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border: 0;
-}
-@media (max-width: 720px) {
-  .server-overview-map-frame { width: min(100%, 240px); }
-}
