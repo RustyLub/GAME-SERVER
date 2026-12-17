@@ -1315,7 +1315,7 @@ app.post("/admin/orders/test-vip", async (req, res) => {
       });
       if (grant.error === "user_not_found") return res.status(404).json({ error: "user_not_found" });
       if (grant.error) {
-        const status = ["vip_suspended", "vip_already_permanent", "vip_grant_pending"].includes(grant.error) ? 409 : 503;
+        const status = ["vip_suspended", "vip_already_active", "vip_already_permanent", "vip_grant_pending"].includes(grant.error) ? 409 : 503;
         return res.status(status).json({ error: grant.error });
       }
       vipPersonaName = grant.displayName || "Rusty.Lub Player";
