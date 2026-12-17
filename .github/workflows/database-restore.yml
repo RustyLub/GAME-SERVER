@@ -1,0 +1,75 @@
+name: Restore encrypted database backup
+on:
+  workflow_dispatch:
+    inputs:
+      backup_tag:
+        description: 'Exact release tag, e.g. db-backup-2026-12-17_03-17-00'
+        required: true
+        type: string
+      confirmation:
+        description: 'Type RESTORE TO THE CONFIGURED TARGET'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: rustylub-database-restore
+  cancel-in-progress: false
+jobs:
+  restore:
+    if: ${{ inputs.confirmation == 'RESTORE TO THE CONFIGURED TARGET' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Install PostgreSQL client and age
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y age postgresql-client
+      - name: Validate restore credentials
+        env:
+          RESTORE_DB_URL: ${{ secrets.RESTORE_DB_URL }}
+          RESTORE_SUPABASE_URL: ${{ secrets.RESTORE_SUPABASE_URL }}
+          RESTORE_SUPABASE_SECRET_KEY: ${{ secrets.RESTORE_SUPABASE_SECRET_KEY }}
+          AGE_IDENTITY: ${{ secrets.AGE_IDENTITY }}
+        run: |
+          set -euo pipefail
+          for name in RESTORE_DB_URL RESTORE_SUPABASE_URL RESTORE_SUPABASE_SECRET_KEY AGE_IDENTITY; do
+            [[ -n "${!name:-}" ]] || { echo "::error::Missing $name"; exit 1; }
+          done
+      - name: Download and decrypt backup
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BACKUP_TAG: ${{ inputs.backup_tag }}
+          AGE_IDENTITY: ${{ secrets.AGE_IDENTITY }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/rustylub-restore
+          gh release download "$BACKUP_TAG" --pattern '*.tar.gz.age' --dir /tmp/rustylub-restore
+          ARCHIVE="$(find /tmp/rustylub-restore -maxdepth 1 -name '*.tar.gz.age' -print -quit)"
+          test -n "$ARCHIVE"
+          printf '%s\n' "$AGE_IDENTITY" > /tmp/age-identity.txt
+          chmod 600 /tmp/age-identity.txt
+          age -d -i /tmp/age-identity.txt -o /tmp/rustylub-restore/backup.tar.gz "$ARCHIVE"
+          mkdir -p /tmp/rustylub-restore/extracted
+          tar -xzf /tmp/rustylub-restore/backup.tar.gz -C /tmp/rustylub-restore/extracted
+          test -s /tmp/rustylub-restore/extracted/rustylub-backup/public.dump
+          test -s /tmp/rustylub-restore/extracted/rustylub-backup/auth-users.dump
+      - name: Restore Auth then public schema
+        env:
+          RESTORE_DB_URL: ${{ secrets.RESTORE_DB_URL }}
+        run: |
+          set -euo pipefail
+          BACKUP=/tmp/rustylub-restore/extracted/rustylub-backup
+          pg_restore --data-only --disable-triggers --no-owner --no-acl --dbname="$RESTORE_DB_URL" "$BACKUP/auth-users.dump"
+          pg_restore --clean --if-exists --no-owner --no-acl --dbname="$RESTORE_DB_URL" "$BACKUP/public.dump"
+      - name: Restore Storage objects
+        env:
+          SUPABASE_URL: ${{ secrets.RESTORE_SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.RESTORE_SUPABASE_SECRET_KEY }}
+          RESTORE_DIR: /tmp/rustylub-restore/extracted/rustylub-backup
+        run: node scripts/restore-supabase-storage.mjs
+      - name: Remove decrypted material
+        if: always()
+        run: rm -rf /tmp/rustylub-restore /tmp/age-identity.txt
