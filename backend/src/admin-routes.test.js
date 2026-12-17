@@ -472,6 +472,8 @@ test("CMS sites, pages, content, settings and API keys follow the admin session 
       return true;
     },
     recordAdminAudit: async (entry) => { audits.push(entry); },
+    listPrivateAccess: async () => [{ id: "pg-visit", siteId: "rusty-lub-online", ip: "203.0.113.55", steamId64: PLAYER, nickname: "PG Visitor", sessionHash: "pg-session", path: "/account", lastSeenAt: new Date().toISOString(), createdAt: new Date().toISOString() }],
+    setIpBlocked: async (ip, active, actorUid, reason) => { adapter.ipBlocks ||= new Map(); adapter.ipBlocks.set(ip, { active, actorUid, reason }); },
   };
   const t = await setup({ supabaseCmsRead: adapter });
   try {
@@ -519,6 +521,12 @@ test("CMS sites, pages, content, settings and API keys follow the admin session 
     assert.equal(createdPage.status, 201);
     assert.equal(pages.has(pageKey("rusty-lub-online", createdPage.body.page.id)), true);
     assert.ok(audits.some((entry) => entry.action === "content_update"));
+    const privateLogs = await t.call(OWNER, "GET", "/cms/private-logs", undefined, "rusty-lub-online", "admin");
+    assert.equal(privateLogs.status, 200);
+    assert.equal(privateLogs.body.entries[0].id, "pg-visit");
+    const blockedIp = await t.call(OWNER, "POST", "/cms/security/block-ip", { ip: "203.0.113.55", reason: "test" }, "rusty-lub-online", "admin");
+    assert.equal(blockedIp.status, 201);
+    assert.equal(adapter.ipBlocks.get("203.0.113.55").active, true);
   } finally {
     await t.close();
   }
