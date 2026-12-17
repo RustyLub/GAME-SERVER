@@ -227,7 +227,6 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
         publicProfileVisibility: data.publicProfileVisibility === "private" ? "private" : "public",
       });
       setPublicProfileVisibility(data.publicProfileVisibility === "private" ? "private" : "public");
-      });
     }).catch((cause: unknown) => {
       if (active && cause instanceof Error && cause.message === "banned") { setError(t("Этот аккаунт заблокирован. Если это ошибка, напиши в Discord.", "This account is blocked. If this is a mistake, contact us on Discord.")); return; }
       if (active) {
