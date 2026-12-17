@@ -613,7 +613,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     onLinkDiscord={linkDiscord}
     onUnlinkDiscord={unlinkDiscord}
     discordLinked={!!profile.discordId}
-    ordersPanel={      <section className="account-orders-panel">
+    ordersPanel={(<section className="account-orders-panel">
         {activityPoints&&<section className="account-activity-points"><small>{t("ПОИНТЫ АКТИВНОСТИ","ACTIVITY POINTS")}</small><h2>{activityPoints.activityPoints.toLocaleString()}</h2><div className="progress" style={{height:8}}><div className="progress-bar" style={{width:activityPoints.progress+"%"}}/></div><p>{t("До получения +","Until the next +")+activityPoints.nextReward+t(" поинтов осталось"," points remain")} {activityPoints.remainingMinutes} {t("мин.","min.")}.</p><p>{activityPoints.seasonRank? t("Место в рейтинге сезона: #","Season rank: #")+activityPoints.seasonRank : t("Пока вне топ-20 рейтинга сезона.","Outside the season top 20 for now.")}</p><p className="account-disclaimer">{t("Поинты — развлекательный рейтинг активности без денежной стоимости.","Points are a recreational activity ranking with no monetary value.")}</p></section>}
         <section className="account-activity-log">
           <small>{t("ИСТОРИЯ ДЕЙСТВИЙ", "ACTIVITY HISTORY")}</small>
@@ -658,7 +658,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
           {error && <p className="form-message form-error" role="alert">{error}</p>}
           {message && <p className="account-message" role="status">{message}</p>}
         </section>
-      </section>}
+      </section>)}
   />;
 
   return (
