@@ -71,6 +71,7 @@ The following collection names were confirmed by scanning the current backend en
 - `rustStatsWipes`
 - `securityBlockedIps`
 - `siteContent`
+- `system` (Carbon VIP bridge heartbeat/state document)
 - `steamAuthExchanges` (defined by a constant)
 - `steamAuthRateLimits` (Firestore-backed rate limiter)
 - `steamAuthStates`
