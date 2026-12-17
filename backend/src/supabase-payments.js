@@ -134,11 +134,11 @@ export function createSupabasePaymentsAdapter({ projectUrl, secretKey, fetchImpl
     }).toString());
     const items = (rows || []).map((row) => {
       const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
-      return {
-        status: row.status || "unknown",
-        permanent: payload.permanent === true,
-        expiresAt: iso(row.expires_at),
-      };
+      const expiresAt = iso(row.expires_at);
+      const permanent = payload.permanent === true;
+      const status = row.status === "active" && !permanent && !(Date.parse(expiresAt || "") > now().getTime())
+        ? "expired" : (row.status || "unknown");
+      return { status, permanent: permanent && ["active", "grant_pending"].includes(status), expiresAt };
     });
     items.sort((a,b) => Number(b.permanent) - Number(a.permanent) || String(b.expiresAt || "").localeCompare(String(a.expiresAt || "")));
     return items[0] || null;
