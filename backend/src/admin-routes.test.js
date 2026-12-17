@@ -237,6 +237,17 @@ test("overview finance and promos are isolated by selected site", async () => {
   } finally { await t.close(); }
 });
 
+test("configured owner remains visible when the Firestore user document is missing", async () => {
+  const t = await setup();
+  try {
+    await t.db.collection("users").doc("steam_" + OWNER).delete();
+    const response = await t.call(OWNER, "GET", "/cms/users");
+    const owner = response.body.users.find((row) => row.steamId64 === OWNER);
+    assert.equal(owner?.displayName, "[EAC]{CHEATER} Rusty.Lub");
+    assert.equal(owner?.role, "owner");
+  } finally { await t.close(); }
+});
+
 test("user list, search by name, SteamID and public ID", async () => {
   const t = await setup();
   try {
@@ -995,7 +1006,9 @@ test("when the Firestore quota is spent, list routes return empty data with quot
     };
     const users = await t.call(OWNER, "GET", "/cms/users");
     assert.equal(users.status, 200);
-    assert.deepEqual(users.body, { users: [], next: null, quotaExceeded: true });
+    assert.equal(users.body.users.some((row) => row.steamId64 === OWNER && row.role === "owner"), true);
+    assert.equal(users.body.next, null);
+    assert.equal(users.body.quotaExceeded, true);
     const write = await t.call(OWNER, "POST", "/cms/promos", { code: "QUOTA1", type: "percent", value: 5, maxUses: 1 });
     assert.equal(write.status, 503);
     assert.equal(write.body.quotaExceeded, true);
