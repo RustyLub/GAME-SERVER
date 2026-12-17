@@ -2,6 +2,7 @@ import * as React from 'react'
 import { Command as CommandPrimitive } from 'cmdk'
 import { SearchIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { sanitizeInputValue } from '@/lib/input-validation'
 import {
   Dialog,
   DialogContent,
@@ -59,8 +60,13 @@ function CommandDialog({
 
 function CommandInput({
   className,
+  onChange,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Input>) {
+  const handleChange: React.ChangeEventHandler<HTMLInputElement> = (event) => {
+    event.currentTarget.value = sanitizeInputValue(event.currentTarget.value);
+    onChange?.(event);
+  };
   return (
     <div
       data-slot='command-input-wrapper'
@@ -74,6 +80,7 @@ function CommandInput({
           className
         )}
         {...props}
+        onChange={handleChange}
       />
     </div>
   )
