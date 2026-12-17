@@ -90,7 +90,6 @@ export function ServersPage() {
 export function CommunityPage() {
  const config = usePublicSiteConfig();
  const contacts = config?.contacts;
- const publicSettings = config?.server;
  return <section className="content-section page-section">
   <PageTitle title={"Официальные площадки"} subtitle="Все официальные каналы, контакты и инструменты Rusty.Lub в одном месте." />
   <div className="page-columns">
