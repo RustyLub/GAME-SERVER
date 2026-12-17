@@ -22,6 +22,12 @@ export function registerAdminRoutes({
 }) {
   const configuredOwnerIds = new Set([...ownerIds].map(normalizeSteamId64).filter(Boolean));
   const stateStore = createAdminStateStore({ db, FieldValue });
+  const publicConfigCache = new Map();
+  const invalidatePublicConfig = (siteId = "rusty-lub-online") => {
+    const id = String(siteId || "rusty-lub-online");
+    publicConfigCache.delete(id);
+    stateStore.invalidate(id + ":/public/site-config");
+  };
   const attachStateCache = (req, res, siteId) => {
     const key = String(siteId || "rusty-lub-online") + ":" + String(req.originalUrl || req.url);
     const sendJson = res.json.bind(res);
