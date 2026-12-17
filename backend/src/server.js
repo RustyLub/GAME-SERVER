@@ -2136,7 +2136,7 @@ app.post("/internal/rust-stats/event", async (req, res) => {
   const body = req.body || {};
   const eventId = typeof body.eventId === "string" && /^[A-Za-z0-9_-]{8,80}$/.test(body.eventId) ? body.eventId : "";
   const type = typeof body.type === "string" ? body.type : "";
-  if (!eventId || !["wipe_start", "session_end", "player_kill", "player_death", "resource_gathered", "stats_batch"].includes(type)) {
+  if (!eventId || !["wipe_prepare", "wipe_start", "session_end", "player_kill", "player_death", "resource_gathered", "stats_batch"].includes(type)) {
     return res.status(400).json({ error: "invalid_event" });
   }
   const eventRef = db.collection("rustStatsEvents").doc(sha256(eventId));
@@ -2144,6 +2144,7 @@ app.post("/internal/rust-stats/event", async (req, res) => {
   if (type === "stats_batch" && (!batchPlayers || !batchPlayers.every((entry) => validSteamId64(entry?.playerId)))) return res.status(400).json({ error: "invalid_batch" });
   if (batchPlayers && new Set(batchPlayers.map((entry) => entry.playerId)).size !== batchPlayers.length) return res.status(400).json({ error: "invalid_batch" });
   if (type === "wipe_start" && (typeof body.wipeId !== "string" || !/^[A-Za-z0-9_-]{6,48}$/.test(body.wipeId))) return res.status(400).json({ error: "invalid_wipe_id" });
+  if (type === "wipe_prepare" && (typeof body.wipeId !== "string" || !/^[A-Za-z0-9_-]{6,48}$/.test(body.wipeId) || !["global", "map"].includes(body.wipeKind) || !Number.isFinite(Date.parse(body.startsAt)) || Date.parse(body.startsAt) < Date.now() - 30 * 24 * 60 * 60 * 1000 || Date.parse(body.startsAt) > Date.now() + 180 * 24 * 60 * 60 * 1000)) return res.status(400).json({ error: "invalid_wipe_schedule" });
   if (type === "session_end" && (!Number.isInteger(Number(body.seconds)) || Number(body.seconds) < 0 || Number(body.seconds) > 604800)) return res.status(400).json({ error: "invalid_session_duration" });
   if (type === "resource_gathered" && (!Number.isInteger(Number(body.amount)) || Number(body.amount) < 1 || Number(body.amount) > 1000000)) return res.status(400).json({ error: "invalid_resource_amount" });
   if (supabaseRustStats) {
@@ -2178,23 +2179,44 @@ app.post("/internal/rust-stats/event", async (req, res) => {
       return res.status(503).json({ error: "stats_event_failed" });
     }
   }
-  const affectedPlayerIds = type === "wipe_start" ? [] : type === "stats_batch" ? [...new Set(batchPlayers.map((entry) => entry.playerId))] : [body.playerId, ...(type === "player_kill" ? [body.victimId] : [])];
-  if (type !== "stats_batch" && !validSteamId64(body.playerId) && type !== "wipe_start") return res.status(400).json({ error: "invalid_player_id" });
+  const affectedPlayerIds = type === "wipe_start" || type === "wipe_prepare" ? [] : type === "stats_batch" ? [...new Set(batchPlayers.map((entry) => entry.playerId))] : [body.playerId, ...(type === "player_kill" ? [body.victimId] : [])];
+  if (type !== "stats_batch" && !validSteamId64(body.playerId) && type !== "wipe_start" && type !== "wipe_prepare") return res.status(400).json({ error: "invalid_player_id" });
   if (type === "player_kill" && !validSteamId64(body.victimId)) return res.status(400).json({ error: "invalid_victim_id" });
   try {
     const publicStatsByPlayer = await loadPublicStatsConsents(db, affectedPlayerIds);
     await db.runTransaction(async (transaction) => {
       const existing = await transaction.get(eventRef);
       if (existing.exists) return;
-      if (type === "wipe_start") {
+      if (type === "wipe_prepare") {
+        const wipeId = body.wipeId;
+        const startsAt = Date.parse(body.startsAt);
+        if (!wipeId || !Number.isFinite(startsAt)) throw new Error("invalid_wipe_schedule");
+        const wipeRef = db.collection(RUST_STATS_WIPES_COLLECTION).doc(wipeId);
+        const existingWipe = await transaction.get(wipeRef);
+        const startedAt = existingWipe.exists && existingWipe.data()?.startedAt
+          ? existingWipe.data().startedAt
+          : Timestamp.fromMillis(startsAt);
+        transaction.set(wipeRef, {
+          wipeId, kind: body.wipeKind, label: safePlayerName(body.label) || wipeId,
+          startedAt, scheduled: true,
+        }, { merge: true });
+      } else if (type === "wipe_start") {
         const wipeId = typeof body.wipeId === "string" && /^[A-Za-z0-9_-]{6,48}$/.test(body.wipeId) ? body.wipeId : "";
         if (!wipeId) throw new Error("invalid_wipe_id");
-        const wipeRef = db.collection(RUST_STATS_WIPES_COLLECTION).doc(wipeId);
-        transaction.set(wipeRef, {
-          wipeId,
-          kind: body.wipeKind === "global" ? "global" : "map",
-          label: safePlayerName(body.label) || wipeId,
-          startedAt: Timestamp.now(),
+        const [current, existingWipe] = await Promise.all([
+          transaction.get(RUST_STATS_META_DOC),
+          transaction.get(db.collection(RUST_STATS_WIPES_COLLECTION).doc(wipeId)),
+        ]);
+        const startedAt = existingWipe.exists && existingWipe.data()?.scheduled && existingWipe.data()?.startedAt
+          ? existingWipe.data().startedAt
+          : Timestamp.now();
+        const previousWipeId = current.data()?.currentWipeId;
+        if (typeof previousWipeId === "string" && previousWipeId && previousWipeId !== wipeId) {
+          transaction.set(db.collection(RUST_STATS_WIPES_COLLECTION).doc(previousWipeId), { endedAt: startedAt }, { merge: true });
+        }
+        transaction.set(db.collection(RUST_STATS_WIPES_COLLECTION).doc(wipeId), {
+          wipeId, kind: body.wipeKind === "global" ? "global" : "map",
+          label: safePlayerName(body.label) || wipeId, startedAt, scheduled: false,
         }, { merge: true });
         transaction.set(RUST_STATS_META_DOC, { currentWipeId: wipeId, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
       } else {
