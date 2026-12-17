@@ -36,12 +36,30 @@ export function registerAdminRoutes({
     throw new Error("forbidden");
   }
 
+  const isQuotaError = (error) => error?.code === 8 || /RESOURCE_EXHAUSTED|quota/i.test(String(error?.message || ""));
+  // Empty-but-valid bodies served for GET routes when the Firestore quota is spent.
+  const quotaFallback = (path) => {
+    const exact = {
+      "/cms/sites": { sites: [] }, "/cms/users": { users: [], next: null }, "/cms/orders": { orders: [] },
+      "/cms/pages": { pages: [] }, "/cms/rust/punishments": { entries: [] }, "/cms/rust/f7-reports": { reports: [], newCount: 0 },
+      "/cms/wipes": { wipes: [], currentWipeId: null }, "/cms/promos": { promos: [] }, "/cms/audit": { entries: [] },
+      "/cms/content": { content: sanitizeSiteContent({}), updatedAt: null },
+      "/cms/settings": { settings: cleanSettings(defaultSettings()), apiKeys: [] },
+      "/cms/private-logs": { entries: [], total: 0, page: 1, limit: 50, hasMore: false },
+      "/cms/private-logs/online": { visitors: [], total: 0, windowMinutes: 5 },
+      "/cms/overview": { counts: { users: 0, banned: 0, orders: 0, paid: 0, activeVip: 0, promos: 0, wipes: 0 }, recentUsers: [], recentOrders: [], status: {} },
+    };
+    return exact[path] || null;
+  };
   const guard = (minimum, handler) => async (req, res) => {
     if (!requestFrontendOrigin(req)) return res.sendStatus(403);
     res.setHeader("Cache-Control", "no-store");
     let context;
     try { context = await contextFor(req); }
-    catch (error) { return res.status(error?.message === "forbidden" ? 403 : 401).json({ error: error?.message === "forbidden" ? "forbidden" : "unauthorized" }); }
+    catch (error) {
+      if (isQuotaError(error)) return res.status(503).json({ error: "quota_exceeded", quotaExceeded: true });
+      return res.status(error?.message === "forbidden" ? 403 : 401).json({ error: error?.message === "forbidden" ? "forbidden" : "unauthorized" });
+    }
     if (minimum === "owner" && context.role !== "owner") return res.status(403).json({ error: "owner_only" });
     if (minimum === "admin" && !["owner", "admin"].includes(context.role)) return res.status(403).json({ error: "admin_only" });
     if (minimum === "moderator" && !["owner", "admin", "moderator"].includes(context.role)) return res.status(403).json({ error: "moderator_only" });
@@ -52,13 +70,20 @@ export function registerAdminRoutes({
         const site = await db.collection("cmsSites").doc(requestedSiteId).get();
         if (!site.exists || site.data()?.status !== "active") return res.status(404).json({ error: "site_not_available" });
         context.siteId = requestedSiteId;
-      } catch {
-        return res.status(500).json({ error: "site_context_failed" });
+      } catch (error) {
+        if (isQuotaError(error) && requestedSiteId === "rusty-lub-online") context.siteId = requestedSiteId;
+        else return res.status(isQuotaError(error) ? 503 : 500).json({ error: isQuotaError(error) ? "quota_exceeded" : "site_context_failed", ...(isQuotaError(error) ? { quotaExceeded: true } : {}) });
       }
     }
     try { return await handler(req, res, context); }
     catch (error) {
       console.error("Admin request failed:", req.method, req.path, error?.message || "unknown error");
+      if (isQuotaError(error)) {
+        const fallback = req.method === "GET" ? quotaFallback(req.path) : null;
+        if (fallback && !res.headersSent) return res.status(200).json({ ...fallback, quotaExceeded: true });
+        if (!res.headersSent) return res.status(503).json({ error: "quota_exceeded", quotaExceeded: true });
+        return;
+      }
       return res.status(500).json({ error: "admin_request_failed" });
     }
   };

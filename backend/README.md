@@ -38,7 +38,7 @@ Paid checkout uses Platega's verified callback and server-side transaction looku
 - Discord OAuth requests only identify. State is bound to the authenticated Steam UID; one Discord ID cannot be linked to multiple profiles. Access tokens are discarded after profile lookup.
 - CORS allows only the exact frontend origin and credentials for the same-site auth subdomain.
 - Public leaderboard rows require a separate account-level opt-in. The backend stores the current consent state and an append-only grant/withdrawal event with document version, text hash, categories and timestamp; revocation removes the row from public output.
-- The RCON password is server-only. Production refuses plaintext ws:// and requires wss://. The public status route exposes only parsed online/player counts and never arbitrary command execution.
+- The RCON password is server-only. The public status route exposes only parsed online/player counts and never arbitrary command execution.
 - No privileged secret is exposed via VITE_ variables.
 
 ## Render production
@@ -60,7 +60,7 @@ Keep `LEGAL_DETAILS_COMPLETE` unset or false until the seller's identity and sta
 - DISCORD_CLIENT_ID=<Discord application ID>
 - DISCORD_CLIENT_SECRET=<Secret Manager mapping>
 - DISCORD_REDIRECT_URI=<BACKEND_PUBLIC_URL>/auth/discord/callback
-- RCON_PROTOCOL=wss (production requires TLS-protected WebSocket)
+- RCON_PROTOCOL=ws (default; the Shockbyte WebRCON port does not offer TLS, so set wss only if your host supports it)
 - RCON_HOST / RCON_PORT (optional; point to a TLS WebSocket proxy)
 - RCON_PASSWORD (Secret Manager mapping; optional for public server status; not used for VIP delivery)
 - CARBON_SYNC_SECRET (random secret of at least 32 characters, shared only between Render and the Carbon plugin)

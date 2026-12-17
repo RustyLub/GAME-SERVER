@@ -31,8 +31,7 @@ export default function RustoriaProfile({
   const t = (ru: string, english: string) => en ? english : ru;
   const [tab, setTab] = useState<Tab>("stats");
   const [copied, setCopied] = useState(false);
-  // The public ID is shown instead of the SteamID.
-  const steamId = profile.publicId || "";
+    const steamId = profile.steamId || user.uid.replace(/^steam_/, "");
   const displayName = profile.displayName || user.displayName || t("Игрок Rusty.Lub", "Rusty.Lub player");
   const avatarUrl = profile.avatarUrl || user.photoURL || "";
 

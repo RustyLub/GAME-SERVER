@@ -981,3 +981,23 @@ test("Rust WebRCON mute supports configured duration templates and unmute", asyn
     assert.ok(actions.includes("rust_player_unmute"));
   } finally { await t.close(); }
 });
+
+test("when the Firestore quota is spent, list routes return empty data with quotaExceeded", async () => {
+  const t = await setup();
+  try {
+    const originalCollection = t.db.collection;
+    t.db.collection = (name) => {
+      if (name === "users" || name === "promoCodes") {
+        const failing = () => { throw Object.assign(new Error("8 RESOURCE_EXHAUSTED: Quota exceeded"), { code: 8 }); };
+        return { ...originalCollection(name), doc: () => ({ get: async () => failing(), set: async () => failing(), create: async () => failing(), update: async () => failing(), delete: async () => failing() }), orderBy: failing, where: failing, get: failing, limit: failing };
+      }
+      return originalCollection(name);
+    };
+    const users = await t.call(OWNER, "GET", "/cms/users");
+    assert.equal(users.status, 200);
+    assert.deepEqual(users.body, { users: [], next: null, quotaExceeded: true });
+    const write = await t.call(OWNER, "POST", "/cms/promos", { code: "QUOTA1", type: "percent", value: 5, maxUses: 1 });
+    assert.equal(write.status, 503);
+    assert.equal(write.body.quotaExceeded, true);
+  } finally { await t.close(); }
+});

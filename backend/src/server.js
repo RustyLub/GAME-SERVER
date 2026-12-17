@@ -10,7 +10,7 @@ import { getAuth } from "firebase-admin/auth";
 import { FieldPath, FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { buildPlategaCreateRequest, constantTimeEqual, isFullyRefunded, paymentEventKey, validatePlategaTransaction, VIP_DURATION_MS, isSafePlategaRedirect, isCheckoutLockActive, isValidVipRuntimeConfig, calculateVipPeriod, restoreVipPeriod } from "./payments.js";
 import { createCachedServerStatusReader } from "./server-status.js";
-import { readPlayerStats, readPlayerRank } from "./my-stats.js";
+import { readPlayerStats, readPlayerRank, emptyPlayerStats } from "./my-stats.js";
 import { cleanPlayerStats } from "./stat-keys.js";
 import { queueActivityReward, serializeActivityLeaderboard } from "./activity-points.js";
 import { clientIp, createFirestoreRateLimiter, normalizePromoCode, parseOwnerIds, promoPrice, promoProblem, sanitizeSiteContent } from "./admin-tools.js";
@@ -75,7 +75,7 @@ const DISCORD_STATE_COOKIE = "rustylub_discord_state";
 const RCON_HOST = process.env.RCON_HOST?.trim() || "";
 const RCON_PORT = Number(process.env.RCON_PORT || 0);
 const RUST_QUERY_PORT = Number(process.env.RUST_QUERY_PORT || (RCON_PORT > 1 ? RCON_PORT - 1 : 0));
-const RCON_PROTOCOL = process.env.RCON_PROTOCOL?.trim() || "wss";
+const RCON_PROTOCOL = process.env.RCON_PROTOCOL?.trim() || "ws";
 const RCON_PASSWORD = process.env.RCON_PASSWORD || "";
 const RCON_MUTE_COMMAND_TEMPLATE = process.env.RCON_MUTE_COMMAND_TEMPLATE?.trim() || "mute {steamId64}";
 const RCON_UNMUTE_COMMAND_TEMPLATE = process.env.RCON_UNMUTE_COMMAND_TEMPLATE?.trim() || "unmute {steamId64}";
@@ -1812,6 +1812,10 @@ app.get("/me/player-stats", async (req, res) => {
     } catch (readError) {
       // Quota or network trouble: show the last good numbers instead of an error.
       if (cached && cached.staleUntil > Date.now()) return res.status(200).json(cached.payload);
+      if (readError?.code === 8 || /RESOURCE_EXHAUSTED|quota/i.test(String(readError?.message || ""))) {
+        console.error("Own Rust stats read hit the Firestore quota; serving zeroed stats.");
+        return res.status(200).json(emptyPlayerStats(steamId64));
+      }
       throw readError;
     }
   } catch (error) {

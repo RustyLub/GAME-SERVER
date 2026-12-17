@@ -7,6 +7,11 @@ function totals(data) {
   return Object.fromEntries(FIELDS.map((field) => [field, Number(data?.[field] || 0)]));
 }
 
+// Zero-filled stats served when Firestore cannot be read (quota exhausted).
+export function emptyPlayerStats(steamId64) {
+  return { steamId64, lastSeenAt: null, current: { wipeId: null, kind: "map", startedAt: null, ...totals(null) }, alltime: totals(null), wipes: [], degraded: true };
+}
+
 export async function readPlayerStats(db, steamId64, { wipeLimit = 24 } = {}) {
   const wipesRef = db.collection("rustStatsWipes");
   const [lifetime, wipes] = await Promise.all([

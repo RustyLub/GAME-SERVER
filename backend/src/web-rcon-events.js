@@ -1,5 +1,5 @@
 export function createWebRconEventStream({
-  host, port, password, protocol = "wss", WebSocketImpl = globalThis.WebSocket,
+  host, port, password, protocol = "ws", WebSocketImpl = globalThis.WebSocket,
   now = Date.now, maxEvents = 250, client = null,
 }) {
   const events = [];
