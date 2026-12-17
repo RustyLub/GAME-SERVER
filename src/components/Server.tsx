@@ -9,8 +9,8 @@ import { usePublicSiteConfig } from "../lib/publicSiteConfig";
 export type Lang = "ru" | "en";
 type Server = { id: string; slug: string; name: string; host: string; port: number; address: string; maxPlayers: number; region: string; rates: string; teamLimit: number; wipe: string; statusAvailable: boolean; battlemetricsId: string; map: string };
 const hasStatus = Boolean(import.meta.env.VITE_API_BASE_URL?.trim());
-const RUSTMAPS_URL = "https://rustmaps.com/map/3750_473176266";
-const RUSTMAPS_EMBED_IMAGE = "https://rustmaps.com/map/3750_473176266?embed=img_l";
+const RUSTMAPS_URL = "https://rustmaps.com/map/3750_1616269750";
+const RUSTMAPS_EMBED_IMAGE = "https://rustmaps.com/map/3750_1616269750?embed=img_l";
 
 function configuredWipe(config: ReturnType<typeof usePublicSiteConfig>, lang: Lang) {
   const timestamp = config?.wipeSchedule?.nextWipeAt;
