@@ -46,6 +46,9 @@ test("middleware rejects invalid input and sanitizes HTML separately", () => {
   const badUrl = response();
   validateInputMiddleware({ body: { twitchUrl: "javascript:alert(1)" }, query: {} }, badUrl, () => { nextCalled = true; });
   assert.equal(badUrl.statusCode, 400);
+  const badIp = response();
+  validateInputMiddleware({ body: { ip: "not-an-ip" }, query: {} }, badIp, () => { nextCalled = true; });
+  assert.equal(badIp.statusCode, 400);
   const good = response();
   const req = { body: { title: "Safe title", sections: [{ content: { html: '<h2 onclick="x()">Hello</h2><script>x()</script>' } }] }, query: { page: "2" } };
   validateInputMiddleware(req, good, () => { nextCalled = true; });
