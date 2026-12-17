@@ -34,7 +34,7 @@ for (let offset = 0; offset < authBackup.users.length; offset += 1000) {
   }));
   const hasHashes = users.some((user) => user.passwordHash);
   if (hasHashes && !hashConfig) throw new Error('Password hashes are present but FIREBASE_HASH_CONFIG is missing');
-  const options = hasHashes ? { hash: { algorithm: hashConfig.algorithm, key: Buffer.from(hashConfig.key, 'base64'), saltSeparator: Buffer.from(hashConfig.saltSeparator || '', 'base64'), rounds: hashConfig.rounds, memoryCost: hashConfig.memoryCost } } : {};
+  const options = hasHashes ? { hash: { algorithm: hashConfig.algorithm || 'SCRYPT', key: Buffer.from(hashConfig.key || hashConfig.base64_signer_key, 'base64'), saltSeparator: Buffer.from(hashConfig.saltSeparator || hashConfig.base64_salt_separator || '', 'base64'), rounds: hashConfig.rounds, memoryCost: hashConfig.memoryCost ?? hashConfig.mem_cost } } : {};
   const result = await auth.importUsers(users, options);
   if (result.failureCount) throw new Error('Firebase Auth import failed for ' + result.failureCount + ' users: ' + JSON.stringify(result.errors.map((item) => ({ index: item.index, error: item.error?.code || item.error?.message }))));
 }
