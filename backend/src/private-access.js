@@ -50,7 +50,16 @@ export function createPrivateAccessTools({ db, FieldValue, Timestamp, secret, au
   const BLOCKED_IP_CACHE_TTL_MS = 8 * 60 * 1000;
   const blockedIpCache = new Map();
   const recentAccess = new Map();
+  const pendingAccess = new Map();
   const listRecent = (siteId, limit = 2000) => [...recentAccess.values()].filter((row) => !siteId || row.siteId === siteId).sort((a, b) => Date.parse(b.lastSeenAt || 0) - Date.parse(a.lastSeenAt || 0)).slice(0, Math.max(1, Math.min(5000, limit)));
+  const flushPendingAccess = async () => {
+    for (const [id, pending] of pendingAccess) {
+      try { await db.collection("cmsSites").doc(pending.siteId).collection("privateAccessLogs").doc(id).set(pending.data, { merge: true }); pendingAccess.delete(id); }
+      catch { break; }
+    }
+  };
+  const pendingAccessTimer = setInterval(() => { void flushPendingAccess(); }, 60_000);
+  pendingAccessTimer.unref?.();
   const rememberBlockedIp = (ip, blocked) => {
     if (blockedIpCache.size > 5000) {
       for (const [key, value] of blockedIpCache) {
@@ -139,7 +148,13 @@ export function createPrivateAccessTools({ db, FieldValue, Timestamp, secret, au
     const isRecentDuplicate = Boolean(existingData.createdAt) && now - lastSeenMs < 20_000;
     recentAccess.set(docId, { id: docId, ...data, createdAt: existingData.createdAt?.toDate?.()?.toISOString?.() || new Date(now).toISOString(), lastSeenAt: new Date(now).toISOString(), hits: Number(existingData.hits || 0) + (isRecentDuplicate ? 0 : 1) });
     if (recentAccess.size > 5000) recentAccess.delete(recentAccess.keys().next().value);
-    await ref.set({ ...data, ...(isRecentDuplicate ? {} : { hits: FieldValue.increment(1) }) }, { merge: true });
+    const writeData = { ...data, ...(isRecentDuplicate ? {} : { hits: FieldValue.increment(1) }) };
+    try { await ref.set(writeData, { merge: true }); }
+    catch (error) {
+      pendingAccess.set(docId, { siteId, data: writeData });
+      if (pendingAccess.size > 1000) pendingAccess.delete(pendingAccess.keys().next().value);
+      throw error;
+    }
 
     if (uid) {
       // Keep raw IP history in a deny-by-default subcollection. The parent
