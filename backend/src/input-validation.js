@@ -1,101 +1,77 @@
-const GENERAL_TEXT = /^[A-Za-zА-Яа-яЁё0-9 .,!?\\-_:;()@#№+=/]*$/u;
-const MULTILINE_TEXT = /^[A-Za-zА-Яа-яЁё0-9 .,!?\\-_:;()@#№+=/\\n]*$/u;
+const GENERAL_TEXT = /^[A-Za-zА-Яа-яЁё0-9 .,!?_:;()@#№+=/-]*$/u;
+const MULTILINE_TEXT = /^[A-Za-zА-Яа-яЁё0-9 .,!?_:;()@#№+=/-\n]*$/u;
 const CODE = /^[a-zA-Z0-9_-]+$/;
-const STEAM_ID = /^\\d{17}$/;
-const RCON_COMMAND = /^[^\\u0000\\r\\n;]*$/;
+const STEAM_ID = /^\d{17}$/;
+const RCON_COMMAND = /^[^\u0000\r\n;]*$/;
 
-const GENERAL_FIELDS = new Set([
-  "name", "title", "description", "reason", "nickname", "displayName", "note",
-  "message", "subject", "reply", "response", "label", "buttonText", "eyebrow",
-  "text", "search", "q", "query", "comment", "adminNote", "publicReply",
-  "internalNote", "reporterName", "targetName", "playerName", "siteName",
-]);
-const MULTILINE_FIELDS = new Set([
-  "description", "reason", "message", "reply", "response", "text", "adminNote",
-  "publicReply", "internalNote", "comment",
-]);
-const CODE_FIELDS = new Set(["code", "promoCode"]);
-const STEAM_FIELDS = new Set(["steamId", "steamId64", "steamID64", "steam_id64"]);
-const TECHNICAL_FIELDS = new Set([
-  "uid", "id", "pageId", "versionId", "siteId", "wipeId", "publicId", "cursor",
-  "limit", "page", "offset", "status", "type", "kind", "role", "durationSeconds",
-  "days", "value", "maxUses", "expiresAt", "date", "slug", "url", "image",
-  "buttonUrl", "avatarUrl", "avatar", "email", "discordId", "discordUsername",
-  "reportType", "sort", "order", "direction", "language", "category",
-]);
-
-const ALLOWED_TAGS = new Set([
-  "a", "article", "b", "blockquote", "br", "caption", "code", "dd", "div", "dl",
-  "dt", "em", "figcaption", "figure", "footer", "h1", "h2", "h3", "h4", "h5",
-  "h6", "header", "hr", "i", "img", "li", "main", "ol", "p", "pre", "section",
-  "small", "span", "strong", "sub", "sup", "table", "tbody", "td", "th", "thead",
-  "tr", "u", "ul",
-]);
-const VOID_TAGS = new Set(["br", "hr", "img"]);
-const DROP_CONTENT_TAGS = /<(script|style|iframe|object|embed|form|input|button|svg|math|template|noscript)\\b[^>]*>[\\s\\S]*?<\\/\\1\\s*>/gi;
+const GENERAL_FIELDS = new Set(["name","title","description","reason","nickname","displayName","note","message","subject","reply","response","label","buttonText","eyebrow","text","search","q","query","comment","adminNote","publicReply","internalNote","reporterName","targetName","playerName","siteName"]);
+const MULTILINE_FIELDS = new Set(["description","reason","message","reply","response","text","adminNote","publicReply","internalNote","comment"]);
+const CODE_FIELDS = new Set(["code","promoCode"]);
+const STEAM_FIELDS = new Set(["steamId","steamId64","steamID64","steam_id64"]);
+const ALLOWED_TAGS = new Set(["a","article","b","blockquote","br","caption","code","dd","div","dl","dt","em","figcaption","figure","footer","h1","h2","h3","h4","h5","h6","header","hr","i","img","li","main","ol","p","pre","section","small","span","strong","sub","sup","table","tbody","td","th","thead","tr","u","ul"]);
+const VOID_TAGS = new Set(["br","hr","img"]);
+const DROP_CONTENT_TAGS = /<(script|style|iframe|object|embed|form|input|button|svg|math|template|noscript)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
 
 function safeHtmlUrl(value, image = false) {
   const url = String(value || "").trim();
-  if (!url || /[\\u0000-\\u0020"'<>]/.test(url)) return "";
-  if (/^https:\\/\\//i.test(url)) return url;
+  if (!url || /[\u0000-\u0020"'<>]/.test(url)) return "";
+  if (/^https:\/\//i.test(url)) return url;
   if (!image && /^(mailto:|tel:)/i.test(url)) return url;
   return url.startsWith("/") && !url.startsWith("//") ? url : "";
 }
 
 export function sanitizeHtml(value) {
   if (typeof value !== "string") return "";
-  let html = value.replace(/<!--[\\s\\S]*?-->/g, "").replace(DROP_CONTENT_TAGS, "");
-  html = html.replace(/<\\/?([a-z][a-z0-9-]*)\\b([^>]*)>/gi, (whole, rawTag, rawAttributes) => {
+  let html = value.replace(/<!--[\s\S]*?-->/g, "").replace(DROP_CONTENT_TAGS, "");
+  html = html.replace(/<\/?([a-z][a-z0-9-]*)\b([^>]*)>/gi, (whole, rawTag, rawAttributes) => {
     const tag = String(rawTag).toLowerCase();
     if (!ALLOWED_TAGS.has(tag)) return "";
-    const closing = /^<\\//.test(whole);
+    const closing = /^<\//.test(whole);
     if (closing) return VOID_TAGS.has(tag) ? "" : "</" + tag + ">";
     const attributes = [];
-    const attributePattern = /([a-zA-Z_:][a-zA-Z0-9:._-]*)\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>\x60]+))/g;
+    const attributePattern = /([a-zA-Z_:][a-zA-Z0-9:._-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>]+))/g;
     let match;
     while ((match = attributePattern.exec(String(rawAttributes)))) {
       const key = match[1].toLowerCase();
       const raw = match[2] ?? match[3] ?? match[4] ?? "";
       if (key === "class" || key === "id" || key === "title" || key === "alt") {
-        if (!/[\\u0000-\\u001f\\u007f"'<>]/.test(raw)) attributes.push(key + '="' + raw.replace(/&/g, "&amp;").replace(/"/g, "&quot;") + '"');
+        if (!/[\u0000-\u001f\u007f"'<>]/.test(raw)) attributes.push(key + '="' + raw.replace(/&/g, "&amp;").replace(/"/g, "&quot;") + '"');
       } else if (tag === "a" && key === "href") {
         const url = safeHtmlUrl(raw);
         if (url) attributes.push('href="' + url.replace(/&/g, "&amp;").replace(/"/g, "&quot;") + '"');
       } else if (tag === "img" && key === "src") {
         const url = safeHtmlUrl(raw, true);
         if (url) attributes.push('src="' + url.replace(/&/g, "&amp;").replace(/"/g, "&quot;") + '"');
-      } else if ((tag === "td" || tag === "th") && (key === "colspan" || key === "rowspan") && /^\\d{1,2}$/.test(raw)) {
+      } else if ((tag === "td" || tag === "th") && (key === "colspan" || key === "rowspan") && /^\d{1,2}$/.test(raw)) {
         attributes.push(key + '="' + raw + '"');
       }
     }
     if (tag === "a" && attributes.some((item) => item.startsWith("href="))) attributes.push('rel="noopener noreferrer"');
-    return "<" + tag + (attributes.length ? " " + attributes.join(" ") : "") + (VOID_TAGS.has(tag) ? ">" : ">");
+    return "<" + tag + (attributes.length ? " " + attributes.join(" ") : "") + ">";
   });
   return html;
 }
 
-function validateValue(key, value, path) {
+function validateValue(key, value) {
   if (typeof value !== "string") return true;
   if (key === "html") return true;
   if (CODE_FIELDS.has(key)) return value.length > 0 && value.length <= 64 && CODE.test(value);
   if (STEAM_FIELDS.has(key)) return STEAM_ID.test(value);
   if (key === "command" || key === "rconCommand") return value.length <= 500 && RCON_COMMAND.test(value);
-  if (GENERAL_FIELDS.has(key)) {
-    return value.length <= 5000 && (MULTILINE_FIELDS.has(key) ? MULTILINE_TEXT.test(value) : GENERAL_TEXT.test(value));
-  }
+  if (GENERAL_FIELDS.has(key)) return value.length <= 5000 && (MULTILINE_FIELDS.has(key) ? MULTILINE_TEXT.test(value) : GENERAL_TEXT.test(value));
   return true;
 }
 
-function inspect(value, path, mutateHtml) {
-  if (Array.isArray(value)) return value.every((item, index) => inspect(item, path + "[" + index + "]", mutateHtml));
+function inspect(value, mutateHtml) {
+  if (Array.isArray(value)) return value.every((item) => inspect(item, mutateHtml));
   if (!value || typeof value !== "object") return true;
   for (const [key, child] of Object.entries(value)) {
     if (key === "html" && typeof child === "string" && mutateHtml) {
       value[key] = sanitizeHtml(child);
       continue;
     }
-    if (!validateValue(key, child, path + "." + key)) return false;
-    if (child && typeof child === "object" && !inspect(child, path + "." + key, mutateHtml)) return false;
+    if (!validateValue(key, child)) return false;
+    if (child && typeof child === "object" && !inspect(child, mutateHtml)) return false;
   }
   return true;
 }
@@ -103,22 +79,11 @@ function inspect(value, path, mutateHtml) {
 export function isValidGeneralText(value, { multiline = false } = {}) {
   return typeof value === "string" && (multiline ? MULTILINE_TEXT : GENERAL_TEXT).test(value);
 }
-
-export function isValidCode(value) {
-  return typeof value === "string" && CODE.test(value);
-}
-
-export function isValidSteamId(value) {
-  return typeof value === "string" && STEAM_ID.test(value);
-}
-
-export function isValidRconCommand(value) {
-  return typeof value === "string" && value.length <= 500 && RCON_COMMAND.test(value);
-}
+export function isValidCode(value) { return typeof value === "string" && CODE.test(value); }
+export function isValidSteamId(value) { return typeof value === "string" && STEAM_ID.test(value); }
+export function isValidRconCommand(value) { return typeof value === "string" && value.length <= 500 && RCON_COMMAND.test(value); }
 
 export function validateInputMiddleware(req, res, next) {
-  if (!inspect(req.body, "body", true) || !inspect(req.query, "query", false)) {
-    return res.status(400).json({ error: "invalid_input_characters" });
-  }
+  if (!inspect(req.body, true) || !inspect(req.query, false)) return res.status(400).json({ error: "invalid_input_characters" });
   return next();
 }
