@@ -1035,9 +1035,9 @@ export function registerAdminRoutes({
     };
     const initial = [
       { id: "home", slug: "/", title: "Главная", order: 0, status: "draft", sections: primarySections.home },
-      { id: "server", slug: "servers", title: "Сервер", order: 1, status: "draft", sections: primarySections.server },
+      { id: "server", slug: "server", title: "Сервер", order: 1, status: "draft", sections: primarySections.server },
       { id: "rules", slug: "rules", title: "Правила", order: 2, status: "draft", sections: primarySections.rules },
-      { id: "wipe", slug: "wipes", title: "Вайпы", order: 3, status: "draft", sections: primarySections.wipe },
+      { id: "wipe", slug: "wipe", title: "Вайпы", order: 3, status: "draft", sections: primarySections.wipe },
       { id: "news", slug: "news", title: "Новости", order: 4, status: "draft", sections: [] },
     ];
     await Promise.all(initial.map(async (item) => {
