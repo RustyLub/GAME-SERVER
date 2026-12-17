@@ -70,6 +70,77 @@ export function createSupabaseCommerceReadAdapter({ projectUrl, secretKey, fetch
     });
   }
 
+  async function getCmsSite(siteId) {
+    const id = String(siteId || "").trim();
+    if (!/^[a-z0-9-]{3,80}$/.test(id)) return null;
+    const rows = await request("cms_sites?" + new URLSearchParams({
+      select: "id,domain,status,created_at,updated_at,payload",
+      id: "eq." + id,
+      limit: "1",
+    }).toString());
+    const row = rows?.[0];
+    if (!row) return null;
+    const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
+    return {
+      ...payload, id: row.id, domain: row.domain, status: row.status || "active",
+      name: payload.name || row.domain || row.id,
+      createdAt: iso(row.created_at), updatedAt: iso(row.updated_at),
+    };
+  }
+
+  async function listCmsSites({ limit = 100 } = {}) {
+    const rows = await request("cms_sites?" + new URLSearchParams({
+      select: "id,domain,status,created_at,updated_at,payload",
+      order: "created_at.asc",
+      limit: String(Math.max(1, Math.min(500, Number(limit) || 100))),
+    }).toString());
+    return (rows || []).map((row) => {
+      const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
+      return {
+        ...payload, id: row.id, domain: row.domain, status: row.status || "active",
+        name: payload.name || row.domain || row.id,
+        createdAt: iso(row.created_at), updatedAt: iso(row.updated_at),
+      };
+    });
+  }
+
+  async function findCmsSiteByDomain(domain) {
+    const normalized = String(domain || "").trim().toLowerCase().replace(/^www\\./, "");
+    if (!normalized) return null;
+    const rows = await request("cms_sites?" + new URLSearchParams({
+      select: "id,domain,status,created_at,updated_at,payload",
+      domain: "eq." + normalized,
+      status: "eq.active",
+      limit: "1",
+    }).toString());
+    const row = rows?.[0];
+    if (!row) return null;
+    const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
+    return { ...payload, id: row.id, domain: row.domain, status: row.status || "active", name: payload.name || row.domain, createdAt: iso(row.created_at), updatedAt: iso(row.updated_at) };
+  }
+
+  async function saveCmsSite(siteId, data, { createOnly = false } = {}) {
+    const id = String(siteId || "").trim();
+    if (!/^[a-z0-9-]{3,80}$/.test(id)) throw new Error("invalid_cms_site_id");
+    const nowIso = new Date().toISOString();
+    const row = {
+      id,
+      domain: String(data.domain || "").trim().toLowerCase(),
+      status: data.status || "active",
+      created_at: iso(data.createdAt) || nowIso,
+      updated_at: nowIso,
+      payload: { ...data, id, updatedAt: nowIso },
+    };
+    const query = createOnly ? "" : "?on_conflict=id";
+    const prefer = createOnly ? "return=representation" : "resolution=merge-duplicates,return=representation";
+    const rows = await request("cms_sites" + query, {
+      method: "POST",
+      headers: { Prefer: prefer },
+      body: JSON.stringify(row),
+    });
+    return rows?.[0] ? { ...row.payload, id, domain: row.domain, status: row.status, createdAt: iso(rows[0].created_at) || row.created_at, updatedAt: iso(rows[0].updated_at) || nowIso } : row.payload;
+  }
+
   async function getSiteContent() {
     const rows = await request("site_content?" + new URLSearchParams({
       select: "id,updated_at,payload",
@@ -271,7 +342,7 @@ export function createSupabaseCommerceReadAdapter({ projectUrl, secretKey, fetch
     }).filter((row) => !siteId || (row.siteId || "rusty-lub-online") === siteId);
   }
 
-  return { listUserOrders, getVipEntitlement, getSiteContent, saveSiteContent, getPromoCode, listPromoCodes, savePromoCode, deletePromoCode, recordAdminAudit, listAdminAudit, recordPunishment, listPunishments };
+  return { listUserOrders, getVipEntitlement, getCmsSite, listCmsSites, findCmsSiteByDomain, saveCmsSite, getSiteContent, saveSiteContent, getPromoCode, listPromoCodes, savePromoCode, deletePromoCode, recordAdminAudit, listAdminAudit, recordPunishment, listPunishments };
 }
 
 export const supabaseCommerceReadInternals = { iso, validSteamId64 };
