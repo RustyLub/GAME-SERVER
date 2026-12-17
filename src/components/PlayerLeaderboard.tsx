@@ -31,9 +31,9 @@ export default function PlayerLeaderboard({ lang }: Props) {
   const [wipes, setWipes] = useState<Wipe[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
-  const [activityRows,setActivityRows]=useState<{displayName:string;activityPoints:number}[]>([]);
+  return <section className="player-stats" aria-label={t.title}>
 
-  useEffect(()=>{let active=true;fetch(API_BASE+"/public/leaderboard",{cache:"no-store"}).then(async r=>{if(!r.ok)throw new Error("unavailable");return r.json();}).then(d=>{if(active)setActivityRows(Array.isArray(d.players)?d.players:[]);}).catch(()=>{if(active)setActivityRows([]);});return()=>{active=false;};},[]);
+  return <section className="player-stats" aria-label={t.title}>
 
   useEffect(() => {
     let active = true;
@@ -82,7 +82,7 @@ export default function PlayerLeaderboard({ lang }: Props) {
     { value: "playtimeSeconds", label: t.playtime }, { value: "resourcesGathered", label: t.resources }
   ];
 
-  return <><section className="player-stats"><div className="player-stats-heading"><h2>{lang==="ru"?"Топ игроков сезона по активности":"Season activity leaderboard"}</h2></div><div className="table-responsive"><table className="table table-vcenter"><thead><tr><th>#</th><th>{lang==="ru"?"Игрок":"Player"}</th><th>{lang==="ru"?"Поинты":"Points"}</th></tr></thead><tbody>{activityRows.map((p,i)=><tr key={p.displayName+"-"+i}><td>{i+1}</td><td>{p.displayName}</td><td>{p.activityPoints.toLocaleString()}</td></tr>)}</tbody></table></div><p className="text-secondary small">{lang==="ru"?"Поинты — развлекательный рейтинг, не имеющий денежной стоимости.":"Points have no monetary value."}</p></section><section className="player-stats" aria-label={t.title}>
+  return <section className="player-stats" aria-label={t.title}>
     <div className="player-stats-heading">
       <div className="stats-scope" role="group" aria-label={lang === "ru" ? "Период статистики" : "Statistics period"}>
         <button type="button" className={scope === "current" ? "is-active" : ""} onClick={() => { setScope("current"); setWipeId(""); }}>{t.current}</button>
@@ -115,5 +115,5 @@ export default function PlayerLeaderboard({ lang }: Props) {
           </tr>)}</tbody>
         </table></div>}
     <p className="stats-footnote">{t.updated}</p>
-  </section></>;
+  </section>;
 }
