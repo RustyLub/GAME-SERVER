@@ -25,6 +25,7 @@ export const pageMeta: Record<string, { title: string; description: string }> = 
   "/link": { title: "Привязка аккаунтов — Rusty.Lub", description: "Связь игровых и community-аккаунтов Rusty.Lub." },
   "/leaderboards": { title: "Статистика игроков — Rusty.Lub", description: "Рейтинг игроков Rusty.Lub EU Medium за текущий вайп, прошлые вайпы и всё время." },
   "/store": { title: "Магазин — Rusty.Lub", description: "VIP Queue Pass и Discord Boosts для сообщества Rusty.Lub." },
+  "/clans": { title: "Кланы — Rusty.Lub", description: "Создание клана, состав, роли и приглашения на Rusty.Lub." },
   "/en": { title: "Rusty.Lub — Rust server network and gaming community", description: "Rusty.Lub EU Medium: classic vanilla Rust, connection address, wipe schedule and rules." },
   "/en/servers": { title: "Rusty.Lub Servers — Game Server Directory", description: "Browse the Rusty.Lub server network and choose a game server." },
   "/en/community": { title: "Official Rusty.Lub Platforms", description: "Official communities, website, game tools and Rusty.Lub contacts." },
@@ -38,6 +39,7 @@ export const pageMeta: Record<string, { title: string; description: string }> = 
   "/en/link": { title: "Account Linking — Rusty.Lub", description: "Link Steam and community accounts on Rusty.Lub." },
   "/en/leaderboards": { title: "Player Statistics — Rusty.Lub", description: "Rusty.Lub EU Medium player statistics for the current wipe, previous wipes and all time." },
   "/en/store": { title: "Store — Rusty.Lub", description: "Information about Rusty.Lub store availability." },
+  "/en/clans": { title: "Clans — Rusty.Lub", description: "Create a clan, manage members, roles and invitations on Rusty.Lub." },
 };
 
 for (const server of SITE_CONFIG.servers) {
