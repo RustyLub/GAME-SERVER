@@ -1730,6 +1730,18 @@ app.post("/auth/discord/unlink", async (req, res) => {
   try {
     const uid = await authenticatedSteamUid(req);
     activitySteamId64 = uid.slice("steam_".length);
+    if (req.supabaseIdentity && supabaseAuth?.unlinkDiscordAccount) {
+      await supabaseAuth.unlinkDiscordAccount(activitySteamId64);
+      for (const [discordId, link] of discordLinksMemory) if (link.uid === uid) discordLinksMemory.delete(discordId);
+      const cachedProfile = steamProfileMemory.get(uid);
+      if (cachedProfile?.profile) {
+        const profile = { ...cachedProfile.profile };
+        for (const key of ["discordId", "discordUsername", "discordAvatarUrl", "discordGuildJoinStatus"]) delete profile[key];
+        steamProfileMemory.set(uid, { ...cachedProfile, profile });
+      }
+      recordUserEvent({ steamId64: activitySteamId64, status: "success", action: "discord_link", message: "Discord отвязан от аккаунта." });
+      return res.status(200).json({ ok: true });
+    }
     const profileRef = db.collection("users").doc(uid);
     await db.runTransaction(async (transaction) => {
       const profile = await transaction.get(profileRef);
