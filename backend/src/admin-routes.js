@@ -49,7 +49,7 @@ export function registerAdminRoutes({
       // document on every request or make owner access depend on Firestore quota.
       return { uid: "steam_" + steamId, steamId, role: "owner" };
     }
-    const authUser = await auth.getUser(uid).catch(() => null);
+    const authUser = typeof auth.getUser === "function" ? await auth.getUser(uid).catch(() => null) : null;
     if (authUser?.customClaims?.role === "admin") return { uid, steamId, role: "admin" };
     if (authUser?.customClaims?.role === "moderator") return { uid, steamId, role: "moderator" };
     const snapshot = await userRef.get();
@@ -731,10 +731,12 @@ export function registerAdminRoutes({
       });
     }
     let docs = [];
+    let firestoreAvailable = true;
     try {
       const snapshot = await db.collection("users").limit(5000).get();
       docs = snapshot.docs;
     } catch (error) {
+      firestoreAvailable = false;
       console.warn("Firestore user listing unavailable; using Auth/RAM registry:", error?.message || "unknown error");
     }
     if (docs.length) {
@@ -765,7 +767,7 @@ export function registerAdminRoutes({
     if (context.role === "moderator") users = users.filter((row) => row.role === "user").map((row) => ({ ...row, lastIp: null, lastIpAt: null }));
     users.sort((a, b) => String(b.lastIpAt || b.createdAt || "").localeCompare(String(a.lastIpAt || a.createdAt || "")));
     res.setHeader("Cache-Control", "private, no-store");
-    return res.json({ users, next: null });
+    return res.json({ users, next: null, ...(!firestoreAvailable ? { quotaExceeded: true } : {}) });
   }));
 
   app.get("/cms/users/:uid", guard("moderator", async (req, res, context) => {
@@ -877,8 +879,8 @@ export function registerAdminRoutes({
     if (role === "admin" && context.role !== "owner") return res.status(403).json({ error: "owner_only" });
     if (context.role !== "owner" && target.data.role === "admin") return res.status(403).json({ error: "owner_only" });
     await db.collection("users").doc(target.uid).set({ role, roleUpdatedAt: FieldValue.serverTimestamp(), roleUpdatedBy: context.uid }, { merge: true });
-    const targetAuth = await auth.getUser(target.uid).catch(() => null);
-    await auth.setCustomUserClaims(target.uid, { ...(targetAuth?.customClaims || {}), role });
+    const targetAuth = typeof auth.getUser === "function" ? await auth.getUser(target.uid).catch(() => null) : null;
+    if (typeof auth.setCustomUserClaims === "function") await auth.setCustomUserClaims(target.uid, { ...(targetAuth?.customClaims || {}), role });
     upsertUserDirectory({ steamId64: target.steamId, personaName: target.data.displayName || ("Игрок " + target.steamId.slice(-4)), displayName: target.data.displayName || ("Игрок " + target.steamId.slice(-4)), avatarUrl: target.data.avatarUrl || null, role, updatedAt: new Date().toISOString() });
     if (context.siteId) await auditSite(context, context.siteId, "role", target.uid, { role }); else await audit(context, "role", target.uid, { role });
     return res.json({ ok: true, role });
