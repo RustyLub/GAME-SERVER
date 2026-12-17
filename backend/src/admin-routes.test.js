@@ -17,7 +17,7 @@ const OTHER_ADMIN = "76561198000000003";
 const MODERATOR = "76561198000000004";
 const ENV_OWNER = "76561198000000005";
 
-async function setup({ extraOwnerIds = [], f7ServerToken = "" } = {}) {
+async function setup({ extraOwnerIds = [], f7ServerToken = "", listRecentAccess = () => [] } = {}) {
   const db = createFakeDb();
   const calls = { updateUser: [], revoke: [], rcon: [], rconWeb: [] };
   const auth = {
@@ -67,6 +67,7 @@ async function setup({ extraOwnerIds = [], f7ServerToken = "" } = {}) {
     webRconEventStream: eventStream,
     status: { vipCheckout: false },
     ensurePublicId: (uid) => ensurePublicId(db, FieldValue, uid),
+    listRecentAccess,
   });
   const server = createServer(app);
   server.listen(0, "127.0.0.1");
@@ -81,6 +82,24 @@ async function setup({ extraOwnerIds = [], f7ServerToken = "" } = {}) {
   };
   return { db, calls, call, base, eventStream, close: () => new Promise((resolve) => server.close(resolve)) };
 }
+
+test("private monitoring falls back to current RAM visitor events during Firestore quota exhaustion", async () => {
+  const now = new Date().toISOString();
+  const t = await setup({ listRecentAccess: () => [{ id: "ram-1", siteId: "rusty-lub-online", ip: "203.0.113.8", steamId64: OWNER, nickname: "[EAC]{CHEATER} Rusty.Lub", sessionHash: "owner-session", path: "/cms/me", lastSeenAt: now, createdAt: now, browser: "Firefox", os: "Windows", device: "Desktop" }] });
+  try {
+    const originalCollection = t.db.collection;
+    t.db.collection = (name) => {
+      if (name === "cmsSites") return { doc: () => ({ get: async () => { throw Object.assign(new Error("8 RESOURCE_EXHAUSTED: Quota exceeded"), { code: 8 }); }, set: async () => { throw Object.assign(new Error("8 RESOURCE_EXHAUSTED: Quota exceeded"), { code: 8 }); } }) };
+      return originalCollection(name);
+    };
+    const logs = await t.call(OWNER, "GET", "/cms/private-logs");
+    assert.equal(logs.status, 200);
+    assert.equal(logs.body.entries[0].ip, "203.0.113.8");
+    const online = await t.call(OWNER, "GET", "/cms/private-logs/online");
+    assert.equal(online.status, 200);
+    assert.equal(online.body.visitors[0].steamId64, OWNER);
+  } finally { await t.close(); }
+});
 
 test("visitor IP resolution prefers verified Cloudflare, then forwarded and real IP headers", () => {
   assert.equal(visitorIp({ headers: { "cf-connecting-ip": "2001:db8::1", "cf-ray": "abc-LHR", "x-forwarded-for": "203.0.113.1" }, ip: "10.0.0.1" }), "2001:db8::1");
