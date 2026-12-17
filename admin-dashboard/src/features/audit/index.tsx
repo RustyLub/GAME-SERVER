@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { IconRefresh, IconSearch } from '@tabler/icons-react'
 import { apiFetch } from '@/lib/api'
+import { sanitizeInputValue } from '@/lib/input-validation'
 import { useSite } from '@/context/site-provider'
 type Entry={id:string;at:string|null;action:string;target:string;role:string;actor:string;siteId?:string;details:Record<string,unknown>}
 const date=(v:string|null)=>v?new Date(v).toLocaleString('ru-RU'):'—'
@@ -36,8 +37,8 @@ export function AuditPage(){
   {error&&<div className="alert alert-danger">{error}</div>}
   <div className="card mb-3"><div className="card-body"><form className="row g-2 align-items-end" onSubmit={e=>{e.preventDefault();void load()}}>
    <div className="col-12 col-md-3"><label className="form-label">Сайт</label><input className="form-control" value={activeSiteId} readOnly/></div>
-   <div className="col-12 col-md-3"><label className="form-label">Действие</label><input className="form-control" value={action} onChange={e=>setAction(e.target.value)} placeholder="например, page_update"/></div>
-   <div className="col-12 col-md-3"><label className="form-label">Администратор (UID)</label><input className="form-control" value={actor} onChange={e=>setActor(e.target.value)} placeholder="Steam UID"/></div>
+   <div className="col-12 col-md-3"><label className="form-label">Действие</label><input className="form-control" value={action} onChange={e=>setAction(sanitizeInputValue(e.target.value))} placeholder="например, page_update"/></div>
+   <div className="col-12 col-md-3"><label className="form-label">Администратор (UID)</label><input className="form-control" value={actor} onChange={e=>setActor(sanitizeInputValue(e.target.value))} placeholder="Steam UID"/></div>
    <div className="col-6 col-md-1"><label className="form-label">С</label><input className="form-control" type="date" value={from} onChange={e=>setFrom(e.target.value)}/></div>
    <div className="col-6 col-md-1"><label className="form-label">По</label><input className="form-control" type="date" value={to} onChange={e=>setTo(e.target.value)}/></div>
    <div className="col-12 col-md-1 d-grid"><button className="btn btn-primary"><IconSearch size={17}/></button></div>
