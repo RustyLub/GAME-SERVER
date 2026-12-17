@@ -6,7 +6,6 @@ import { sanitizeInputValue } from "../lib/inputValidation";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL?.trim() || "https://rustylub-auth.onrender.com").replace(/\/$/, "");
 const COUNTS = Array.from({ length: 6 }, (_, index) => (index + 1) * 2);
-const TERMS_VERSION = "store-terms-2026-12-16-v1";
 type BoostConfig = { enabled: boolean; price: number; currency: string; min: number; max: number; step: number; available?: number | null };
 type BoostOrder = { id: string; amount?: number; boostAmount?: number; status?: string; boostStatus?: string; boostProgress?: number | null; createdAt?: { toDate?: () => Date } };
 
@@ -26,7 +25,6 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
   const en = language === "en";
   const t = (ru: string, english: string) => en ? english : ru;
   const [user, setUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(false);
   const [config, setConfig] = useState<BoostConfig | null>(null);
   const [amount, setAmount] = useState(2);
   const [invite, setInvite] = useState("");
@@ -35,7 +33,6 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
   const [inviteConfirmed, setInviteConfirmed] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [orders, setOrders] = useState<BoostOrder[]>([]);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
@@ -52,12 +49,11 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
       .then((response) => response.json())
       .then((data: BoostConfig) => { if (active) setConfig(data); })
       .catch(() => { if (active) setConfig(null); });
-    if (!auth) { setAuthReady(true); return () => { active = false; }; }
+    if (!auth) return () => { active = false; };
     return onAuthStateChanged(auth, (current) => {
       if (!active) return;
       setUser(current);
-      setAuthReady(true);
-    }, () => { if (active) setAuthReady(true); });
+    });
   }, []);
 
   useEffect(() => {
@@ -92,12 +88,6 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
     const interval = window.setInterval(() => { void refresh(); }, 20000);
     return () => { active = false; window.clearInterval(interval); };
   }, [user]);
-
-  async function signIn() {
-    setError("");
-    if (!auth) { setError(t("Авторизация Steam пока недоступна.", "Steam sign-in is unavailable.")); return; }
-    window.location.assign(API_BASE + "/auth/steam?origin=" + encodeURIComponent(window.location.origin));
-  }
 
   async function validateInvite() {
     setError(""); setMessage(""); setInviteDetails(null); setInviteConfirmed(false);
@@ -143,14 +133,14 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
     <p className="store-product-description">{t("Поддержи Discord-сообщество бустами на один месяц. Выбери количество и укажи ссылку-приглашение — стоимость рассчитается автоматически. Выдача начинается после подтверждения оплаты.", "Support a Discord community with one month of boosts. Choose the amount and add an invite link — the total updates automatically. Fulfilment starts after payment is confirmed.")}</p>
     <label className="discord-boost-field">
       <span>{t("Количество бустов", "Number of boosts")}</span>
-      <select value={amount} onChange={(event) => setAmount(Number(event.target.value))} disabled={busy}>
+      <select value={amount} onChange={(event) => setAmount(Number(event.target.value))} >
         {COUNTS.map((count) => <option key={count} value={count}>{count}</option>)}
       </select>
     </label>
     <label className="discord-boost-field">
       <span>{t("Ссылка-приглашение Discord", "Discord server invite")}</span>
-      <input type="url" value={invite} onChange={(event) => { setInvite(sanitizeInputValue(event.target.value, "url")); setInviteDetails(null); setInviteConfirmed(false); setError(""); setMessage(""); }} placeholder="https://discord.gg/..." maxLength={256} disabled={busy || checkingInvite} />
-      <button className="btn btn-ghost discord-invite-check" type="button" onClick={validateInvite} disabled={busy || checkingInvite}>{checkingInvite ? t("ПРОВЕРЯЕМ…", "CHECKING…") : t("ПРОВЕРИТЬ СЕРВЕР", "VERIFY SERVER")}</button>
+      <input type="url" value={invite} onChange={(event) => { setInvite(sanitizeInputValue(event.target.value, "url")); setInviteDetails(null); setInviteConfirmed(false); setError(""); setMessage(""); }} placeholder="https://discord.gg/..." maxLength={256} disabled={checkingInvite} />
+      <button className="btn btn-ghost discord-invite-check" type="button" onClick={validateInvite} disabled={checkingInvite}>{checkingInvite ? t("ПРОВЕРЯЕМ…", "CHECKING…") : t("ПРОВЕРИТЬ СЕРВЕР", "VERIFY SERVER")}</button>
     </label>
     <div className="discord-boost-total"><span>{t("К оплате", "Total")}</span><strong>{total} ₽</strong></div>
     <p className="store-checkout-copy">{t("Сейчас доступны заказы от 2 до 12 бустов, только чётное количество. Цена за один буст — 36 ₽.", "Currently available: even quantities from 2 to 12. Duration: 1 month. Fixed price: 36 RUB per boost.")}</p>
