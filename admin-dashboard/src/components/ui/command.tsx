@@ -60,13 +60,9 @@ function CommandDialog({
 
 function CommandInput({
   className,
-  onChange,
+  onValueChange,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Input>) {
-  const handleChange: React.ChangeEventHandler<HTMLInputElement> = (event) => {
-    event.currentTarget.value = sanitizeInputValue(event.currentTarget.value);
-    onChange?.(event);
-  };
   return (
     <div
       data-slot='command-input-wrapper'
@@ -80,7 +76,7 @@ function CommandInput({
           className
         )}
         {...props}
-        onChange={handleChange}
+        onValueChange={(value) => onValueChange?.(sanitizeInputValue(value))}
       />
     </div>
   )
