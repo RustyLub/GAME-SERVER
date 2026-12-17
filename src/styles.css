@@ -2271,3 +2271,9 @@ body.is-text-editing main :hover { outline: 1px dashed #c6402e; outline-offset: 
  .store-product-link-action{flex-direction:row;align-items:center;justify-content:space-between;width:100%;min-width:0}
  .store-product-link-action .btn{min-width:130px}
 }
+
+
+/* Public player profile: keep the status fields inside their grid cells. */
+.rustoria-status-strip.is-public-profile { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rustoria-status-strip .rustoria-status-item strong,
+.rustoria-status-strip .rustoria-status-item span { display: block; min-width: 0; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }
