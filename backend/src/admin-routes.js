@@ -2320,11 +2320,13 @@ export function registerAdminRoutes({
     if (!siteId) return res.status(400).json({ error: "site_context_required" });
     const [settings, keys] = await Promise.all([
       settingsRef(siteId).get(),
-      db.collection("cmsSites").doc(siteId).collection("apiKeys").orderBy("createdAt", "desc").limit(50).get(),
+      supabaseCommerceRead ? supabaseCommerceRead.listCmsApiKeys(siteId, { limit: 50 }) :
+        db.collection("cmsSites").doc(siteId).collection("apiKeys").orderBy("createdAt", "desc").limit(50).get(),
     ]);
-    return res.json({ settings: cleanSettings(settings.data() || defaultSettings()), apiKeys: keys.docs.map((doc) => ({
+    const apiKeys = Array.isArray(keys) ? keys : keys.docs.map((doc) => ({
       id: doc.id, name: doc.data().name, prefix: doc.data().prefix, createdAt: iso(doc.data().createdAt), revoked: doc.data().revoked === true,
-    })) });
+    }));
+    return res.json({ settings: cleanSettings(settings.data() || defaultSettings()), apiKeys });
   }));
   app.patch("/cms/settings", guard("admin", async (req, res, context) => {
     const siteId = context.siteId;
@@ -2346,15 +2348,28 @@ export function registerAdminRoutes({
     const name = cleanText(req.body?.name || "", 80);
     if (!name) return res.status(400).json({ error: "key_name_required" });
     const token = "rl_" + crypto.randomBytes(32).toString("base64url");
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+    if (supabaseCommerceRead) {
+      const key = await supabaseCommerceRead.createCmsApiKey({ siteId, name, prefix: token.slice(0, 10), tokenHash, createdBy: context.uid });
+      await auditSite(context, siteId, "api_key_create", key.id, { name });
+      return res.status(201).json({ id: key.id, token });
+    }
     const ref = db.collection("cmsSites").doc(siteId).collection("apiKeys").doc(crypto.randomUUID());
-    await ref.set({ name, prefix: token.slice(0, 10), tokenHash: crypto.createHash("sha256").update(token).digest("hex"), createdAt: FieldValue.serverTimestamp(), createdBy: context.uid, revoked: false });
+    await ref.set({ name, prefix: token.slice(0, 10), tokenHash, createdAt: FieldValue.serverTimestamp(), createdBy: context.uid, revoked: false });
     await auditSite(context, siteId, "api_key_create", ref.id, { name });
     return res.status(201).json({ id: ref.id, token });
   }));
   app.delete("/cms/settings/api-keys/:keyId", guard("admin", async (req, res, context) => {
     const siteId = context.siteId;
     if (!siteId) return res.status(400).json({ error: "site_context_required" });
-    const ref = db.collection("cmsSites").doc(siteId).collection("apiKeys").doc(cleanText(req.params.keyId, 128));
+    const keyId = cleanText(req.params.keyId, 128);
+    if (supabaseCommerceRead) {
+      const revoked = await supabaseCommerceRead.revokeCmsApiKey(siteId, keyId, context.uid);
+      if (!revoked) return res.status(404).json({ error: "key_not_found" });
+      await auditSite(context, siteId, "api_key_revoke", keyId);
+      return res.json({ ok: true });
+    }
+    const ref = db.collection("cmsSites").doc(siteId).collection("apiKeys").doc(keyId);
     if (!(await ref.get()).exists) return res.status(404).json({ error: "key_not_found" });
     await ref.update({ revoked: true, revokedAt: FieldValue.serverTimestamp(), revokedBy: context.uid });
     await auditSite(context, siteId, "api_key_revoke", ref.id);
