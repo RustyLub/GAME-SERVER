@@ -16,7 +16,7 @@ process.env.RCON_PORT = "443";
 process.env.RCON_PROTOCOL = "wss";
 process.env.RCON_PASSWORD = "test-password";
 
-const { parseSteamCommunityXml, app, parseCookies, sha256, steamIdFromClaim, buildSteamOpenIdUrl, verifySteamAssertion, buildDiscordAuthorizeUrl, parseRustServerInfo, sendRconCommand, requestFrontendOrigin, loadPublicStatsConsents } =
+const { parseSteamCommunityXml, app, parseCookies, sha256, steamIdFromClaim, buildSteamOpenIdUrl, verifySteamAssertion, buildDiscordAuthorizeUrl, parseRustServerInfo, sendRconCommand, requestFrontendOrigin, loadPublicStatsConsents, buildActivityRewardPatch } =
   await import("./server.js");
 
 test("accepts a canonical SteamID64 claimed_id", () => {
@@ -433,4 +433,29 @@ test("loads public stats consents with one batched Firestore read", async () => 
   const empty = await loadPublicStatsConsents(fakeDb, []);
   assert.equal(empty.size, 0);
   assert.equal(batchCalls, 1);
+});
+
+
+test("builds activity-point fields into the lifetime stats write", () => {
+  const fieldValue = {
+    increment: (amount) => ({ increment: amount }),
+    serverTimestamp: () => "server-time",
+  };
+  const result = buildActivityRewardPatch(
+    { unrewardedPlaytimeSec: 3_590 },
+    30,
+    { baseRate: 100, multiplier: 1.5 },
+    fieldValue,
+  );
+
+  assert.deepEqual(result.reward, {
+    hoursToReward: 1,
+    amount: 150,
+    unrewardedPlaytimeSec: 20,
+  });
+  assert.deepEqual(result.patch, {
+    unrewardedPlaytimeSec: 20,
+    activityPoints: { increment: 150 },
+    activityPointsUpdatedAt: "server-time",
+  });
 });
