@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "./lib/firebase";
+import { usePublicSiteConfig } from "./lib/publicSiteConfig";
 import { SITE_CONFIG, isNoindexRoute } from "./config/site";
 import { WipeBanner } from "./components/Server";
 import { SiteBanner } from "./components/SiteNews";
@@ -83,6 +84,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
   const [path, setPath] = useState(getPath);
   const [menuOpen, setMenuOpen] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
+  const publicConfig = usePublicSiteConfig();
   const isEnglish = path === "/en" || path.startsWith("/en/");
   const routePath = isEnglish ? path.slice(3) || "/" : path;
   const isKnownPublicPath = new Set(["/", "/servers", "/community", "/wipes", "/rules", "/support", "/privacy", "/cookies", "/terms", "/account", "/link", "/leaderboards", "/store"]).has(routePath) || /^\/servers\/[a-z0-9-]+$/.test(routePath);
@@ -236,8 +238,8 @@ function App({ initialPath }: { initialPath?: string } = {}) {
         <a href={localize("/terms")}>{isEnglish ? "User Agreement" : "Пользовательское соглашение"}</a>
         <a href={localize("/cookies")}>Cookies</a>
         <a href={localize("/rules")}>{isEnglish ? "Server rules" : "Правила сервера"}</a>
-        <a href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">Discord</a>
-        <a href="mailto:rusty.lub-slq@inbox.ru">rusty.lub-slq@inbox.ru</a>
+        <a href={publicConfig?.contacts?.discord || "https://discord.gg/rustylub"} target="_blank" rel="noreferrer">Discord</a>
+        <a href={"mailto:" + (publicConfig?.contacts?.email || "rusty.lub-slq@inbox.ru")}>{publicConfig?.contacts?.email || "rusty.lub-slq@inbox.ru"}</a>
       </nav>
     </footer>
   </div>;
