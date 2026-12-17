@@ -458,7 +458,7 @@ test("site-isolated page builder: seed, CRUD, sections, versions and rollback", 
     const seeded = await t.call(ADMIN, "GET", "/cms/pages", undefined, "rusty-lub-online");
     assert.equal(seeded.status, 200);
     assert.equal(seeded.body.pages.length, 5);
-    assert.deepEqual(seeded.body.pages.map((page) => page.slug), ["/", "server", "rules", "wipe", "news"]);
+    assert.deepEqual(seeded.body.pages.map((page) => page.slug), ["/", "servers", "rules", "wipes", "news"]);
     assert.ok(seeded.body.pages.every((page) => page.status === "draft"));
 
     const created = await t.call(ADMIN, "POST", "/cms/pages", {
