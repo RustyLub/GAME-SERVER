@@ -31,6 +31,7 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
   const [invite, setInvite] = useState("");
   const [inviteDetails, setInviteDetails] = useState<{ invite: string; guildName: string; channelName: string; memberCount: number | null; onlineCount: number | null } | null>(null);
   const [checkingInvite, setCheckingInvite] = useState(false);
+  const [inviteConfirmed, setInviteConfirmed] = useState(false);
   const [orders, setOrders] = useState<BoostOrder[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -90,7 +91,7 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
   }
 
   async function validateInvite() {
-    setError(""); setMessage(""); setInviteDetails(null);
+    setError(""); setMessage(""); setInviteDetails(null); setInviteConfirmed(false);
     if (!invite.trim()) { setError(t("Сначала укажи ссылку-приглашение Discord.", "Enter a Discord invite link first.")); return; }
     setCheckingInvite(true);
     try {
@@ -106,7 +107,7 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
           : t("Не удалось проверить приглашение Discord. Попробуй позже.", "Could not verify the Discord invite. Please try again later."));
       }
       setInviteDetails({
-        invite: payload.invite,
+        invite: invite.trim(),
         guildName: payload.guildName,
         channelName: payload.channelName,
         memberCount: Number.isFinite(payload.memberCount) ? payload.memberCount : null,
@@ -121,7 +122,7 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
     setError(""); setMessage("");
     if (!user) { setMessage(t("Сначала войди через Steam.", "Sign in with Steam first.")); return; }
     if (!config?.enabled) { setMessage(t("Оплата временно недоступна на этапе подключения платёжной системы.", "Checkout is temporarily unavailable while the payment system is being connected.")); return; }
-    if (!inviteDetails || inviteDetails.invite !== invite.trim()) { setError(t("Сначала проверь ссылку и убедись, что выбран правильный сервер и канал.", "Verify the invite first and confirm the correct server and channel.")); return; }
+    if (!inviteDetails || inviteDetails.invite !== invite.trim() || !inviteConfirmed) { setError(t("Проверь ссылку и подтверди, что сервер и канал указаны верно.", "Verify the invite and confirm that the server and channel are correct.")); return; }
     setBusy(true);
     try {
       const token = await user.getIdToken();
@@ -163,12 +164,12 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
     </label>
     <label className="discord-boost-field">
       <span>{t("Ссылка-приглашение Discord", "Discord server invite")}</span>
-      <input type="url" value={invite} onChange={(event) => { setInvite(sanitizeInputValue(event.target.value, "url")); setInviteDetails(null); setError(""); setMessage(""); }} placeholder="https://discord.gg/..." maxLength={256} disabled={busy || checkingInvite} />
+      <input type="url" value={invite} onChange={(event) => { setInvite(sanitizeInputValue(event.target.value, "url")); setInviteDetails(null); setInviteConfirmed(false); setError(""); setMessage(""); }} placeholder="https://discord.gg/..." maxLength={256} disabled={busy || checkingInvite} />
       <button className="btn btn-ghost discord-invite-check" type="button" onClick={validateInvite} disabled={busy || checkingInvite}>{checkingInvite ? t("ПРОВЕРЯЕМ…", "CHECKING…") : t("ПРОВЕРИТЬ СЕРВЕР", "VERIFY SERVER")}</button>
     </label>
     <div className="discord-boost-total"><span>{t("К оплате", "Total")}</span><strong>{total} ₽</strong></div>
     <p className="store-checkout-copy">{t("Сейчас доступны заказы от 2 до 12 бустов, только чётное количество. Цена за один буст — 36 ₽.", "Currently available: even quantities from 2 to 12. Duration: 1 month. Fixed price: 36 RUB per boost.")}</p>
-    {inviteDetails && <div className="discord-invite-result" role="status"><strong>{t("Приглашение проверено", "Invite verified")}</strong><span>{t("Сервер:", "Server:")} {inviteDetails.guildName}</span><span>{t("Канал:", "Channel:")} #{inviteDetails.channelName}</span>{inviteDetails.memberCount != null && <small>{t("Участников:", "Members:")} {inviteDetails.memberCount.toLocaleString(en ? "en-US" : "ru-RU")}{inviteDetails.onlineCount != null ? " · " + t("в сети:", "online:") + " " + inviteDetails.onlineCount.toLocaleString(en ? "en-US" : "ru-RU") : ""}</small>}<span>{t("Проверь, что это нужный сервер и канал.", "Confirm this is the intended server and channel.")}</span></div>}
+    {inviteDetails && <><div className="discord-invite-result" role="status"><strong>{t("Приглашение проверено", "Invite verified")}</strong><span>{t("Сервер:", "Server:")} {inviteDetails.guildName}</span><span>{t("Канал:", "Channel:")} #{inviteDetails.channelName}</span>{inviteDetails.memberCount != null && <small>{t("Участников:", "Members:")} {inviteDetails.memberCount.toLocaleString(en ? "en-US" : "ru-RU")}{inviteDetails.onlineCount != null ? " · " + t("в сети:", "online:") + " " + inviteDetails.onlineCount.toLocaleString(en ? "en-US" : "ru-RU") : ""}</small>}</div><label className="discord-invite-confirm"><input type="checkbox" checked={inviteConfirmed} onChange={(event) => setInviteConfirmed(event.target.checked)} /><span>{t("Подтверждаю, что это нужный Discord-сервер и канал.", "I confirm this is the correct Discord server and channel.")}</span></label></>}
     {!authReady
       ? <p className="store-checkout-copy">{t("Проверяем аккаунт…", "Checking account…")}</p>
       : user
