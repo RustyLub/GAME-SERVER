@@ -29,6 +29,7 @@ import { createUserActivityLog } from "./user-activity-log.js";
 import { createUserDirectory } from "./user-directory.js";
 import { createSupabaseSteamOAuthStorage, registerSteamOAuthBridge } from "./steam-oauth-bridge.js";
 import { createSupabaseAuthAdapter, isSupabaseAccessToken } from "./supabase-auth.js";
+import { createSupabaseRustStatsAdapter } from "./supabase-rust-stats.js";
 
 function requiredEnv(name) {
   const value = process.env[name]?.trim();
@@ -144,6 +145,9 @@ const supabaseAuth = SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY && SUPABASE_SECRET
     secretKey: SUPABASE_SECRET_KEY,
     ownerSteamIds: [...CMS_OWNER_IDS],
   })
+  : null;
+const supabaseRustStats = SUPABASE_URL && SUPABASE_SECRET_KEY
+  ? createSupabaseRustStatsAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
   : null;
 const app = express();
 const privateAccess = createPrivateAccessTools({ db, FieldValue, Timestamp, secret: RATE_LIMIT_HASH_SECRET, authenticatedSteamUid });
@@ -1860,6 +1864,43 @@ app.post("/internal/rust-stats/event", async (req, res) => {
   const eventRef = db.collection("rustStatsEvents").doc(sha256(eventId));
   const batchPlayers = type === "stats_batch" && Array.isArray(body.players) && body.players.length >= 1 && body.players.length <= 40 ? body.players : null;
   if (type === "stats_batch" && (!batchPlayers || !batchPlayers.every((entry) => validSteamId64(entry?.playerId)))) return res.status(400).json({ error: "invalid_batch" });
+  if (batchPlayers && new Set(batchPlayers.map((entry) => entry.playerId)).size !== batchPlayers.length) return res.status(400).json({ error: "invalid_batch" });
+  if (type === "wipe_start" && (typeof body.wipeId !== "string" || !/^[A-Za-z0-9_-]{6,48}$/.test(body.wipeId))) return res.status(400).json({ error: "invalid_wipe_id" });
+  if (type === "session_end" && (!Number.isInteger(Number(body.seconds)) || Number(body.seconds) < 0 || Number(body.seconds) > 604800)) return res.status(400).json({ error: "invalid_session_duration" });
+  if (type === "resource_gathered" && (!Number.isInteger(Number(body.amount)) || Number(body.amount) < 1 || Number(body.amount) > 1000000)) return res.status(400).json({ error: "invalid_resource_amount" });
+  if (supabaseRustStats) {
+    try {
+      let payload = body;
+      let pointsSettings = {};
+      if (type === "stats_batch") {
+        const settingsSnapshot = await db.collection("cmsSites").doc("rusty-lub-online").collection("private").doc("settings").get();
+        const settings = settingsSnapshot.data()?.activityPoints || {};
+        pointsSettings = {
+          enabled: settings.enabled !== false,
+          baseRate: Number.isFinite(Number(settings.baseRate)) ? Number(settings.baseRate) : 100,
+          multiplier: [1, 1.5, 2].includes(Number(settings.multiplier)) ? Number(settings.multiplier) : 1,
+        };
+        payload = {
+          ...body,
+          players: batchPlayers.map((entry) => ({
+            playerId: entry.playerId,
+            displayName: safePlayerName(entry.displayName),
+            ...cleanPlayerStats(entry),
+          })),
+        };
+      }
+      const result = await supabaseRustStats.ingestEvent({
+        eventKey: sha256(eventId),
+        eventType: type,
+        payload,
+        pointsSettings,
+      });
+      return res.status(202).json({ ok: true, duplicate: result.duplicate === true });
+    } catch (error) {
+      console.error("Supabase Rust stats event failed:", error?.message || "unknown error");
+      return res.status(503).json({ error: "stats_event_failed" });
+    }
+  }
   const affectedPlayerIds = type === "wipe_start" ? [] : type === "stats_batch" ? [...new Set(batchPlayers.map((entry) => entry.playerId))] : [body.playerId, ...(type === "player_kill" ? [body.victimId] : [])];
   if (type !== "stats_batch" && !validSteamId64(body.playerId) && type !== "wipe_start") return res.status(400).json({ error: "invalid_player_id" });
   if (type === "player_kill" && !validSteamId64(body.victimId)) return res.status(400).json({ error: "invalid_victim_id" });
