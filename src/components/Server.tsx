@@ -145,7 +145,7 @@ export function ServerShowcase({ server, lang }: { server: Server; lang: Lang })
       </div>
       <figure className="showcase-map">
         <a href={mapUrl} target="_blank" rel="noreferrer"><img src={RUSTMAPS_EMBED_IMAGE} width="1200" height="1200" alt={en ? "Current server map" : "Текущая карта сервера"} /></a>
-        <figcaption><a href={RUSTMAPS_URL} target="_blank" rel="noreferrer">{en ? "Open the full map on RustMaps" : "Открыть полную карту на RustMaps"}</a></figcaption>
+        <figcaption><a href={mapUrl} target="_blank" rel="noreferrer">{en ? "Open the full map on RustMaps" : "Открыть полную карту на RustMaps"}</a></figcaption>
       </figure>
     </section>
     <section className="content-section">
