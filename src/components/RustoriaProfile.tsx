@@ -14,6 +14,7 @@ type Profile = {
 type Props = {
   user?: User;
   publicMode?: boolean;
+  profileVisibility?: "public" | "private";
   apiBase: string;
   profile: Profile;
   language: "ru" | "en";
@@ -31,7 +32,7 @@ type Props = {
 type Tab = "stats" | "wipes" | "clan" | "orders" | "logs";
 
 export default function RustoriaProfile({
-  user, apiBase, profile, language, onLogout, onLinkDiscord, onUnlinkDiscord, discordLinked, clan, vipActive = false, vipPermanent = false, vipExpiresAt, ordersPanel, activityLogPanel, publicMode = false,
+  user, apiBase, profile, language, onLogout, onLinkDiscord, onUnlinkDiscord, discordLinked, clan, vipActive = false, vipPermanent = false, vipExpiresAt, ordersPanel, activityLogPanel, publicMode = false, profileVisibility = "public",
 }: Props) {
   const en = language === "en";
   const t = (ru: string, english: string) => en ? english : ru;
@@ -66,7 +67,7 @@ export default function RustoriaProfile({
               <button type="button" onClick={copyId} disabled={!publicId} aria-label={t("Скопировать ID игрока", "Copy player ID")}>▣</button>
               {copied && <span className="rustoria-copied">{t("Скопировано", "Copied")}</span>}
             </div>
-            {!publicMode && discordLinked && profile.discordUsername && (
+            {profile.discordUsername && (
               <div className="rustoria-user-id">Discord: {profile.discordUsername}</div>
             )}
           </div>
@@ -74,7 +75,7 @@ export default function RustoriaProfile({
         <div className="rustoria-profile-meta">
           <div className="rustoria-privacy">
             <span className="rustoria-private-pill">
-              <i /> {t("АККАУНТ STEAM", "STEAM ACCOUNT")}
+              <i /> {publicMode && profileVisibility === "private" ? t("ЗАКРЫТЫЙ ПРОФИЛЬ", "PRIVATE PROFILE") : t("АККАУНТ STEAM", "STEAM ACCOUNT")}
             </span>
             {!publicMode && <>
               <button type="button" className="rustoria-discord-button" onClick={onLinkDiscord}>
@@ -93,6 +94,7 @@ export default function RustoriaProfile({
         </div>
       </section>
 
+      {(!publicMode || profileVisibility === "public") && <>
       <section className={"rustoria-status-strip" + (publicMode ? " is-public-profile" : "")} aria-label={t("Статус игрока", "Player status")}>
         <div className="rustoria-status-item">
           <small>VIP</small>
@@ -107,6 +109,8 @@ export default function RustoriaProfile({
         {!publicMode && publicId && <a className="rustoria-public-profile-link" href={"/profile/" + encodeURIComponent(publicId)}>{t("Открыть публичный профиль", "Open public profile")} ↗</a>}
       </section>
 
+      </>}
+      {(!publicMode || profileVisibility === "public") && <>
       <nav className="rustoria-tabs" aria-label={t("Разделы профиля", "Profile tabs")}>
         {(publicMode ? (["stats", "wipes"] as Tab[]) : (["stats", "wipes", "clan", "orders", "logs"] as Tab[])).map((key) =>
           <button type="button" key={key} className={tab === key ? "active" : ""} onClick={() => setTab(key)}>
@@ -139,6 +143,7 @@ export default function RustoriaProfile({
 
       {tab === "orders" && <section className="rustoria-content">{ordersPanel}</section>}
       {tab === "logs" && <section className="rustoria-content">{activityLogPanel}</section>}
+      </>}
     </div>
     <footer className="rustoria-footer">
       <span>© Rusty.Lub 2026</span>
