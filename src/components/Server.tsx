@@ -4,6 +4,7 @@ import ServerStatus from "./ServerStatus";
 import OnlineCount from "./OnlineCount";
 import { NewsSection } from "./SiteNews";
 import { useSiteContent } from "../lib/siteContent";
+import { usePublicSiteConfig } from "../lib/publicSiteConfig";
 
 export type Lang = "ru" | "en";
 type Server = (typeof SITE_CONFIG.servers)[number];
@@ -11,6 +12,22 @@ const hasStatus = Boolean(import.meta.env.VITE_API_BASE_URL?.trim());
 const RUSTMAPS_URL = "https://rustmaps.com/map/3750_1016260499";
 const RUSTMAPS_EMBED_IMAGE = "https://content.rustmaps.com/maps/291/ad65666e9dc347d1a93d9c5c99f72839/map_icons.png";
 
+function configuredServer(server: Server, config: ReturnType<typeof usePublicSiteConfig>): Server {
+  const value = config?.server;
+  if (!value) return server;
+  return {
+    ...server,
+    name: value.serverName || server.name,
+    address: value.serverAddress || server.address,
+    host: value.serverHost || server.host,
+    port: Number(value.serverPort) || server.port,
+    maxPlayers: Number(value.maxPlayers) || server.maxPlayers,
+    teamLimit: Number(value.teamLimit) || server.teamLimit,
+    rates: value.serverMode || server.rates,
+    region: value.region || server.region,
+    map: value.map || server.map,
+  };
+}
 export function ConnectBox({ server, lang, play = true }: { server: Server; lang: Lang; play?: boolean }) {
   const en = lang === "en";
   const command = "client.connect " + server.address;
@@ -90,7 +107,9 @@ export function ServerFacts({ server, lang }: { server: Server; lang: Lang }) {
 export function ServerList({ lang }: { lang: Lang }) {
   const en = lang === "en";
   const prefix = en ? "/en" : "";
-  return <ul className="server-list">{SITE_CONFIG.servers.map((server) => <li key={server.id}>
+  const config = usePublicSiteConfig();
+  const servers = SITE_CONFIG.servers.map((server) => configuredServer(server, config));
+  return <ul className="server-list">{servers.map((server) => <li key={server.id}>
     <div>
       <h2><a href={prefix + "/servers/" + server.slug}>{server.name}</a></h2>
       <p>{en ? `Vanilla x1, Europe, teams up to ${server.teamLimit}, ${server.maxPlayers} slots` : `Vanilla x1, Европа, команды до ${server.teamLimit}, ${server.maxPlayers} слотов`}</p>
@@ -107,16 +126,18 @@ export function ServerList({ lang }: { lang: Lang }) {
 
 export function ServerShowcase({ server, lang }: { server: Server; lang: Lang }) {
   const en = lang === "en";
+  const config = usePublicSiteConfig();
+  const activeServer = configuredServer(server, config);
   return <>
     <section className="showcase">
       <div className="showcase-info">
-        <h1>{server.name}</h1>
+        <h1>{activeServer.name}</h1>
         <p className="showcase-lead">{en ? "European vanilla x1, no gameplay plugins." : "Европейский Vanilla x1 без игровых плагинов."}</p>
-        <OnlineCount id={server.battlemetricsId} lang={lang} />
-        {hasStatus && server.statusAvailable && <ServerStatus language={lang} />}
+        <OnlineCount id={activeServer.battlemetricsId} lang={lang} />
+        {hasStatus && activeServer.statusAvailable && <ServerStatus language={lang} />}
         <NextWipe lang={lang} />
         <WipeCountdown lang={lang} />
-        <ConnectBox server={server} lang={lang} />
+        <ConnectBox server={activeServer} lang={lang} />
         <BattleMetricsLinks lang={lang} />
       </div>
       <figure className="showcase-map">
@@ -127,7 +148,7 @@ export function ServerShowcase({ server, lang }: { server: Server; lang: Lang })
     <section className="content-section">
       <h2>{en ? "What the server is like" : "Что за сервер"}</h2>
       <p>{en ? "Classic Vanilla gameplay with no gameplay plugins or boosted rates. No donations. Clans and alliances are allowed; one team can have up to 12 players." : "Классический Vanilla без игровых плагинов и повышенных рейтов. Без доната. Кланы и альянсы разрешены, в одной команде — до 12 игроков."}</p>
-      <ServerFacts server={server} lang={lang} />
+      <ServerFacts server={activeServer} lang={lang} />
     </section>
   </>;
 }
@@ -159,11 +180,13 @@ export function UpcomingWipes({ lang }: { lang: Lang }) {
 
 export function ServerOverview({ server, lang }: { server: Server; lang: Lang }) {
   const en = lang === "en";
+  const config = usePublicSiteConfig();
+  const activeServer = configuredServer(server, config);
   return <article className="server-card server-overview">
     <div className="server-overview-heading">
       <div>
         <p className="eyebrow">RUSTY.LUB · EU MEDIUM</p>
-        <h2>{server.name}</h2>
+        <h2>{activeServer.name}</h2>
         <p>{en
           ? "Classic Rust Vanilla x1: standard gathering and crafting rates, no paid items or gameplay advantages."
           : "Классический Rust Vanilla x1: стандартные рейты добычи и крафта, никаких платных предметов и игровых преимуществ."}</p>
@@ -181,7 +204,7 @@ export function ServerOverview({ server, lang }: { server: Server; lang: Lang })
     <div className="server-overview-details">
       <div>
         <h3>{en ? "Server settings" : "Параметры сервера"}</h3>
-        <ServerFacts server={server} lang={lang} />
+        <ServerFacts server={activeServer} lang={lang} />
         <p className="server-overview-rules">{en
           ? "Clans and alliances are allowed. A single team can have up to 12 players."
           : "Кланы и союзы разрешены. В одной команде — до 12 игроков."}</p>
@@ -198,7 +221,8 @@ export function ServerOverview({ server, lang }: { server: Server; lang: Lang })
 export function Home({ lang }: { lang: Lang }) {
   const en = lang === "en";
   const prefix = en ? "/en" : "";
-  const server = SITE_CONFIG.server;
+  const config = usePublicSiteConfig();
+  const server = configuredServer(SITE_CONFIG.server, config);
   const edited = useSiteContent()?.home;
   const title = (en ? edited?.titleEn : edited?.titleRu) || (en ? "Welcome to Rusty.Lub" : "Добро пожаловать на Rusty.Lub");
   const edtag = en ? edited?.taglineEn : edited?.taglineRu;
