@@ -469,6 +469,29 @@ function clearDiscordStateCookie(res) {
     "; SameSite=Lax; Path=/auth/discord; Max-Age=0");
 }
 
+// Ban lookups are cached briefly and never block owners, so Firestore quota
+// exhaustion cannot turn every signed-in request into a 401.
+const banCache = new Map();
+const BAN_CACHE_TTL_MS = 30_000;
+function forgetBanCache(uid) { if (uid) banCache.delete(uid); else banCache.clear(); }
+async function hasActiveBan(uid) {
+  if (CMS_OWNER_IDS.has(uid.slice("steam_".length))) return false;
+  const cached = banCache.get(uid);
+  if (cached && cached.expiresAt > Date.now()) return cached.banned;
+  try {
+    const banned = !!(await Promise.race([
+      getActiveBan(db, uid),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("ban lookup timed out")), 3000).unref?.()),
+    ]));
+    if (banCache.size > 5000) banCache.clear();
+    banCache.set(uid, { banned, expiresAt: Date.now() + BAN_CACHE_TTL_MS });
+    return banned;
+  } catch (error) {
+    console.error("Ban lookup failed; continuing with the last known decision:", error?.message || "unknown error");
+    return cached?.banned === true;
+  }
+}
+
 async function authenticatedSteamUid(req, allowFormToken = false) {
   try {
     const authorization = req.headers.authorization || "";
@@ -477,7 +500,7 @@ async function authenticatedSteamUid(req, allowFormToken = false) {
     if (!token) throw new Error("unauthorized");
     const decoded = await verifyFirebaseIdToken(auth, token);
     if (!/^steam_\d{17}$/.test(decoded.uid)) throw new Error("unauthorized");
-    if (await getActiveBan(db, decoded.uid)) throw new Error("banned");
+    if (await hasActiveBan(decoded.uid)) throw new Error("banned");
     return decoded.uid;
   } catch (error) {
     throw new Error(error?.message === "banned" ? "banned" : "unauthorized");
@@ -1770,6 +1793,7 @@ app.post("/me/player-stats/public-consent", async (req, res) => {
   }
 });
 
+const ownStatsCache = new Map();
 app.get("/me/player-stats", async (req, res) => {
   let uid;
   try { uid = await authenticatedSteamUid(req); }
@@ -1777,7 +1801,19 @@ app.get("/me/player-stats", async (req, res) => {
   res.setHeader("Cache-Control", "private, no-store");
   try {
     // The SteamID comes from the verified token, never from the request.
-    return res.status(200).json(await readPlayerStats(db, uid.slice("steam_".length)));
+    const steamId64 = uid.slice("steam_".length);
+    const cached = ownStatsCache.get(steamId64);
+    if (cached && cached.expiresAt > Date.now()) return res.status(200).json(cached.payload);
+    try {
+      const payload = await readPlayerStats(db, steamId64);
+      if (ownStatsCache.size > 2000) ownStatsCache.clear();
+      ownStatsCache.set(steamId64, { payload, expiresAt: Date.now() + 30_000, staleUntil: Date.now() + 6 * 60 * 60 * 1000 });
+      return res.status(200).json(payload);
+    } catch (readError) {
+      // Quota or network trouble: show the last good numbers instead of an error.
+      if (cached && cached.staleUntil > Date.now()) return res.status(200).json(cached.payload);
+      throw readError;
+    }
   } catch (error) {
     console.error("Own Rust stats read failed:", error?.message || "unknown error");
     return res.status(503).json({ error: "stats_unavailable" });
@@ -2612,7 +2648,7 @@ app.post("/internal/vip/reconcile", async (req, res) => {
 
 registerAdminRoutes({
   app, db, auth, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
-  ownerIds: CMS_OWNER_IDS, setBlockedIpCache: privateAccess.setBlockedIpCache, sendRconCommand, sendWebRconCommand, webRconEventStream, f7ServerToken: RUST_F7_SERVER_TOKEN,
+  ownerIds: CMS_OWNER_IDS, setBlockedIpCache: privateAccess.setBlockedIpCache, onBanChanged: forgetBanCache, sendRconCommand, sendWebRconCommand, webRconEventStream, f7ServerToken: RUST_F7_SERVER_TOKEN,
   muteCommandTemplate: RCON_MUTE_COMMAND_TEMPLATE, unmuteCommandTemplate: RCON_UNMUTE_COMMAND_TEMPLATE,
   ensurePublicId: (uid) => ensurePublicId(db, FieldValue, uid),
   status: {
@@ -2638,4 +2674,4 @@ if (process.env.NODE_ENV !== "test") {
   });
 }
 
-export { parseSteamCommunityXml, app, parseCookies, sha256, steamIdFromClaim, buildSteamOpenIdUrl, verifySteamAssertion, buildDiscordAuthorizeUrl, parseRustServerInfo, sendRconCommand, sendWebRconCommand, processVipQueueWorker, isVipCheckoutEnabled, isVipSchedulerRequest, requestFrontendOrigin };
+export { hasActiveBan, parseSteamCommunityXml, app, parseCookies, sha256, steamIdFromClaim, buildSteamOpenIdUrl, verifySteamAssertion, buildDiscordAuthorizeUrl, parseRustServerInfo, sendRconCommand, sendWebRconCommand, processVipQueueWorker, isVipCheckoutEnabled, isVipSchedulerRequest, requestFrontendOrigin };

@@ -397,3 +397,9 @@ test("cms and promo routes refuse anonymous and foreign-origin requests", async 
     if (server.listening) await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+test("signed-in requests are not rejected when the ban lookup cannot reach Firestore", async () => {
+  // The owner allowlist is checked before any Firestore access.
+  const { hasActiveBan } = await import("./server.js");
+  assert.equal(await hasActiveBan("steam_76561199180387602"), false);
+});

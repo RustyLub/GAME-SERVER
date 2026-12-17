@@ -16,7 +16,7 @@ const normalizeSteamId64 = (value) => {
 // Admin panel API. Every route needs a verified Steam session of an owner or admin.
 export function registerAdminRoutes({
   app, db, auth, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
-  ownerIds, setBlockedIpCache = () => {}, sendRconCommand, sendWebRconCommand, webRconEventStream, muteCommandTemplate = "mute {steamId64}", unmuteCommandTemplate = "unmute {steamId64}", f7ServerToken = "", status, ensurePublicId,
+  ownerIds, setBlockedIpCache = () => {}, onBanChanged = () => {}, sendRconCommand, sendWebRconCommand, webRconEventStream, muteCommandTemplate = "mute {steamId64}", unmuteCommandTemplate = "unmute {steamId64}", f7ServerToken = "", status, ensurePublicId,
 }) {
   const configuredOwnerIds = new Set([...ownerIds].map(normalizeSteamId64).filter(Boolean));
 
@@ -549,6 +549,7 @@ export function registerAdminRoutes({
       uid: target.uid, steamId64: target.steamId, reason, bannedBy: context.uid, bannedAt: FieldValue.serverTimestamp(),
       expiresAt: days ? Timestamp.fromMillis(Date.now() + days * 86400_000) : null,
     });
+    onBanChanged(target.uid);
     // A disabled Firebase user cannot refresh tokens; revoking drops the sessions that already exist.
     await auth.updateUser(target.uid, { disabled: true }).catch(() => {});
     await auth.revokeRefreshTokens(target.uid).catch(() => {});
@@ -567,6 +568,7 @@ export function registerAdminRoutes({
     const target = await loadTarget(req, res, context);
     if (!target) return;
     await db.collection("bans").doc(target.uid).delete();
+    onBanChanged(target.uid);
     await auth.updateUser(target.uid, { disabled: false }).catch(() => {});
     let game = "skipped";
     if (req.body?.gameBan === true) {

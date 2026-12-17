@@ -1,8 +1,7 @@
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { User } from "firebase/auth";
 import MyStats from "./MyStats";
 
-const AdminPage = lazy(() => import("../pages/AdminPage"));
 
 type Profile = {
   displayName?: string;
@@ -23,7 +22,7 @@ type Props = {
   discordLinked: boolean;
   ordersPanel?: ReactNode;
 };
-type Tab = "stats" | "wipes" | "clan" | "orders" | "admin";
+type Tab = "stats" | "wipes" | "clan" | "orders";
 
 export default function RustoriaProfile({
   user, apiBase, profile, language, onLogout, onLinkDiscord, onUnlinkDiscord, discordLinked, ordersPanel,
@@ -36,8 +35,6 @@ export default function RustoriaProfile({
   const steamId = profile.publicId || "";
   const displayName = profile.displayName || user.displayName || t("Игрок Rusty.Lub", "Rusty.Lub player");
   const avatarUrl = profile.avatarUrl || user.photoURL || "";
-  const isOwner = user.uid === "steam_76561199180387602";
-  const canAdmin = isOwner || profile.cmsAccess === true;
 
   const copyId = async () => {
     try {
@@ -84,9 +81,9 @@ export default function RustoriaProfile({
       </section>
 
       <nav className="rustoria-tabs" aria-label={t("Разделы профиля", "Profile tabs")}>
-        {(["stats", "wipes", "clan", "orders", ...(canAdmin ? ["admin" as Tab] : [])] as Tab[]).map((key) =>
+        {(["stats", "wipes", "clan", "orders"] as Tab[]).map((key) =>
           <button type="button" key={key} className={tab === key ? "active" : ""} onClick={() => setTab(key)}>
-            {key === "stats" ? t("СТАТИСТИКА", "STATS") : key === "wipes" ? t("ВАЙПЫ", "WIPES") : key === "clan" ? t("КОМАНДА", "CLAN") : key === "orders" ? t("ЗАКАЗЫ", "ORDERS") : t("АДМИН-ПАНЕЛЬ", "ADMIN")}
+            {key === "stats" ? t("СТАТИСТИКА", "STATS") : key === "wipes" ? t("ВАЙПЫ", "WIPES") : key === "clan" ? t("КОМАНДА", "CLAN") : t("ЗАКАЗЫ", "ORDERS")}
           </button>
         )}
       </nav>
@@ -114,10 +111,6 @@ export default function RustoriaProfile({
       </section>}
 
       {tab === "orders" && <section className="rustoria-content">{ordersPanel}</section>}
-
-      {tab === "admin" && canAdmin && <section className="rustoria-content" id="profile-admin">
-        <Suspense fallback={<p>Загрузка…</p>}><AdminPage language={language} api={apiBase} /></Suspense>
-      </section>}
     </div>
     <footer className="rustoria-footer">
       <span>© Rusty.Lub 2026</span>
