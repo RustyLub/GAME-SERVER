@@ -1776,6 +1776,7 @@ export function registerAdminRoutes({
       content: sanitizeSiteContent({}), pages: [], wipes: [], activePromos: [],
       vipPlans: [{ id: "vip_queue_pass_10d", name: "VIP Queue Pass", durationDays: 10, priceRub: Number(status?.vipPriceRub) || null, enabled: status?.vipCheckout === true }, { id: "discord_boost", name: "Discord Boost", priceRub: 36, enabled: true }],
     };
+    const stateCacheKey = attachStateCache(req, res, siteId);
     try {
       if (siteId === DEFAULT_SITE.id) await ensurePrimaryPages(siteId);
       const [siteSnapshot, settingsSnapshot, contentSnapshot, pagesSnapshot, promosSnapshot, wipesSnapshot] = await Promise.all([
@@ -1801,7 +1802,9 @@ export function registerAdminRoutes({
       return res.json({ ...fallback, site: { id: siteId, domain: siteData.domain || DEFAULT_SITE.domain, name: siteData.name || DEFAULT_SITE.name }, settings: publicSettings(settings), seo: settings.seo, contacts: { email: settings.public.contactEmail, discord: settings.public.discordUrl, telegram: settings.public.telegramUrl }, server: settings.public, content: sanitizeSiteContent(contentSnapshot.data()), pages, wipes, activePromos });
     } catch (error) {
       console.warn("Public site config fallback:", error?.message || "unknown error");
-      if (siteId === DEFAULT_SITE.id) return res.status(200).json(fallback);
+      const cached = stateStore.get(stateCacheKey);
+      if (cached) return res.status(200).json({ ...cached, quotaExceeded: true, stale: true });
+      if (siteId === DEFAULT_SITE.id) return res.status(200).json({ ...fallback, quotaExceeded: true });
       return res.status(503).json({ error: "site_config_unavailable" });
     }
   });
