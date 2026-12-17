@@ -15,9 +15,9 @@ function fakeDb(documents, wipeIds) {
   });
   const collection = (path) => ({
     doc: (id) => ref(path + "/" + id),
-    orderBy: () => ({ limit: (count) => ({ get: async () => ({
+    where: () => ({ orderBy: () => ({ limit: (count) => ({ get: async () => ({
       docs: wipeIds.slice(0, count).map((id) => ({ id, data: () => documents[path + "/" + id] })),
-    }) }) }),
+    }) }) }) }),
   });
   return { collection, getAll: async (...refs) => refs.map((item) => snapshot(item.path)) };
 }
