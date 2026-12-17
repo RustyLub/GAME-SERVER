@@ -152,4 +152,17 @@ export function createSupabaseAuthAdapter({
   return { verifyAccessToken, ensureAppUser, hasActiveBan };
 }
 
-export const supabaseAuthInternals = { validSteamId64, normalizeProfile };
+export function isSupabaseAccessToken(token, projectUrl) {
+  if (typeof token !== "string" || typeof projectUrl !== "string") return false;
+  const parts = token.split(".");
+  if (parts.length !== 3) return false;
+  try {
+    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    const expectedIssuer = projectUrl.replace(/\/$/, "") + "/auth/v1";
+    return payload?.iss === expectedIssuer && typeof payload.sub === "string";
+  } catch {
+    return false;
+  }
+}
+
+export const supabaseAuthInternals = { validSteamId64, normalizeProfile, isSupabaseAccessToken };
