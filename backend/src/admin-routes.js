@@ -723,7 +723,7 @@ export function registerAdminRoutes({
         authRole: ["owner", "admin", "moderator", "user"].includes(user.customClaims?.role) ? user.customClaims.role : null,
         discord: null, multiAccount: 0, createdAt: user.metadata?.creationTime || null,
         updatedAt: user.metadata?.lastRefreshTime || null, lastIp: null, lastIpAt: user.metadata?.lastSignInTime || null,
-        banned: user.disabled === true, ban: null, publicId: null,
+        banned: user.disabled === true, authDisabled: user.disabled === true, ban: null, publicId: null,
       });
     }
     for (const row of getUserDirectoryUsers()) {
@@ -736,7 +736,9 @@ export function registerAdminRoutes({
         profileUrl: "https://steamcommunity.com/profiles/" + row.steamId64,
         createdAt: previous.createdAt || row.createdAt || null,
         lastIp: previous.lastIp || null, lastIpAt: previous.lastIpAt || row.lastSeenAt || null,
-        banned: previous.banned === true, ban: previous.ban || null,
+        banned: typeof row.banned === "boolean" ? row.banned : previous.banned === true,
+        directoryBanned: typeof row.banned === "boolean" ? row.banned : previous.directoryBanned,
+        ban: previous.ban || null,
       });
     }
     let docs = [];
@@ -757,7 +759,7 @@ export function registerAdminRoutes({
             displayName: previous.displayName || row.displayName,
             avatarUrl: previous.avatarUrl || row.avatarUrl,
             role: configuredOwnerIds.has(row.steamId64) ? "owner" : (previous.authRole || (row.roleStored ? row.role : (previous.role || row.role))),
-            banned: row.banned === true || previous.banned === true,
+            banned: typeof previous.directoryBanned === "boolean" ? previous.directoryBanned : (row.banned === true || previous.banned === true),
           });
         }
       } catch (error) {
