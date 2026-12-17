@@ -33,8 +33,6 @@ export default function PlayerLeaderboard({ lang }: Props) {
   const [failed, setFailed] = useState(false);
   return <section className="player-stats" aria-label={t.title}>
 
-  return <section className="player-stats" aria-label={t.title}>
-
   useEffect(() => {
     let active = true;
     const loadWipes = async () => {
