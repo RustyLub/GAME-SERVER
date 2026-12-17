@@ -23,6 +23,7 @@ import { createPrivateAccessTools } from "./private-access.js";
 import { purgeExpiredPrivateAccessLogs } from "./private-access-cleanup.js";
 import { persistCreatedVipOrder } from "./payment-order.js";
 import { createCarbonVipBridge, createStaleSafeSnapshotCache, isValidCarbonAck } from "./carbon-vip.js";
+import { createSupabaseCarbonVipBridge } from "./supabase-carbon-vip.js";
 import { parseFrontendOrigins, resolveFrontendOrigin, resolveDiscordFrontendOrigin } from "./frontend-origin.js";
 import { createDiscordBoostOrder, getDiscordBoostOrder, getDiscordBoostStock, extractHoldBoostOrder, validateDiscordBoostAmount, normalizeDiscordInvite } from "./holdboost.js";
 import { createUserActivityLog, createSupabaseUserActivityLogAdapter } from "./user-activity-log.js";
@@ -2393,7 +2394,71 @@ async function plategaRequest(url, options = {}) {
   return payload;
 }
 
-const carbonVipBridge = createCarbonVipBridge({ db, FieldValue, Timestamp, durationMs: VIP_DURATION_MS });
+const legacyCarbonVipBridge = createCarbonVipBridge({ db, FieldValue, Timestamp, durationMs: VIP_DURATION_MS });
+const supabaseCarbonVipBridge = SUPABASE_URL && SUPABASE_SECRET_KEY
+  ? createSupabaseCarbonVipBridge({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY, durationMs: VIP_DURATION_MS })
+  : null;
+const carbonVipBridge = {
+  recordHeartbeat: async () => {
+    const results = await Promise.allSettled([
+      supabaseCarbonVipBridge ? supabaseCarbonVipBridge.recordHeartbeat() : Promise.resolve(),
+      legacyCarbonVipBridge.recordHeartbeat(),
+    ]);
+    if (results.every((result) => result.status === "rejected")) throw results[0].reason;
+  },
+  isOnline: async () => {
+    try {
+      if (supabaseCarbonVipBridge && await supabaseCarbonVipBridge.isOnline()) return true;
+    } catch (error) {
+      logCarbonPollDegradation(error, "Supabase heartbeat lookup");
+    }
+    return legacyCarbonVipBridge.isOnline();
+  },
+  claimJobs: async (limit = 20) => {
+    let supabaseJobs = [];
+    if (supabaseCarbonVipBridge) {
+      try { supabaseJobs = await supabaseCarbonVipBridge.claimJobs(limit); }
+      catch (error) { logCarbonPollDegradation(error, "Supabase job queue"); }
+    }
+    const legacyJobs = await legacyCarbonVipBridge.claimJobs(Math.max(1, limit - supabaseJobs.length));
+    return [...supabaseJobs, ...legacyJobs].slice(0, limit);
+  },
+  listActive: async () => {
+    const [supabaseItems, legacyItems] = await Promise.all([
+      supabaseCarbonVipBridge ? supabaseCarbonVipBridge.listActive() : [],
+      legacyCarbonVipBridge.listActive(),
+    ]);
+    const bySteamId = new Map();
+    for (const item of [...legacyItems, ...supabaseItems]) {
+      const current = bySteamId.get(item.steamId64);
+      if (!current || item.permanent || (!current.permanent && Date.parse(item.expiresAt || "") > Date.parse(current.expiresAt || ""))) bySteamId.set(item.steamId64, item);
+    }
+    return [...bySteamId.values()];
+  },
+  acknowledgeJob: async (payload) => {
+    if (supabaseCarbonVipBridge) {
+      const result = await supabaseCarbonVipBridge.acknowledgeJob(payload);
+      if (result.error !== "job_not_found") return result;
+    }
+    return legacyCarbonVipBridge.acknowledgeJob(payload);
+  },
+  getEntitlement: async (id) => {
+    if (supabaseCarbonVipBridge) {
+      const entitlement = await supabaseCarbonVipBridge.getEntitlement(id);
+      if (entitlement) return entitlement;
+    }
+    const snapshot = await db.collection("entitlements").doc(id).get();
+    return snapshot.exists ? { id: snapshot.id, ...snapshot.data() } : null;
+  },
+  markDiscordNotified: async (id, actionId) => {
+    if (supabaseCarbonVipBridge && await supabaseCarbonVipBridge.markDiscordNotified(id, actionId)) return true;
+    const ref = db.collection("entitlements").doc(id);
+    const snapshot = await ref.get();
+    if (!snapshot.exists) return false;
+    await ref.set({ discordNotifiedActionId: actionId, discordNotifiedAt: FieldValue.serverTimestamp() }, { merge: true });
+    return true;
+  },
+};
 
 async function processVipQueueWorker() {
   const expired = await db.collection("entitlements").where("status", "==", "active")
@@ -2809,8 +2874,7 @@ app.post("/internal/carbon/ack", async (req, res) => {
     // Do not post every transient Carbon failure to Discord.
     if (result.ok && req.body.success === true && ["active", "revoked", "expired"].includes(result.status)) {
       try {
-        const entitlementSnapshot = await db.collection("entitlements").doc(req.body.id).get();
-        const entitlement = entitlementSnapshot.data() || {};
+        const entitlement = await carbonVipBridge.getEntitlement(req.body.id) || {};
         const actionId = String(entitlement.actionId || entitlement.lastOrderId || req.body.id);
         if (entitlement.actionType !== "revoke_linked" && entitlement.discordNotifiedActionId !== actionId) {
           const action = result.status === "active" ? "VIP выдан" : result.status === "revoked" ? "VIP снят" : "VIP истёк автоматически";
@@ -2822,7 +2886,7 @@ app.post("/internal/carbon/ack", async (req, res) => {
             duration, reason: entitlement.actionReason || (entitlement.source === "payment" || entitlement.source === "owner_test_order" ? "Оплата VIP-заказа" : "Истечение срока"),
             occurredAt: new Date().toLocaleString("ru-RU", { timeZone: "Europe/Moscow" }),
           });
-          if (sent) await entitlementSnapshot.ref.set({ discordNotifiedActionId: actionId, discordNotifiedAt: FieldValue.serverTimestamp() }, { merge: true });
+          if (sent) await carbonVipBridge.markDiscordNotified(req.body.id, actionId);
         }
       } catch (discordError) {
         console.error("[VIP-DISCORD] Could not publish VIP event:", discordError?.message || "unknown error");
