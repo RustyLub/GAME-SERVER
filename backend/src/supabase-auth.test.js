@@ -301,29 +301,27 @@ test("revokes an existing Supabase ban without deleting its audit history", asyn
 });
 
 test("links a Discord account through the atomic Supabase RPC", async () => {
+  const discordId = "1".repeat(18);
+  const guildId = "2".repeat(18);
+  const avatarUrl = "https://cdn.discordapp.com/avatars/" + discordId + "/avatar_hash.png?size=128";
   let request;
   const adapter = makeAdapter(async (url, options) => {
     request = { url: String(url), options };
-    return jsonResponse({ ok: true, discordId: "123456789012345678" });
+    return jsonResponse({ ok: true, discordId });
   });
   const result = await adapter.linkDiscordAccount(
-    steamId64,
-    "123456789012345678",
-    "Rusty Player",
-    "https://cdn.discordapp.com/avatars/123456789012345678/avatar_hash.png?size=128",
-    "joined",
-    "987654321098765432",
+    steamId64, discordId, "Rusty Player", avatarUrl, "joined", guildId,
   );
   assert.equal(result.ok, true);
   assert.equal(new URL(request.url).pathname, "/rest/v1/rpc/link_discord_account");
   assert.equal(request.options.method, "POST");
   assert.deepEqual(JSON.parse(request.options.body), {
     p_steam_id64: steamId64,
-    p_discord_id: "123456789012345678",
+    p_discord_id: discordId,
     p_username: "Rusty Player",
-    p_avatar_url: "https://cdn.discordapp.com/avatars/123456789012345678/avatar_hash.png?size=128",
+    p_avatar_url: avatarUrl,
     p_guild_join_status: "joined",
-    p_guild_id: "987654321098765432",
+    p_guild_id: guildId,
   });
 });
 
