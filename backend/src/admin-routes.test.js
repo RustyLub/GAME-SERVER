@@ -1046,7 +1046,7 @@ test("CMS wipe reads use the dedicated Supabase Rust stats adapter for Supabase 
     supabaseCmsRead: { getCmsSite: async (id) => ({ id, status: "active" }) },
   });
   try {
-    const response = await t.call(OWNER, "GET", "/cms/wipes", {}, "rusty-lub-online", "admin");
+    const response = await t.call(OWNER, "GET", "/cms/wipes", undefined, "rusty-lub-online", "admin");
     assert.equal(response.status, 200);
     assert.equal(response.body.currentWipeId, "supabase-wipe");
     assert.equal(response.body.wipes[0].wipeId, "supabase-wipe");
