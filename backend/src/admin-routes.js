@@ -1642,6 +1642,13 @@ export function registerAdminRoutes({
     const parsedTimestamp = rawTimestamp == null ? null : new Date(
       typeof rawTimestamp === "number" ? (rawTimestamp < 10000000000 ? rawTimestamp * 1000 : rawTimestamp) : rawTimestamp
     );
+    if (supabaseCommerceRead) {
+      const report = await supabaseCommerceRead.createF7Report({
+        reporterName, reporterSteamId, targetName, targetSteamId, subject, message, reportType,
+        sourceTimestamp: parsedTimestamp && !Number.isNaN(parsedTimestamp.getTime()) ? parsedTimestamp.toISOString() : null,
+      });
+      return res.status(201).json({ ok: true, id: report.id });
+    }
     const ref = f7Reports.doc();
     await ref.create({
       reporterName, reporterSteamId, targetName, targetSteamId, subject, message, reportType,
@@ -1737,6 +1744,52 @@ export function registerAdminRoutes({
 
   app.get("/cms/rust/punishments", guard("moderator", async (_req, res, context) => {
     if (!ensureRustSite(context, res)) return;
+    if (supabaseCommerceRead) {
+      const siteId = context.siteId || "rusty-lub-online";
+      const [auditRows, storedEvents] = await Promise.all([
+        supabaseCommerceRead.listAdminAudit({ siteId, limit: 500 }),
+        supabaseCommerceRead.listPunishments(siteId, { limit: 500 }),
+      ]);
+      const auditEvents = auditRows.filter((row) =>
+        ["rust_player_ban", "rust_player_kick", "rust_player_mute", "rust_player_unmute", "rust_player_unban"].includes(row.action)
+      ).map((row) => {
+        const details = row.details || {};
+        const kind = row.action === "rust_player_ban" ? "ban" : row.action === "rust_player_kick" ? "kick" :
+          row.action === "rust_player_mute" ? "mute" : row.action === "rust_player_unban" ? "unban" : "unmute";
+        const durationSeconds = Number(details.durationSeconds || 0);
+        const expired = (kind === "ban" || kind === "mute") && !details.permanent && durationSeconds > 0 && row.at &&
+          Date.now() > new Date(row.at).getTime() + durationSeconds * 1000;
+        return { id: row.id, at: row.at, kind, steamId64: row.target, nickname: details.nickname || "—",
+          reason: details.reason || "—", durationSeconds, permanent: details.permanent === true,
+          administrator: row.actor || "—", status: kind === "unban" || kind === "unmute" ? "removed" : expired ? "expired" : "active" };
+      });
+      const mappedStored = storedEvents.filter((row) => ["ban", "kick", "mute", "unban", "unmute"].includes(row.type)).map((row) => {
+        const durationSeconds = Number(row.durationSeconds || 0);
+        const expired = (row.type === "ban" || row.type === "mute") && !row.permanent && durationSeconds > 0 && row.at &&
+          Date.now() > new Date(row.at).getTime() + durationSeconds * 1000;
+        return { id: row.id, at: row.at, kind: row.type, steamId64: row.steamId64, nickname: row.nickname || "—",
+          reason: row.reason || "—", durationSeconds, permanent: row.permanent === true,
+          administrator: row.administrator || row.actor || "—",
+          status: row.type === "unban" || row.type === "unmute" ? "removed" : expired ? "expired" : "active" };
+      });
+      const events = [
+        ...mappedStored,
+        ...auditEvents.filter((legacy) => !mappedStored.some((stored) =>
+          stored.kind === legacy.kind && stored.steamId64 === legacy.steamId64 && stored.reason === legacy.reason &&
+          Math.abs(new Date(stored.at || 0).getTime() - new Date(legacy.at || 0).getTime()) < 60000
+        )),
+      ].sort((left, right) => new Date(right.at || 0).getTime() - new Date(left.at || 0).getTime());
+      const removedAt = new Map();
+      for (const event of events) if (event.kind === "unban" || event.kind === "unmute") {
+        const previous = removedAt.get(event.steamId64);
+        if (!previous || new Date(event.at || 0) > new Date(previous)) removedAt.set(event.steamId64, event.at);
+      }
+      for (const event of events) {
+        const removed = removedAt.get(event.steamId64);
+        if ((event.kind === "ban" || event.kind === "mute") && removed && new Date(removed) > new Date(event.at || 0)) event.status = "removed";
+      }
+      return res.json({ entries: events });
+    }
     const [snapshot, punishmentSnapshot] = await Promise.all([
       db.collection("adminAudit").orderBy("at", "desc").limit(500).get(),
       db.collection("punishments").orderBy("at", "desc").limit(500).get(),
@@ -1806,6 +1859,11 @@ export function registerAdminRoutes({
     if (!ensureRustSite(context, res)) return;
     const filter = String(req.query.status || "");
     if (filter && !validF7Statuses.has(filter)) return res.status(400).json({ error: "invalid_report_status" });
+    if (supabaseCommerceRead) {
+      const allReports = await supabaseCommerceRead.listF7Reports({ limit: 300 });
+      const reports = allReports.filter((row) => !filter || row.status === filter);
+      return res.json({ reports, newCount: allReports.filter((row) => row.status === "new").length });
+    }
     const snapshot = await f7Reports.orderBy("createdAt", "desc").limit(300).get();
     const allReports = snapshot.docs.map(doc => {
       const data = doc.data();
@@ -1824,6 +1882,13 @@ export function registerAdminRoutes({
     if (!/^[A-Za-z0-9_-]{10,40}$/.test(reportId)) return res.status(400).json({ error: "invalid_report_id" });
     const nextStatus = req.body?.status;
     if (!validF7Statuses.has(nextStatus)) return res.status(400).json({ error: "invalid_report_status" });
+    if (supabaseCommerceRead) {
+      const updated = await supabaseCommerceRead.updateF7Report(reportId, nextStatus, context.uid);
+      if (!updated) return res.status(404).json({ error: "report_not_found" });
+      await auditSite(context, context.siteId || "rusty-lub-online", "rust_f7_report_status", reportId,
+        { status: nextStatus, targetSteamId: updated.targetSteamId });
+      return res.json({ ok: true, id: reportId, status: nextStatus });
+    }
     const ref = f7Reports.doc(reportId);
     const snapshot = await ref.get();
     if (!snapshot.exists) return res.status(404).json({ error: "report_not_found" });
