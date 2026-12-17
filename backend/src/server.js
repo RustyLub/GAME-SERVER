@@ -1731,7 +1731,9 @@ app.post("/internal/rust-stats/event", async (req, res) => {
   if (type !== "stats_batch" && !validSteamId64(body.playerId) && type !== "wipe_start") return res.status(400).json({ error: "invalid_player_id" });
   if (type === "player_kill" && !validSteamId64(body.victimId)) return res.status(400).json({ error: "invalid_victim_id" });
   try {
-    const consentSnapshots = await Promise.all(affectedPlayerIds.map((id) => db.collection("publicStatsConsents").doc(id).get()));
+    const consentSnapshots = affectedPlayerIds.length
+      ? await db.getAll(...affectedPlayerIds.map((id) => db.collection("publicStatsConsents").doc(id)))
+      : [];
     const publicStatsByPlayer = new Map(affectedPlayerIds.map((id, index) => [id, consentSnapshots[index].exists && consentSnapshots[index].data()?.enabled === true]));
     await db.runTransaction(async (transaction) => {
       const existing = await transaction.get(eventRef);
