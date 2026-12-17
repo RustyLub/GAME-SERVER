@@ -87,8 +87,10 @@ function inspect(value, mutateHtml, skippedFields = null) {
   if (!value || typeof value !== "object") return true;
   for (const [key, child] of Object.entries(value)) {
     if (skippedFields?.has(key) && typeof child === "string") continue;
-    if (key === "html" && typeof child === "string" && mutateHtml) {
-      value[key] = sanitizeHtml(child);
+    if (key === "html") {
+      if (!mutateHtml) return false;
+      if (typeof child === "string") value[key] = sanitizeHtml(child);
+      else if (child != null) return false;
       continue;
     }
     if (!validateValue(key, child)) return false;
