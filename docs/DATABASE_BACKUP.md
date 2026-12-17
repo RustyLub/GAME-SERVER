@@ -23,7 +23,7 @@ Create these under repository Settings → Secrets and variables → Actions:
 | AGE_IDENTITY | Private age identity; keep a second offline copy |
 | AGE_RECIPIENT (variable) | Public age recipient corresponding to the private identity |
 
-Generate the key pair on a trusted computer with age-keygen. Keep the private identity offline and never commit it. The public recipient may be stored as an Actions variable.
+Generate the key pair on a trusted computer with `age-keygen -o rustylub-backup.agekey`, then print its public recipient with `age-keygen -y rustylub-backup.agekey`. Keep the private identity offline and never commit it. Store its contents in AGE_IDENTITY; store the public recipient in the AGE_RECIPIENT Actions variable.
 
 ## Schedule and pre-change backup
 
