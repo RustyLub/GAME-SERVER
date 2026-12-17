@@ -1,6 +1,6 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { Cookies, Privacy, Terms } from "../components/Legal";
-import { SITE_CONFIG, VIP_PRICE_RUB } from "../config/site";
+import { SITE_CONFIG, VIP_PRICE_RUB, VIP_SALE_PRICE_RUB, VIP_SALE_END_AT } from "../config/site";
 import { Home, NextWipe, ServerList, ServerShowcase, ServerOverview, WipeCountdown, UpcomingWipes, WipeDays } from "../components/Server";
 
 import PlayerLeaderboard from "../components/PlayerLeaderboard";
@@ -232,17 +232,18 @@ export function LeaderboardsPage() {
  return <section className="content-section page-section"><PageTitle title={"Рейтинг игроков"} subtitle="Статистика с игрового сервера: текущий вайп, архив предыдущих вайпов и общие показатели за всё время." /><OwnerLeaderboard /></section>;
 }
 export function StorePage() {
+ const vipSaleActive = Date.now() < Date.parse(VIP_SALE_END_AT);
  return <section className="content-section page-section">
   <PageTitle title={"Магазин"} subtitle="Услуги Rusty.Lub и сообщества." />
   <div className="store-layout">
-   <div className="server-card store-product-card">
-    <div className="store-product-heading"><h2>VIP Queue Pass</h2><span className="store-product-period">10 дней</span></div>
-    <p className="vip-shop-price">{VIP_PRICE_RUB} ₽</p>
-    <p>Приоритетный вход на сервер, когда все места заняты.</p>
+   <div className="server-card store-product-card store-vip-product">
+    <div className="store-product-heading"><div><span className="store-product-eyebrow">RUSTY.LUB · SERVER ACCESS</span><h2>VIP Queue Pass</h2></div><span className="store-product-period">10 дней</span></div>
+    <div className="store-price-row"><span className="store-price-current">{vipSaleActive ? VIP_SALE_PRICE_RUB : VIP_PRICE_RUB}<small>₽</small></span>{vipSaleActive && <span className="store-price-old"><s>{VIP_PRICE_RUB}<small>₽</small></s><em>СКИДКА ДО 31 ЯНВАРЯ</em></span>}</div>
+    <p className="store-product-description">Приоритетный вход в очередь Rusty.Lub, когда сервер заполнен. Пропуск действует 10 дней и помогает быстрее попасть на сервер в часы высокой нагрузки.</p>
     <ul>
-     <li>Срок действия — 10 дней.</li>
-     <li>Без игровых преимуществ и автопродления.</li>
-     <li>Свободный слот не гарантируется.</li>
+     <li>10 дней доступа без автопродления.</li>
+     <li>Не даёт игровых преимуществ.</li>
+     <li>Свободное место на сервере не гарантируется.</li>
     </ul>
     <p><a className="text-link" href="/terms">Условия покупки и возврата</a></p>
     <Suspense fallback={<div className="page-panel" role="status">Загрузка…</div>}><AccountPanel storeMode /></Suspense>
