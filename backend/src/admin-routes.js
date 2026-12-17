@@ -842,17 +842,39 @@ export function registerAdminRoutes({
   async function ensurePrimaryPages(siteId) {
     if (siteId !== DEFAULT_SITE.id) return;
     const collection = pageCollection(siteId);
+    const primarySections = {
+      home: [
+        { id: "hero", type: "hero", title: "Добро пожаловать на Rusty.Lub", visible: true, content: { eyebrow: "RUSTY.LUB · EU MEDIUM", text: "Классический Vanilla без плагинов и упрощений. Рейты X1, команды до 12 игроков, союзы разрешены.", buttonText: "Подключиться", buttonUrl: "steam://connect/202.36.95.233:26536" } },
+        { id: "server", type: "cards", title: "Rusty.Lub EU Medium", visible: true, content: { items: [{ title: "Режим", text: "Vanilla x1" }, { title: "Карта", text: "Процедурная" }, { title: "Команда", text: "До 12 игроков" }, { title: "Слоты", text: "200" }, { title: "Регион", text: "Европа" }, { title: "Подключение", text: "202.36.95.233:26536" }] } },
+        { id: "wipes", type: "cards", title: "Два вайпа в месяц", visible: true, content: { items: [{ title: "Global wipe", text: "Первый четверг месяца вместе с обновлением игры. Чертежи сбрасываются." }, { title: "Вайп карты", text: "Третий четверг месяца. Чертежи сохраняются." }] } },
+        { id: "rules", type: "cards", title: "Три правила", visible: true, content: { items: [{ title: "Без читов", text: "Читы и сторонние программы, дающие нечестное преимущество, запрещены." }, { title: "Без травли", text: "Нельзя травить, угрожать и целенаправленно оскорблять игроков." }, { title: "Команда до 12", text: "Кланы и альянсы разрешены, в одной команде не больше 12 человек." }] } },
+      ],
+      server: [
+        { id: "server-hero", type: "hero", title: "Rusty.Lub EU Medium", visible: true, content: { eyebrow: "ЕВРОПА · VANILLA X1", text: "Европейский Vanilla x1 без игровых плагинов. Без доната. Кланы и альянсы разрешены.", buttonText: "Подключиться", buttonUrl: "steam://connect/202.36.95.233:26536" } },
+        { id: "server-facts", type: "cards", title: "Параметры сервера", visible: true, content: { items: [{ title: "Режим", text: "Vanilla x1" }, { title: "Карта", text: "Процедурная" }, { title: "Команда", text: "До 12 игроков" }, { title: "Слоты", text: "200" }, { title: "Регион", text: "Европа" }, { title: "Подключение", text: "202.36.95.233:26536" }, { title: "BattleMetrics", text: "Мониторинг сервера", value: "https://battlemetrics.com/servers/rust/54724752" }, { title: "RustMaps", text: "Карта сервера", value: "https://rustmaps.com/map/3750_1016260499" }] } },
+      ],
+      rules: [
+        { id: "rules-list", type: "cards", title: "Правила Rusty.Lub", visible: true, content: { items: [{ title: "Без читов", text: "Читы и сторонние программы, дающие нечестное преимущество, запрещены." }, { title: "Без травли", text: "Нельзя травить, угрожать и целенаправленно оскорблять игроков." }, { title: "Команда до 12", text: "Кланы и альянсы разрешены, в одной команде не больше 12 человек." }] } },
+      ],
+      wipe: [
+        { id: "wipe-schedule", type: "cards", title: "Расписание вайпов", visible: true, content: { items: [{ title: "Global wipe", text: "Первый четверг месяца вместе с обновлением игры. Чертежи сбрасываются." }, { title: "Вайп карты", text: "Третий четверг месяца, через две недели после Global. Чертежи сохраняются." }, { title: "Время", text: "22:00 МСК зимой, 21:00 МСК летом." }, { title: "Ближайший вайп", text: "17 декабря 2026 года, 22:00 МСК." }] } },
+      ],
+    };
     const initial = [
-      { id: "home", slug: "/", title: "Главная", order: 0 },
-      { id: "server", slug: "server", title: "Сервер", order: 1 },
-      { id: "rules", slug: "rules", title: "Правила", order: 2 },
-      { id: "wipe", slug: "wipe", title: "Вайпы", order: 3 },
-      { id: "news", slug: "news", title: "Новости", order: 4 },
+      { id: "home", slug: "/", title: "Главная", order: 0, status: "published", sections: primarySections.home },
+      { id: "server", slug: "servers", title: "Сервер", order: 1, status: "published", sections: primarySections.server },
+      { id: "rules", slug: "rules", title: "Правила", order: 2, status: "published", sections: primarySections.rules },
+      { id: "wipe", slug: "wipes", title: "Вайпы", order: 3, status: "published", sections: primarySections.wipe },
+      { id: "news", slug: "news", title: "Новости", order: 4, status: "draft", sections: [] },
     ];
     await Promise.all(initial.map(async (item) => {
       const ref = collection.doc(item.id);
       const existing = await ref.get();
       if (existing.exists) {
+        const current = existing.data() || {};
+        if (current.createdBy === "system" && current.updatedBy === "system" && (!Array.isArray(current.sections) || current.sections.length === 0) && item.sections?.length) {
+          await ref.set({ slug: item.slug, status: item.status, sections: item.sections, updatedAt: FieldValue.serverTimestamp(), updatedBy: "system" }, { merge: true });
+        }
         if (item.id === "rules") {
           const currentSections = Array.isArray(existing.data()?.sections) ? existing.data().sections : [];
           if (!currentSections.some((section) => section?.id === "activity-points")) {
@@ -862,8 +884,8 @@ export function registerAdminRoutes({
         return;
       }
       await ref.create({
-        ...item, status: "draft", seo: { title: item.title, description: "", image: "" },
-        sections: item.id === "rules" ? [{ id: "activity-points", type: "text", title: "Внутриигровые баллы (Поинты активности)", visible: true, content: { text: "Поинты начисляются исключительно в развлекательных и рейтинговых целях за игровое время на серверах проекта. Они не являются денежными средствами, электронной валютой или ценными бумагами и не имеют денежного эквивалента. Поинты не продаются за реальные деньги, не подлежат выводу, возврату, передаче третьим лицам или обмену на платные товары и услуги. Администрация вправе изменять формулу начисления, корректировать баланс при ошибках синхронизации или АФК-накрутке, а также проводить сезонное обнуление (вайп) поинтов." } }] : [], createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+        ...item, status: item.status || "draft", seo: { title: item.title, description: "", image: "" },
+        sections: item.id === "rules" ? [...(item.sections || []), { id: "activity-points", type: "text", title: "Внутриигровые баллы (Поинты активности)", visible: true, content: { text: "Поинты начисляются исключительно в развлекательных и рейтинговых целях за игровое время на серверах проекта. Они не являются денежными средствами, электронной валютой или ценными бумагами и не имеют денежного эквивалента. Поинты не продаются за реальные деньги, не подлежат выводу, возврату, передаче третьим лицам или обмену на платные товары и услуги. Администрация вправе изменять формулу начисления, корректировать баланс при ошибках синхронизации или АФК-накрутке, а также проводить сезонное обнуление (вайп) поинтов." } }] : (item.sections || []), createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
         createdBy: "system", updatedBy: "system",
       }).catch((error) => {
         if (error?.code !== 6 && !/already exists/i.test(error?.message || "")) throw error;
