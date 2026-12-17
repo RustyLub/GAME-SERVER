@@ -904,11 +904,22 @@ app.get("/auth/steam/profile", async (req, res) => {
   let authenticatedUid = "";
   try {
     const uid = authenticatedUid = await authenticatedSteamUid(req);
+    const bearerToken = /^Bearer\\s+(.+)$/i.exec(req.headers.authorization || "")?.[1] || "";
+    const tokenClaims = bearerToken ? await verifyFirebaseIdToken(auth, bearerToken) : {};
+    const steamId64 = uid.slice("steam_".length);
+    const tokenPersonaName = typeof tokenClaims.name === "string" && tokenClaims.name.trim() ? tokenClaims.name.trim() : "Steam Player";
+    const tokenAvatar = typeof tokenClaims.picture === "string" && tokenClaims.picture.startsWith("https://") ? tokenClaims.picture : "";
+    const sessionFallbackProfile = {
+      ok: true, steamId: steamId64, steamId64,
+      personaName: tokenPersonaName, displayName: tokenPersonaName,
+      avatar: tokenAvatar, avatarUrl: tokenAvatar,
+      role: "player", isOwner: isOwnerUid(uid), cmsAccess: CMS_OWNER_IDS.has(steamId64),
+    };
     const profileRef = db.collection("users").doc(uid);
     await ensurePublicId(db, FieldValue, uid).catch(() => {});
     await recordAccess(db, FieldValue, uid, clientIp(req)).catch(() => {});
     let snapshot = await profileRef.get();
-    if (!snapshot.exists) return res.status(404).json({ error: "profile_not_found" });
+    if (!snapshot.exists) return res.status(200).json(sessionFallbackProfile);
     // Retry incomplete profiles after a cooldown; failed Steam requests must not
     // be recorded as successful syncs or trigger another request on every page load.
     const profileData = snapshot.data() || {};
@@ -943,7 +954,11 @@ app.get("/auth/steam/profile", async (req, res) => {
     const { role: _storedRole, knownIps: _knownIps, ...visibleProfile } = snapshot.data();
     const linkedDiscord = [...discordLinksMemory.values()].find((link) => link.uid === uid);
     const responseProfile = {
+      ...sessionFallbackProfile,
       ...visibleProfile,
+      ok: true,
+      personaName: typeof visibleProfile.displayName === "string" && visibleProfile.displayName.trim() ? visibleProfile.displayName : sessionFallbackProfile.personaName,
+      avatar: typeof visibleProfile.avatarUrl === "string" ? visibleProfile.avatarUrl : sessionFallbackProfile.avatar,
       ...(linkedDiscord ? { discordId: linkedDiscord.discordId, discordUsername: linkedDiscord.username, discordAvatarUrl: linkedDiscord.avatarUrl, discordGuildJoinStatus: linkedDiscord.guildJoinStatus } : {}),
       role: isOwnerUid(uid) ? "owner" : "player", isOwner: isOwnerUid(uid), cmsAccess,
     };
@@ -954,11 +969,9 @@ app.get("/auth/steam/profile", async (req, res) => {
     if (authenticatedUid) {
       const cached = steamProfileMemory.get(authenticatedUid);
       if (cached && cached.expiresAt > Date.now()) return res.status(200).json(cached.profile);
-      const steamId64 = authenticatedUid.slice("steam_".length);
       const linkedDiscord = [...discordLinksMemory.values()].find((link) => link.uid === authenticatedUid);
       return res.status(200).json({
-        steamId: steamId64, steamId64, displayName: "Steam Player", role: "player",
-        isOwner: isOwnerUid(authenticatedUid), cmsAccess: CMS_OWNER_IDS.has(steamId64),
+        ...sessionFallbackProfile,
         ...(linkedDiscord ? { discordId: linkedDiscord.discordId, discordUsername: linkedDiscord.username, discordAvatarUrl: linkedDiscord.avatarUrl, discordGuildJoinStatus: linkedDiscord.guildJoinStatus } : {}),
       });
     }
