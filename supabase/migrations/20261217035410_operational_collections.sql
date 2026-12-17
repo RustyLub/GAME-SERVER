@@ -1,0 +1,74 @@
+-- Second additive layer: operational, CMS, payment, security and statistics collections.
+-- Legacy Firebase identifiers remain text until identity import is reconciled.
+create table if not exists public.discord_links (discord_id text primary key, legacy_user_uid text not null, linked_at timestamptz, payload jsonb not null default '{}'::jsonb, updated_at timestamptz not null default now());
+create index if not exists discord_links_user_idx on public.discord_links(legacy_user_uid);
+create table if not exists public.discord_boost_deliveries (id text primary key, status text, created_at timestamptz not null default now(), updated_at timestamptz not null default now(), payload jsonb not null default '{}'::jsonb);
+create index if not exists discord_boost_deliveries_status_idx on public.discord_boost_deliveries(status,updated_at desc);
+create table if not exists public.promo_codes (id text primary key, code_normalized text unique, status text, created_at timestamptz not null default now(), expires_at timestamptz, payload jsonb not null default '{}'::jsonb);
+create index if not exists promo_codes_status_created_idx on public.promo_codes(status,created_at desc);
+create table if not exists public.payment_requests (id text primary key, legacy_user_uid text, status text, created_at timestamptz not null default now(), expires_at timestamptz, payload jsonb not null default '{}'::jsonb);
+create index if not exists payment_requests_user_created_idx on public.payment_requests(legacy_user_uid,created_at desc);
+create index if not exists payment_requests_status_expiry_idx on public.payment_requests(status,expires_at);
+create table if not exists public.payment_events (event_key text primary key, order_id text, provider text, event_type text, received_at timestamptz not null default now(), payload jsonb not null default '{}'::jsonb);
+create index if not exists payment_events_order_idx on public.payment_events(order_id,received_at desc);
+create table if not exists public.admin_vip_grants (id text primary key, legacy_user_uid text, steam_id64 text, actor_uid text, created_at timestamptz not null default now(), payload jsonb not null default '{}'::jsonb);
+create index if not exists admin_vip_grants_steam_created_idx on public.admin_vip_grants(steam_id64,created_at desc);
+create table if not exists public.admin_vip_revocations (id text primary key, legacy_user_uid text, steam_id64 text, actor_uid text, created_at timestamptz not null default now(), payload jsonb not null default '{}'::jsonb);
+create index if not exists admin_vip_revocations_steam_created_idx on public.admin_vip_revocations(steam_id64,created_at desc);
+create table if not exists public.registration_ip_buckets (bucket_key text primary key, account_count integer not null default 0, expires_at timestamptz, updated_at timestamptz not null default now(), payload jsonb not null default '{}'::jsonb);
+create index if not exists registration_ip_buckets_expiry_idx on public.registration_ip_buckets(expires_at);
+create table if not exists public.steam_openid_nonces (nonce_hash text primary key, created_at timestamptz not null default now(), expires_at timestamptz, payload jsonb not null default '{}'::jsonb);
+create index if not exists steam_openid_nonces_expiry_idx on public.steam_openid_nonces(expires_at);
+create table if not exists public.steam_auth_states (state_hash text primary key, created_at timestamptz not null default now(), expires_at timestamptz, payload jsonb not null default '{}'::jsonb);
+create index if not exists steam_auth_states_expiry_idx on public.steam_auth_states(expires_at);
+create table if not exists public.steam_auth_exchanges (code_hash text primary key, created_at timestamptz not null default now(), expires_at timestamptz, consumed_at timestamptz, payload jsonb not null default '{}'::jsonb);
+create index if not exists steam_auth_exchanges_expiry_idx on public.steam_auth_exchanges(expires_at);
+create table if not exists public.rate_limit_buckets (limiter_name text not null, bucket_key text not null, window_started_at timestamptz not null default now(), request_count integer not null default 0, expires_at timestamptz, payload jsonb not null default '{}'::jsonb, primary key(limiter_name,bucket_key));
+create index if not exists rate_limit_buckets_expiry_idx on public.rate_limit_buckets(expires_at);
+create table if not exists public.public_stats_consents (legacy_user_uid text primary key, enabled boolean not null default false, updated_at timestamptz not null default now(), payload jsonb not null default '{}'::jsonb);
+create table if not exists public.public_stats_consent_events (id text primary key, legacy_user_uid text, created_at timestamptz not null default now(), payload jsonb not null default '{}'::jsonb);
+create index if not exists public_stats_consent_events_user_idx on public.public_stats_consent_events(legacy_user_uid,created_at desc);
+create table if not exists public.rust_stats_events (event_key text primary key, wipe_id text, steam_id64 text, received_at timestamptz not null default now(), payload jsonb not null default '{}'::jsonb);
+create index if not exists rust_stats_events_player_idx on public.rust_stats_events(steam_id64,received_at desc);
+create index if not exists rust_stats_events_wipe_idx on public.rust_stats_events(wipe_id,received_at desc);
+create table if not exists public.rust_stats_meta (id text primary key, updated_at timestamptz not null default now(), payload jsonb not null default '{}'::jsonb);
+create table if not exists public.site_content (id text primary key, updated_at timestamptz not null default now(), payload jsonb not null default '{}'::jsonb);
+create table if not exists public.cms_sites (id text primary key, domain text, status text, created_at timestamptz not null default now(), updated_at timestamptz not null default now(), payload jsonb not null default '{}'::jsonb);
+create unique index if not exists cms_sites_active_domain_idx on public.cms_sites(lower(domain)) where domain is not null and status='active';
+create table if not exists public.cms_site_pages (site_id text not null references public.cms_sites(id) on delete cascade, page_id text not null, slug text, status text, created_at timestamptz not null default now(), updated_at timestamptz not null default now(), payload jsonb not null default '{}'::jsonb, primary key(site_id,page_id));
+create index if not exists cms_site_pages_slug_idx on public.cms_site_pages(site_id,slug);
+create table if not exists public.cms_page_versions (site_id text not null, page_id text not null, version_id text not null, created_at timestamptz not null default now(), payload jsonb not null default '{}'::jsonb, primary key(site_id,page_id,version_id), foreign key(site_id,page_id) references public.cms_site_pages(site_id,page_id) on delete cascade);
+create index if not exists cms_page_versions_created_idx on public.cms_page_versions(site_id,page_id,created_at desc);
+create table if not exists public.cms_private_data (site_id text not null references public.cms_sites(id) on delete cascade, document_id text not null, updated_at timestamptz not null default now(), payload jsonb not null default '{}'::jsonb, primary key(site_id,document_id));
+create table if not exists public.cms_private_access_logs (site_id text not null references public.cms_sites(id) on delete cascade, log_id text not null, expires_at timestamptz, hits bigint not null default 0, created_at timestamptz not null default now(), payload jsonb not null default '{}'::jsonb, primary key(site_id,log_id));
+create index if not exists cms_private_access_logs_expiry_idx on public.cms_private_access_logs(expires_at);
+create table if not exists public.user_private_security (legacy_user_uid text not null, document_id text not null, updated_at timestamptz not null default now(), payload jsonb not null default '{}'::jsonb, primary key(legacy_user_uid,document_id));
+create table if not exists public.security_blocked_ips (ip_key text primary key, updated_at timestamptz not null default now(), expires_at timestamptz, payload jsonb not null default '{}'::jsonb);
+create index if not exists security_blocked_ips_expiry_idx on public.security_blocked_ips(expires_at);
+create table if not exists public.cms_site_state_cache (id text primary key, cache_key text not null, updated_at timestamptz not null default now(), payload jsonb not null default '{}'::jsonb);
+create index if not exists cms_site_state_cache_key_idx on public.cms_site_state_cache(cache_key);
+create table if not exists public.admin_audit (id bigint generated always as identity primary key, actor_uid text, action text, target text, created_at timestamptz not null default now(), payload jsonb not null default '{}'::jsonb);
+create index if not exists admin_audit_created_idx on public.admin_audit(created_at desc);
+create index if not exists admin_audit_actor_idx on public.admin_audit(actor_uid,created_at desc);
+create table if not exists public.admin_messages (order_id text not null references public.orders(id) on delete cascade, message_id text not null, author_uid text, created_at timestamptz not null default now(), payload jsonb not null default '{}'::jsonb, primary key(order_id,message_id));
+create index if not exists admin_messages_order_created_idx on public.admin_messages(order_id,created_at);
+create table if not exists public.punishments (id text primary key, legacy_user_uid text, steam_id64 text, status text, created_at timestamptz not null default now(), payload jsonb not null default '{}'::jsonb);
+create index if not exists punishments_user_created_idx on public.punishments(legacy_user_uid,created_at desc);
+create table if not exists public.rust_f7_reports (id text primary key, status text not null default 'new', steam_id64 text, created_at timestamptz not null default now(), handled_by text, payload jsonb not null default '{}'::jsonb);
+create index if not exists rust_f7_reports_status_created_idx on public.rust_f7_reports(status,created_at desc);
+create table if not exists public.versions (id text primary key, created_at timestamptz not null default now(), payload jsonb not null default '{}'::jsonb);
+create table if not exists public.api_keys (id text primary key, key_hash text unique, status text, created_at timestamptz not null default now(), expires_at timestamptz, payload jsonb not null default '{}'::jsonb);
+create index if not exists api_keys_status_expiry_idx on public.api_keys(status,expires_at);
+do $$
+declare t text;
+begin
+  foreach t in array array['discord_links','discord_boost_deliveries','promo_codes','payment_requests','payment_events','admin_vip_grants','admin_vip_revocations','registration_ip_buckets','steam_openid_nonces','steam_auth_states','steam_auth_exchanges','rate_limit_buckets','public_stats_consents','public_stats_consent_events','rust_stats_events','rust_stats_meta','site_content','cms_sites','cms_site_pages','cms_page_versions','cms_private_data','cms_private_access_logs','user_private_security','security_blocked_ips','cms_site_state_cache','admin_audit','admin_messages','punishments','rust_f7_reports','versions','api_keys']
+  loop
+    execute format('alter table public.%I enable row level security',t);
+    execute format('revoke all on table public.%I from anon, authenticated',t);
+    execute format('grant all on table public.%I to service_role',t);
+  end loop;
+end $$;
+revoke all on sequence public.admin_audit_id_seq from anon, authenticated;
+grant usage, select on sequence public.admin_audit_id_seq to service_role;
+revoke execute on function public.rls_auto_enable() from public, anon, authenticated;
