@@ -219,7 +219,7 @@ test("loads Supabase admin user detail with stats, IP history, orders and VIP en
       ip_history: [{ ip: "203.0.113.5", firstAt: 1765843200000, lastAt: 1765929600000, count: 2 }],
     }]);
     if (parsed.pathname.endsWith("/bans")) return jsonResponse([]);
-    if (parsed.pathname.endsWith("/rust_stats_players")) return jsonResponse([{
+    if (parsed.pathname.endsWith("/rust_stats_lifetime")) return jsonResponse([{
       stats: { playtimeSeconds: 3600 }, activity_points: 25, unrewarded_playtime_sec: 60,
     }]);
     if (parsed.pathname.endsWith("/orders")) return jsonResponse([{ id: "order-1", amount: "100", status: "paid", created_at: "2026-12-10T00:00:00.000Z", payload: {} }]);
