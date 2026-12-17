@@ -195,7 +195,7 @@ export function createSupabaseAuthAdapter({
   async function getPublicPlayerProfile(publicId) {
     if (typeof publicId !== "string" || !/^RL-\d{6,}$/.test(publicId)) return null;
     const userQuery = new URLSearchParams({
-      select: "id,steam_id64,public_id,display_name,avatar_url,created_at",
+      select: "id,steam_id64,public_id,display_name,avatar_url,created_at,profile",
       public_id: "eq." + publicId,
       disabled_at: "is.null",
       limit: "1",
@@ -203,13 +203,15 @@ export function createSupabaseAuthAdapter({
     const users = await request("app_users?" + userQuery.toString());
     const row = users[0];
     if (!row) return null;
-    const entitlements = await request("entitlements?" + new URLSearchParams({
+    const socialProfile = row.profile && typeof row.profile === "object" && !Array.isArray(row.profile) ? row.profile : {};
+    const profileVisibility = socialProfile.publicProfileVisibility === "private" ? "private" : "public";
+    const entitlements = profileVisibility === "public" ? await request("entitlements?" + new URLSearchParams({
       select: "status,expires_at,payload,updated_at",
       user_id: "eq." + row.id,
       entitlement_type: "eq.vip",
       order: "updated_at.desc",
       limit: "20",
-    }).toString());
+    }).toString()) : [];
     const nowMs = now().getTime();
     const activeVip = entitlements.find((item) => {
       const payload = item.payload && typeof item.payload === "object" ? item.payload : {};
@@ -223,10 +225,12 @@ export function createSupabaseAuthAdapter({
       displayName: row.display_name || "Игрок Rusty.Lub",
       avatarUrl: row.avatar_url || null,
       createdAt: row.created_at || null,
+      profileVisibility,
+      discordUsername: typeof socialProfile.discordUsername === "string" ? socialProfile.discordUsername : null,
       vip: {
-        active: Boolean(activeVip),
-        permanent: Boolean(activeVip && (vipPayload.permanent === true || !activeVip.expires_at)),
-        expiresAt: activeVip?.expires_at || null,
+        active: profileVisibility === "public" && Boolean(activeVip),
+        permanent: profileVisibility === "public" && Boolean(activeVip && (vipPayload.permanent === true || !activeVip.expires_at)),
+        expiresAt: profileVisibility === "public" ? activeVip?.expires_at || null : null,
       },
     };
   }
