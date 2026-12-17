@@ -6,6 +6,7 @@ import { sanitizeInputValue } from "../lib/inputValidation";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL?.trim() || "https://rustylub-auth.onrender.com").replace(/\/$/, "");
 const COUNTS = Array.from({ length: 6 }, (_, index) => (index + 1) * 2);
+const TERMS_VERSION = "store-terms-2026-12-16-v1";
 type BoostConfig = { enabled: boolean; price: number; currency: string; min: number; max: number; step: number; available?: number | null };
 type BoostOrder = { id: string; amount?: number; boostAmount?: number; status?: string; boostStatus?: string; boostProgress?: number | null; createdAt?: { toDate?: () => Date } };
 
@@ -32,6 +33,7 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
   const [inviteDetails, setInviteDetails] = useState<{ invite: string; guildName: string; channelName: string; memberCount: number | null; onlineCount: number | null } | null>(null);
   const [checkingInvite, setCheckingInvite] = useState(false);
   const [inviteConfirmed, setInviteConfirmed] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [orders, setOrders] = useState<BoostOrder[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -122,6 +124,7 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
     setError(""); setMessage("");
     if (!user) { setMessage(t("Сначала войди через Steam.", "Sign in with Steam first.")); return; }
     if (!config?.enabled) { setMessage(t("Оплата временно недоступна на этапе подключения платёжной системы.", "Checkout is temporarily unavailable while the payment system is being connected.")); return; }
+    if (!termsAccepted) { setError(t("Перед оформлением нужно принять условия покупки.", "Please accept the purchase terms before checkout.")); return; }
     if (!inviteDetails || inviteDetails.invite !== invite.trim() || !inviteConfirmed) { setError(t("Проверь ссылку и подтверди, что сервер и канал указаны верно.", "Verify the invite and confirm that the server and channel are correct.")); return; }
     setBusy(true);
     try {
@@ -129,7 +132,7 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
       const response = await fetch(API_BASE + "/discord-boosts/orders", {
         method: "POST",
         headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-        body: JSON.stringify({ requestId: window.crypto.randomUUID(), amount, guildInvite: invite }),
+        body: JSON.stringify({ requestId: window.crypto.randomUUID(), amount, guildInvite: invite, termsVersion: TERMS_VERSION }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || typeof payload.redirectUrl !== "string") {
@@ -170,6 +173,7 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
     <div className="discord-boost-total"><span>{t("К оплате", "Total")}</span><strong>{total} ₽</strong></div>
     <p className="store-checkout-copy">{t("Сейчас доступны заказы от 2 до 12 бустов, только чётное количество. Цена за один буст — 36 ₽.", "Currently available: even quantities from 2 to 12. Duration: 1 month. Fixed price: 36 RUB per boost.")}</p>
     {inviteDetails && <><div className="discord-invite-result" role="status"><strong>{t("Приглашение проверено", "Invite verified")}</strong><span>{t("Сервер:", "Server:")} {inviteDetails.guildName}</span><span>{t("Канал:", "Channel:")} #{inviteDetails.channelName}</span>{inviteDetails.memberCount != null && <small>{t("Участников:", "Members:")} {inviteDetails.memberCount.toLocaleString(en ? "en-US" : "ru-RU")}{inviteDetails.onlineCount != null ? " · " + t("в сети:", "online:") + " " + inviteDetails.onlineCount.toLocaleString(en ? "en-US" : "ru-RU") : ""}</small>}</div><label className="discord-invite-confirm"><input type="checkbox" checked={inviteConfirmed} onChange={(event) => setInviteConfirmed(event.target.checked)} /><span>{t("Подтверждаю, что это нужный Discord-сервер и канал.", "I confirm this is the correct Discord server and channel.")}</span></label></>}
+    <label className="store-terms-acceptance"><input type="checkbox" checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} /><span>{t("Принимаю", "I accept")} <a href="/terms#store" target="_blank" rel="noreferrer">{t("условия покупки", "the purchase terms")}</a>.</span></label>
     {!authReady
       ? <p className="store-checkout-copy">{t("Проверяем аккаунт…", "Checking account…")}</p>
       : user
