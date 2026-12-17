@@ -1731,6 +1731,45 @@ export function registerAdminRoutes({
     return match.empty ? "" : match.docs[0].id;
   }
 
+  app.get("/public/site-config", async (req, res) => {
+    res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=120");
+    const host = String(req.hostname || "").toLowerCase().replace(/^www\./, "");
+    let siteId = "";
+    try { siteId = await resolvePublicSiteId(req); } catch {}
+    if (!siteId && ["rusty-lub.online", "rusty-lub.ru"].includes(host)) siteId = DEFAULT_SITE.id;
+    if (!siteId) return res.status(404).json({ error: "site_not_found" });
+    const fallbackSettings = cleanSettings(defaultSettings());
+    const fallback = {
+      site: { id: DEFAULT_SITE.id, domain: DEFAULT_SITE.domain, name: DEFAULT_SITE.name },
+      settings: fallbackSettings, seo: fallbackSettings.seo, contacts: { email: fallbackSettings.public.contactEmail, discord: fallbackSettings.public.discordUrl, telegram: fallbackSettings.public.telegramUrl },
+      server: fallbackSettings.public, wipeSchedule: { timezone: "Europe/Moscow", globalRule: "Первый четверг месяца", mapRule: "Третий четверг месяца", nextWipeAt: "2026-12-17T19:00:00.000Z", hour: 22 },
+      content: sanitizeSiteContent({}), pages: [], wipes: [], activePromos: [],
+      vipPlans: [{ id: "vip_queue_pass_10d", name: "VIP Queue Pass", durationDays: 10, priceRub: Number(status?.vipPriceRub) || null, enabled: status?.vipCheckout === true }, { id: "discord_boost", name: "Discord Boost", priceRub: 36, enabled: true }],
+    };
+    try {
+      if (siteId === DEFAULT_SITE.id) await ensurePrimaryPages(siteId);
+      const [siteSnapshot, settingsSnapshot, contentSnapshot, pagesSnapshot, promosSnapshot, wipesSnapshot] = await Promise.all([
+        db.collection("cmsSites").doc(siteId).get(), settingsRef(siteId).get(),
+        db.collection(CONTENT_DOC[0]).doc(CONTENT_DOC[1]).get(),
+        pageCollection(siteId).orderBy("order", "asc").get(),
+        db.collection("promoCodes").orderBy("createdAt", "desc").limit(200).get(),
+        wipeCollection.orderBy("startedAt", "desc").limit(100).get(),
+      ]);
+      const settings = cleanSettings(settingsSnapshot.data() || defaultSettings());
+      const now = Date.now();
+      const activePromos = promosSnapshot.docs.map((doc) => ({ code: doc.id, type: doc.data().type, value: doc.data().value, expiresAt: iso(doc.data().expiresAt) }))
+        .filter((promo, index) => { const data = promosSnapshot.docs[index].data(); return (data.siteId || DEFAULT_SITE.id) === siteId && data.active !== false && (!data.expiresAt || (data.expiresAt.toMillis?.() || Date.parse(data.expiresAt)) > now) && Number(data.usedCount || 0) < Number(data.maxUses || 0); });
+      const wipes = wipesSnapshot.docs.map((doc) => ({ wipeId: doc.id, kind: doc.data().kind || "map", label: doc.data().label || doc.id, startedAt: iso(doc.data().startedAt) }))
+        .filter((wipe, index) => { const data = wipesSnapshot.docs[index].data(); return !data.siteId || data.siteId === siteId; });
+      const pages = pagesSnapshot.docs.map(pageRow).filter((page) => page.status === "published");
+      const siteData = siteSnapshot.exists ? siteSnapshot.data() : DEFAULT_SITE;
+      return res.json({ ...fallback, site: { id: siteId, domain: siteData.domain || DEFAULT_SITE.domain, name: siteData.name || DEFAULT_SITE.name }, settings, seo: settings.seo, contacts: { email: settings.public.contactEmail, discord: settings.public.discordUrl, telegram: settings.public.telegramUrl }, server: settings.public, content: sanitizeSiteContent(contentSnapshot.data()), pages, wipes, activePromos });
+    } catch (error) {
+      console.warn("Public site config fallback:", error?.message || "unknown error");
+      if (siteId === DEFAULT_SITE.id) return res.status(200).json(fallback);
+      return res.status(503).json({ error: "site_config_unavailable" });
+    }
+  });
   app.get("/public/site", async (req, res) => {
     res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
     const siteId = await resolvePublicSiteId(req);
