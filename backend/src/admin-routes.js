@@ -1956,8 +1956,13 @@ export function registerAdminRoutes({
     if (req.query.action) query = query.where("action", "==", cleanText(req.query.action, 80));
     const snapshot = await query.limit(500).get();
     const actor = cleanText(req.query.actor || "", 128);
-    const entries = snapshot.docs.map((doc) => ({ ...doc.data(), id: doc.id, at: iso(doc.data().at) }))
-      .filter((entry) => (entry.siteId === siteId || (!entry.siteId && siteId === DEFAULT_SITE.id)) && (!actor || entry.actor === actor)).slice(0, 200);
+    const storedEntries = snapshot.docs.map((doc) => ({ ...doc.data(), id: doc.id, at: iso(doc.data().at) }));
+    const sessionEntries = listRecentAccess(siteId, 1000).filter((row) => row.path === "/cms/me" && configuredOwnerIds.has(row.steamId64)).map((row) => ({
+      id: "session-" + row.id, actor: row.uid || "steam_" + row.steamId64, role: "owner", action: "admin_session", target: "/admin-v2",
+      details: { ip: row.ip, browser: row.browser, os: row.os }, at: row.lastSeenAt, siteId,
+    }));
+    const entries = [...storedEntries, ...sessionEntries].filter((entry) => (entry.siteId === siteId || (!entry.siteId && siteId === DEFAULT_SITE.id)) && (!actor || entry.actor === actor))
+      .sort((a, b) => Date.parse(b.at || 0) - Date.parse(a.at || 0)).slice(0, 200);
     return res.json({ entries });
   }));
 }
