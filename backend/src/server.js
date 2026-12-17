@@ -741,7 +741,6 @@ app.get("/me/activity-log", async (req, res) => {
 });
 
 app.get("/public/profiles/:publicId", async (req, res) => {
-  if (!requestFrontendOrigin(req)) return res.sendStatus(403);
   const publicId = String(req.params.publicId || "");
   if (!/^RL-\d{6,}$/.test(publicId) || !supabaseAuth?.getPublicPlayerProfile) {
     return res.status(404).json({ error: "profile_not_found" });
