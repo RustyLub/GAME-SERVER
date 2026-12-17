@@ -25,8 +25,12 @@ jobs:
           ref: main
       - name: Install PostgreSQL client and age
         run: |
+          sudo apt-get install -y ca-certificates curl gnupg age
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl --fail --silent --show-error https://www.postgresql.org/media/keys/ACCC4CF8.asc -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] http://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
           sudo apt-get update
-          sudo apt-get install -y age postgresql-client
+          sudo apt-get install -y postgresql-client-17
       - name: Validate restore credentials
         env:
           RESTORE_DB_URL: ${{ secrets.RESTORE_DB_URL }}
