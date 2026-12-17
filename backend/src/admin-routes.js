@@ -16,7 +16,7 @@ const normalizeSteamId64 = (value) => {
 
 // Admin panel API. Every route needs a verified Steam session of an owner or admin.
 export function registerAdminRoutes({
-  app, db, auth, supabaseAuth = null, supabaseAdminOrders = null, supabaseCommerceRead = null, supabaseCommerceEnabled = false, supabaseRustStats = null, supabaseRustStatsRead = null, supabaseUserActivityLog = null, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
+  app, db, auth, supabaseAuth = null, supabaseAdminOrders = null, supabaseCommerceRead = null, supabaseAdminOverviewRead = null, supabaseCommerceEnabled = false, supabaseRustStats = null, supabaseRustStatsRead = null, supabaseUserActivityLog = null, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
   ownerIds, setBlockedIpCache = () => {}, onBanChanged = () => {}, sendRconCommand, sendWebRconCommand, webRconEventStream, muteCommandTemplate = "mute {steamId64}", unmuteCommandTemplate = "unmute {steamId64}", f7ServerToken = "", status, ensurePublicId, listRecentAccess = () => [],
   recordUserEvent = () => {}, getUserActivityPlayers = () => [], getUserActivityLogs = () => [],
   getUserDirectoryUsers = () => [], upsertUserDirectory = () => null,
@@ -569,15 +569,197 @@ export function registerAdminRoutes({
     return res.json({ site: siteRow(await ref.get()) });
   }));
 
-  app.get("/cms/overview", guard("moderator", async (_req, res, context) => {
-    const count = async (query) => (await query.count().get()).data().count;
+  app.get("/cms/overview", guard("moderator", async (req, res, context) => {
+    const siteId = context.siteId || DEFAULT_SITE.id;
+    const privileged = ["owner", "admin"].includes(context.role);
     const nowMs = Date.now();
+
+    if (req.supabaseIdentity) {
+      if (!supabaseAdminOverviewRead || !supabaseAuth?.listAdminUsers) {
+        return res.status(503).json({ error: "supabase_admin_overview_unavailable" });
+      }
+      const [
+        users, pages, news, auditRows, orders, promos, wipes, entitlements, settings,
+        recentLogsRows,
+      ] = await Promise.all([
+        supabaseAuth.listAdminUsers(),
+        supabaseAdminOverviewRead.listCmsPages(siteId),
+        supabaseAdminOverviewRead.getSiteContent(),
+        supabaseAdminOverviewRead.listAdminAudit({ siteId, limit: 500 }),
+        supabaseAdminOverviewRead.listOverviewOrders(siteId, { limit: 500 }),
+        supabaseAdminOverviewRead.listPromoCodes(siteId, { limit: 200 }),
+        supabaseAdminOverviewRead.listOverviewWipes(siteId, { limit: 100 }),
+        supabaseAdminOverviewRead.listOverviewEntitlements(siteId, { limit: 500 }),
+        supabaseAdminOverviewRead.getCmsPrivateData(siteId, "settings"),
+        privileged ? supabaseAdminOverviewRead.listPrivateAccess(siteId, { limit: 2000 }) : Promise.resolve([]),
+      ]);
+      const userCount = Math.max(users.length, configuredOwnerIds.size);
+      const banned = users.filter((row) => row.banned === true).length;
+      const toMillis = (value) => value?.toMillis?.() ?? (typeof value === "number" ? value : (value ? new Date(value).getTime() : 0));
+      const orderDate = (data) => toMillis(data.paidAt || data.createdAt);
+      const paidOrders = orders.filter((row) => row.status === "paid");
+      const sumAmount = (rows) => rows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
+      const todayStart = new Date(nowMs); todayStart.setHours(0, 0, 0, 0);
+      const inWindow = (days) => paidOrders.filter((row) => orderDate(row) >= nowMs - days * 86400_000);
+      const paidToday = paidOrders.filter((row) => orderDate(row) >= todayStart.getTime());
+      const paid7 = inWindow(7);
+      const paid30 = inWindow(30);
+      const recentUsers = users.slice().sort((left, right) =>
+        toMillis(right.createdAt) - toMillis(left.createdAt)
+      ).slice(0, 6).map((row) => ({
+        uid: row.uid,
+        name: configuredOwnerIds.has(row.steamId64) && row.steamId64 === "76561199180387602"
+          ? "[EAC]{CHEATER} Rusty.Lub" : row.displayName || null,
+        steamId64: row.steamId64,
+        at: iso(row.createdAt),
+      }));
+      for (const steamId64 of configuredOwnerIds) {
+        if (!recentUsers.some((row) => row.steamId64 === steamId64)) {
+          recentUsers.unshift({
+            uid: "steam_" + steamId64,
+            name: steamId64 === "76561199180387602" ? "[EAC]{CHEATER} Rusty.Lub" : "Owner",
+            steamId64,
+            at: null,
+          });
+        }
+      }
+      recentUsers.splice(6);
+      const recentOrders = orders.slice(0, 6).map((row) => ({
+        id: row.id, amount: row.amount ?? null, status: row.status || "",
+        promoCode: row.promoCode || null, at: iso(row.createdAt),
+      }));
+      const siteAuditDocs = auditRows.filter((row) => row.siteId === siteId && toMillis(row.at) >= nowMs - 86400_000);
+      const recentActivity = siteAuditDocs.map((row) => ({ ...row, at: iso(row.at) }))
+        .sort((left, right) => toMillis(right.at) - toMillis(left.at)).slice(0, 10);
+      const revenueByDay = Array.from({ length: 30 }, (_, index) => {
+        const day = new Date(nowMs); day.setHours(0, 0, 0, 0); day.setDate(day.getDate() - (29 - index));
+        const next = day.getTime() + 86400_000;
+        const rows = paidOrders.filter((row) => orderDate(row) >= day.getTime() && orderDate(row) < next);
+        return { date: day.toISOString().slice(0, 10), revenue: sumAmount(rows), orders: rows.length };
+      });
+      const productTotals = new Map();
+      for (const row of paidOrders) {
+        const product = String(row.product || row.productName || row.vipTitle || "Товар").slice(0, 100);
+        productTotals.set(product, (productTotals.get(product) || 0) + 1);
+      }
+      const topProducts = [...productTotals].sort((left, right) => right[1] - left[1])
+        .slice(0, 3).map(([name, count]) => ({ name, count }));
+      const deliveryQueue = orders.filter((row) =>
+        ["retry_pending", "pending", "failed", "error"].includes(String(row.vipStatus || row.fulfillmentStatus || "").toLowerCase()) ||
+        Boolean(row.vipDeliveryError)
+      ).slice(0, 10).map((row) => ({
+        id: row.id, product: row.product || row.productName || "VIP",
+        status: row.vipDeliveryError ? "error" : (row.vipStatus || row.fulfillmentStatus || "pending"),
+        error: row.vipDeliveryError || null, amount: row.amount ?? null,
+      }));
+      const activePromos = promos.map((row) => ({
+        code: row.code, usedCount: Number(row.usedCount) || 0, maxUses: Number(row.maxUses) || 0,
+        active: row.active !== false, expiresAt: iso(row.expiresAt),
+      })).filter((promo) => promo.active && (!promo.expiresAt || toMillis(promo.expiresAt) > nowMs)).slice(0, 8);
+      const latestWipe = wipes.slice().sort((left, right) =>
+        toMillis(right.createdAt || right.wipedAt) - toMillis(left.createdAt || left.wipedAt)
+      )[0] || null;
+      const [rustProbe, steamProbe] = await Promise.allSettled([
+        sendRconCommand("serverinfo", 4500).then((raw) => {
+          const info = typeof raw === "string" ? JSON.parse(raw) : raw;
+          const players = Number(info?.Players ?? info?.players);
+          const maxPlayers = Number(info?.MaxPlayers ?? info?.maxPlayers ?? info?.maxplayers);
+          if (!Number.isInteger(players) || players < 0 ||
+              !Number.isInteger(maxPlayers) || maxPlayers < 1 || players > maxPlayers) {
+            throw new Error("Invalid Rust serverinfo response");
+          }
+          return { players, maxPlayers, status: "online" };
+        }),
+        process.env.NODE_ENV === "test"
+          ? Promise.resolve(null)
+          : fetch("https://steamcommunity.com/openid/login", { signal: AbortSignal.timeout(4000) })
+              .then((response) => {
+                if (!response.ok) throw new Error("Steam OpenID returned HTTP " + response.status);
+                return true;
+              }),
+      ]);
+      const rustStatus = rustProbe.status === "fulfilled" ? rustProbe.value : { status: "offline" };
+      const result = {
+        recentUsers, recentOrders, recentActivity, siteId,
+        counts: {
+          users: userCount, activeUsers: Math.max(0, userCount - banned), banned,
+          orders: orders.length, paid: paidOrders.length,
+          activeVip: entitlements.filter((row) => row.status === "active" && toMillis(row.expiresAt) > nowMs).length,
+          promos: promos.length, wipes: wipes.length, pages: pages.length,
+          drafts: pages.filter((page) => page.status === "draft").length,
+          publishedPages: pages.filter((page) => page.status !== "draft").length,
+          events24h: siteAuditDocs.length,
+        },
+        finance: {
+          today: { revenue: sumAmount(paidToday), orders: paidToday.length },
+          days7: { revenue: sumAmount(paid7), orders: paid7.length },
+          days30: { revenue: sumAmount(paid30), orders: paid30.length },
+          averageCheck: paidOrders.length ? sumAmount(paidOrders) / paidOrders.length : 0,
+          paidOrders: paidOrders.length, topProducts, chart: revenueByDay,
+        },
+        deliveryQueue,
+        rust: {
+          available: rustProbe.status === "fulfilled",
+          online: rustProbe.status === "fulfilled" ? rustStatus.players : null,
+          players: rustProbe.status === "fulfilled" ? rustStatus.players : null,
+          slots: rustProbe.status === "fulfilled" ? rustStatus.maxPlayers : null,
+          fps: null, status: rustStatus.status,
+          lastWipeAt: iso(latestWipe?.wipedAt || latestWipe?.createdAt),
+          nextWipeAt: iso(latestWipe?.nextWipeAt),
+        },
+        activePromos,
+        maintenanceMode: settings?.maintenanceMode === true,
+        services: {
+          backend: "online", database: "online", supabase: "online", firestore: "not_used",
+          steamAuth: steamProbe.status === "fulfilled" ? (steamProbe.value === null ? "unknown" : "online") : "offline",
+          rust: rustStatus.status,
+        },
+      };
+      if (privileged) {
+        const liveRowsBySession = new Map();
+        for (const row of recentLogsRows.filter((entry) => toMillis(entry.lastSeenAt) >= nowMs - 5 * 60_000).slice(0, 1000)) {
+          const key = row.sessionHash || row.id;
+          const previous = liveRowsBySession.get(key);
+          if (!previous || toMillis(row.lastSeenAt) > toMillis(previous.lastSeenAt)) liveRowsBySession.set(key, row);
+        }
+        const liveRows = [...liveRowsBySession.values()];
+        const popular = new Map();
+        for (const row of recentLogsRows) {
+          if (toMillis(row.lastSeenAt || row.createdAt) < nowMs - 86400_000) continue;
+          const path = String(row.path || "/").slice(0, 200);
+          popular.set(path, (popular.get(path) || 0) + (Number(row.hits) || 1));
+        }
+        const byIp = new Map();
+        for (const row of recentLogsRows) {
+          if (!row.ip || !row.steamId64 || toMillis(row.lastSeenAt || row.createdAt) < nowMs - 30 * 86400_000) continue;
+          const ids = byIp.get(row.ip) || new Set();
+          ids.add(row.steamId64);
+          byIp.set(row.ip, ids);
+        }
+        const anomalies = recentLogsRows.filter((row) =>
+          row.restrictedAttempt === true && toMillis(row.lastSeenAt || row.createdAt) >= nowMs - 3600_000 &&
+          [403, 404].includes(Number(row.statusCode || row.httpStatus))
+        );
+        result.privateMetrics = {
+          live: {
+            total: liveRows.length,
+            steam: liveRows.filter((row) => Boolean(row.steamId64)).length,
+            guests: liveRows.filter((row) => !row.steamId64).length,
+          },
+          popularPages: [...popular].sort((left, right) => right[1] - left[1])
+            .slice(0, 5).map(([path, views]) => ({ path, views })),
+          newIpMatches: [...byIp].filter(([, ids]) => ids.size > 1).length,
+          anomalies1h: anomalies.length,
+        };
+      }
+      return res.json({ ...result, newsCount: news?.news?.length || 0, status });
+    }
+
+    const count = async (query) => (await query.count().get()).data().count;
     const now = Timestamp.fromMillis(nowMs);
     const since24h = Timestamp.fromMillis(nowMs - 86400_000);
     const since5m = Timestamp.fromMillis(nowMs - 5 * 60_000);
     const sinceHour = Timestamp.fromMillis(nowMs - 3600_000);
-    const siteId = context.siteId || DEFAULT_SITE.id;
-    const privileged = ["owner", "admin"].includes(context.role);
     await ensureDefaultSite();
     await ensurePrimaryPages(siteId);
 

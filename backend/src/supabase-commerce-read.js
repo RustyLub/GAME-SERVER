@@ -696,7 +696,69 @@ export function createSupabaseCommerceReadAdapter({ projectUrl, secretKey, fetch
     }).filter((row) => !siteId || (row.siteId || "rusty-lub-online") === siteId);
   }
 
-  return { listUserOrders, getVipEntitlement, getCmsSite, listCmsSites, findCmsSiteByDomain, saveCmsSite, listCmsPages, getCmsPage, saveCmsPage, deleteCmsPage, listCmsPageVersions, createCmsPageVersion, getCmsPageVersion, deleteCmsPageVersions, deleteCmsPageVersion, getCmsPrivateData, saveCmsPrivateData, listCmsApiKeys, createCmsApiKey, revokeCmsApiKey, findCmsApiKeyByHash, getSiteContent, saveSiteContent, getPromoCode, listPromoCodes, savePromoCode, deletePromoCode, recordAdminAudit, listAdminAudit, getPrivateAccess, upsertPrivateAccess, listPrivateAccess, isIpBlocked, setIpBlocked, getUserPrivateSecurity, saveUserPrivateSecurity, purgeExpiredPrivateAccess, createF7Report, listF7Reports, updateF7Report, recordPunishment, listPunishments };
+  async function listOverviewOrders(siteId, { limit = 500 } = {}) {
+    const rows = await request("orders?" + new URLSearchParams({
+      select: "id,status,product_type,amount,created_at,payload",
+      order: "created_at.desc",
+      limit: String(Math.max(1, Math.min(500, Number(limit) || 500))),
+    }).toString());
+    return (rows || []).map((row) => {
+      const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
+      return {
+        id: row.id,
+        amount: row.amount == null ? null : Number(row.amount),
+        status: row.status || "",
+        promoCode: payload.promoCode || null,
+        createdAt: iso(row.created_at),
+        paidAt: iso(payload.paidAt),
+        product: payload.product || payload.productName || payload.vipTitle || row.product_type || "Товар",
+        productName: payload.productName || null,
+        vipTitle: payload.vipTitle || null,
+        vipStatus: payload.vipStatus || null,
+        fulfillmentStatus: payload.fulfillmentStatus || null,
+        vipDeliveryError: payload.vipDeliveryError || null,
+        siteId: payload.siteId || null,
+      };
+    }).filter((row) => !siteId || (row.siteId || "rusty-lub-online") === siteId);
+  }
+
+  async function listOverviewEntitlements(siteId, { limit = 500 } = {}) {
+    const rows = await request("entitlements?" + new URLSearchParams({
+      select: "id,status,expires_at,payload",
+      order: "updated_at.desc",
+      limit: String(Math.max(1, Math.min(500, Number(limit) || 500))),
+    }).toString());
+    return (rows || []).map((row) => {
+      const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
+      return {
+        id: row.id,
+        status: row.status || "unknown",
+        expiresAt: iso(row.expires_at),
+        siteId: payload.siteId || null,
+      };
+    }).filter((row) => !siteId || (row.siteId || "rusty-lub-online") === siteId);
+  }
+
+  async function listOverviewWipes(siteId, { limit = 100 } = {}) {
+    const rows = await request("rust_stats_wipes?" + new URLSearchParams({
+      select: "id,kind,started_at,ended_at,created_at,metadata",
+      order: "created_at.desc",
+      limit: String(Math.max(1, Math.min(100, Number(limit) || 100))),
+    }).toString());
+    return (rows || []).map((row) => {
+      const metadata = row.metadata && typeof row.metadata === "object" ? row.metadata : {};
+      return {
+        id: row.id,
+        kind: row.kind || "map",
+        createdAt: iso(row.created_at || row.started_at),
+        wipedAt: iso(metadata.wipedAt || row.started_at),
+        nextWipeAt: iso(metadata.nextWipeAt),
+        siteId: metadata.siteId || null,
+      };
+    }).filter((row) => !siteId || (row.siteId || "rusty-lub-online") === siteId);
+  }
+
+  return { listUserOrders, listOverviewOrders, listOverviewEntitlements, listOverviewWipes, getVipEntitlement, getCmsSite, listCmsSites, findCmsSiteByDomain, saveCmsSite, listCmsPages, getCmsPage, saveCmsPage, deleteCmsPage, listCmsPageVersions, createCmsPageVersion, getCmsPageVersion, deleteCmsPageVersions, deleteCmsPageVersion, getCmsPrivateData, saveCmsPrivateData, listCmsApiKeys, createCmsApiKey, revokeCmsApiKey, findCmsApiKeyByHash, getSiteContent, saveSiteContent, getPromoCode, listPromoCodes, savePromoCode, deletePromoCode, recordAdminAudit, listAdminAudit, getPrivateAccess, upsertPrivateAccess, listPrivateAccess, isIpBlocked, setIpBlocked, getUserPrivateSecurity, saveUserPrivateSecurity, purgeExpiredPrivateAccess, createF7Report, listF7Reports, updateF7Report, recordPunishment, listPunishments };
 }
 
 export const supabaseCommerceReadInternals = { iso, validSteamId64 };

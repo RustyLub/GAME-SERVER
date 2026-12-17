@@ -297,3 +297,37 @@ test("purges expired private access logs in Supabase by site", async () => {
   assert.match(deletes[0].url, /site_id=eq.rusty-lub-online/);
   assert.match(deletes[0].url, /log_id=in/);
 });
+
+
+test("loads site-scoped overview orders, entitlements and wipes from Supabase", async () => {
+  const calls = [];
+  const adapter = makeAdapter(async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    const parsed = new URL(url);
+    if (parsed.pathname.endsWith("/orders")) return json([
+      { id: "order-default", status: "paid", product_type: "vip_10d", amount: "350", created_at: "2026-12-17T10:00:00Z", payload: { siteId: "rusty-lub-online", paidAt: "2026-12-17T10:01:00Z", product: "VIP 10 days", vipStatus: "active" } },
+      { id: "order-other", status: "paid", product_type: "vip_10d", amount: "900", created_at: "2026-12-17T10:00:00Z", payload: { siteId: "other-site" } },
+      { id: "order-legacy", status: "paid", product_type: "vip_10d", amount: "100", created_at: "2026-12-16T10:00:00Z", payload: {} },
+    ]);
+    if (parsed.pathname.endsWith("/entitlements")) return json([
+      { id: "ent-default", status: "active", expires_at: "2026-12-27T00:00:00Z", payload: { siteId: "rusty-lub-online" } },
+      { id: "ent-other", status: "active", expires_at: "2026-12-27T00:00:00Z", payload: { siteId: "other-site" } },
+    ]);
+    if (parsed.pathname.endsWith("/rust_stats_wipes")) return json([
+      { id: "tracking-20261217", kind: "tracking", started_at: "2026-12-17T06:00:00Z", created_at: "2026-12-17T06:00:00Z", metadata: { label: "Tracking", nextWipeAt: "2026-12-24T19:00:00Z" } },
+      { id: "other-wipe", kind: "map", started_at: "2026-12-16T06:00:00Z", created_at: "2026-12-16T06:00:00Z", metadata: { siteId: "other-site" } },
+    ]);
+    return json([]);
+  });
+  const orders = await adapter.listOverviewOrders("rusty-lub-online");
+  assert.equal(orders.length, 2);
+  assert.equal(orders[0].product, "VIP 10 days");
+  assert.equal(orders[0].paidAt, "2026-12-17T10:01:00.000Z");
+  assert.equal(orders[1].id, "order-legacy");
+  const entitlements = await adapter.listOverviewEntitlements("rusty-lub-online");
+  assert.deepEqual(entitlements.map((row) => row.id), ["ent-default"]);
+  const wipes = await adapter.listOverviewWipes("rusty-lub-online");
+  assert.equal(wipes.length, 1);
+  assert.equal(wipes[0].nextWipeAt, "2026-12-24T19:00:00.000Z");
+  assert.equal(calls.length, 3);
+});

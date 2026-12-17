@@ -17,7 +17,7 @@ const OTHER_ADMIN = "76561198000000003";
 const MODERATOR = "76561198000000004";
 const ENV_OWNER = "76561198000000005";
 
-async function setup({ extraOwnerIds = [], f7ServerToken = "", listRecentAccess = () => [] } = {}) {
+async function setup({ extraOwnerIds = [], f7ServerToken = "", listRecentAccess = () => [], supabaseAuth = null, supabaseAdminOverviewRead = null } = {}) {
   const db = createFakeDb();
   const calls = { updateUser: [], revoke: [], rcon: [], rconWeb: [] };
   const auth = {
@@ -42,8 +42,16 @@ async function setup({ extraOwnerIds = [], f7ServerToken = "", listRecentAccess 
   const app = express();
   app.set("trust proxy", 1);
   app.use(express.json());
+  app.use((req, _res, next) => {
+    const supabaseRole = req.headers["x-supabase"];
+    if (supabaseRole) {
+      req.supabaseIdentity = { steamId64: String(req.headers["x-uid"] || "").replace(/^steam_/, "") };
+      req.supabaseAppUser = { role: supabaseRole === "moderator" ? "moderator" : "admin" };
+    }
+    next();
+  });
   registerAdminRoutes({
-    app, db, auth, FieldValue, Timestamp,
+    app, db, auth, supabaseAuth, supabaseAdminOverviewRead, FieldValue, Timestamp,
     authenticatedSteamUid: async (req) => { const uid = req.headers["x-uid"]; if (!uid) throw new Error("unauthorized"); return String(uid); },
     requestFrontendOrigin: () => "https://rusty-lub.online",
     ownerIds: new Set([OWNER, ...extraOwnerIds]),
@@ -73,9 +81,9 @@ async function setup({ extraOwnerIds = [], f7ServerToken = "", listRecentAccess 
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const base = "http://127.0.0.1:" + server.address().port;
-  const call = async (as, method, path, body, siteId) => {
+  const call = async (as, method, path, body, siteId, supabaseRole = null) => {
     const response = await fetch(base + path, {
-      method, headers: { ...(as ? { "x-uid": "steam_" + as } : {}), ...(siteId ? { "X-Site-Id": siteId } : {}), ...(body ? { "Content-Type": "application/json" } : {}) },
+      method, headers: { ...(as ? { "x-uid": "steam_" + as } : {}), ...(siteId ? { "X-Site-Id": siteId } : {}), ...(supabaseRole ? { "x-supabase": supabaseRole } : {}), ...(body ? { "Content-Type": "application/json" } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
     return { status: response.status, body: await response.json().catch(() => ({})) };
@@ -1056,5 +1064,74 @@ test("when the Firestore quota is spent, list routes return empty data with quot
     const write = await t.call(OWNER, "POST", "/cms/promos", { code: "QUOTA1", type: "percent", value: 5, maxUses: 1 });
     assert.equal(write.status, 503);
     assert.equal(write.body.quotaExceeded, true);
+  } finally { await t.close(); }
+});
+
+
+test("Supabase Steam sessions load the admin overview without Firestore reads", async () => {
+  const now = new Date().toISOString();
+  let privateLogReads = 0;
+  const supabaseAdminOverviewRead = {
+    listCmsPages: async () => [
+      { id: "home", status: "published" },
+      { id: "rules", status: "draft" },
+    ],
+    getSiteContent: async () => ({ news: [{ id: "news-1" }, { id: "news-2" }] }),
+    listAdminAudit: async () => [{
+      id: "audit-1", actor: "steam_" + OWNER, role: "owner", action: "test_action",
+      target: "test", details: {}, siteId: "rusty-lub-online", at: now,
+    }],
+    listOverviewOrders: async () => [
+      { id: "paid-1", amount: 350, status: "paid", product: "VIP 10 days", createdAt: now, paidAt: now, siteId: "rusty-lub-online" },
+      { id: "pending-1", amount: 200, status: "pending", product: "VIP 30 days", createdAt: now, vipStatus: "pending", siteId: "rusty-lub-online" },
+    ],
+    listPromoCodes: async () => [{ code: "WELCOME", usedCount: 2, maxUses: 10, active: true, expiresAt: null, siteId: "rusty-lub-online" }],
+    listOverviewWipes: async () => [{ id: "wipe-1", createdAt: now, wipedAt: now, nextWipeAt: "2026-12-24T19:00:00.000Z", siteId: "rusty-lub-online" }],
+    listOverviewEntitlements: async () => [{ id: "vip-1", status: "active", expiresAt: "2027-01-01T00:00:00.000Z", siteId: "rusty-lub-online" }],
+    getCmsPrivateData: async () => ({ maintenanceMode: true }),
+    listPrivateAccess: async () => {
+      privateLogReads++;
+      return [
+        { id: "log-a", ip: "203.0.113.8", steamId64: OWNER, sessionHash: "session-a", path: "/admin-v2", lastSeenAt: now, createdAt: now, hits: 2, restrictedAttempt: true, statusCode: 403 },
+        { id: "log-b", ip: "203.0.113.8", steamId64: PLAYER, sessionHash: "session-b", path: "/account", lastSeenAt: now, createdAt: now, hits: 1 },
+        { id: "log-c", ip: null, steamId64: null, sessionHash: "session-c", path: "/", lastSeenAt: now, createdAt: now, hits: 1 },
+      ];
+    },
+  };
+  const supabaseAuth = {
+    listAdminUsers: async () => [
+      { uid: "steam_" + OWNER, steamId64: OWNER, displayName: "Owner", createdAt: now, banned: false },
+      { uid: "steam_" + PLAYER, steamId64: PLAYER, displayName: "Player", createdAt: now, banned: true },
+    ],
+  };
+  const t = await setup({ supabaseAuth, supabaseAdminOverviewRead });
+  try {
+    t.db.collection = () => { throw new Error("Firestore must not be accessed by Supabase overview"); };
+    const owner = await t.call(OWNER, "GET", "/cms/overview", undefined, "rusty-lub-online", "owner");
+    assert.equal(owner.status, 200);
+    assert.equal(owner.body.counts.users, 2);
+    assert.equal(owner.body.counts.banned, 1);
+    assert.equal(owner.body.counts.pages, 2);
+    assert.equal(owner.body.counts.drafts, 1);
+    assert.equal(owner.body.counts.orders, 2);
+    assert.equal(owner.body.counts.paid, 1);
+    assert.equal(owner.body.counts.activeVip, 1);
+    assert.equal(owner.body.finance.days30.revenue, 350);
+    assert.equal(owner.body.recentUsers[0].steamId64, OWNER);
+    assert.equal(owner.body.recentOrders[0].id, "paid-1");
+    assert.equal(owner.body.newsCount, 2);
+    assert.equal(owner.body.maintenanceMode, true);
+    assert.equal(owner.body.services.database, "online");
+    assert.equal(owner.body.services.supabase, "online");
+    assert.equal(owner.body.services.firestore, "not_used");
+    assert.deepEqual(owner.body.privateMetrics.live, { total: 3, steam: 2, guests: 1 });
+    assert.equal(owner.body.privateMetrics.newIpMatches, 1);
+    assert.equal(owner.body.privateMetrics.anomalies1h, 1);
+    assert.equal(privateLogReads, 1);
+
+    const moderator = await t.call(MODERATOR, "GET", "/cms/overview", undefined, "rusty-lub-online", "moderator");
+    assert.equal(moderator.status, 200);
+    assert.equal(Object.hasOwn(moderator.body, "privateMetrics"), false);
+    assert.equal(privateLogReads, 1);
   } finally { await t.close(); }
 });
