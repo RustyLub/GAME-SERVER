@@ -16,7 +16,7 @@ const normalizeSteamId64 = (value) => {
 
 // Admin panel API. Every route needs a verified Steam session of an owner or admin.
 export function registerAdminRoutes({
-  app, db, auth, supabaseAuth = null, supabaseAdminOrders = null, supabaseCommerceRead = null, supabaseAdminOverviewRead = null, supabaseCmsRead = null, supabaseCommerceEnabled = false, supabaseRustStats = null, supabaseRustStatsRead = null, supabaseRustStatsSessionRead = null, supabaseUserActivityLog = null, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
+  app, db, auth, supabaseAuth = null, supabaseAdminOrders = null, supabaseCommerceRead = null, supabaseAdminOverviewRead = null, supabaseCmsRead = null, supabaseCommerceEnabled = false, supabaseRustStats = null, supabaseRustStatsRead = null, supabaseRustStatsSessionRead = null, supabaseRustStatsSessionWrite = null, supabaseUserActivityLog = null, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
   ownerIds, setBlockedIpCache = () => {}, onBanChanged = () => {}, sendRconCommand, sendWebRconCommand, webRconEventStream, muteCommandTemplate = "mute {steamId64}", unmuteCommandTemplate = "unmute {steamId64}", f7ServerToken = "", status, ensurePublicId, listRecentAccess = () => [],
   recordUserEvent = () => {}, getUserActivityPlayers = () => [], getUserActivityLogs = () => [],
   getUserDirectoryUsers = () => [], upsertUserDirectory = () => null,
@@ -2249,9 +2249,9 @@ export function registerAdminRoutes({
     if (!label || !["global", "map"].includes(kind)) return res.status(400).json({ error: "invalid_wipe" });
     const wipeId = crypto.randomBytes(12).toString("hex");
     if (context.isSupabase) {
-      if (!supabaseRustStats || !supabaseRustStatsSessionRead) return res.status(503).json({ error: "supabase_rust_stats_unavailable" });
+      if (!supabaseRustStatsSessionWrite || !supabaseRustStatsSessionRead) return res.status(503).json({ error: "supabase_rust_stats_unavailable" });
       const eventKey = crypto.createHash("sha256").update("admin-wipe:" + wipeId).digest("hex");
-      await supabaseRustStats.ingestEvent({
+      await supabaseRustStatsSessionWrite.ingestEvent({
         eventKey, eventType: "wipe_start",
         payload: { wipeId, wipeKind: kind, label, actor: context.uid },
       });
