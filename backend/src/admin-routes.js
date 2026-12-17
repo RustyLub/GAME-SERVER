@@ -16,7 +16,7 @@ const normalizeSteamId64 = (value) => {
 
 // Admin panel API. Every route needs a verified Steam session of an owner or admin.
 export function registerAdminRoutes({
-  app, db, auth, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
+  app, db, auth, supabaseAuth = null, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
   ownerIds, setBlockedIpCache = () => {}, onBanChanged = () => {}, sendRconCommand, sendWebRconCommand, webRconEventStream, muteCommandTemplate = "mute {steamId64}", unmuteCommandTemplate = "unmute {steamId64}", f7ServerToken = "", status, ensurePublicId, listRecentAccess = () => [],
   recordUserEvent = () => {}, getUserActivityPlayers = () => [], getUserActivityLogs = () => [],
   getUserDirectoryUsers = () => [], upsertUserDirectory = () => null,
@@ -705,6 +705,18 @@ export function registerAdminRoutes({
     const q = cleanText(String(req.query.q || ""), 64).toLowerCase();
     const roleFilter = ["owner", "admin", "moderator", "user"].includes(req.query.role) ? req.query.role : "";
     const statusFilter = ["active", "banned"].includes(req.query.status) ? req.query.status : "";
+    if (req.supabaseIdentity && supabaseAuth?.listAdminUsers) {
+      const rows = await supabaseAuth.listAdminUsers();
+      let users = rows.filter((row) =>
+        (!q || [row.displayName, row.steamId64, row.publicId].some((value) => String(value || "").toLowerCase().includes(q))) &&
+        (!roleFilter || row.role === roleFilter) &&
+        (!statusFilter || (statusFilter === "banned" ? row.banned : !row.banned))
+      );
+      if (context.role === "moderator") users = users.filter((row) => row.role === "user").map((row) => ({ ...row, lastIp: null, lastIpAt: null }));
+      users.sort((left, right) => String(right.lastIpAt || right.createdAt || "").localeCompare(String(left.lastIpAt || left.createdAt || "")));
+      res.setHeader("Cache-Control", "private, no-store");
+      return res.json({ users, next: null });
+    }
     const merged = new Map();
     const authUsers = [];
     try {
