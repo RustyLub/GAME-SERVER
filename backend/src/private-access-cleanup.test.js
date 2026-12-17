@@ -76,3 +76,16 @@ test("private access log cleanup safely handles an empty result", async () => {
   assert.equal(await purgeExpiredPrivateAccessLogs(db, TestTimestamp, 2_000_000_000_000), 0);
   assert.equal(committed, false);
 });
+
+test("private access log cleanup uses Supabase when its adapter is enabled", async () => {
+  const now = 2_000_000_000_000;
+  let received;
+  const supabase = {
+    async purgeExpiredPrivateAccess(options) { received = options; return 3; },
+  };
+  const db = { collectionGroup() { throw new Error("Firestore must not be used"); } };
+  const count = await purgeExpiredPrivateAccessLogs(db, null, now, supabase);
+  assert.equal(count, 3);
+  assert.equal(received.cutoff, new Date(now - 30 * 24 * 60 * 60 * 1000).toISOString());
+  assert.equal(received.limit, 400);
+});
