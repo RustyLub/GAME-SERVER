@@ -214,6 +214,48 @@ export function createSupabaseAuthAdapter({
     });
   }
 
+  async function listAdminUsers() {
+    const users = await request("app_users?" + new URLSearchParams({
+      select: "id,steam_id64,public_id,display_name,avatar_url,role,created_at,updated_at,disabled_at",
+      order: "created_at.desc",
+      limit: "5000",
+    }).toString());
+    if (!users.length) return [];
+    const ids = users.map((row) => row.id).filter((id) => UUID_PATTERN.test(id));
+    if (!ids.length) return [];
+    const inFilter = "in.(" + ids.join(",") + ")";
+    const [accessRows, banRows] = await Promise.all([
+      request("user_access?" + new URLSearchParams({ select: "user_id,last_ip,last_ip_at,ip_history", user_id: inFilter }).toString()),
+      request("bans?" + new URLSearchParams({ select: "user_id,status,reason,expires_at,created_at", user_id: inFilter }).toString()),
+    ]);
+    const accessById = new Map(accessRows.map((row) => [row.user_id, row]));
+    const banById = new Map(banRows.map((row) => [row.user_id, row]));
+    const nowMs = now().getTime();
+    return users.filter((row) => validSteamId64(row.steam_id64)).map((row) => {
+      const access = accessById.get(row.id) || {};
+      const ban = banById.get(row.id) || null;
+      const banActive = ban?.status === "active" && (!ban.expires_at || Date.parse(ban.expires_at) > nowMs);
+      return {
+        uid: "steam_" + row.steam_id64,
+        publicId: row.public_id || null,
+        steamId64: row.steam_id64,
+        displayName: row.display_name || ("Игрок " + row.steam_id64.slice(-4)),
+        avatarUrl: row.avatar_url || null,
+        profileUrl: "https://steamcommunity.com/profiles/" + row.steam_id64,
+        role: owners.has(row.steam_id64) ? "owner" : (["admin", "moderator"].includes(row.role) ? row.role : "user"),
+        roleStored: typeof row.role === "string" && row.role.length > 0,
+        discord: null,
+        multiAccount: 0,
+        createdAt: row.created_at || null,
+        updatedAt: row.updated_at || null,
+        lastIp: access.last_ip || null,
+        lastIpAt: access.last_ip_at || null,
+        banned: banActive || Boolean(row.disabled_at),
+        ban: banActive ? { reason: ban.reason || null, expiresAt: ban.expires_at || null, at: ban.created_at || null } : null,
+      };
+    });
+  }
+
   async function hasActiveBan(userId) {
     if (!UUID_PATTERN.test(userId || "")) throw new Error("invalid_supabase_user_id");
     const query = new URLSearchParams({
@@ -227,7 +269,7 @@ export function createSupabaseAuthAdapter({
     return rows.length > 0;
   }
 
-  return { verifyAccessToken, ensureAppUser, ensurePublicId, recordAccess, getAppUserProfile, updateAppUserProfile, hasActiveBan };
+  return { verifyAccessToken, ensureAppUser, ensurePublicId, recordAccess, getAppUserProfile, updateAppUserProfile, listAdminUsers, hasActiveBan };
 }
 
 export function isSupabaseAccessToken(token, projectUrl) {
