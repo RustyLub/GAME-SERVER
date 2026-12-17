@@ -1220,6 +1220,11 @@ app.get("/admin/orders", async (req, res) => {
   try { uid = await authenticatedSteamUid(req); } catch { return res.status(401).json({ error: "unauthorized" }); }
   if (!isOwnerUid(uid)) return res.sendStatus(403);
   try {
+    if (req.supabaseIdentity) {
+      if (!supabaseAdminOrders) return res.status(503).json({ error: "admin_orders_unavailable" });
+      const orders = await supabaseAdminOrders.listOrders({ limit: 100 });
+      return res.status(200).json({ orders });
+    }
     const snapshot = await db.collection("orders").orderBy("createdAt", "desc").limit(100).get();
     const orders = snapshot.docs.map((doc) => {
       const data = doc.data() || {};
