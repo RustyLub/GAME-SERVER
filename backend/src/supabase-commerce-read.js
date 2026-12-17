@@ -269,6 +269,65 @@ export function createSupabaseCommerceReadAdapter({ projectUrl, secretKey, fetch
     return { ...payload, updatedAt };
   }
 
+  async function listCmsApiKeys(siteId, { limit = 50 } = {}) {
+    const query = new URLSearchParams({
+      select: "id,status,created_at,payload",
+      order: "created_at.desc",
+      limit: String(Math.max(1, Math.min(200, Number(limit) || 50))),
+    });
+    query.set("payload->>siteId", "eq." + String(siteId));
+    const rows = await request("api_keys?" + query.toString());
+    return (rows || []).map((row) => {
+      const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
+      return { id: row.id, name: payload.name || "", prefix: payload.prefix || "", createdAt: iso(row.created_at), revoked: row.status !== "active" };
+    });
+  }
+
+  async function createCmsApiKey({ siteId, name, prefix, tokenHash, createdBy }) {
+    const id = randomUUID();
+    const createdAt = new Date().toISOString();
+    await request("api_keys", {
+      method: "POST",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({
+        id, key_hash: tokenHash, status: "active", created_at: createdAt,
+        payload: { siteId, name, prefix, createdBy, revoked: false },
+      }),
+    });
+    return { id, name, prefix, createdAt, revoked: false };
+  }
+
+  async function revokeCmsApiKey(siteId, keyId, actorUid) {
+    const rows = await request("api_keys?" + new URLSearchParams({
+      select: "id,status,payload",
+      id: "eq." + String(keyId),
+      limit: "1",
+    }).toString());
+    const row = rows?.[0];
+    const payload = row?.payload && typeof row.payload === "object" ? row.payload : {};
+    if (!row || payload.siteId !== siteId) return false;
+    await request("api_keys?id=eq." + encodeURIComponent(String(keyId)), {
+      method: "PATCH",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({
+        status: "revoked",
+        payload: { ...payload, revoked: true, revokedAt: new Date().toISOString(), revokedBy: actorUid },
+      }),
+    });
+    return true;
+  }
+
+  async function findCmsApiKeyByHash(tokenHash) {
+    const rows = await request("api_keys?" + new URLSearchParams({
+      select: "id,status,payload",
+      key_hash: "eq." + String(tokenHash),
+      status: "eq.active",
+      limit: "1",
+    }).toString());
+    const row = rows?.[0];
+    return row ? { id: row.id, ...(row.payload || {}) } : null;
+  }
+
   async function getSiteContent() {
     const rows = await request("site_content?" + new URLSearchParams({
       select: "id,updated_at,payload",
@@ -470,7 +529,7 @@ export function createSupabaseCommerceReadAdapter({ projectUrl, secretKey, fetch
     }).filter((row) => !siteId || (row.siteId || "rusty-lub-online") === siteId);
   }
 
-  return { listUserOrders, getVipEntitlement, getCmsSite, listCmsSites, findCmsSiteByDomain, saveCmsSite, listCmsPages, getCmsPage, saveCmsPage, deleteCmsPage, listCmsPageVersions, createCmsPageVersion, getCmsPageVersion, deleteCmsPageVersions, deleteCmsPageVersion, getCmsPrivateData, saveCmsPrivateData, getSiteContent, saveSiteContent, getPromoCode, listPromoCodes, savePromoCode, deletePromoCode, recordAdminAudit, listAdminAudit, recordPunishment, listPunishments };
+  return { listUserOrders, getVipEntitlement, getCmsSite, listCmsSites, findCmsSiteByDomain, saveCmsSite, listCmsPages, getCmsPage, saveCmsPage, deleteCmsPage, listCmsPageVersions, createCmsPageVersion, getCmsPageVersion, deleteCmsPageVersions, deleteCmsPageVersion, getCmsPrivateData, saveCmsPrivateData, listCmsApiKeys, createCmsApiKey, revokeCmsApiKey, findCmsApiKeyByHash, getSiteContent, saveSiteContent, getPromoCode, listPromoCodes, savePromoCode, deletePromoCode, recordAdminAudit, listAdminAudit, recordPunishment, listPunishments };
 }
 
 export const supabaseCommerceReadInternals = { iso, validSteamId64 };
