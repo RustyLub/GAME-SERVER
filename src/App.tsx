@@ -86,6 +86,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
   const [path, setPath] = useState(getPath);
   const [menuOpen, setMenuOpen] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
+  const [userPublicId, setUserPublicId] = useState("");
   const [analyticsConsent, setAnalyticsConsent] = useState<boolean | null>(null);
   const [cookieSettingsOpen, setCookieSettingsOpen] = useState(false);
   const publicConfig = usePublicSiteConfig();
@@ -118,8 +119,29 @@ function App({ initialPath }: { initialPath?: string } = {}) {
 
   useEffect(() => {
     if (!auth) return;
-    return onAuthStateChanged(auth, (user) => setSignedIn(!!user));
-  }, []);
+    return onAuthStateChanged(auth, async (user) => {
+      setSignedIn(!!user);
+      if (!user) { setUserPublicId(""); return; }
+      try {
+        const token = await user.getIdToken();
+        const apiBase = (import.meta.env.VITE_API_BASE_URL?.trim() || "https://rustylub-auth.onrender.com").replace(/\/$/, "");
+        const response = await fetch(apiBase + "/auth/steam/profile", {
+          headers: { Authorization: "Bearer " + token },
+          cache: "no-store",
+        });
+        const profile = response.ok ? await response.json() : null;
+        const publicId = typeof profile?.publicId === "string" && /^RL-\d{6,}$/.test(profile.publicId) ? profile.publicId : "";
+        setUserPublicId(publicId);
+        if (publicId && window.location.pathname.replace(/\/$/, "") === (isEnglish ? "/en/account" : "/account")) {
+          const destination = (isEnglish ? "/en" : "") + "/profile/" + publicId;
+          window.history.replaceState(null, "", destination);
+          setPath(destination);
+        }
+      } catch {
+        setUserPublicId("");
+      }
+    });
+  }, [isEnglish]);
 
   // Close an open header dropdown on an outside click or Escape.
   useEffect(() => {
@@ -258,7 +280,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
       </nav>
       <div className="header-actions">
         <a className="language-switch" href={languageHref} lang={isEnglish ? "ru" : "en"} aria-label={isEnglish ? "Switch to Russian" : "Switch to English"}>{isEnglish ? "RU" : "EN"}</a>
-        <a className="steam-button" href={localize("/account")}>{signedIn ? (isEnglish ? "My account" : "Личный кабинет") : (isEnglish ? "Sign in with Steam" : "Войти через Steam")}</a>
+        <a className="steam-button" href={signedIn && userPublicId ? (isEnglish ? "/en" : "") + "/profile/" + userPublicId : localize("/account")}>{signedIn ? (isEnglish ? "My profile" : "Мой профиль") : (isEnglish ? "Sign in with Steam" : "Войти через Steam")}</a>
       </div>
       <button className="mobile-menu" type="button" onClick={() => setMenuOpen(!menuOpen)} aria-label={menuOpen ? (isEnglish ? "Close menu" : "Закрыть меню") : (isEnglish ? "Open menu" : "Открыть меню")} aria-expanded={menuOpen} aria-controls="primary-navigation">{menuOpen ? "✕" : "☰"}</button>
     </header>
