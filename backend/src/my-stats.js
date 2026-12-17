@@ -1,5 +1,6 @@
 // One player's own numbers: the all-time total plus a row for every wipe they played.
 import { MAX_KEYS, SUM_KEYS } from "./stat-keys.js";
+import { Timestamp } from "firebase-admin/firestore";
 
 const FIELDS = [...SUM_KEYS, ...MAX_KEYS];
 
@@ -16,7 +17,7 @@ export async function readPlayerStats(db, steamId64, { wipeLimit = 24 } = {}) {
   const wipesRef = db.collection("rustStatsWipes");
   const [lifetime, wipes] = await Promise.all([
     db.collection("rustStatsPlayers").doc(steamId64).get(),
-    wipesRef.orderBy("startedAt", "desc").limit(wipeLimit).get(),
+    wipesRef.where("startedAt", "<=", Timestamp.now()).orderBy("startedAt", "desc").limit(wipeLimit).get(),
   ]);
   const rows = wipes.docs.length
     ? await db.getAll(...wipes.docs.map((wipe) => wipesRef.doc(wipe.id).collection("players").doc(steamId64)))
