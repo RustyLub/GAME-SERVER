@@ -1706,6 +1706,16 @@ async function addStatsBatch(transaction, players, wipeId, publicStatsByPlayer, 
   }
 }
 
+async function loadPublicStatsConsents(database, playerIds) {
+  const snapshots = playerIds.length
+    ? await database.getAll(...playerIds.map((id) => database.collection("publicStatsConsents").doc(id)))
+    : [];
+  return new Map(playerIds.map((id, index) => [
+    id,
+    snapshots[index].exists && snapshots[index].data()?.enabled === true,
+  ]));
+}
+
 function statsSecretMatches(value) {
   if (!RUST_STATS_INGEST_SECRET || typeof value !== "string") return false;
   const expected = Buffer.from(RUST_STATS_INGEST_SECRET);
@@ -1731,10 +1741,7 @@ app.post("/internal/rust-stats/event", async (req, res) => {
   if (type !== "stats_batch" && !validSteamId64(body.playerId) && type !== "wipe_start") return res.status(400).json({ error: "invalid_player_id" });
   if (type === "player_kill" && !validSteamId64(body.victimId)) return res.status(400).json({ error: "invalid_victim_id" });
   try {
-    const consentSnapshots = affectedPlayerIds.length
-      ? await db.getAll(...affectedPlayerIds.map((id) => db.collection("publicStatsConsents").doc(id)))
-      : [];
-    const publicStatsByPlayer = new Map(affectedPlayerIds.map((id, index) => [id, consentSnapshots[index].exists && consentSnapshots[index].data()?.enabled === true]));
+    const publicStatsByPlayer = await loadPublicStatsConsents(db, affectedPlayerIds);
     await db.runTransaction(async (transaction) => {
       const existing = await transaction.get(eventRef);
       if (existing.exists) return;
@@ -2910,4 +2917,4 @@ if (process.env.NODE_ENV !== "test") {
   });
 }
 
-export { hasActiveBan, parseSteamCommunityXml, app, parseCookies, sha256, steamIdFromClaim, buildSteamOpenIdUrl, verifySteamAssertion, buildDiscordAuthorizeUrl, parseRustServerInfo, sendRconCommand, sendWebRconCommand, processVipQueueWorker, isVipCheckoutEnabled, isVipSchedulerRequest, requestFrontendOrigin };
+export { hasActiveBan, parseSteamCommunityXml, app, parseCookies, sha256, steamIdFromClaim, buildSteamOpenIdUrl, verifySteamAssertion, buildDiscordAuthorizeUrl, parseRustServerInfo, sendRconCommand, sendWebRconCommand, processVipQueueWorker, isVipCheckoutEnabled, isVipSchedulerRequest, requestFrontendOrigin, loadPublicStatsConsents };
