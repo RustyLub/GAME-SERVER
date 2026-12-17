@@ -246,7 +246,7 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
                         ? (en ? "VIP removal in progress…" : "Снятие VIP выполняется…")
                         : grantingSteamId === row.steamId64 ? (en ? "Sending…" : "Отправка…") : (en ? "Remove VIP" : "Снять VIP")}
                     </button>}
-                  {(!vipActive || timedVipActive) && <button className="btn admin-users-grant" type="button" disabled={grantDisabled || vipActive}
+                  {!vipActive && <button className="btn admin-users-grant" type="button" disabled={grantDisabled}
                     onClick={() => void grantVip(row, VIP_GRANT_DAYS === 14 ? "14d" : "10d")}>
                     {grantingSteamId === row.steamId64 ? (en ? "Sending…" : "Отправка…") : (grantText || (en ? `Grant VIP · ${VIP_GRANT_DAYS} days` : `Выдать VIP · ${VIP_GRANT_DAYS} дней`))}
                   </button>}
