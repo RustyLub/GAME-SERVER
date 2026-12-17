@@ -996,7 +996,7 @@ app.get("/auth/steam/profile", async (req, res) => {
         supabaseAuth.ensurePublicId(req.supabaseIdentity.id),
         supabaseAuth.recordAccess(req.supabaseIdentity.id, clientIp(req)),
       ]);
-      const isOwner = isOwnerUid(uid);
+      const isOwner = CMS_OWNER_IDS.has(steamId64);
       const accessRole = isOwner ? "owner" : (["admin", "moderator"].includes(req.supabaseAppUser?.role) ? req.supabaseAppUser.role : "player");
       return res.status(200).json({
         ok: true, steamId: steamId64, steamId64, publicId,
