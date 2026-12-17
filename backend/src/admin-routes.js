@@ -4,6 +4,7 @@ import {
   cleanReason, cleanText, normalizePromoCode, sanitizeSiteContent, validatePromoInput,
 } from "./admin-tools.js";
 import { getActiveBan } from "./user-registry.js";
+import { createAdminStateStore } from "./admin-state.js";
 import { escapeRconArgument, isValidBanDuration, isValidSteamId64, normalizeModerationReason, normalizeRustBanList, normalizeRustPlayerList, normalizeRustServerInfo, renderMuteCommand } from "./rust-rcon.js";
 
 const STEAM_UID = /^steam_\d{17}$/;
@@ -19,6 +20,16 @@ export function registerAdminRoutes({
   ownerIds, setBlockedIpCache = () => {}, onBanChanged = () => {}, sendRconCommand, sendWebRconCommand, webRconEventStream, muteCommandTemplate = "mute {steamId64}", unmuteCommandTemplate = "unmute {steamId64}", f7ServerToken = "", status, ensurePublicId,
 }) {
   const configuredOwnerIds = new Set([...ownerIds].map(normalizeSteamId64).filter(Boolean));
+  const stateStore = createAdminStateStore({ db, FieldValue });
+  const attachStateCache = (req, res, siteId) => {
+    const key = String(siteId || "rusty-lub-online") + ":" + String(req.originalUrl || req.url);
+    const sendJson = res.json.bind(res);
+    res.json = (body) => {
+      if (req.method === "GET" && res.statusCode >= 200 && res.statusCode < 300 && body?.quotaExceeded !== true) stateStore.set(key, body, req.path);
+      return sendJson(body);
+    };
+    return key;
+  };
 
   async function contextFor(req) {
     const uid = await authenticatedSteamUid(req);
@@ -75,10 +86,13 @@ export function registerAdminRoutes({
         else return res.status(isQuotaError(error) ? 503 : 500).json({ error: isQuotaError(error) ? "quota_exceeded" : "site_context_failed", ...(isQuotaError(error) ? { quotaExceeded: true } : {}) });
       }
     }
+    const stateCacheKey = attachStateCache(req, res, context.siteId || DEFAULT_SITE.id);
     try { return await handler(req, res, context); }
     catch (error) {
       console.error("Admin request failed:", req.method, req.path, error?.message || "unknown error");
       if (isQuotaError(error)) {
+        const cached = req.method === "GET" ? stateStore.get(stateCacheKey) : null;
+        if (cached && !res.headersSent) return res.status(200).json({ ...cached, quotaExceeded: true, stale: true });
         const fallback = req.method === "GET" ? quotaFallback(req.path) : null;
         if (fallback && !res.headersSent) return res.status(200).json({ ...fallback, quotaExceeded: true });
         if (!res.headersSent) return res.status(503).json({ error: "quota_exceeded", quotaExceeded: true });
