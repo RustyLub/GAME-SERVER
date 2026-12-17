@@ -50,7 +50,7 @@ jobs:
           pg_dump --format=custom --data-only --no-owner --no-acl --table=auth.users --table=auth.identities "$SUPABASE_DB_URL" --file="$BACKUP_DIR/auth-users.dump"
           cp -R supabase/migrations "$BACKUP_DIR/migrations"
           node scripts/backup-supabase-storage.mjs
-          printf '{"created_at":"%s","source_commit":"%s","reason":"%s"}\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" "$GITHUB_SHA" "${{ inputs.reason }}" > "$BACKUP_DIR/manifest.json"
+          jq -n --arg created_at "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" --arg source_commit "$GITHUB_SHA" --arg reason "${{ inputs.reason }}" '{created_at:$created_at,source_commit:$source_commit,reason:$reason}' > "$BACKUP_DIR/manifest.json"
           test -s "$BACKUP_DIR/public.dump"
           test -s "$BACKUP_DIR/auth-users.dump"
           test -s "$BACKUP_DIR/storage-manifest.json"
