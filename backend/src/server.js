@@ -640,8 +640,6 @@ async function authenticatedSteamUid(req, allowFormToken = false) {
       const identity = await supabaseAuth.verifyAccessToken(token);
       const appUser = await supabaseAuth.ensureAppUser(identity);
       if (await supabaseAuth.hasActiveBan(identity.id)) throw new Error("banned");
-      void supabaseAuth.recordAccess(identity.id, req.ip).catch((error) =>
-        console.error("Supabase access tracking failed:", error?.message || "unknown error"));
       if (appUser.isNewUser && IP_HASH_SECRET) {
         void supabaseAuth.recordRegistrationIp(identity.id, req.ip).then(({ accountCount }) => {
           if (Number.isInteger(accountCount)) {
