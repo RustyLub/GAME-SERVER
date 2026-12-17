@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { auth } from "../lib/firebase";
+import { auth } from "../lib/auth";
 
 type Scope = "current" | "alltime";
 type Sort = "kills" | "deaths" | "playtimeSeconds" | "resourcesGathered" | "pvpKills";
