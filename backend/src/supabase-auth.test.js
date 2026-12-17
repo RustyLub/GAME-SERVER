@@ -231,6 +231,7 @@ test("returns only public profile fields and active VIP status by public ID", as
   assert.deepEqual(profile, {
     userId, steamId64: "76561198000000000", publicId: "RL-000004", displayName: "Rusty Player",
     avatarUrl: "https://cdn.example/avatar.png", createdAt: "2026-12-01T00:00:00.000Z",
+    profileVisibility: "public", discordUsername: null,
     vip: { active: true, permanent: false, expiresAt: "2026-12-27T00:00:00.000Z" },
   });
   assert.equal(await adapter.getPublicPlayerProfile("not-an-id"), null);
