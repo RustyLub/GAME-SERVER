@@ -57,3 +57,45 @@ test("fails closed when commerce data cannot be read", async () => {
   const adapter = makeAdapter(async () => new Response("failed", { status: 503 }));
   await assert.rejects(adapter.listUserOrders(userId), /supabase_commerce_read_failed/);
 });
+
+test("reads and writes promo codes through the Supabase promo_codes table", async () => {
+  const calls = [];
+  const promoRow = {
+    id: "WELCOME10",
+    code_normalized: "WELCOME10",
+    status: "active",
+    expires_at: "2027-01-01T00:00:00Z",
+    created_at: "2026-12-17T00:00:00Z",
+    payload: { type: "percent", value: 10, maxUses: 100, usedCount: 2, active: true, siteId: "rusty-lub-online", note: "Launch" },
+  };
+  const adapter = makeAdapter(async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    if (options.method === "DELETE") return new Response(null, { status: 204 });
+    if (options.method === "POST") {
+      const row = JSON.parse(options.body);
+      return json([{ ...row, payload: row.payload }]);
+    }
+    return json([promoRow]);
+  });
+
+  const promo = await adapter.getPromoCode("welcome10");
+  assert.equal(promo.code, "WELCOME10");
+  assert.equal(promo.active, true);
+  assert.equal(promo.value, 10);
+  assert.equal(promo.usedCount, 2);
+
+  const listed = await adapter.listPromoCodes("rusty-lub-online");
+  assert.equal(listed.length, 1);
+  assert.equal(listed[0].code, "WELCOME10");
+
+  await adapter.savePromoCode("NEWCODE", {
+    type: "fixed", value: 50, maxUses: 10, usedCount: 0, active: true,
+    siteId: "rusty-lub-online", createdAt: "2026-12-17T00:00:00.000Z",
+  }, { createOnly: true });
+  const insertCall = calls.find((call) => call.options.method === "POST");
+  assert.equal(new URL(insertCall.url).pathname, "/rest/v1/promo_codes");
+  assert.equal(JSON.parse(insertCall.options.body).code_normalized, "NEWCODE");
+
+  await adapter.deletePromoCode("NEWCODE");
+  assert.equal(calls.at(-1).options.method, "DELETE");
+});
