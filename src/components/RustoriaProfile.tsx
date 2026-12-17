@@ -32,7 +32,7 @@ type Props = {
   activityLogPanel?: ReactNode;
   profileViewsPanel?: ReactNode;
 };
-type Tab = "stats" | "wipes" | "clan" | "orders" | "logs" | "settings";
+type Tab = "stats" | "wipes" | "clan" | "orders" | "logs" | "views" | "settings";
 
 export default function RustoriaProfile({
   user, viewerUser, apiBase, profile, language, onLogout, onLinkDiscord, onUnlinkDiscord, discordLinked, clan, vipActive = false, vipPermanent = false, vipExpiresAt, ordersPanel, settingsPanel, activityLogPanel, profileViewsPanel, publicMode = false, profileVisibility = "public",
