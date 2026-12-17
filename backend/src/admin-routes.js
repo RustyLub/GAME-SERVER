@@ -581,7 +581,7 @@ export function registerAdminRoutes({
     let game = "skipped";
     if (req.body?.gameBan === true) {
       try {
-        await sendRconCommand('banid ' + target.steamId + ' "' + cleanReason(target.data.displayName || "player") + '" "' + reason + '"');
+        await sendRconCommand('banid ' + target.steamId + ' "' + escapeRconArgument(cleanReason(target.data.displayName || "player")) + '" "' + escapeRconArgument(reason) + '"');
         game = "done";
       } catch { game = "failed"; }
     }
