@@ -6,6 +6,7 @@ import { Home, NextWipe, ServerList, ServerShowcase, ServerOverview, WipeCountdo
 import PlayerLeaderboard from "../components/PlayerLeaderboard";
 import DiscordBoostCheckout from "../components/DiscordBoostCheckout";
 import { auth } from "../lib/firebase";
+import { usePublicSiteConfig } from "../lib/publicSiteConfig";
 import { useEffect, useState } from "react";
 const AccountPanel = lazy(() => import("../AccountPanel"));
 const CommunityAccounts = lazy(() => import("../components/CommunityAccounts"));
@@ -74,7 +75,7 @@ function OwnerLeaderboard() {
  if (!allowed) return <div className="server-card"><h2>Раздел временно закрыт</h2><p>Доступ к статистике игроков пока открыт только владельцу сайта.</p></div>;
  return <PlayerLeaderboard lang="ru" />;
 }
-function DiscordLink() { return <a className="text-link" href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">Открыть Discord</a>; }
+function DiscordLink() { return <a className="text-link" href={contacts?.discord || "https://discord.gg/rustylub"} target="_blank" rel="noreferrer">Открыть Discord</a>; }
 export function HomePage() {
  return <Home lang="ru" />;
 }
@@ -87,21 +88,24 @@ export function ServersPage() {
  </section>;
 }
 export function CommunityPage() {
+ const config = usePublicSiteConfig();
+ const contacts = config?.contacts;
+ const publicSettings = config?.server;
  return <section className="content-section page-section">
   <PageTitle title={"Официальные площадки"} subtitle="Все официальные каналы, контакты и инструменты Rusty.Lub в одном месте." />
   <div className="page-columns">
    <article className="server-card"><h2>Сообщества</h2>
-    <p>Telegram — новости, объявления и важная информация.</p><a className="text-link" href="https://t.me/rustylub" target="_blank" rel="noreferrer">Открыть Telegram</a>
+    <p>Telegram — новости, объявления и важная информация.</p><a className="text-link" href={contacts?.telegram || "https://t.me/rustylub"} target="_blank" rel="noreferrer">Открыть Telegram</a>
     <p>Discord — общение игроков, новости и поддержка.</p><a className="text-link" href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">Открыть Discord</a>
    </article>
    <article className="server-card"><h2>Сайт и инструменты</h2>
-    <p>Информационный сайт Rusty.Lub.</p><a className="text-link" href="https://rusty-lub.ru" target="_blank" rel="noreferrer">rusty-lub.ru</a>
-    <p>Калькулятор рейдов и игровые инструменты.</p><a className="text-link" href="https://rusty-lub.ru/#raid">Калькулятор рейдов</a>
+    <p>Информационный сайт Rusty.Lub.</p><a className="text-link" href="https://rusty-lub.online" target="_blank" rel="noreferrer">rusty-lub.online</a>
+    <p>Калькулятор рейдов и игровые инструменты.</p><a className="text-link" href="https://rusty-lub.online/#raid">Калькулятор рейдов</a>
    </article>
    <article className="server-card"><h2>Контакты</h2>
     <p>Личные обращения в Discord: <strong>@s1mreyip</strong></p>
     <p>Официальный Discord-бот: <strong>Rusty.Lub#7033</strong></p>
-    <p>Электронная почта: <a className="text-link" href="mailto:rusty.lub-slq@inbox.ru">rusty.lub-slq@inbox.ru</a></p>
+    <p>Электронная почта: <a className="text-link" href={"mailto:" + (contacts?.email || "rusty.lub-slq@inbox.ru")}>{contacts?.email || "rusty.lub-slq@inbox.ru"}</a></p>
    </article>
   </div>
  </section>;
