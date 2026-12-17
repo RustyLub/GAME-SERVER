@@ -38,6 +38,8 @@ jobs:
           for name in RESTORE_DB_URL RESTORE_SUPABASE_URL RESTORE_SUPABASE_SECRET_KEY AGE_IDENTITY; do
             [[ -n "${!name:-}" ]] || { echo "::error::Missing $name"; exit 1; }
           done
+      - name: Check restore script
+        run: node --check scripts/restore-supabase-storage.mjs
       - name: Download and decrypt backup
         env:
           GH_TOKEN: ${{ github.token }}
@@ -47,6 +49,7 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/rustylub-restore
           gh release download "$BACKUP_TAG" --pattern '*.tar.gz.age' --dir /tmp/rustylub-restore
+          gh release download "$BACKUP_TAG" --pattern '*.tar.gz.age.sha256' --dir /tmp/rustylub-restore
           ARCHIVE="$(find /tmp/rustylub-restore -maxdepth 1 -name '*.tar.gz.age' -print -quit)"
           test -n "$ARCHIVE"
           printf '%s\n' "$AGE_IDENTITY" > /tmp/age-identity.txt
