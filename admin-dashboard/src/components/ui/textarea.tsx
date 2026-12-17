@@ -1,7 +1,12 @@
 import * as React from 'react'
 import { cn } from '@/lib/utils'
+import { sanitizeInputValue } from '@/lib/input-validation'
 
-function Textarea({ className, ...props }: React.ComponentProps<'textarea'>) {
+function Textarea({ className, onChange, ...props }: React.ComponentProps<'textarea'>) {
+  const handleChange: React.ChangeEventHandler<HTMLTextAreaElement> = (event) => {
+    if (props['data-validation'] !== 'none' && !className?.includes('font-mono')) event.currentTarget.value = sanitizeInputValue(event.currentTarget.value, 'multilineText');
+    onChange?.(event);
+  };
   return (
     <textarea
       data-slot='textarea'
@@ -10,6 +15,7 @@ function Textarea({ className, ...props }: React.ComponentProps<'textarea'>) {
         className
       )}
       {...props}
+      onChange={handleChange}
     />
   )
 }
