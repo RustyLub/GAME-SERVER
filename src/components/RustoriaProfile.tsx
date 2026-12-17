@@ -86,10 +86,10 @@ export default function RustoriaProfile({
                 <button type="button" onClick={onLogout}>{t("ВЫЙТИ", "SIGN OUT")}</button>
               </div>
             </>}
-            <a className="rustoria-join-discord" href="https://discord.gg/rustylub" target="_blank" rel="noopener noreferrer">
+            {(!publicMode || profileVisibility === "public") && <a className="rustoria-join-discord" href="https://discord.gg/rustylub" target="_blank" rel="noopener noreferrer">
               {t("ПРИСОЕДИНИТЬСЯ К DISCORD", "JOIN DISCORD")}
               <span aria-hidden="true">↗</span>
-            </a>
+            </a>}
           </div>
         </div>
       </section>
