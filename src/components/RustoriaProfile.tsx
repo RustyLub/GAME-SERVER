@@ -104,7 +104,7 @@ export default function RustoriaProfile({
           <strong>{clan ? "[" + clan.tag + "] " + clan.name : t("Без клана", "No clan")}</strong>
           {clan && <span>{clan.role === "owner" ? t("Владелец", "Owner") : clan.role === "deputy" ? t("Заместитель", "Deputy") : t("Участник", "Member")}</span>}
         </div>
-        {!publicMode && publicId && <a className="rustoria-public-profile-link" href={"/account/" + encodeURIComponent(publicId)}>{t("Открыть публичный профиль", "Open public profile")} ↗</a>}
+        {!publicMode && publicId && <a className="rustoria-public-profile-link" href={"/profile/" + encodeURIComponent(publicId)}>{t("Открыть публичный профиль", "Open public profile")} ↗</a>}
       </section>
 
       <nav className="rustoria-tabs" aria-label={t("Разделы профиля", "Profile tabs")}>
