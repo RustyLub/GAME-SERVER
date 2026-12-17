@@ -1727,7 +1727,11 @@ app.post("/auth/steam/profile", async (req, res) => {
       updatedAt: FieldValue.serverTimestamp(),
     }, { merge: true });
     return res.status(200).json({ ok: true, customDisplayName: displayName });
-  } catch {
+  } catch (error) {
+    if (req.supabaseIdentity) {
+      console.error("Supabase custom profile update failed:", error?.message || "unknown error");
+      return res.status(503).json({ error: "profile_unavailable" });
+    }
     return res.status(401).json({ error: "unauthorized" });
   }
 });
