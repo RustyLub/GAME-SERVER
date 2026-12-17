@@ -33,6 +33,7 @@ import { createSupabaseAuthAdapter, isSupabaseAccessToken } from "./supabase-aut
 import { createSupabaseRustStatsAdapter } from "./supabase-rust-stats.js";
 import { createSupabaseRustStatsReadAdapter } from "./supabase-rust-stats-read.js";
 import { createSupabaseCommerceReadAdapter } from "./supabase-commerce-read.js";
+import { createSupabaseRateLimiter } from "./supabase-rate-limit.js";
 
 function requiredEnv(name) {
   const value = process.env[name]?.trim();
@@ -184,13 +185,22 @@ const OPENID_NS = "http://specs.openid.net/auth/2.0";
 const IDENTIFIER_SELECT = OPENID_NS + "/identifier_select";
 const STATE_COOKIE = "rustylub_steam_state";
 const EXCHANGE_COLLECTION = "steamAuthExchanges";
-const steamAuthStartAllowed = createFirestoreRateLimiter({
-  db,
-  collection: "steamAuthRateLimits",
-  windowMs: 10 * 60 * 1000,
-  max: 10,
-  hashKey: RATE_LIMIT_HASH_SECRET,
-});
+const steamAuthStartAllowed = SUPABASE_URL && SUPABASE_SECRET_KEY
+  ? createSupabaseRateLimiter({
+    projectUrl: SUPABASE_URL,
+    secretKey: SUPABASE_SECRET_KEY,
+    limiterName: "steam-auth-start",
+    windowMs: 10 * 60 * 1000,
+    max: 10,
+    hashKey: RATE_LIMIT_HASH_SECRET,
+  })
+  : createFirestoreRateLimiter({
+    db,
+    collection: "steamAuthRateLimits",
+    windowMs: 10 * 60 * 1000,
+    max: 10,
+    hashKey: RATE_LIMIT_HASH_SECRET,
+  });
 
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
