@@ -6,6 +6,7 @@ import RustoriaProfile from "./components/RustoriaProfile";
 
 type SteamProfile = { displayName?: string; personaName?: string; steamId?: string; publicId?: string; cmsAccess?: boolean; avatarUrl?: string; avatar?: string; discordId?: string; discordUsername?: string; discordAvatarUrl?: string; discordGuildJoinStatus?: string; publicProfileVisibility?: "public" | "private" };
 type ActivityLogEntry = { id: string; steamId64: string; personaName: string; status: "success" | "error"; action: string; message: string; details: string | null; timestamp: string };
+type ProfileViewEntry = { id: string; viewedAt: string; viewerPublicId: string | null; viewerDisplayName: string; viewerAvatarUrl: string | null };
 type OrderRow = {
   id: string; status?: string; amount?: number; currency?: string; product?: string; boostAmount?: number; boostStatus?: string; boostProgress?: number | null;
   vipStatus?: string; vipDeliveryError?: string; vipExpiresAt?: { toDate?: () => Date } | null;
@@ -103,6 +104,20 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   const [publicProfileVisibilityBusy, setPublicProfileVisibilityBusy] = useState(false);
   const [activityLog, setActivityLog] = useState<ActivityLogEntry[]>([]);
   const [activityLogBusy, setActivityLogBusy] = useState(false);
+  const [profileViews, setProfileViews] = useState<ProfileViewEntry[]>([]);
+  const [profileViewsBusy, setProfileViewsBusy] = useState(false);
+  const refreshProfileViews = async () => {
+    if (!user || !apiBase) { setProfileViews([]); return; }
+    setProfileViewsBusy(true);
+    try {
+      const token = await user.getIdToken();
+      const response = await fetch(apiBase + "/me/profile-views", { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
+      if (!response.ok) throw new Error("profile_views_unavailable");
+      const data = await response.json() as { views?: ProfileViewEntry[] };
+      setProfileViews(Array.isArray(data.views) ? data.views : []);
+    } catch { setProfileViews([]); }
+    finally { setProfileViewsBusy(false); }
+  };
   const refreshActivityLog = async () => {
     if (!user || !apiBase) { setActivityLog([]); return; }
     setActivityLogBusy(true);
@@ -132,7 +147,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   }, []);
 
 
-  useEffect(() => { void refreshActivityLog(); }, [user]);
+  useEffect(() => { void refreshActivityLog(); void refreshProfileViews(); }, [user]);
 
   useEffect(() => {
     if (!user || !apiBase) { setClanSummary(null); return; }
@@ -631,6 +646,10 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     vipActive={vipEntitlement?.status === "active" && (vipEntitlement.permanent === true || (!!vipEntitlement.expiresAt && Date.parse(vipEntitlement.expiresAt) > Date.now()))}
     vipPermanent={vipEntitlement?.permanent === true}
     vipExpiresAt={vipEntitlement?.expiresAt || null}
+    profileViewsPanel={<section className="account-activity-log">
+      <div className="d-flex align-items-center justify-content-between gap-2"><div><small>{t("ИСТОРИЯ ПРОСМОТРОВ", "PROFILE VIEW HISTORY")}</small><h2>{t("Кто смотрел мой профиль", "Who viewed my profile")}</h2></div><button className="btn btn-outline-secondary" type="button" onClick={() => void refreshProfileViews()} disabled={profileViewsBusy}>{profileViewsBusy ? t("Загрузка…", "Loading…") : t("Обновить", "Refresh")}</button></div>
+      {profileViews.length ? profileViews.map((view) => <div className="account-order" key={view.id}><span>{view.viewerDisplayName} {view.viewerPublicId ? "· " + view.viewerPublicId : ""}</span><time>{new Date(view.viewedAt).toLocaleString(en ? "en-GB" : "ru-RU")}</time></div>) : <p>{t("Просмотров пока нет.", "No profile views yet.")}</p>}
+    </section>}
     activityLogPanel={<section className="account-activity-log">
       <div className="d-flex align-items-center justify-content-between gap-2"><div><small>{t("ИСТОРИЯ ДЕЙСТВИЙ", "ACTIVITY HISTORY")}</small><h2>{t("Мои логи", "My logs")}</h2></div><button className="btn btn-outline-secondary" type="button" onClick={() => void refreshActivityLog()} disabled={activityLogBusy}>{activityLogBusy ? t("Загрузка…", "Loading…") : t("Обновить", "Refresh")}</button></div>
       {activityLog.length ? activityLog.map((event) => <div className="account-order" key={event.id}><span>{event.message}</span><b className={event.status === "success" ? "badge bg-success-lt" : "badge bg-danger-lt"}>{event.status === "success" ? t("Успешно", "Success") : t("Ошибка", "Error")}</b><time>{new Date(event.timestamp).toLocaleString(en ? "en-GB" : "ru-RU")}</time>{event.details && <small className="account-disclaimer">{event.details}</small>}</div>) : <p>{t("Событий пока нет.", "No events yet.")}</p>}
