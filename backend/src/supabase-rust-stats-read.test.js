@@ -165,3 +165,33 @@ test("keeps the public stats response empty when no consent is recorded", async 
   assert.equal(result.players.length, 0);
   assert.equal(result.consentRequired, true);
 });
+
+test("lists and manages wipe records in Supabase", async () => {
+  const calls = [];
+  const adapter = adapterFor(async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    const parsed = new URL(url);
+    if (options.method === "DELETE") return new Response(null, { status: 204 });
+    if (options.method === "PATCH") return new Response(null, { status: 204 });
+    if (parsed.pathname.endsWith("/rust_stats_meta")) return json([{ payload: { currentWipeId: "wipe-current" } }]);
+    if (parsed.pathname.endsWith("/rust_stats_wipes")) return json([
+      { id: "wipe-current", kind: "global", started_at: "2026-12-17T00:00:00Z", metadata: { label: "Current" } },
+      { id: "wipe-old", kind: "map", started_at: "2026-12-03T00:00:00Z", metadata: { label: "Old" } },
+    ]);
+    if (parsed.pathname.endsWith("/rust_stats_players")) return json([
+      { steam_id64: "76561198000000000" }, { steam_id64: "76561198000000001" },
+    ]);
+    throw new Error("unexpected request");
+  });
+  const result = await adapter.listWipeRecords();
+  assert.equal(result.currentWipeId, "wipe-current");
+  assert.equal(result.wipes[0].isCurrent, true);
+  assert.equal(result.wipes[1].label, "Old");
+  const updated = await adapter.updateWipe("wipe-old", { label: "Renamed", kind: "global" });
+  assert.equal(updated.label, "Renamed");
+  assert.equal(updated.kind, "global");
+  const deleted = await adapter.deleteWipe("wipe-old");
+  assert.equal(deleted.playerRecordsDeleted, 2);
+  assert.equal(calls.some((call) => call.options.method === "PATCH"), true);
+  assert.equal(calls.filter((call) => call.options.method === "DELETE").length, 2);
+});
