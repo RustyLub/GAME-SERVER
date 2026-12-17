@@ -405,6 +405,34 @@ export function createSupabaseAuthAdapter({
     });
   }
 
+  async function unlinkDiscordAccount(steamId64) {
+    if (!validSteamId64(steamId64)) throw new Error("invalid_steam_id");
+    const rows = await request("app_users?" + new URLSearchParams({
+      select: "id,profile",
+      steam_id64: "eq." + steamId64,
+      limit: "1",
+    }).toString());
+    const row = rows?.[0];
+    if (!row) return { ok: true, discordId: null };
+    const profile = row.profile && typeof row.profile === "object" ? { ...row.profile } : {};
+    const discordId = typeof profile.discordId === "string" ? profile.discordId : null;
+    if (discordId) {
+      await request("discord_links?" + new URLSearchParams({
+        legacy_user_uid: "eq.steam_" + steamId64,
+        discord_id: "eq." + discordId,
+      }).toString(), { method: "DELETE", headers: { Prefer: "return=minimal" } });
+    }
+    for (const key of ["discordId", "discordUsername", "discordAvatarUrl", "discordLinkedAt", "discordGuildId", "discordGuildJoinStatus", "discordGuildJoinedAt"]) {
+      delete profile[key];
+    }
+    await request("app_users?id=eq." + encodeURIComponent(row.id), {
+      method: "PATCH",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ profile, updated_at: new Date().toISOString() }),
+    });
+    return { ok: true, discordId };
+  }
+
   async function linkDiscordAccount(steamId64, discordId, username, avatarUrl, guildJoinStatus, guildId = null) {
     if (!validSteamId64(steamId64) || !/^\d{17,20}$/.test(String(discordId)) ||
         typeof username !== "string" || !username.trim() || username.length > 80 ||
@@ -441,7 +469,7 @@ export function createSupabaseAuthAdapter({
     return rows.length > 0;
   }
 
-  return { verifyAccessToken, ensureAppUser, ensurePublicId, recordAccess, getAppUserProfile, updateAppUserProfile, listAdminUsers, getAdminUserDetails, updateAppUserRole, setAdminBan, revokeAdminBan, hasActiveBan, linkDiscordAccount };
+  return { verifyAccessToken, ensureAppUser, ensurePublicId, recordAccess, getAppUserProfile, updateAppUserProfile, listAdminUsers, getAdminUserDetails, updateAppUserRole, setAdminBan, revokeAdminBan, hasActiveBan, linkDiscordAccount, unlinkDiscordAccount };
 }
 
 export function isSupabaseAccessToken(token, projectUrl) {
