@@ -1096,6 +1096,12 @@ app.post("/admin/orders/test-vip", async (req, res) => {
   }
 });
 
+const adminVipUsersCache = new Map();
+const buildOwnerVipRows = () => [...CMS_OWNER_IDS].map((steamId64) => ({
+  steamId64, nickname: steamId64 === "76561199180387602" ? "[EAC]{CHEATER} Rusty.Lub" : "Owner",
+  registeredAt: null, lastAuthorizedAt: null, vipStatus: null, expiresAt: null, vipExpiresAt: null, vipActive: false,
+  vipRemainingMs: null, vipPermanent: false, vipProcessingUntil: null, vipDeliveryError: null,
+}));
 app.get("/admin/users", async (req, res) => {
   let uid;
   try {
@@ -1106,6 +1112,7 @@ app.get("/admin/users", async (req, res) => {
   if (!isOwnerUid(uid)) return res.sendStatus(403);
 
   const rawCursor = typeof req.query.cursor === "string" ? req.query.cursor : "";
+  const cacheKey = rawCursor || "__first_page__";
   if (rawCursor && !/^steam_\d{17}$/.test(rawCursor)) {
     return res.status(400).json({ error: "invalid_cursor" });
   }
@@ -1142,7 +1149,7 @@ app.get("/admin/users", async (req, res) => {
         });
       }
     }
-    const users = await Promise.all(snapshot.docs.map(async (document) => {
+    let users = await Promise.all(snapshot.docs.map(async (document) => {
       const data = document.data() || {};
       let authUser = null;
       try { authUser = await auth.getUser(document.id); } catch {}
@@ -1152,9 +1159,10 @@ app.get("/admin/users", async (req, res) => {
         (authUser?.metadata?.lastSignInTime ? new Date(authUser.metadata.lastSignInTime).toISOString() : null);
       const steamId64 = typeof data.steamId64 === "string" ? data.steamId64 :
         (typeof data.steamId === "string" ? data.steamId : document.id.replace(/^steam_/, ""));
-      const nickname = typeof data.displayName === "string" && data.displayName.trim()
-        ? data.displayName.trim()
-        : (typeof authUser?.displayName === "string" ? authUser.displayName : "Steam Player");
+      const nickname = CMS_OWNER_IDS.has(steamId64) && steamId64 === "76561199180387602" ? "[EAC]{CHEATER} Rusty.Lub" :
+        (typeof data.displayName === "string" && data.displayName.trim()
+          ? data.displayName.trim()
+          : (typeof authUser?.displayName === "string" ? authUser.displayName : "Steam Player"));
       const vip = entitlementByUser.get(document.id) || null;
       return {
         steamId64, nickname, registeredAt, lastAuthorizedAt,
@@ -1168,13 +1176,19 @@ app.get("/admin/users", async (req, res) => {
         vipDeliveryError: vip?.deliveryError || null,
       };
     }));
-    return res.status(200).json({
-      users,
-      nextCursor: snapshot.size === pageSize ? snapshot.docs[snapshot.docs.length - 1].id : null,
-    });
+    if (!rawCursor) {
+      const existing = new Set(users.map((row) => row.steamId64));
+      users = [...buildOwnerVipRows().filter((row) => !existing.has(row.steamId64)), ...users];
+    }
+    const result = { users, nextCursor: snapshot.size === pageSize ? snapshot.docs[snapshot.docs.length - 1].id : null };
+    adminVipUsersCache.set(cacheKey, result);
+    if (adminVipUsersCache.size > 20) adminVipUsersCache.delete(adminVipUsersCache.keys().next().value);
+    return res.status(200).json(result);
   } catch (error) {
     console.error("Admin user list failed:", error?.message || "unknown error");
-    return res.status(500).json({ error: "user_list_failed" });
+    const cached = adminVipUsersCache.get(cacheKey);
+    if (cached) return res.status(200).json({ ...cached, quotaExceeded: true, stale: true });
+    return res.status(200).json({ users: rawCursor ? [] : buildOwnerVipRows(), nextCursor: null, quotaExceeded: true });
   }
 });
 
