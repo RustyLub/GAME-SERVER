@@ -81,6 +81,35 @@ async function startBridge(storage, overrides = {}) {
   };
 }
 
+test("Steam OAuth authorize enforces the shared attempt limit", async () => {
+  const storage = createStorage();
+  const server = await startBridge(storage, { authorizeRateLimit: async () => false });
+  try {
+    const response = await fetch(server.base + "/auth/steam/oauth/authorize", { redirect: "manual" });
+    assert.equal(response.status, 429);
+    assert.equal(response.headers.get("retry-after"), "600");
+    assert.deepEqual(await response.json(), { error: "too_many_login_attempts" });
+    assert.equal(storage.transactions.size, 0);
+  } finally {
+    await server.close();
+  }
+});
+
+test("Steam OAuth authorize fails closed when the shared attempt limiter is unavailable", async () => {
+  const storage = createStorage();
+  const server = await startBridge(storage, {
+    authorizeRateLimit: async () => { throw new Error("rate_limit_unavailable"); },
+  });
+  try {
+    const response = await fetch(server.base + "/auth/steam/oauth/authorize", { redirect: "manual" });
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: "temporarily_unavailable" });
+    assert.equal(storage.transactions.size, 0);
+  } finally {
+    await server.close();
+  }
+});
+
 test("Steam OAuth bridge completes authorization, PKCE exchange and userinfo", async () => {
   const storage = createStorage();
   const server = await startBridge(storage);

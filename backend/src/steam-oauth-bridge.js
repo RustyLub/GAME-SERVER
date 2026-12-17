@@ -98,6 +98,7 @@ export function registerSteamOAuthBridge(app, {
   verifySteamAssertion,
   hasActiveBan,
   getSteamProfile,
+  authorizeRateLimit = async () => true,
   now = () => Date.now(),
   randomBytes = crypto.randomBytes,
 }) {
@@ -111,6 +112,15 @@ export function registerSteamOAuthBridge(app, {
 
   app.get("/auth/steam/oauth/authorize", async (req, res) => {
     if (!configured) return unavailable(req, res);
+    try {
+      if (await authorizeRateLimit(req) !== true) {
+        res.setHeader("Retry-After", "600");
+        return res.status(429).json({ error: "too_many_login_attempts" });
+      }
+    } catch (error) {
+      console.error("Steam OAuth authorization rate limit failed:", error?.message || "unknown error");
+      return res.status(503).json({ error: "temporarily_unavailable" });
+    }
     const { client_id: requestedClientId, redirect_uri: requestedRedirectUri, response_type, state, code_challenge: challenge, code_challenge_method: method } = req.query;
     if (!safeEqual(requestedClientId, clientId) || requestedRedirectUri !== redirectUri ||
         response_type !== "code" || typeof state !== "string" || state.length < 1 || state.length > 512 ||

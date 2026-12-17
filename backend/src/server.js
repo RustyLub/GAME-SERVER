@@ -1134,6 +1134,7 @@ registerSteamOAuthBridge(app, {
   verifySteamAssertion,
   hasActiveBan,
   getSteamProfile,
+  authorizeRateLimit: (req) => withTimeout(steamAuthStartAllowed(clientIp(req)), 1500, "Steam OAuth rate limit"),
 });
 
 app.get("/auth/steam", async (req, res) => {
