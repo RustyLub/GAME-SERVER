@@ -86,6 +86,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   const [vipConfig, setVipConfig] = useState<VipConfig | null>(null);
   const vipDurationDays = vipConfig?.durationDays ?? (vipSaleActive ? 14 : 10);
   const [vipEntitlement, setVipEntitlement] = useState<VipEntitlement | null>(null);
+  const [clanSummary, setClanSummary] = useState<{ name: string; tag: string; role: string; logoUrl?: string | null } | null>(null);
   const [checking, setChecking] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -130,6 +131,24 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
 
 
   useEffect(() => { void refreshActivityLog(); }, [user]);
+
+  useEffect(() => {
+    if (!user || !apiBase) { setClanSummary(null); return; }
+    let active = true;
+    user.getIdToken().then((token) => fetch(apiBase + "/clans/me", {
+      headers: { Authorization: "Bearer " + token },
+      cache: "no-store",
+    })).then(async (response) => {
+      if (!response.ok) throw new Error("clan_summary_unavailable");
+      return response.json();
+    }).then((data: { clan?: { name?: string; tag?: string; logoUrl?: string | null }; membership?: { role?: string } }) => {
+      if (!active) return;
+      setClanSummary(data.clan && typeof data.clan.name === "string" && typeof data.clan.tag === "string"
+        ? { name: data.clan.name, tag: data.clan.tag, logoUrl: data.clan.logoUrl || null, role: data.membership?.role || "member" }
+        : null);
+    }).catch(() => { if (active) setClanSummary(null); });
+    return () => { active = false; };
+  }, [user]);
 
   useEffect(() => {
     return onAuthStateChanged(auth, (currentUser) => {
@@ -579,6 +598,10 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     onLinkDiscord={linkDiscord}
     onUnlinkDiscord={unlinkDiscord}
     discordLinked={!!profile.discordId}
+    clan={clanSummary}
+    vipActive={vipEntitlement?.status === "active" && (vipEntitlement.permanent === true || (!!vipEntitlement.expiresAt && Date.parse(vipEntitlement.expiresAt) > Date.now()))}
+    vipPermanent={vipEntitlement?.permanent === true}
+    vipExpiresAt={vipEntitlement?.expiresAt || null}
     activityLogPanel={<section className="account-activity-log">
       <div className="d-flex align-items-center justify-content-between gap-2"><div><small>{t("ИСТОРИЯ ДЕЙСТВИЙ", "ACTIVITY HISTORY")}</small><h2>{t("Мои логи", "My logs")}</h2></div><button className="btn btn-outline-secondary" type="button" onClick={() => void refreshActivityLog()} disabled={activityLogBusy}>{activityLogBusy ? t("Загрузка…", "Loading…") : t("Обновить", "Refresh")}</button></div>
       {activityLog.length ? activityLog.map((event) => <div className="account-order" key={event.id}><span>{event.message}</span><b className={event.status === "success" ? "badge bg-success-lt" : "badge bg-danger-lt"}>{event.status === "success" ? t("Успешно", "Success") : t("Ошибка", "Error")}</b><time>{new Date(event.timestamp).toLocaleString(en ? "en-GB" : "ru-RU")}</time>{event.details && <small className="account-disclaimer">{event.details}</small>}</div>) : <p>{t("Событий пока нет.", "No events yet.")}</p>}
