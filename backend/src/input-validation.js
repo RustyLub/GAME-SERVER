@@ -83,7 +83,7 @@ function validateValue(key, value) {
 }
 
 function inspect(value, mutateHtml, skippedFields = null) {
-  if (Array.isArray(value)) return value.every((item) => inspect(item, mutateHtml));
+  if (Array.isArray(value)) return value.every((item) => inspect(item, mutateHtml, skippedFields));
   if (!value || typeof value !== "object") return true;
   for (const [key, child] of Object.entries(value)) {
     if (skippedFields?.has(key) && typeof child === "string") continue;
