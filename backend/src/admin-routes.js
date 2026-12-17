@@ -343,9 +343,9 @@ export function registerAdminRoutes({
       { id: "wipes", type: "cards", title: "Два вайпа в месяц", visible: true, content: { items: [{ title: "Global wipe", text: "Первый четверг месяца вместе с обновлением игры. Чертежи сбрасываются." }, { title: "Вайп карты", text: "Третий четверг месяца. Чертежи сохраняются." }] } },
       { id: "rules", type: "cards", title: "Три правила", visible: true, content: { items: [{ title: "Без читов", text: "Читы и сторонние программы, дающие нечестное преимущество, запрещены." }, { title: "Без травли", text: "Нельзя травить, угрожать и целенаправленно оскорблять игроков." }, { title: "Команда до 12", text: "Кланы и альянсы разрешены, в одной команде не больше 12 человек." }] } },
     ] },
-    { id: "server", slug: "server", title: "Сервер", order: 1, status: "draft", seo: { title: "Сервер Rusty.Lub EU Medium", description: "Параметры и подключение к Rusty.Lub EU Medium." }, createdAt: null, updatedAt: null, sections: [{ id: "server-hero", type: "hero", title: "Rusty.Lub EU Medium", visible: true, content: { eyebrow: "ЕВРОПА · VANILLA X1", text: "Европейский Vanilla x1 без игровых плагинов. Без доната. Команды до 12 игроков.", buttonText: "Подключиться", buttonUrl: "/servers" } }] },
+    { id: "server", slug: "servers", title: "Сервер", order: 1, status: "draft", seo: { title: "Сервер Rusty.Lub EU Medium", description: "Параметры и подключение к Rusty.Lub EU Medium." }, createdAt: null, updatedAt: null, sections: [{ id: "server-hero", type: "hero", title: "Rusty.Lub EU Medium", visible: true, content: { eyebrow: "ЕВРОПА · VANILLA X1", text: "Европейский Vanilla x1 без игровых плагинов. Без доната. Команды до 12 игроков.", buttonText: "Подключиться", buttonUrl: "/servers" } }] },
     { id: "rules", slug: "rules", title: "Правила", order: 2, status: "draft", seo: { title: "Правила Rusty.Lub", description: "Правила сервера Rusty.Lub." }, createdAt: null, updatedAt: null, sections: [{ id: "rules-list", type: "cards", title: "Правила Rusty.Lub", visible: true, content: { items: [{ title: "Без читов", text: "Читы и сторонние программы, дающие нечестное преимущество, запрещены." }, { title: "Без травли", text: "Нельзя травить, угрожать и целенаправленно оскорблять игроков." }, { title: "Команда до 12", text: "Кланы и альянсы разрешены, в одной команде не больше 12 человек." }] } }] },
-    { id: "wipe", slug: "wipe", title: "Вайпы", order: 3, status: "draft", seo: { title: "Расписание вайпов Rusty.Lub", description: "Global wipe в первый четверг, вайп карты в третий четверг." }, createdAt: null, updatedAt: null, sections: [{ id: "wipe-schedule", type: "cards", title: "Расписание вайпов", visible: true, content: { items: [{ title: "Global wipe", text: "Первый четверг месяца вместе с обновлением игры. Чертежи сбрасываются." }, { title: "Вайп карты", text: "Третий четверг месяца, через две недели после Global. Чертежи сохраняются." }, { title: "Время", text: "22:00 МСК зимой, 21:00 МСК летом." }, { title: "Ближайший вайп", text: "17 декабря 2026 года, 22:00 МСК." }] } }] },
+    { id: "wipe", slug: "wipes", title: "Вайпы", order: 3, status: "draft", seo: { title: "Расписание вайпов Rusty.Lub", description: "Global wipe в первый четверг, вайп карты в третий четверг." }, createdAt: null, updatedAt: null, sections: [{ id: "wipe-schedule", type: "cards", title: "Расписание вайпов", visible: true, content: { items: [{ title: "Global wipe", text: "Первый четверг месяца вместе с обновлением игры. Чертежи сбрасываются." }, { title: "Вайп карты", text: "Третий четверг месяца, через две недели после Global. Чертежи сохраняются." }, { title: "Время", text: "22:00 МСК зимой, 21:00 МСК летом." }, { title: "Ближайший вайп", text: "17 декабря 2026 года, 22:00 МСК." }] } }] },
     { id: "news", slug: "news", title: "Новости", order: 4, status: "draft", seo: { title: "Новости Rusty.Lub", description: "Новости и объявления Rusty.Lub." }, createdAt: null, updatedAt: null, sections: [] },
   ];
 
@@ -1050,9 +1050,9 @@ export function registerAdminRoutes({
     };
     const initial = [
       { id: "home", slug: "/", title: "Главная", order: 0, status: "draft", sections: primarySections.home },
-      { id: "server", slug: "server", title: "Сервер", order: 1, status: "draft", sections: primarySections.server },
+      { id: "server", slug: "servers", title: "Сервер", order: 1, status: "draft", sections: primarySections.server },
       { id: "rules", slug: "rules", title: "Правила", order: 2, status: "draft", sections: primarySections.rules },
-      { id: "wipe", slug: "wipe", title: "Вайпы", order: 3, status: "draft", sections: primarySections.wipe },
+      { id: "wipe", slug: "wipes", title: "Вайпы", order: 3, status: "draft", sections: primarySections.wipe },
       { id: "news", slug: "news", title: "Новости", order: 4, status: "draft", sections: [] },
     ];
     await Promise.all(initial.map(async (item) => {
@@ -1987,7 +1987,7 @@ export function registerAdminRoutes({
     if (!site.exists || site.data()?.status !== "active") return res.status(404).json({ error: "site_not_found" });
     await ensurePrimaryPages(siteId);
     const requestedSlug = decodeURIComponent(req.params.slug);
-    const slug = requestedSlug === "home" ? "/" : pageSlug(requestedSlug === "servers" ? "server" : requestedSlug === "wipes" ? "wipe" : requestedSlug);
+    const slug = requestedSlug === "home" ? "/" : pageSlug(requestedSlug);
     const match = await pageCollection(siteId).where("slug", "==", slug).where("status", "==", "published").limit(1).get();
     if (match.empty) return res.status(404).json({ error: "published_page_not_found" });
     const settings = cleanSettings((await settingsRef(siteId).get()).data() || defaultSettings());
