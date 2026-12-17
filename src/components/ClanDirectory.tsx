@@ -21,6 +21,7 @@ export default function ClanDirectory({ language, request, membership, onRefresh
   const en = language === "en";
   const t = (ru: string, english: string) => en ? english : ru;
   const [clans, setClans] = useState<ClanDirectoryItem[]>([]);
+  const [currentMembership, setCurrentMembership] = useState(membership);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
@@ -28,8 +29,9 @@ export default function ClanDirectory({ language, request, membership, onRefresh
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await request("/clans") as { clans?: ClanDirectoryItem[] };
+      const data = await request("/clans") as { clans?: ClanDirectoryItem[]; membership?: Props["membership"] };
       setClans(Array.isArray(data?.clans) ? data.clans : []);
+      if (data && "membership" in data) setCurrentMembership(data.membership || null);
       setError("");
     } catch (e) {
       setError(directoryError(e, en));
@@ -75,7 +77,7 @@ export default function ClanDirectory({ language, request, membership, onRefresh
       : !clans.length ? <div className="clan-panel clan-directory-empty"><h3>{t("Пока нет созданных кланов", "No clans yet")}</h3><p>{t("Создай первый клан сообщества.", "Create the first community clan.")}</p></div>
       : <div className="clan-directory-grid">
         {clans.map((clan) => {
-          const isCurrent = membership?.clan_id === clan.id;
+          const isCurrent = currentMembership?.clan_id === clan.id;
           const pending = clan.myRequest?.status === "pending";
           return <article className="clan-directory-card" key={clan.id}>
             <div className="clan-directory-logo">
@@ -91,7 +93,7 @@ export default function ClanDirectory({ language, request, membership, onRefresh
               {isCurrent ? <span className="clan-directory-status">{t("Ваш клан", "Your clan")}</span>
                 : pending ? <><span className="clan-directory-status">{t("Заявка отправлена", "Request sent")}</span>
                   <button className="btn" type="button" disabled={busyId === clan.id} onClick={() => void cancel(clan.id, clan.myRequest!.id)}>{t("Отменить", "Cancel")}</button></>
-                : membership ? <span className="clan-muted">{t("Сначала выйди из текущего клана.", "Leave your current clan first.")}</span>
+                : currentMembership ? <span className="clan-muted">{t("Сначала выйди из текущего клана.", "Leave your current clan first.")}</span>
                 : <button className="btn btn-primary" type="button" disabled={!!busyId} onClick={() => void apply(clan.id)}>{t("Подать заявку", "Request to join")}</button>}
             </div>
           </article>;
