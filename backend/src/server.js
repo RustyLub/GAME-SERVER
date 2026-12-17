@@ -28,6 +28,7 @@ import { createDiscordBoostOrder, getDiscordBoostOrder, getDiscordBoostStock, ex
 import { createUserActivityLog } from "./user-activity-log.js";
 import { createUserDirectory } from "./user-directory.js";
 import { createSupabaseSteamOAuthStorage, registerSteamOAuthBridge } from "./steam-oauth-bridge.js";
+import { ensureSupabaseSteamProvider } from "./supabase-steam-provider.js";
 import { createSupabaseAuthAdapter, isSupabaseAccessToken } from "./supabase-auth.js";
 import { createSupabaseRustStatsAdapter } from "./supabase-rust-stats.js";
 import { createSupabaseRustStatsReadAdapter } from "./supabase-rust-stats-read.js";
@@ -140,6 +141,11 @@ const db = getFirestore("ai-studio-rustylub-2e66bd8d-85dd-4eba-bb83-f354ddc97d59
 const SUPABASE_URL = process.env.SUPABASE_URL?.trim() || "";
 const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY?.trim() || "";
 const SUPABASE_SECRET_KEY = process.env.SUPABASE_SECRET_KEY?.trim() || process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || "";
+const SUPABASE_STEAM_CLIENT_ID = process.env.SUPABASE_STEAM_CLIENT_ID?.trim() ||
+  (SUPABASE_SECRET_KEY ? "rustylub-steam-" + crypto.createHmac("sha256", SUPABASE_SECRET_KEY).update("steam-oauth-client-id").digest("hex").slice(0, 24) : "");
+const SUPABASE_STEAM_CLIENT_SECRET = process.env.SUPABASE_STEAM_CLIENT_SECRET ||
+  (SUPABASE_SECRET_KEY ? crypto.createHmac("sha256", SUPABASE_SECRET_KEY).update("steam-oauth-client-secret").digest("hex") : "");
+const SUPABASE_STEAM_REDIRECT_URI = process.env.SUPABASE_STEAM_REDIRECT_URI?.trim() || "";
 const supabaseAuth = SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY && SUPABASE_SECRET_KEY
   ? createSupabaseAuthAdapter({
     projectUrl: SUPABASE_URL,
@@ -867,9 +873,9 @@ try {
 }
 registerSteamOAuthBridge(app, {
   storage: supabaseSteamOAuthStorage,
-  clientId: process.env.SUPABASE_STEAM_CLIENT_ID?.trim() || "",
-  clientSecret: process.env.SUPABASE_STEAM_CLIENT_SECRET || "",
-  redirectUri: process.env.SUPABASE_STEAM_REDIRECT_URI?.trim() || "",
+  clientId: SUPABASE_STEAM_CLIENT_ID,
+  clientSecret: SUPABASE_STEAM_CLIENT_SECRET,
+  redirectUri: SUPABASE_STEAM_REDIRECT_URI,
   backendPublicUrl: BACKEND_PUBLIC_URL,
   verifySteamAssertion,
   hasActiveBan,
@@ -3168,9 +3174,29 @@ if (process.env.NODE_ENV !== "test") {
 }
 
 if (process.env.NODE_ENV !== "test") {
-  app.listen(PORT, "0.0.0.0", () => {
-    console.log("Rusty.Lub Steam auth backend listening on port " + PORT);
-  });
+  const startServer = async () => {
+    if (SUPABASE_URL && SUPABASE_SECRET_KEY && SUPABASE_STEAM_CLIENT_ID &&
+        SUPABASE_STEAM_CLIENT_SECRET && SUPABASE_STEAM_REDIRECT_URI) {
+      try {
+        const result = await ensureSupabaseSteamProvider({
+          projectUrl: SUPABASE_URL,
+          secretKey: SUPABASE_SECRET_KEY,
+          clientId: SUPABASE_STEAM_CLIENT_ID,
+          clientSecret: SUPABASE_STEAM_CLIENT_SECRET,
+          authorizationUrl: BACKEND_PUBLIC_URL + "/auth/steam/oauth/authorize",
+          tokenUrl: BACKEND_PUBLIC_URL + "/auth/steam/oauth/token",
+          userinfoUrl: BACKEND_PUBLIC_URL + "/auth/steam/oauth/userinfo",
+        });
+        console.log("Supabase Steam OAuth provider ready:", result.action);
+      } catch (error) {
+        console.error("Supabase Steam OAuth provider setup failed:", error?.message || "unknown error");
+      }
+    }
+    app.listen(PORT, "0.0.0.0", () => {
+      console.log("Rusty.Lub Steam auth backend listening on port " + PORT);
+    });
+  };
+  void startServer();
 }
 
 export { hasActiveBan, parseSteamCommunityXml, app, parseCookies, sha256, steamIdFromClaim, buildSteamOpenIdUrl, verifySteamAssertion, buildDiscordAuthorizeUrl, parseRustServerInfo, sendRconCommand, sendWebRconCommand, processVipQueueWorker, isVipCheckoutEnabled, isVipSchedulerRequest, requestFrontendOrigin, loadPublicStatsConsents, buildActivityRewardPatch };
