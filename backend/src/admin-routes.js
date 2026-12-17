@@ -143,7 +143,10 @@ export function registerAdminRoutes({
         }
         if (req.path === "/cms/audit") {
           const siteId = context.siteId || DEFAULT_SITE.id;
-          const entries = listRecentAccess(siteId, 1000).filter((row) => row.path === "/cms/me" && configuredOwnerIds.has(row.steamId64)).map((row) => ({ id: "session-" + row.id, actor: row.uid || "steam_" + row.steamId64, role: "owner", action: "admin_session", target: "/admin-v2", details: { ip: row.ip, browser: row.browser, os: row.os }, at: row.lastSeenAt, siteId }));
+          const sessions = listRecentAccess(siteId, 1000).filter((row) => row.path === "/cms/me" && configuredOwnerIds.has(row.steamId64)).map((row) => ({ id: "session-" + row.id, actor: row.uid || "steam_" + row.steamId64, role: "owner", action: "admin_session", target: "/admin-v2", details: { ip: row.ip, browser: row.browser, os: row.os }, at: row.lastSeenAt, siteId }));
+          const entriesById = new Map((cached?.entries || []).map((row) => [row.id, row]));
+          for (const row of sessions) entriesById.set(row.id, row);
+          const entries = [...entriesById.values()].sort((a, b) => Date.parse(b.at || 0) - Date.parse(a.at || 0)).slice(0, 200);
           return res.status(200).json({ entries, quotaExceeded: true, stale: true });
         }
         if (cached && !res.headersSent) return res.status(200).json({ ...cached, quotaExceeded: true, stale: true });
@@ -262,9 +265,21 @@ export function registerAdminRoutes({
       console.error("Private log request failed:", req.method, req.path, error?.message || "unknown error");
       if (isQuotaError(error) && req.method === "GET") {
         const cached = stateStore.get(stateCacheKey);
+        if (req.path === "/cms/private-logs/online") {
+          const memory = privateLogsFromMemory(req, context, true);
+          const visitors = new Map((cached?.visitors || []).map((row) => [row.sessionHash, row]));
+          for (const row of memory.visitors) visitors.set(row.sessionHash, row);
+          const merged = [...visitors.values()].sort((a, b) => Date.parse(b.lastSeenAt || 0) - Date.parse(a.lastSeenAt || 0));
+          return res.status(200).json({ ...cached, ...memory, visitors: merged, total: merged.length, quotaExceeded: true, stale: true });
+        }
+        if (req.path === "/cms/private-logs") {
+          const memory = privateLogsFromMemory(req, context);
+          const entries = new Map((cached?.entries || []).map((row) => [row.id, row]));
+          for (const row of memory.entries) entries.set(row.id, row);
+          const merged = [...entries.values()].sort((a, b) => Date.parse(b.lastSeenAt || 0) - Date.parse(a.lastSeenAt || 0));
+          return res.status(200).json({ ...cached, ...memory, entries: merged.slice(0, memory.limit), total: Math.max(Number(cached?.total) || 0, memory.total), quotaExceeded: true, stale: true });
+        }
         if (cached) return res.status(200).json({ ...cached, quotaExceeded: true, stale: true });
-        if (req.path === "/cms/private-logs/online") return res.status(200).json({ ...privateLogsFromMemory(req, context, true), quotaExceeded: true });
-        if (req.path === "/cms/private-logs") return res.status(200).json({ ...privateLogsFromMemory(req, context), quotaExceeded: true });
         const fallback = quotaFallback(req.path);
         if (fallback) return res.status(200).json({ ...fallback, quotaExceeded: true });
       }
