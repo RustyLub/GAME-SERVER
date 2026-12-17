@@ -6,6 +6,7 @@ import { WipeBanner } from "./components/Server";
 import { SiteBanner } from "./components/SiteNews";
 import { CmsPageFallback } from "./components/CmsPage";
 import TextOverrides from "./components/TextOverrides";
+import { CookieConsent } from "./components/CookieConsent";
 import {
   HomePage, ServersPage, CommunityPage, ServerDetailsPage, WipesPage, RulesPage, SupportPage, PrivacyPage, CookiesPage, TermsPage,
   AccountPage, LinkPage, LeaderboardsPage, StorePage, NotFoundPage, pageMeta,
@@ -84,6 +85,8 @@ function App({ initialPath }: { initialPath?: string } = {}) {
   const [path, setPath] = useState(getPath);
   const [menuOpen, setMenuOpen] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
+  const [analyticsConsent, setAnalyticsConsent] = useState<boolean | null>(null);
+  const [cookieSettingsOpen, setCookieSettingsOpen] = useState(false);
   const publicConfig = usePublicSiteConfig();
   const isEnglish = path === "/en" || path.startsWith("/en/");
   const routePath = isEnglish ? path.slice(3) || "/" : path;
@@ -95,6 +98,21 @@ function App({ initialPath }: { initialPath?: string } = {}) {
   const languageHref = isEnglish
     ? (routePath === "/" ? "/" : routePath)
     : (routePath === "/" ? "/en" : "/en" + routePath);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("rl-cookie-consent-v1");
+      if (saved) {
+        const parsed = JSON.parse(saved) as { analytics?: unknown };
+        if (typeof parsed.analytics === "boolean") setAnalyticsConsent(parsed.analytics);
+      }
+    } catch { /* consent remains unset when storage is unavailable */ }
+  }, []);
+
+  const saveAnalyticsConsent = (enabled: boolean) => {
+    try { localStorage.setItem("rl-cookie-consent-v1", JSON.stringify({ analytics: enabled, updatedAt: new Date().toISOString() })); } catch { /* the choice still applies for this page session */ }
+    setAnalyticsConsent(enabled);
+  };
 
   useEffect(() => {
     if (!auth) return;
@@ -114,6 +132,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
     return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", close); };
   }, []);
   useEffect(() => {
+    if (analyticsConsent !== true) return;
     let visitorSessionId = "";
     try {
       visitorSessionId = sessionStorage.getItem("rl-visitor-session") || "";
@@ -140,7 +159,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
       }).catch(() => {});
     };
     void sendVisit();
-  }, [path, signedIn]);
+  }, [path, signedIn, analyticsConsent]);
 
   useEffect(() => {
     const onPop = () => { setPath(window.location.pathname.replace(/\/$/, "") || "/"); setMenuOpen(false); };
@@ -204,6 +223,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
     <ToastViewport language={isEnglish ? "en" : "ru"} />
     <SiteBanner lang={isEnglish ? "en" : "ru"} />
     <TextOverrides />
+    <CookieConsent consent={analyticsConsent} onConsentChange={saveAnalyticsConsent} settingsOpen={cookieSettingsOpen} onSettingsClose={() => setCookieSettingsOpen(false)} language={isEnglish ? "en" : "ru"} />
     <a className="skip-link" href="#main-content">{isEnglish ? "Skip to content" : "Перейти к содержимому"}</a>
     <svg aria-hidden="true" focusable="false" width="0" height="0" style={{ position: "absolute", overflow: "hidden" }}>
       <filter id="rustylub-logo-cutout" colorInterpolationFilters="sRGB">
@@ -237,6 +257,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
         <a href={localize("/privacy")}>{isEnglish ? "Privacy" : "Конфиденциальность"}</a>
         <a href={localize("/terms")}>{isEnglish ? "User Agreement" : "Пользовательское соглашение"}</a>
         <a href={localize("/cookies")}>Cookies</a>
+        <button type="button" className="footer-cookie-settings" onClick={() => setCookieSettingsOpen(true)}>{isEnglish ? "Cookie settings" : "Настройки cookies"}</button>
         <a href={localize("/rules")}>{isEnglish ? "Server rules" : "Правила сервера"}</a>
         <a href={publicConfig?.contacts?.discord || "https://discord.gg/rustylub"} target="_blank" rel="noreferrer">Discord</a>
         <a href={"mailto:" + (publicConfig?.contacts?.email || "rusty.lub-slq@inbox.ru")}>{publicConfig?.contacts?.email || "rusty.lub-slq@inbox.ru"}</a>
