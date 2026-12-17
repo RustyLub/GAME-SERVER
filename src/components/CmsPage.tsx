@@ -40,7 +40,7 @@ export function CmsPageFallback({path,existingPage,isEnglish}:{path:string;exist
   const globalSeo=data?.settings.seo||siteSettings?.seo
   if(!data&&!globalSeo)return
   if(data)document.title=seo?.title||globalSeo?.title||data.page.title
-  else if(globalSeo?.title&&!document.title.endsWith(' | '+globalSeo.title))document.title=(document.title?document.title+' | ':'')+globalSeo.title
+  else if(globalSeo?.title&&document.title!==globalSeo.title&&!document.title.endsWith(' | '+globalSeo.title))document.title=(document.title?document.title+' | ':'')+globalSeo.title
   const description=document.querySelector('meta[name="description"]')
   if(description&&(seo?.description||globalSeo?.description))description.setAttribute('content',seo?.description||globalSeo?.description||'')
   const keywords=document.querySelector('meta[name="keywords"]')
