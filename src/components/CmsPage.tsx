@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { apiBase } from '../lib/api'
+import { loadPublicSiteConfig } from '../lib/publicSiteConfig'
 
 type Section={id:string;type:'hero'|'text'|'cards'|'table'|'gallery'|'html';title:string;visible:boolean;content:{text?:string;eyebrow?:string;buttonText?:string;buttonUrl?:string;image?:string;html?:string;items?:{title?:string;text?:string;image?:string;value?:string}[]}}
 type CmsResult={page:{title:string;seo:{title:string;description:string;image:string};sections:Section[]};settings:{maintenanceMode:boolean;maintenanceMessage:string;seo?:{title:string;description:string;keywords:string;ogTitle:string;ogDescription:string;ogImage:string;favicon:string}}}
@@ -19,7 +20,7 @@ export function CmsPageFallback({path,existingPage,isEnglish}:{path:string;exist
   const slug=path==='/'?'home':path.replace(/^\/en\/?/,'').replace(/^\//,'')
   setData(null)
   const pageRequest=slug&&!slug.includes('/')?fetch(apiBase+'/public/pages/'+encodeURIComponent(slug),{cache:'no-store'}).then(async response=>response.ok?await response.json() as Promise<CmsResult>:null).catch(()=>null):Promise.resolve(null)
-  const siteRequest=fetch(apiBase+'/public/site',{cache:'no-store'}).then(async response=>response.ok?await response.json() as Promise<{settings:CmsResult['settings']}>:null).catch(()=>null)
+  const siteRequest=loadPublicSiteConfig()
   Promise.all([pageRequest,siteRequest]).then(([page,site])=>{
    if(!active)return
    setSiteSettings(site?.settings||null)
