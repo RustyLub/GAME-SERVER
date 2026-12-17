@@ -4,7 +4,7 @@ export const apiBase = (import.meta.env.VITE_API_BASE_URL?.trim() || "https://ru
 
 export class ApiError extends Error {
   status: number;
-  constructor(code: string, status: number) { super(code); this.status = status; }
+  constructor(code: string, status: number) { super(code === "invalid_input_characters" ? "Допустимы только русские и английские буквы, цифры и стандартные знаки препинания" : code); this.status = status; }
 }
 
 // Calls the backend as the signed-in player.
