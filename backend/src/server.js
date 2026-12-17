@@ -1004,9 +1004,10 @@ app.get("/auth/steam/profile", async (req, res) => {
       const steamId64 = req.supabaseIdentity.steamId64;
       const displayName = req.supabaseIdentity.displayName || ("Игрок " + steamId64.slice(-4));
       const avatarUrl = req.supabaseIdentity.avatarUrl || "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/avatars/fe/fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb_full.jpg";
-      const [publicId] = await Promise.all([
+      const [publicId, socialProfile] = await Promise.all([
         supabaseAuth.ensurePublicId(req.supabaseIdentity.id),
         supabaseAuth.recordAccess(req.supabaseIdentity.id, clientIp(req)),
+        supabaseAuth.getAppUserProfile(req.supabaseIdentity.id),
       ]);
       const isOwner = CMS_OWNER_IDS.has(steamId64);
       const accessRole = isOwner ? "owner" : (["admin", "moderator"].includes(req.supabaseAppUser?.role) ? req.supabaseAppUser.role : "player");
@@ -1014,6 +1015,10 @@ app.get("/auth/steam/profile", async (req, res) => {
         ok: true, steamId: steamId64, steamId64, publicId,
         personaName: displayName, displayName,
         avatar: avatarUrl, avatarUrl,
+        discordId: socialProfile.discordId || null,
+        discordUsername: socialProfile.discordUsername || null,
+        discordAvatarUrl: socialProfile.discordAvatarUrl || null,
+        discordGuildJoinStatus: socialProfile.discordGuildJoinStatus || null,
         role: accessRole, isOwner, cmsAccess: isOwner || ["admin", "moderator"].includes(accessRole),
       });
     }
@@ -1559,7 +1564,7 @@ app.post("/auth/discord/start", async (req, res) => {
     const uid = await authenticatedSteamUid(req, true);
     activitySteamId64 = uid.slice("steam_".length);
     const state = crypto.randomBytes(32).toString("base64url");
-    discordAuthStatesMemory.set(state, { uid, frontendOrigin, expiresAt: Date.now() + 5 * 60 * 1000 });
+    discordAuthStatesMemory.set(state, { uid, frontendOrigin, supabaseUserId: req.supabaseIdentity?.id || null, expiresAt: Date.now() + 5 * 60 * 1000 });
     if (discordAuthStatesMemory.size > 2000) {
       for (const [key, value] of discordAuthStatesMemory) if (value.expiresAt <= Date.now()) discordAuthStatesMemory.delete(key);
     }
@@ -1634,6 +1639,25 @@ app.get("/auth/discord/callback", async (req, res) => {
     const avatarUrl = typeof discordUser.avatar === "string"
       ? "https://cdn.discordapp.com/avatars/" + discordId + "/" + discordUser.avatar + ".png?size=128"
       : null;
+
+    if (stateData.supabaseUserId && supabaseAuth) {
+      try {
+        await supabaseAuth.linkDiscordAccount(activitySteamId64, discordId, username, avatarUrl, guildJoin.status, DISCORD_GUILD_ID || null);
+      } catch (error) {
+        if (error?.message === "discord_already_linked") return fail("already_linked");
+        console.error("Supabase Discord link save failed:", error?.message || "unknown error");
+        return fail("link_failed");
+      }
+      for (const [existingId, existing] of discordLinksMemory) if (existing.uid === uid && existingId !== discordId) discordLinksMemory.delete(existingId);
+      const linkRecord = { discordId, uid, username, avatarUrl, guildJoinStatus: guildJoin.status, linkedAt: new Date().toISOString() };
+      discordLinksMemory.set(discordId, linkRecord);
+      appendLocalBackup(DISCORD_LINK_BACKUP, linkRecord);
+      const cachedProfile = steamProfileMemory.get(uid);
+      steamProfileMemory.set(uid, { profile: { ...(cachedProfile?.profile || { steamId: activitySteamId64, steamId64: activitySteamId64, displayName: "Steam Player" }), discordId, discordUsername: username, discordAvatarUrl: avatarUrl, discordGuildJoinStatus: guildJoin.status }, expiresAt: Date.now() + steamProfileMemoryTtlMs });
+      recordUserEvent({ steamId64: activitySteamId64, personaName: steamProfileMemory.get(uid)?.profile?.displayName || "Steam Player", status: "success", action: "discord_link", message: "Discord успешно привязан.", details: { discordUsername: username, guildJoinStatus: guildJoin.status } });
+      clearDiscordStateCookie(res);
+      return res.redirect(303, frontendOrigin + "/account?discordLinked=1&discordGuildJoin=" + encodeURIComponent(guildJoin.status));
+    }
 
     const previousLink = [...discordLinksMemory.entries()].find(([, value]) => value.uid === uid);
     if (previousLink && previousLink[0] !== discordId) discordLinksMemory.delete(previousLink[0]);
