@@ -30,6 +30,7 @@ import { createUserDirectory } from "./user-directory.js";
 import { createSupabaseSteamOAuthStorage, registerSteamOAuthBridge } from "./steam-oauth-bridge.js";
 import { createSupabaseAuthAdapter, isSupabaseAccessToken } from "./supabase-auth.js";
 import { createSupabaseRustStatsAdapter } from "./supabase-rust-stats.js";
+import { createSupabaseRustStatsReadAdapter } from "./supabase-rust-stats-read.js";
 
 function requiredEnv(name) {
   const value = process.env[name]?.trim();
@@ -148,6 +149,9 @@ const supabaseAuth = SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY && SUPABASE_SECRET
   : null;
 const supabaseRustStats = SUPABASE_URL && SUPABASE_SECRET_KEY && process.env.SUPABASE_RUST_STATS_ENABLED === "true"
   ? createSupabaseRustStatsAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
+  : null;
+const supabaseRustStatsRead = SUPABASE_URL && SUPABASE_SECRET_KEY && process.env.SUPABASE_RUST_STATS_READ_ENABLED === "true"
+  ? createSupabaseRustStatsReadAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
   : null;
 const app = express();
 const privateAccess = createPrivateAccessTools({ db, FieldValue, Timestamp, secret: RATE_LIMIT_HASH_SECRET, authenticatedSteamUid });
@@ -1973,8 +1977,8 @@ app.post("/internal/rust-stats/event", async (req, res) => {
   }
 });
 
-app.get("/public/leaderboard",async(_req,res)=>{try{const snap=await db.collection(RUST_STATS_COLLECTION).orderBy("activityPoints","desc").limit(20).get();const players=serializeActivityLeaderboard(snap.docs,safePlayerName);res.setHeader("Cache-Control","public, max-age=30");return res.json({players});}catch{return res.status(503).json({error:"leaderboard_unavailable",players:[]});}});
-app.get("/me/activity-points",async(req,res)=>{try{const uid=await authenticatedSteamUid(req),id=uid.startsWith("steam_")?uid.slice(6):"";if(!validSteamId64(id))return res.status(401).json({error:"unauthorized"});const [snap,settingsSnap,top]=await Promise.all([db.collection(RUST_STATS_COLLECTION).doc(id).get(),db.collection("cmsSites").doc("rusty-lub-online").collection("private").doc("settings").get(),db.collection(RUST_STATS_COLLECTION).orderBy("activityPoints","desc").limit(20).get()]);const d=snap.data()||{},settings=settingsSnap.data()?.activityPoints||{},pending=Math.max(0,Number(d.unrewardedPlaytimeSec)||0),points=Math.max(0,Number(d.activityPoints)||0),baseRate=Number.isFinite(Number(settings.baseRate))?Math.max(0,Number(settings.baseRate)):100,multiplier=[1,1.5,2].includes(Number(settings.multiplier))?Number(settings.multiplier):1,rankIndex=top.docs.findIndex(row=>row.id===id),seasonRank=rankIndex<0?null:rankIndex+1,nextReward=Math.floor(baseRate*multiplier);await db.collection("users").doc(uid).set({activityPoints:points,unrewardedPlaytimeSec:pending},{merge:true});return res.json({activityPoints:points,unrewardedPlaytimeSec:pending,progress:Math.min(100,Math.floor(pending/36)),remainingMinutes:Math.ceil((3600-pending)/60),nextReward,seasonRank});}catch{return res.status(401).json({error:"unauthorized"});}});
+app.get("/public/leaderboard",async(_req,res)=>{try{const players=supabaseRustStatsRead?await supabaseRustStatsRead.listLeaderboard({limit:20}):serializeActivityLeaderboard((await db.collection(RUST_STATS_COLLECTION).orderBy("activityPoints","desc").limit(20).get()).docs,safePlayerName);res.setHeader("Cache-Control","public, max-age=30");return res.json({players});}catch{return res.status(503).json({error:"leaderboard_unavailable",players:[]});}});
+app.get("/me/activity-points",async(req,res)=>{try{const uid=await authenticatedSteamUid(req),id=uid.startsWith("steam_")?uid.slice(6):"";if(!validSteamId64(id))return res.status(401).json({error:"unauthorized"});const [settingsSnap,supabasePoints]=await Promise.all([db.collection("cmsSites").doc("rusty-lub-online").collection("private").doc("settings").get(),req.supabaseIdentity&&supabaseRustStatsRead?supabaseRustStatsRead.getActivityPoints(id):Promise.resolve(null)]);const settings=settingsSnap.data()?.activityPoints||{};let pending,points,seasonRank;if(supabasePoints){pending=supabasePoints.unrewardedPlaytimeSec;points=supabasePoints.activityPoints;seasonRank=supabasePoints.seasonRank;}else{const [snap,top]=await Promise.all([db.collection(RUST_STATS_COLLECTION).doc(id).get(),db.collection(RUST_STATS_COLLECTION).orderBy("activityPoints","desc").limit(20).get()]);const d=snap.data()||{};pending=Math.max(0,Number(d.unrewardedPlaytimeSec)||0);points=Math.max(0,Number(d.activityPoints)||0);const rankIndex=top.docs.findIndex(row=>row.id===id);seasonRank=rankIndex<0?null:rankIndex+1;await db.collection("users").doc(uid).set({activityPoints:points,unrewardedPlaytimeSec:pending},{merge:true});}const baseRate=Number.isFinite(Number(settings.baseRate))?Math.max(0,Number(settings.baseRate)):100,multiplier=[1,1.5,2].includes(Number(settings.multiplier))?Number(settings.multiplier):1,nextReward=Math.floor(baseRate*multiplier);return res.json({activityPoints:points,unrewardedPlaytimeSec:pending,progress:Math.min(100,Math.floor(pending/36)),remainingMinutes:Math.ceil((3600-pending)/60),nextReward,seasonRank});}catch{return res.status(401).json({error:"unauthorized"});}});
 
 app.get("/public/player-stats", async (req, res) => {
   let requesterUid;
@@ -2162,7 +2166,9 @@ app.get("/me/player-stats", async (req, res) => {
     const cached = ownStatsCache.get(steamId64);
     if (cached && cached.expiresAt > Date.now()) return res.status(200).json(cached.payload);
     try {
-      const payload = await readPlayerStats(db, steamId64);
+      const payload = req.supabaseIdentity && supabaseRustStatsRead
+        ? await supabaseRustStatsRead.readPlayerStats(steamId64)
+        : await readPlayerStats(db, steamId64);
       if (ownStatsCache.size > 2000) ownStatsCache.clear();
       ownStatsCache.set(steamId64, { payload, expiresAt: Date.now() + 30_000, staleUntil: Date.now() + 6 * 60 * 60 * 1000 });
       return res.status(200).json(payload);
@@ -2189,7 +2195,11 @@ app.get("/me/player-stats/rank", async (req, res) => {
   const wipeId = typeof req.query.wipeId === "string" && /^[A-Za-z0-9_-]{6,48}$/.test(req.query.wipeId) ? req.query.wipeId : "";
   if (!wipeId) return res.status(400).json({ error: "invalid_wipe_id" });
   try {
-    return res.status(200).json(await readPlayerRank(db, uid.slice("steam_".length), wipeId));
+    const steamId64 = uid.slice("steam_".length);
+    const result = req.supabaseIdentity && supabaseRustStatsRead
+      ? await supabaseRustStatsRead.readPlayerRank(steamId64, wipeId)
+      : await readPlayerRank(db, steamId64, wipeId);
+    return res.status(200).json(result);
   } catch (error) {
     console.error("Rust stats rank read failed:", error?.message || "unknown error");
     return res.status(503).json({ error: "stats_unavailable" });
@@ -2202,6 +2212,11 @@ app.get("/public/player-stats/wipes", async (req, res) => {
   catch { return res.status(401).json({ error: "owner_access_required" }); }
   if (!isOwnerUid(requesterUid)) return res.status(403).json({ error: "owner_access_required" });
   try {
+    if (req.supabaseIdentity && supabaseRustStatsRead) {
+      const result = await supabaseRustStatsRead.listWipes({ limit: 30 });
+      res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=60");
+      return res.status(200).json(result);
+    }
     const [snapshot, meta] = await Promise.all([
       db.collection(RUST_STATS_WIPES_COLLECTION).orderBy("startedAt", "desc").limit(31).get(),
       RUST_STATS_META_DOC.get(),
