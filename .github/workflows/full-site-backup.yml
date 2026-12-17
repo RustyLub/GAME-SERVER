@@ -30,18 +30,29 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           AGE_RECIPIENT: ${{ vars.AGE_RECIPIENT }}
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_PROJECT_ID: rustylub
+          FIRESTORE_DATABASE_ID: ai-studio-rustylub-2e66bd8d-85dd-4eba-bb83-f354ddc97d59
         run: |
           set -euo pipefail
-          for name in SUPABASE_DB_URL SUPABASE_URL SUPABASE_SECRET_KEY AGE_RECIPIENT; do
+          for name in SUPABASE_DB_URL SUPABASE_URL SUPABASE_SECRET_KEY AGE_RECIPIENT FIREBASE_SERVICE_ACCOUNT_JSON FIREBASE_PROJECT_ID FIRESTORE_DATABASE_ID; do
             [[ -n "${!name:-}" ]] || { echo "::error::Missing $name"; exit 1; }
           done
       - name: Check backup scripts
-        run: node --check scripts/backup-supabase-storage.mjs
+        run: |
+          node --check scripts/backup-supabase-storage.mjs
+          node --check scripts/backup-firebase.mjs
+      - name: Install Firebase Admin SDK
+        run: npm install --no-save --ignore-scripts firebase-admin@13.5.0
       - name: Export PostgreSQL, Auth and Storage
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_PROJECT_ID: rustylub
+          FIRESTORE_DATABASE_ID: ai-studio-rustylub-2e66bd8d-85dd-4eba-bb83-f354ddc97d59
+          FIREBASE_HASH_CONFIG: ${{ secrets.FIREBASE_HASH_CONFIG }}
           BACKUP_DIR: /tmp/rustylub-backup
         run: |
           set -euo pipefail
@@ -49,6 +60,7 @@ jobs:
           pg_dump --format=custom --no-owner --no-acl --schema=public "$SUPABASE_DB_URL" --file="$BACKUP_DIR/public.dump"
           pg_dump --format=custom --data-only --no-owner --no-acl --table=auth.users --table=auth.identities "$SUPABASE_DB_URL" --file="$BACKUP_DIR/auth-users.dump"
           cp -R supabase/migrations "$BACKUP_DIR/migrations"
+          node scripts/backup-firebase.mjs
           node scripts/backup-supabase-storage.mjs
           jq -n --arg created_at "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" --arg source_commit "$GITHUB_SHA" --arg reason "${{ inputs.reason }}" '{created_at:$created_at,source_commit:$source_commit,reason:$reason}' > "$BACKUP_DIR/manifest.json"
           test -s "$BACKUP_DIR/public.dump"
