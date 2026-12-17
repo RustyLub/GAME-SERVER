@@ -171,11 +171,14 @@ const supabaseRustStats = SUPABASE_URL && SUPABASE_SECRET_KEY && process.env.SUP
 const supabaseRustStatsRead = SUPABASE_URL && SUPABASE_SECRET_KEY && process.env.SUPABASE_RUST_STATS_READ_ENABLED === "true"
   ? createSupabaseRustStatsReadAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
   : null;
+const supabaseAdminData = SUPABASE_URL && SUPABASE_SECRET_KEY && process.env.SUPABASE_ADMIN_DATA_ENABLED === "true"
+  ? createSupabaseCommerceReadAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
+  : null;
 const supabaseCommerceRead = SUPABASE_URL && SUPABASE_SECRET_KEY && process.env.SUPABASE_COMMERCE_READ_ENABLED === "true"
   ? createSupabaseCommerceReadAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
   : null;
 const app = express();
-const privateAccess = createPrivateAccessTools({ db, FieldValue, Timestamp, secret: RATE_LIMIT_HASH_SECRET, authenticatedSteamUid, supabaseCommerceRead, supabaseAuth });
+const privateAccess = createPrivateAccessTools({ db, FieldValue, Timestamp, secret: RATE_LIMIT_HASH_SECRET, authenticatedSteamUid, supabaseCommerceRead: supabaseAdminData, supabaseAuth });
 const STEAM_OPENID_ENDPOINT = "https://steamcommunity.com/openid/login";
 const OPENID_NS = "http://specs.openid.net/auth/2.0";
 const IDENTIFIER_SELECT = OPENID_NS + "/identifier_select";
@@ -2609,8 +2612,8 @@ app.get("/promo/check", async (req, res) => {
 
 app.get("/public/site-content", async (_req, res) => {
   try {
-    const content = supabaseCommerceRead
-      ? await supabaseCommerceRead.getSiteContent()
+    const content = supabaseAdminData
+      ? await supabaseAdminData.getSiteContent()
       : await db.collection("siteContent").doc("main").get().then((snapshot) => snapshot.data());
     res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
     return res.status(200).json(sanitizeSiteContent(content));
@@ -3178,7 +3181,7 @@ app.post("/internal/vip/reconcile", async (req, res) => {
 });
 
 registerAdminRoutes({
-  app, db, auth, supabaseAuth, supabaseCommerceRead, supabaseRustStats, supabaseRustStatsRead, supabaseUserActivityLog, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
+  app, db, auth, supabaseAuth, supabaseCommerceRead: supabaseAdminData, supabaseCommerceEnabled: process.env.SUPABASE_COMMERCE_READ_ENABLED === "true", supabaseRustStats, supabaseRustStatsRead, supabaseUserActivityLog, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
   ownerIds: CMS_OWNER_IDS, setBlockedIpCache: privateAccess.setBlockedIpCache, listRecentAccess: privateAccess.listRecent, onBanChanged: forgetBanCache, sendRconCommand, sendWebRconCommand, webRconEventStream, f7ServerToken: RUST_F7_SERVER_TOKEN,
   muteCommandTemplate: RCON_MUTE_COMMAND_TEMPLATE, unmuteCommandTemplate: RCON_UNMUTE_COMMAND_TEMPLATE,
   ensurePublicId: (uid) => ensurePublicId(db, FieldValue, uid),
