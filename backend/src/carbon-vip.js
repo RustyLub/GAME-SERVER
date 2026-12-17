@@ -157,51 +157,51 @@ export function createCarbonVipBridge({
       const jobs = [];
 
       for (const doc of pending.docs) {
-      const job = await db.runTransaction(async (transaction) => {
-        const snapshot = await transaction.get(doc.ref);
-        if (!snapshot.exists) return null;
-        const data = snapshot.data();
-        if (!ACTIVE_JOB_STATUSES.has(data.status)) return null;
-        const processingUntil = millis(data.processingUntil);
-        if (Number.isFinite(processingUntil) && processingUntil > now()) return null;
-
-        let expiryMs = data.permanent === true ? Number.POSITIVE_INFINITY : millis(data.expiresAt);
-        const patch = {
-          processingToken: createToken(),
-          processingUntil: Timestamp.fromMillis(now() + leaseMs),
-          deliveryAttempts: FieldValue.increment ? FieldValue.increment(1) : (Number(data.deliveryAttempts) || 0) + 1,
-          updatedAt: FieldValue.serverTimestamp(),
-        };
-        if (data.status === "grant_pending" && !data.permanent && !Number.isFinite(expiryMs)) {
-          expiryMs = now() + durationMs;
-          patch.expiresAt = Timestamp.fromMillis(expiryMs);
-        }
-        if (data.status === "grant_pending" && !data.permanent && expiryMs <= now()) {
-          transaction.update(doc.ref, {
-            status: "revoke_pending",
-            revokeToStatus: "expired",
-            processingToken: FieldValue.delete(),
-            processingUntil: FieldValue.delete(),
+        const job = await db.runTransaction(async (transaction) => {
+          const snapshot = await transaction.get(doc.ref);
+          if (!snapshot.exists) return null;
+          const data = snapshot.data();
+          if (!ACTIVE_JOB_STATUSES.has(data.status)) return null;
+          const processingUntil = millis(data.processingUntil);
+          if (Number.isFinite(processingUntil) && processingUntil > now()) return null;
+  
+          let expiryMs = data.permanent === true ? Number.POSITIVE_INFINITY : millis(data.expiresAt);
+          const patch = {
+            processingToken: createToken(),
+            processingUntil: Timestamp.fromMillis(now() + leaseMs),
+            deliveryAttempts: FieldValue.increment ? FieldValue.increment(1) : (Number(data.deliveryAttempts) || 0) + 1,
             updatedAt: FieldValue.serverTimestamp(),
-          });
-          return null;
-        }
-
-        const leaseToken = patch.processingToken;
-        transaction.update(doc.ref, patch);
-        return {
-          id: doc.id,
-          type: data.status === "grant_pending" ? "grant" : "expire",
-          steamId64: data.steamId64,
-          displayName: data.displayName || "Rusty.Lub Player",
-          orderId: data.lastOrderId || data.orderId || doc.id,
-          expiresAt: Number.isFinite(expiryMs) ? new Date(expiryMs).toISOString() : null,
-          permanent: data.permanent === true,
-          reason: typeof data.actionReason === "string" ? data.actionReason : "",
-          actionType: typeof data.actionType === "string" ? data.actionType : "",
-          leaseToken,
-        };
-      });
+          };
+          if (data.status === "grant_pending" && !data.permanent && !Number.isFinite(expiryMs)) {
+            expiryMs = now() + durationMs;
+            patch.expiresAt = Timestamp.fromMillis(expiryMs);
+          }
+          if (data.status === "grant_pending" && !data.permanent && expiryMs <= now()) {
+            transaction.update(doc.ref, {
+              status: "revoke_pending",
+              revokeToStatus: "expired",
+              processingToken: FieldValue.delete(),
+              processingUntil: FieldValue.delete(),
+              updatedAt: FieldValue.serverTimestamp(),
+            });
+            return null;
+          }
+  
+          const leaseToken = patch.processingToken;
+          transaction.update(doc.ref, patch);
+          return {
+            id: doc.id,
+            type: data.status === "grant_pending" ? "grant" : "expire",
+            steamId64: data.steamId64,
+            displayName: data.displayName || "Rusty.Lub Player",
+            orderId: data.lastOrderId || data.orderId || doc.id,
+            expiresAt: Number.isFinite(expiryMs) ? new Date(expiryMs).toISOString() : null,
+            permanent: data.permanent === true,
+            reason: typeof data.actionReason === "string" ? data.actionReason : "",
+            actionType: typeof data.actionType === "string" ? data.actionType : "",
+            leaseToken,
+          };
+        });
         if (job) jobs.push(job);
       }
 
