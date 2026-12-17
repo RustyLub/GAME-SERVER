@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using HarmonyLib;
 using Oxide.Core;
 using Oxide.Core.Libraries;
@@ -258,19 +259,26 @@ namespace Oxide.Plugins
                 }
                 try
                 {
-                    var result = JsonConvert.DeserializeObject<JobResponse>(response);
-                    if (result == null) throw new Exception("Backend returned an empty response.");
+                    var responseObject = JObject.Parse(response);
+                    if (responseObject["jobs"]?.Type != JTokenType.Array ||
+                        responseObject["active"]?.Type != JTokenType.Array ||
+                        responseObject["stale"]?.Type != JTokenType.Boolean)
+                        throw new Exception("Backend returned an incomplete VIP synchronization payload.");
 
-                    if (result.jobs != null)
+                    var result = responseObject.ToObject<JobResponse>();
+                    if (result == null || result.jobs == null || result.active == null)
+                        throw new Exception("Backend returned an empty VIP synchronization payload.");
+                    if (!ValidateJobs(result.jobs))
+                        throw new Exception("Backend returned an invalid VIP job. Local VIP records were left unchanged.");
+                    if (!result.stale && !ValidateActiveSnapshot(result.active))
+                        throw new Exception("Backend returned an invalid active VIP snapshot. Local VIP records were left unchanged.");
+
+                    foreach (var job in result.jobs)
                     {
-                        foreach (var job in result.jobs)
-                        {
-                            if (job == null || string.IsNullOrEmpty(job.id) || string.IsNullOrEmpty(job.leaseToken)) continue;
-                            var key = job.type + ":" + job.id;
-                            if (_processing.Contains(key)) continue;
-                            _processing.Add(key);
-                            ProcessJob(job, key);
-                        }
+                        var key = job.type + ":" + job.id;
+                        if (_processing.Contains(key)) continue;
+                        _processing.Add(key);
+                        ProcessJob(job, key);
                     }
 
                     if (result.stale)
@@ -315,6 +323,37 @@ namespace Oxide.Plugins
                 Puts("Expired local VIP Queue Pass records were removed.");
             }
         }
+
+        private bool ValidateJobs(List<VipJob> jobs)
+        {
+            if (jobs == null) return false;
+            foreach (var job in jobs)
+            {
+                if (job == null || string.IsNullOrWhiteSpace(job.id) ||
+                    string.IsNullOrWhiteSpace(job.leaseToken) ||
+                    !IsValidSteamId64(job.steamId64) || !IsValidOrderId(job.orderId) ||
+                    (job.type != "grant" && job.type != "expire"))
+                    return false;
+
+                if (job.type == "grant" && !job.permanent && ParseExpiry(job.expiresAt) <= 0)
+                    return false;
+            }
+            return true;
+        }
+
+        private bool ValidateActiveSnapshot(List<VipRecordDto> active)
+        {
+            if (active == null) return false;
+            foreach (var item in active)
+            {
+                if (item == null || !IsValidSteamId64(item.steamId64) || !IsValidOrderId(item.orderId))
+                    return false;
+                if (!item.permanent && ParseExpiry(item.expiresAt) <= 0)
+                    return false;
+            }
+            return true;
+        }
+
 
         private void SyncActiveRecords(List<VipRecordDto> active, List<VipJob> jobs)
         {
