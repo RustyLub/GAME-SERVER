@@ -71,8 +71,11 @@ The following collection names were confirmed by scanning the current backend en
 - `rustStatsWipes`
 - `securityBlockedIps`
 - `siteContent`
+- `steamAuthExchanges` (defined by a constant)
+- `steamAuthRateLimits` (Firestore-backed rate limiter)
 - `steamAuthStates`
 - `steamOpenIdNonces`
+- `promoCheckRateLimits` (Firestore-backed rate limiter)
 - `userAccess`
 - `users`
 - `versions`
@@ -95,7 +98,7 @@ The following collection names were confirmed by scanning the current backend en
 - `players/{playerId}/pointsHistory/{eventId}` (player activity reward history; exact parent usage must be rechecked in the complete stats flow)
 - `orders/{orderId}/adminMessages/{messageId}`
 
-Additional collection names may be dynamically constructed or appear in less frequently used modules, scheduled jobs, or external integrations. This inventory must be reconciled against the complete repository and production data before any export or cutover.
+Additional collection names may be dynamically constructed or appear in less frequently used modules, scheduled jobs, or external integrations. The backend also passes collection names into shared rate-limiter helpers; the two rate-limit collections above were found by tracing those call sites. This inventory must be reconciled against the complete repository and production data before any export or cutover.
 
 ## Existing Firestore security and indexes
 
