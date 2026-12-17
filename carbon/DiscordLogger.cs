@@ -2100,22 +2100,31 @@ namespace Oxide.Plugins
                     QueueCooldownDisable();
                     return;
                 case 401:
-                    Dictionary<string, object> objectJson = JsonConvert.DeserializeObject<Dictionary<string, object>>(message);
                     int messageCode = 0;
-                    if (objectJson["code"] != null && int.TryParse(objectJson["code"].ToString(), out messageCode))
+                    try
                     {
-                        if (messageCode == 50027)
-                        {
-                            PrintError($"Invalid Webhook Token: '{_queuedMessage.WebhookUrl}'");
-                            return;
-                        }
+                        var objectJson = string.IsNullOrEmpty(message)
+                            ? null
+                            : JsonConvert.DeserializeObject<Dictionary<string, object>>(message);
+                        object codeValue;
+                        if (objectJson != null && objectJson.TryGetValue("code", out codeValue) && codeValue != null)
+                            int.TryParse(codeValue.ToString(), out messageCode);
+                    }
+                    catch (Exception ex)
+                    {
+                        PrintWarning("Could not parse Discord 401 response: " + ex.Message);
+                    }
+                    if (messageCode == 50027)
+                    {
+                        PrintError("Invalid Webhook Token: '" + (_queuedMessage?.WebhookUrl ?? "unknown") + "'");
+                        return;
                     }
                     break;
                 case 404:
-                    PrintError($"Invalid Webhook (404: Not Found): '{_queuedMessage.WebhookUrl}'");
+                    PrintError("Invalid Webhook (404: Not Found): '" + (_queuedMessage?.WebhookUrl ?? "unknown") + "'");
                     return;
                 case 405:
-                    PrintError($"Invalid Webhook (405: Method Not Allowed): '{_queuedMessage.WebhookUrl}'");
+                    PrintError("Invalid Webhook (405: Method Not Allowed): '" + (_queuedMessage?.WebhookUrl ?? "unknown") + "'");
                     return;
                 case 429:
                     message = "You are being rate limited. To avoid this try to increase queue interval in your config file.";
