@@ -9,7 +9,7 @@ test("claims Carbon jobs through the atomic PostgreSQL RPC", async () => {
   const jobs = await bridge.claimJobs(20);
   assert.equal(jobs.length, 1); assert.match(calls[0].url, /rpc\/carbon_claim_jobs$/);
   assert.equal(calls[0].options.headers.Authorization, "Bearer placeholder");
-  assert.deepEqual(JSON.parse(calls[0].options.body), { p_limit: 20, p_lease_ms: 60000, p_duration_ms: 864000000, p_now: "2026-12-17T12:00:00.000Z" });
+  assert.deepEqual(JSON.parse(calls[0].options.body), { p_limit: 20, p_lease_ms: 60000, p_duration_ms: 1209600000, p_now: "2026-12-17T12:00:00.000Z" });
 });
 test("records heartbeat and checks online state using PostgreSQL", async () => {
   const calls = []; const bridge = makeBridge(async (url, options) => { calls.push({ url: String(url), options }); return json(true); });
