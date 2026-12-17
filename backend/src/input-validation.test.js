@@ -7,6 +7,9 @@ test("general text accepts the approved alphabet and punctuation", () => {
   assert.equal(isValidGeneralText("Player_01 (test) + 1/2"), true);
   assert.equal(isValidGeneralText("text<script>"), false);
   assert.equal(isValidGeneralText("price $10"), false);
+  for (const forbidden of ["<", ">", "{", "}", "$", "\`", "\\", '"', "'", "\u0001"]) {
+    assert.equal(isValidGeneralText("safe" + forbidden + "text"), false);
+  }
   assert.equal(isValidGeneralText("line\nbreak"), false);
   assert.equal(isValidGeneralText("line\nbreak", { multiline: true }), true);
 });
