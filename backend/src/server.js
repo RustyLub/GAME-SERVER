@@ -1464,6 +1464,8 @@ app.get("/auth/discord/callback", async (req, res) => {
     const linkRecord = { discordId, uid, username, avatarUrl, guildJoinStatus: guildJoin.status, linkedAt: new Date().toISOString() };
     discordLinksMemory.set(discordId, linkRecord);
     appendLocalBackup(DISCORD_LINK_BACKUP, linkRecord);
+    const cachedProfile = steamProfileMemory.get(uid);
+    steamProfileMemory.set(uid, { profile: { ...(cachedProfile?.profile || { steamId: uid.slice(6), steamId64: uid.slice(6), displayName: "Steam Player" }), discordId, discordUsername: username, discordAvatarUrl: avatarUrl, discordGuildJoinStatus: guildJoin.status }, expiresAt: Date.now() + steamProfileMemoryTtlMs });
     const persistLink = db.runTransaction(async (transaction) => {
       const [profileSnapshot, linkSnapshot] = await Promise.all([transaction.get(profileRef), transaction.get(linkRef)]);
       if (linkSnapshot.exists && linkSnapshot.data()?.uid !== uid) throw new Error("discord_already_linked");
