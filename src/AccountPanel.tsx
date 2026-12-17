@@ -18,12 +18,13 @@ type OrderRow = {
 function timestampLike(value: unknown): { toDate: () => Date } | null {
   if (!value) return null;
   let date: Date | null = null;
-  if (typeof value === "string" || typeof value === "number" || value instanceof Date) date = new Date(value);
+  if (value instanceof Date) date = new Date(value.getTime());
+  else if (typeof value === "string" || typeof value === "number") date = new Date(value);
   else if (typeof value === "object") {
     const item = value as { toDate?: () => Date; seconds?: number; _seconds?: number };
     if (typeof item.toDate === "function") date = item.toDate();
-    else if (Number.isFinite(item.seconds)) date = new Date(Number(item.seconds) * 1000);
-    else if (Number.isFinite(item._seconds)) date = new Date(Number(item._seconds) * 1000);
+    else if (typeof item.seconds === "number" && Number.isFinite(item.seconds)) date = new Date(item.seconds * 1000);
+    else if (typeof item._seconds === "number" && Number.isFinite(item._seconds)) date = new Date(item._seconds * 1000);
   }
   return date && Number.isFinite(date.getTime()) ? { toDate: () => date! } : null;
 }
