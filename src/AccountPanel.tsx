@@ -214,7 +214,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     }).catch((cause: unknown) => {
       if (active && cause instanceof Error && cause.message === "banned") { setError(t("Этот аккаунт заблокирован. Если это ошибка, напиши в Discord.", "This account is blocked. If this is a mistake, contact us on Discord.")); return; }
       if (active) {
-        const sessionSteamId64 = /^steam_(\\d{17})$/.exec(user.uid)?.[1];
+        const sessionSteamId64 = /^steam_(\d{17})$/.exec(user.uid)?.[1];
         if (sessionSteamId64) {
           setProfile((current) => ({
             ...current,
