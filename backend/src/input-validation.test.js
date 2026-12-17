@@ -23,6 +23,7 @@ test("code and SteamID profiles are strict", () => {
 
 test("RCON commands reject control separators but preserve quotes and spaces", () => {
   assert.equal(isValidRconCommand('say "hello world"'), true);
+  assert.equal(isValidRconCommand(""), false);
   assert.equal(isValidRconCommand("status; quit"), false);
   assert.equal(isValidRconCommand("say\nquit"), false);
   assert.equal(isValidRconCommand("say\u0000quit"), false);
