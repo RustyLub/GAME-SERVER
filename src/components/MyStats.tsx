@@ -3,7 +3,7 @@ import type { User } from "../lib/auth";
 
 type StatRow = { [key: string]: number | string | null | undefined; wipeId?: string; kind?: string; startedAt?: string | null };
 type MyStatsData = { current?: StatRow; alltime: StatRow; wipes: StatRow[] };
-type Props = { user: User; apiBase: string; language: "ru" | "en"; view?: "overview" | "wipes" };
+type Props = { user?: User; publicId?: string; apiBase: string; language: "ru" | "en"; view?: "overview" | "wipes" };
 type Category = "pvp" | "pvp_plus" | "resources" | "building" | "raiding" | "loot" | "farming" | "vending" | "scrap" | "misc";
 type Metric = { key: string; label: string; labelEn: string; time?: boolean; max?: boolean };
 
@@ -40,15 +40,17 @@ const SECTIONS: { id: Category; title: string; titleEn: string; tone: string; me
  ]}
 ];
 
-export default function MyStats({ user, apiBase, language, view = "wipes" }: Props) {
+export default function MyStats({ user, publicId, apiBase, language, view = "wipes" }: Props) {
  const en = language === "en", t = (ru: string, english: string) => en ? english : ru;
  const [data,setData] = useState<MyStatsData|null>(null), [failed,setFailed] = useState(false);
  const [category,setCategory] = useState<Category>("pvp"), [server,setServer] = useState("rustylub-eu-medium"), [scope,setScope] = useState<"current"|"alltime">("current");
- useEffect(() => { if (!apiBase) return; let active=true; setData(null); setFailed(false);
-  user.getIdToken().then(token => fetch(apiBase+"/me/player-stats",{headers:{Authorization:"Bearer "+token},cache:"no-store"}))
-   .then(async response => { if(!response.ok) throw new Error("unavailable"); const body=await response.json() as MyStatsData; if(active) setData({current:body.current||body.wipes?.[0]||{},alltime:body.alltime||{},wipes:Array.isArray(body.wipes)?body.wipes:[]}); })
+ useEffect(() => { if (!apiBase || (!user && !publicId)) return; let active=true; setData(null); setFailed(false);
+  const request = publicId
+   ? fetch(apiBase+"/public/profiles/"+encodeURIComponent(publicId)+"/player-stats",{cache:"no-store"})
+   : user!.getIdToken().then(token => fetch(apiBase+"/me/player-stats",{headers:{Authorization:"Bearer "+token},cache:"no-store"}));
+  request.then(async response => { if(!response.ok) throw new Error("unavailable"); const body=await response.json() as MyStatsData; if(active) setData({current:body.current||body.wipes?.[0]||{},alltime:body.alltime||{},wipes:Array.isArray(body.wipes)?body.wipes:[]}); })
    .catch(()=>{if(active)setFailed(true);}); return ()=>{active=false;};
- },[user,apiBase]);
+ },[user,publicId,apiBase]);
  const locale=en?"en-GB":"ru-RU", playtime=(s:number)=>Math.floor(Math.max(0,s)/3600)+t("ч, ","h, ")+Math.floor(Math.max(0,s)/60)%60+t("м","m");
  const wipeName=(w:StatRow)=>{const date=w.startedAt?new Intl.DateTimeFormat(locale,{day:"numeric",month:"long"}).format(new Date(w.startedAt)):"";const kind=w.kind==="global"?t("Глобальный вайп","Global wipe"):w.kind==="map"?t("Карта","Map"):t("С начала учёта","Since tracking began");return date?kind+", "+date:kind;};
  const current=useMemo(()=>data?.current??data?.wipes?.[0]??null,[data]);
