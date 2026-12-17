@@ -10,7 +10,7 @@ export type Lang = "ru" | "en";
 type Server = { id: string; slug: string; name: string; host: string; port: number; address: string; maxPlayers: number; region: string; rates: string; teamLimit: number; wipe: string; statusAvailable: boolean; battlemetricsId: string; map: string };
 const hasStatus = Boolean(import.meta.env.VITE_API_BASE_URL?.trim());
 const RUSTMAPS_URL = "https://rustmaps.com/map/3750_1616269750";
-const RUSTMAPS_EMBED_IMAGE = "https://rustmaps.com/map/3750_1616269750?embed=img_l";
+const RUSTMAPS_EMBED_IMAGE = "https://content.rustmaps.com/maps/291/9327d54a462e489e85b4aa93fec2c3fd/map_icons.png";
 
 function configuredWipe(config: ReturnType<typeof usePublicSiteConfig>, lang: Lang) {
   const timestamp = config?.wipeSchedule?.nextWipeAt;
@@ -158,7 +158,7 @@ export function ServerShowcase({ server, lang }: { server: Server; lang: Lang })
         <BattleMetricsLinks lang={lang} />
       </div>
       <figure className="showcase-map">
-        <iframe src={RUSTMAPS_EMBED_IMAGE} title={en ? "Current server map" : "Текущая карта сервера"} loading="lazy" referrerPolicy="strict-origin-when-cross-origin" />
+        <a href={mapUrl} target="_blank" rel="noreferrer"><img src={RUSTMAPS_EMBED_IMAGE} width="1200" height="1200" alt={en ? "Current server map" : "Текущая карта сервера"} /></a>
         <figcaption><a href={mapUrl} target="_blank" rel="noreferrer">{en ? "Open the full map on RustMaps" : "Открыть полную карту на RustMaps"}</a></figcaption>
       </figure>
     </section>
@@ -215,9 +215,9 @@ export function ServerOverview({ server, lang }: { server: Server; lang: Lang })
     </div>
     <div className="server-overview-toolbar">
       <figure className="server-overview-map">
-        <div className="server-overview-map-frame">
-          <iframe src={RUSTMAPS_EMBED_IMAGE} title={en ? "Rusty.Lub current server map on RustMaps" : "Мини-карта Rusty.Lub на RustMaps"} loading="lazy" referrerPolicy="strict-origin-when-cross-origin" />
-        </div>
+        <a href={mapUrl} target="_blank" rel="noreferrer">
+          <img src={RUSTMAPS_EMBED_IMAGE} width="1200" height="1200" loading="lazy" alt={en ? "Rusty.Lub current server map on RustMaps" : "Мини-карта Rusty.Lub на RustMaps"} />
+        </a>
         <figcaption><a href={mapUrl} target="_blank" rel="noreferrer">{en ? "RustMaps" : "Rust Maps"}</a></figcaption>
       </figure>
       <BattleMetricsLinks lang={lang} />
