@@ -45,7 +45,7 @@ function referrerPath(value) {
   } catch { return ""; }
 }
 
-export function createPrivateAccessTools({ db, FieldValue, Timestamp, secret, authenticatedSteamUid }) {
+export function createPrivateAccessTools({ db, FieldValue, Timestamp, secret, authenticatedSteamUid, supabaseCommerceRead = null, supabaseAuth = null }) {
   const hash = (value) => crypto.createHmac("sha256", secret).update(String(value)).digest("hex");
   const BLOCKED_IP_CACHE_TTL_MS = 8 * 60 * 1000;
   const blockedIpCache = new Map();
@@ -88,6 +88,10 @@ export function createPrivateAccessTools({ db, FieldValue, Timestamp, secret, au
     if (hostname === "rusty-lub.ru") hostname = "rusty-lub.online";
     if (!hostname || hostname.endsWith(".onrender.com")) hostname = "rusty-lub.online";
     try {
+      if (supabaseCommerceRead) {
+        const match = await supabaseCommerceRead.findCmsSiteByDomain(hostname);
+        return match?.id || "rusty-lub-online";
+      }
       const match = await db.collection("cmsSites").where("domain", "==", hostname).where("status", "==", "active").limit(1).get();
       return match.empty ? "rusty-lub-online" : match.docs[0].id;
     } catch { return "rusty-lub-online"; }
@@ -112,15 +116,24 @@ export function createPrivateAccessTools({ db, FieldValue, Timestamp, secret, au
     let profile = {};
     if (uid) {
       try {
-        const user = await db.collection("users").doc(uid).get();
-        profile = user.data() || {};
+        if (req.supabaseIdentity && supabaseAuth) profile = await supabaseAuth.getAppUserProfile(req.supabaseIdentity.id) || {};
+        else {
+          const user = await db.collection("users").doc(uid).get();
+          profile = user.data() || {};
+        }
       } catch { profile = {}; }
     }
     const now = Date.now();
+    const nowIso = new Date(now).toISOString();
     const docId = hash(siteId + "|" + ip + "|" + sessionHash + "|" + path);
     const ref = db.collection("cmsSites").doc(siteId).collection("privateAccessLogs").doc(docId);
     let existingData = {};
-    try { const existing = await ref.get(); existingData = existing.data() || {}; } catch {}
+    try {
+      if (supabaseCommerceRead) existingData = await supabaseCommerceRead.getPrivateAccess(siteId, docId) || {};
+      else { const existing = await ref.get(); existingData = existing.data() || {}; }
+    } catch {}
+    const existingCreatedMs = Date.parse(existingData.createdAt || "") || existingData.createdAt?.toMillis?.() || now;
+    const lastSeenMs = Date.parse(existingData.lastSeenAt || "") || existingData.lastSeenAt?.toMillis?.() || 0;
     const data = {
       siteId, ip,
       country: String(req.headers["cf-ipcountry"] || "").slice(0, 8) || null,
@@ -140,36 +153,39 @@ export function createPrivateAccessTools({ db, FieldValue, Timestamp, secret, au
       statusCode: statusCode || null,
       restrictedAttempt,
       userAgent: ua,
-      lastSeenAt: Timestamp.fromMillis(now),
-      expiresAt: Timestamp.fromMillis((existingData.createdAt?.toMillis?.() || now) + 30 * 24 * 60 * 60 * 1000),
-      ...(!existingData.createdAt ? { createdAt: Timestamp.fromMillis(now), hits: 0 } : {}),
+      lastSeenAt: supabaseCommerceRead ? nowIso : Timestamp.fromMillis(now),
+      expiresAt: supabaseCommerceRead ? new Date(existingCreatedMs + 30 * 24 * 60 * 60 * 1000).toISOString() : Timestamp.fromMillis(existingCreatedMs + 30 * 24 * 60 * 60 * 1000),
+      ...(!existingData.createdAt ? { createdAt: supabaseCommerceRead ? nowIso : Timestamp.fromMillis(now), hits: 0 } : {}),
     };
-    const lastSeenMs = existingData.lastSeenAt?.toMillis?.() || 0;
     const isRecentDuplicate = Boolean(existingData.createdAt) && now - lastSeenMs < 20_000;
-    recentAccess.set(docId, { id: docId, ...data, createdAt: existingData.createdAt?.toDate?.()?.toISOString?.() || new Date(now).toISOString(), lastSeenAt: new Date(now).toISOString(), hits: Number(existingData.hits || 0) + (isRecentDuplicate ? 0 : 1) });
+    recentAccess.set(docId, { id: docId, ...data, createdAt: new Date(existingCreatedMs).toISOString(), lastSeenAt: nowIso, hits: Number(existingData.hits || 0) + (isRecentDuplicate ? 0 : 1) });
     if (recentAccess.size > 5000) recentAccess.delete(recentAccess.keys().next().value);
-    const writeData = { ...data, ...(isRecentDuplicate ? {} : { hits: FieldValue.increment(1) }) };
-    try { await ref.set(writeData, { merge: true }); }
-    catch (error) {
-      pendingAccess.set(docId, { siteId, data: writeData });
-      if (pendingAccess.size > 1000) pendingAccess.delete(pendingAccess.keys().next().value);
-      throw error;
+    if (supabaseCommerceRead) {
+      await supabaseCommerceRead.upsertPrivateAccess(siteId, docId, data, { incrementHits: !isRecentDuplicate });
+    } else {
+      const writeData = { ...data, ...(isRecentDuplicate ? {} : { hits: FieldValue.increment(1) }) };
+      try { await ref.set(writeData, { merge: true }); }
+      catch (error) {
+        pendingAccess.set(docId, { siteId, data: writeData });
+        if (pendingAccess.size > 1000) pendingAccess.delete(pendingAccess.keys().next().value);
+        throw error;
+      }
     }
 
     if (uid) {
-      // Keep raw IP history in a deny-by-default subcollection. The parent
-      // users/{uid} document is readable by its owner under Firestore rules.
-      const userRef = db.collection("users").doc(uid).collection("privateSecurity").doc("access");
-      const userSnapshot = await userRef.get();
-      const knownIps = Array.isArray(userSnapshot.data()?.knownIps) ? userSnapshot.data().knownIps : [];
+      const userSecurity = supabaseCommerceRead
+        ? await supabaseCommerceRead.getUserPrivateSecurity(uid)
+        : (await db.collection("users").doc(uid).collection("privateSecurity").doc("access").get()).data() || {};
+      const knownIps = Array.isArray(userSecurity.knownIps) ? userSecurity.knownIps : [];
       const known = knownIps.find((entry) => entry?.ip === ip);
-      const knownLastAt = known?.lastAt?.toMillis?.() || Number(known?.lastAt) || 0;
+      const knownLastAt = Date.parse(known?.lastAt || "") || known?.lastAt?.toMillis?.() || Number(known?.lastAt) || 0;
       if (known && now - knownLastAt < 30 * 60 * 1000) return { siteId, ip, sessionHash, path, uid, restrictedAttempt };
       const next = [{
-        ip, firstAt: known?.firstAt || Timestamp.fromMillis(now),
-        lastAt: Timestamp.fromMillis(now), count: Number(known?.count || 0) + 1,
+        ip, firstAt: known?.firstAt || (supabaseCommerceRead ? nowIso : Timestamp.fromMillis(now)),
+        lastAt: supabaseCommerceRead ? nowIso : Timestamp.fromMillis(now), count: Number(known?.count || 0) + 1,
       }, ...knownIps.filter((entry) => entry?.ip !== ip)].slice(0, 20);
-      await userRef.set({ knownIps: next }, { merge: true });
+      if (supabaseCommerceRead) await supabaseCommerceRead.saveUserPrivateSecurity(uid, { ...userSecurity, knownIps: next });
+      else await db.collection("users").doc(uid).collection("privateSecurity").doc("access").set({ knownIps: next }, { merge: true });
     }
     return { siteId, ip, sessionHash, path, uid, restrictedAttempt };
   }
@@ -184,8 +200,9 @@ export function createPrivateAccessTools({ db, FieldValue, Timestamp, secret, au
       return next();
     }
     try {
-      const snapshot = await db.collection("securityBlockedIps").doc(ip).get();
-      const blocked = snapshot.exists && snapshot.data()?.active !== false;
+      const blocked = supabaseCommerceRead
+        ? await supabaseCommerceRead.isIpBlocked(ip)
+        : await db.collection("securityBlockedIps").doc(ip).get().then((snapshot) => snapshot.exists && snapshot.data()?.active !== false);
       rememberBlockedIp(ip, blocked);
       if (blocked) return rejectBlockedIp(req, res);
     } catch (error) {
