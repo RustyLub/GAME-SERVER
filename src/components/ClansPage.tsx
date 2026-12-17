@@ -249,11 +249,14 @@ export default function ClansPage({ language = "ru" }: Props) {
       <a className="btn btn-primary" href={en ? "/en/account" : "/account"}>{t("Войти через Steam", "Sign in with Steam")}</a>
     </div> : <>
       <nav className="clan-tabs" aria-label={t("Разделы кланов", "Clan sections")}>
-        <button type="button" className={activeTab === "list" ? "is-active" : ""} onClick={() => setActiveTab("list")}>{t("Список кланов", "Clan list")}</button>
-        {overview.clan && <button type="button" className={activeTab === "manage" ? "is-active" : ""} onClick={() => setActiveTab("manage")}>{t("Управление кланом", "Manage clan")}</button>}
-        {!overview.clan && <button type="button" className={activeTab === "create" ? "is-active" : ""} onClick={() => setActiveTab("create")}>{t("Создать клан", "Create a clan")}</button>}
+        {overview.clan
+          ? <button type="button" className="is-active" disabled>{t("Управление кланом", "Manage clan")}</button>
+          : <>
+            <button type="button" className={activeTab === "list" ? "is-active" : ""} onClick={() => setActiveTab("list")}>{t("Список кланов", "Clan list")}</button>
+            <button type="button" className={activeTab === "create" ? "is-active" : ""} onClick={() => setActiveTab("create")}>{t("Создать клан", "Create a clan")}</button>
+          </>}
       </nav>
-      {activeTab === "list" && <ClanDirectory language={language} request={request} membership={overview.membership} onRefresh={load} />}
+      {!overview.clan && activeTab === "list" && <ClanDirectory language={language} request={request} membership={overview.membership} onRefresh={load} />}
       {activeTab === "manage" && overview.clan && <>
       <div className="clan-hero clan-panel">
         <div className="clan-logo-wrap">
@@ -330,9 +333,7 @@ export default function ClansPage({ language = "ru" }: Props) {
           </article>)}</div>}
       </section>}
       </>}
-      {activeTab === "create" && (overview.clan
-        ? <div className="clan-panel"><h2>{t("Ты уже состоишь в клане", "You are already in a clan")}</h2><p>{t("Для управления открой соответствующий раздел.", "Open the management section to manage your clan.")}</p></div>
-        : inviteToken ? <div className="clan-panel">
+      {!overview.clan && activeTab === "create" && (inviteToken ? <div className="clan-panel">
           <h2>{t("Приглашение в клан", "Clan invitation")}</h2>
           <p>{t("Приглашение не удалось принять автоматически. Попробуй ещё раз.", "The invitation could not be accepted automatically. Try again.")}</p>
           <button className="btn btn-primary" type="button" disabled={busy} onClick={() => { setError(""); setInviteHandled(false); }}>{t("Принять приглашение", "Accept invitation")}</button>
