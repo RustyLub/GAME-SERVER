@@ -486,7 +486,12 @@ function loadLocalBackup(path, target, keyField) {
     for (const line of readFileSync(path, "utf8").split("\n")) {
       if (!line.trim()) continue;
       const item = JSON.parse(line);
-      if (typeof item?.[keyField] === "string") target.set(item[keyField], item);
+      if (typeof item?.[keyField] === "string") {
+        if (keyField === "discordId" && item.uid) {
+          for (const [existingId, existing] of target) if (existing.uid === item.uid) target.delete(existingId);
+        }
+        target.set(item[keyField], item);
+      }
     }
   } catch {}
 }
@@ -936,7 +941,12 @@ app.get("/auth/steam/profile", async (req, res) => {
     const steamIdOfUser = uid.slice("steam_".length);
     const cmsAccess = CMS_OWNER_IDS.has(steamIdOfUser) || snapshot.data()?.role === "admin";
     const { role: _storedRole, knownIps: _knownIps, ...visibleProfile } = snapshot.data();
-    const responseProfile = { ...visibleProfile, role: isOwnerUid(uid) ? "owner" : "player", isOwner: isOwnerUid(uid), cmsAccess };
+    const linkedDiscord = [...discordLinksMemory.values()].find((link) => link.uid === uid);
+    const responseProfile = {
+      ...visibleProfile,
+      ...(linkedDiscord ? { discordId: linkedDiscord.discordId, discordUsername: linkedDiscord.username, discordAvatarUrl: linkedDiscord.avatarUrl, discordGuildJoinStatus: linkedDiscord.guildJoinStatus } : {}),
+      role: isOwnerUid(uid) ? "owner" : "player", isOwner: isOwnerUid(uid), cmsAccess,
+    };
     steamProfileMemory.set(uid, { profile: responseProfile, expiresAt: Date.now() + steamProfileMemoryTtlMs });
     return res.status(200).json(responseProfile);
   } catch (error) {
@@ -945,7 +955,12 @@ app.get("/auth/steam/profile", async (req, res) => {
       const cached = steamProfileMemory.get(authenticatedUid);
       if (cached && cached.expiresAt > Date.now()) return res.status(200).json(cached.profile);
       const steamId64 = authenticatedUid.slice("steam_".length);
-      return res.status(200).json({ steamId: steamId64, steamId64, displayName: "Steam Player", role: "player", isOwner: isOwnerUid(authenticatedUid), cmsAccess: CMS_OWNER_IDS.has(steamId64) });
+      const linkedDiscord = [...discordLinksMemory.values()].find((link) => link.uid === authenticatedUid);
+      return res.status(200).json({
+        steamId: steamId64, steamId64, displayName: "Steam Player", role: "player",
+        isOwner: isOwnerUid(authenticatedUid), cmsAccess: CMS_OWNER_IDS.has(steamId64),
+        ...(linkedDiscord ? { discordId: linkedDiscord.discordId, discordUsername: linkedDiscord.username, discordAvatarUrl: linkedDiscord.avatarUrl, discordGuildJoinStatus: linkedDiscord.guildJoinStatus } : {}),
+      });
     }
     return res.status(401).json({ error: "unauthorized" });
   }
