@@ -240,6 +240,14 @@ export function createSupabaseCommerceReadAdapter({ projectUrl, secretKey, fetch
     }).toString(), { method: "DELETE", headers: { Prefer: "return=minimal" } });
   }
 
+  async function deleteCmsPageVersion(siteId, pageId, versionId) {
+    await request("cms_page_versions?" + new URLSearchParams({
+      site_id: "eq." + String(siteId),
+      page_id: "eq." + String(pageId),
+      version_id: "eq." + String(versionId),
+    }).toString(), { method: "DELETE", headers: { Prefer: "return=minimal" } });
+  }
+
   async function getCmsPrivateData(siteId, documentId) {
     const rows = await request("cms_private_data?" + new URLSearchParams({
       select: "site_id,document_id,updated_at,payload",
@@ -462,7 +470,7 @@ export function createSupabaseCommerceReadAdapter({ projectUrl, secretKey, fetch
     }).filter((row) => !siteId || (row.siteId || "rusty-lub-online") === siteId);
   }
 
-  return { listUserOrders, getVipEntitlement, getCmsSite, listCmsSites, findCmsSiteByDomain, saveCmsSite, listCmsPages, getCmsPage, saveCmsPage, deleteCmsPage, listCmsPageVersions, createCmsPageVersion, getCmsPageVersion, deleteCmsPageVersions, getCmsPrivateData, saveCmsPrivateData, getSiteContent, saveSiteContent, getPromoCode, listPromoCodes, savePromoCode, deletePromoCode, recordAdminAudit, listAdminAudit, recordPunishment, listPunishments };
+  return { listUserOrders, getVipEntitlement, getCmsSite, listCmsSites, findCmsSiteByDomain, saveCmsSite, listCmsPages, getCmsPage, saveCmsPage, deleteCmsPage, listCmsPageVersions, createCmsPageVersion, getCmsPageVersion, deleteCmsPageVersions, deleteCmsPageVersion, getCmsPrivateData, saveCmsPrivateData, getSiteContent, saveSiteContent, getPromoCode, listPromoCodes, savePromoCode, deletePromoCode, recordAdminAudit, listAdminAudit, recordPunishment, listPunishments };
 }
 
 export const supabaseCommerceReadInternals = { iso, validSteamId64 };
