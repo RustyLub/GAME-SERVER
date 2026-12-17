@@ -28,6 +28,7 @@ import { createDiscordBoostOrder, getDiscordBoostOrder, getDiscordBoostStock, ex
 import { createUserActivityLog } from "./user-activity-log.js";
 import { createUserDirectory } from "./user-directory.js";
 import { createSupabaseSteamOAuthStorage, registerSteamOAuthBridge } from "./steam-oauth-bridge.js";
+import { createSupabaseAuthAdapter, isSupabaseAccessToken } from "./supabase-auth.js";
 
 function requiredEnv(name) {
   const value = process.env[name]?.trim();
@@ -133,6 +134,17 @@ if (!getApps().length) {
 
 const auth = getAuth();
 const db = getFirestore("ai-studio-rustylub-2e66bd8d-85dd-4eba-bb83-f354ddc97d59");
+const SUPABASE_URL = process.env.SUPABASE_URL?.trim() || "";
+const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY?.trim() || "";
+const SUPABASE_SECRET_KEY = process.env.SUPABASE_SECRET_KEY?.trim() || process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || "";
+const supabaseAuth = SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY && SUPABASE_SECRET_KEY
+  ? createSupabaseAuthAdapter({
+    projectUrl: SUPABASE_URL,
+    publishableKey: SUPABASE_PUBLISHABLE_KEY,
+    secretKey: SUPABASE_SECRET_KEY,
+    ownerSteamIds: [...CMS_OWNER_IDS],
+  })
+  : null;
 const app = express();
 const privateAccess = createPrivateAccessTools({ db, FieldValue, Timestamp, secret: RATE_LIMIT_HASH_SECRET, authenticatedSteamUid });
 const STEAM_OPENID_ENDPOINT = "https://steamcommunity.com/openid/login";
@@ -547,6 +559,12 @@ async function authenticatedSteamUid(req, allowFormToken = false) {
     const match = /^Bearer\s+(.+)$/i.exec(authorization);
     const token = match?.[1] || (allowFormToken && typeof req.body?.idToken === "string" ? req.body.idToken : "");
     if (!token) throw new Error("unauthorized");
+    if (supabaseAuth && isSupabaseAccessToken(token, SUPABASE_URL)) {
+      const identity = await supabaseAuth.verifyAccessToken(token);
+      await supabaseAuth.ensureAppUser(identity);
+      if (await supabaseAuth.hasActiveBan(identity.id)) throw new Error("banned");
+      return "steam_" + identity.steamId64;
+    }
     const decoded = await verifyFirebaseIdToken(auth, token);
     if (!/^steam_\d{17}$/.test(decoded.uid)) throw new Error("unauthorized");
     if (await hasActiveBan(decoded.uid)) throw new Error("banned");
