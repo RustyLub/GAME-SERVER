@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function iso(value) {
@@ -218,7 +220,7 @@ export function createSupabaseCommerceReadAdapter({ projectUrl, secretKey, fetch
 
   async function recordPunishment({ id, actor, siteId, steamId64, nickname, type, reason, durationSeconds = 0, permanent = false }) {
     const createdAt = new Date().toISOString();
-    const rowId = String(id || crypto.randomUUID());
+    const rowId = String(id || randomUUID());
     const payload = { actor, administrator: actor, siteId: siteId || "rusty-lub-online", steamId64, nickname, type, reason, durationSeconds, permanent, at: createdAt };
     await request("punishments", {
       method: "POST",
