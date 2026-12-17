@@ -220,11 +220,11 @@ export function VipPage() {
     catch(e) { toast.error(e instanceof Error?e.message:'Не удалось загрузить профиль игрока') }
     finally { setProfileLoading(false) }
   }
-  async function action(row:VipUser,kind:'grant'|'revoke',duration:'10d'|'permanent'='10d'){
+  async function action(row:VipUser,kind:'grant'|'revoke',duration:'14d'|'permanent'='14d'){
     if(kind==='revoke'){setRevokeTarget(row);setRevokeReason('');return}
     const reason=window.prompt('Причина выдачи VIP:')?.trim()||''
     if(reason.length<3)return
-    if(!window.confirm('Выдать VIP '+(duration==='permanent'?'навсегда':'на 10 дней')+' игроку '+row.nickname+'?'))return
+    if(!window.confirm('Выдать VIP '+(duration==='permanent'?'навсегда':'на 14 дней')+' игроку '+row.nickname+'?'))return
     setBusy(row.steamId64);setError('')
     try{
       const token=await auth.currentUser?.getIdToken()
@@ -265,7 +265,7 @@ export function VipPage() {
     <ErrorText value={error}/>
     <Card><CardHeader><CardTitle>Игроки и VIP-статусы</CardTitle><CardDescription>Срок привилегии, история покупок и досрочное снятие через защищённые backend endpoints.</CardDescription></CardHeader>
       <CardContent><div className='overflow-x-auto'><Table><TableHeader><TableRow><TableHead>Игрок</TableHead><TableHead>SteamID64</TableHead><TableHead>Статус VIP</TableHead><TableHead>Ошибка доставки</TableHead><TableHead className='text-right'>Действия</TableHead></TableRow></TableHeader>
-        <TableBody>{rows.map(row=><TableRow key={row.steamId64}><TableCell className='font-medium'><button type='button' className='btn btn-link p-0 text-reset text-decoration-none' onClick={()=>void openProfile(row)}>{row.nickname}</button><div className='small text-secondary'>Регистрация: {date(row.registeredAt)}</div></TableCell><TableCell className='font-mono text-xs'>{row.steamId64}</TableCell><TableCell>{vipStatus(row)}</TableCell><TableCell className='max-w-xs text-xs text-danger'>{row.vipDeliveryError||'—'}</TableCell><TableCell><div className='d-flex flex-wrap justify-content-end gap-1'><Button size='sm' variant='outline' onClick={()=>void openProfile(row)} disabled={!!busy||profileLoading}>Профиль</Button><Button size='sm' disabled={!!busy} onClick={()=>void action(row,'grant','10d')}>10 дней</Button><Button size='sm' variant='outline' disabled={!!busy} onClick={()=>void action(row,'grant','permanent')}>Навсегда</Button><Button size='sm' variant='destructive' disabled={!!busy||!row.vipStatus||row.vipStatus==='expired'||row.vipStatus==='revoked'} onClick={()=>void action(row,'revoke')}>Снять VIP</Button></div></TableCell></TableRow>)}
+        <TableBody>{rows.map(row=><TableRow key={row.steamId64}><TableCell className='font-medium'><button type='button' className='btn btn-link p-0 text-reset text-decoration-none' onClick={()=>void openProfile(row)}>{row.nickname}</button><div className='small text-secondary'>Регистрация: {date(row.registeredAt)}</div></TableCell><TableCell className='font-mono text-xs'>{row.steamId64}</TableCell><TableCell>{vipStatus(row)}</TableCell><TableCell className='max-w-xs text-xs text-danger'>{row.vipDeliveryError||'—'}</TableCell><TableCell><div className='d-flex flex-wrap justify-content-end gap-1'><Button size='sm' variant='outline' onClick={()=>void openProfile(row)} disabled={!!busy||profileLoading}>Профиль</Button><Button size='sm' disabled={!!busy} onClick={()=>void action(row,'grant','14d')}>14 дней</Button><Button size='sm' variant='outline' disabled={!!busy} onClick={()=>void action(row,'grant','permanent')}>Навсегда</Button><Button size='sm' variant='destructive' disabled={!!busy||!row.vipStatus||row.vipStatus==='expired'||row.vipStatus==='revoked'} onClick={()=>void action(row,'revoke')}>Снять VIP</Button></div></TableCell></TableRow>)}
         {!rows.length&&<TableRow><TableCell colSpan={5} className='py-8 text-center text-muted-foreground'>Нет данных или доступ ограничен.</TableCell></TableRow>}</TableBody></Table></div>
         {cursor&&<div className='mt-4'><Button variant='outline' onClick={()=>void load(cursor,true)} disabled={!!busy}>Загрузить ещё</Button></div>}
       </CardContent>
