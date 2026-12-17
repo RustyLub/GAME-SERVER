@@ -93,7 +93,7 @@ const DISCORD_CLIENT_SECRET = process.env.DISCORD_CLIENT_SECRET?.trim() || "";
 const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN?.trim() || "";
 const DISCORD_GUILD_ID = process.env.DISCORD_GUILD_ID?.trim() || "";
 const DISCORD_REDIRECT_URI = process.env.DISCORD_REDIRECT_URI?.trim() || (BACKEND_PUBLIC_URL + "/auth/discord/callback");
-const DISCORD_REGISTER_WEBHOOK = process.env.DISCORD_REGISTER_WEBHOOK?.trim() || "";
+const CMS_WEBHOOK_SITE_ID = process.env.CMS_WEBHOOK_SITE_ID?.trim() || "rusty-lub-online";
 const IP_HASH_SECRET = process.env.IP_HASH_SECRET?.trim() || "";
 const MULTI_ACCOUNT_WINDOW_MS = 180 * 24 * 60 * 60 * 1000;
 const MULTI_ACCOUNT_ALERT_THRESHOLD = 3;
@@ -233,7 +233,6 @@ const steamAuthStartAllowed = SUPABASE_URL && SUPABASE_SECRET_KEY
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
 if (process.env.NODE_ENV === "production" && !IP_HASH_SECRET) console.warn("IP_HASH_SECRET is not configured; multi-account IP correlation is disabled.");
-if (process.env.NODE_ENV === "production" && !DISCORD_REGISTER_WEBHOOK) console.warn("DISCORD_REGISTER_WEBHOOK is not configured; registration notifications are disabled.");
 // Game statistics arrive in batches, so this one route accepts a larger body.
 app.use("/internal/rust-stats/event", express.json({ limit: "64kb", type: "application/json" }));
 app.use("/cms", express.json({ limit: "64kb", type: "application/json" }));
@@ -327,12 +326,45 @@ async function recordRegistrationIp(uid, req) {
   return { accountCount };
 }
 
+async function getCmsDiscordWebhookUrl(name) {
+  const settings = supabaseAdminOverviewRead?.getCmsPrivateData
+    ? await supabaseAdminOverviewRead.getCmsPrivateData(CMS_WEBHOOK_SITE_ID, "settings")
+    : (await db.collection("cmsSites").doc(CMS_WEBHOOK_SITE_ID).collection("private").doc("settings").get()).data();
+  const webhook = Array.isArray(settings?.webhooks)
+    ? settings.webhooks.find((item) => item?.enabled !== false && String(item?.name || "").trim().toLowerCase() === name)
+    : null;
+  if (!webhook?.url) return "";
+  const url = new URL(webhook.url);
+  if (url.protocol !== "https:" ||
+      !/^\/api\/webhooks\/\d+\/[^/]+$/.test(url.pathname) ||
+      !["discord.com", "discordapp.com"].includes(url.hostname.toLowerCase())) {
+    throw new Error("CMS Discord webhook URL has an unexpected format");
+  }
+  return url.toString();
+}
+
+async function sendCmsDiscordWebhook(name, payload) {
+  const webhookUrl = await getCmsDiscordWebhookUrl(name);
+  if (!webhookUrl) {
+    console.warn("[CMS-WEBHOOK] Enabled webhook '" + name + "' was not found in site settings.");
+    return false;
+  }
+  const separator = webhookUrl.includes("?") ? "&" : "?";
+  const response = await fetch(webhookUrl + separator + "wait=true", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...payload, allowed_mentions: { parse: [] } }),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw new Error("Discord CMS webhook '" + name + "' returned HTTP " + response.status);
+  return true;
+}
+
 async function sendRegistrationWebhook({ steamId64, displayName, avatarUrl, accountCount }) {
-  if (!DISCORD_REGISTER_WEBHOOK) return;
   const suspicious = Number.isInteger(accountCount) && accountCount >= MULTI_ACCOUNT_ALERT_THRESHOLD;
   const embed = {
-    title: "Новая регистрация Rusty.Lub",
-    description: "Зарегистрирован новый аккаунт через Steam.",
+    title: "Новый пользователь Rusty.Lub",
+    description: "Новый пользователь впервые авторизовался на сайте через Steam.",
     color: suspicious ? 0xD97706 : 0x8B1E2D,
     fields: [
       { name: "Игрок", value: String(displayName || "Steam Player").slice(0, 256), inline: true },
@@ -343,17 +375,11 @@ async function sendRegistrationWebhook({ steamId64, displayName, avatarUrl, acco
       { name: "Проверка", value: suspicious ? "Возможный мультиаккаунт — требуется проверка" : "Подозрений по IP нет", inline: false },
     ],
     ...(avatarUrl ? { thumbnail: { url: avatarUrl } } : {}),
-    footer: { text: "Rusty.Lub • уведомления безопасности" },
+    footer: { text: "Rusty.Lub • site-new-user" },
     timestamp: new Date().toISOString(),
   };
   try {
-    const response = await fetch(DISCORD_REGISTER_WEBHOOK, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username: "Rusty.Lub • Регистрации", embeds: [embed], allowed_mentions: { parse: [] } }),
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!response.ok) console.error("Registration Discord webhook returned HTTP " + response.status);
+    await sendCmsDiscordWebhook("site-new-user", { username: "Rusty.Lub • Новые пользователи", embeds: [embed] });
   } catch (error) {
     console.error("Registration Discord webhook failed:", error?.message || "unknown error");
   }
@@ -646,19 +672,24 @@ async function authenticatedSteamUid(req, allowFormToken = false) {
       const identity = await supabaseAuth.verifyAccessToken(token);
       const appUser = await supabaseAuth.ensureAppUser(identity);
       if (await supabaseAuth.hasActiveBan(identity.id)) throw new Error("banned");
-      if (appUser.isNewUser && IP_HASH_SECRET) {
-        void supabaseAuth.recordRegistrationIp(identity.id, req.ip).then(({ accountCount }) => {
-          if (Number.isInteger(accountCount)) {
-            return sendRegistrationWebhook({
-              steamId64: identity.steamId64,
-              displayName: identity.displayName,
-              avatarUrl: identity.avatarUrl,
-              accountCount,
-            });
+      if (appUser.isNewUser) {
+        void (async () => {
+          let accountCount = null;
+          if (IP_HASH_SECRET) {
+            try {
+              ({ accountCount } = await supabaseAuth.recordRegistrationIp(identity.id, req.ip));
+            } catch (error) {
+              console.error("Supabase registration IP correlation failed:", error?.message || "unknown error");
+            }
           }
-          return null;
-        }).catch((error) =>
-          console.error("Supabase registration IP correlation failed:", error?.message || "unknown error"));
+          await sendRegistrationWebhook({
+            steamId64: identity.steamId64,
+            displayName: identity.displayName,
+            avatarUrl: identity.avatarUrl,
+            accountCount,
+          });
+        })().catch((error) =>
+          console.error("Supabase new-user Discord notification failed:", error?.message || "unknown error"));
       }
       req.supabaseIdentity = identity;
       req.supabaseAppUser = appUser;
@@ -3125,49 +3156,27 @@ app.get("/internal/carbon/jobs", async (req, res) => {
   }
 });
 
-const VIP_DISCORD_WEBHOOK_URL = process.env.VIP_DISCORD_WEBHOOK_URL?.trim() || "";
-async function sendVipDiscordLog({ action, steamId64, displayName, duration, reason, occurredAt }) {
-  if (!VIP_DISCORD_WEBHOOK_URL) {
-    console.error("[VIP-DISCORD] VIP_DISCORD_WEBHOOK_URL is not configured; VIP event was not posted.");
-    return false;
-  }
-  let webhookUrl;
-  try {
-    webhookUrl = new URL(VIP_DISCORD_WEBHOOK_URL);
-  } catch {
-    throw new Error("VIP Discord webhook URL is invalid");
-  }
-  if (webhookUrl.protocol !== "https:" ||
-      !/^\/api\/webhooks\/\d+\/[^/]+$/.test(webhookUrl.pathname) ||
-      !["discord.com", "discordapp.com"].includes(webhookUrl.hostname.toLowerCase())) {
-    throw new Error("VIP Discord webhook URL has an unexpected format");
-  }
+async function sendVipDiscordLog({ action, steamId64, displayName, duration, reason, amount, orderId, paymentMethod, occurredAt }) {
   const fields = [
     { name: "Действие", value: String(action).slice(0, 100), inline: true },
     { name: "Игрок", value: String(displayName || "Steam Player").slice(0, 64), inline: true },
     { name: "SteamID64", value: String(steamId64 || "Не указан"), inline: false },
     { name: "Срок", value: String(duration || "Не указан").slice(0, 100), inline: true },
     { name: "Причина", value: String(reason || "Не указана").slice(0, 300), inline: false },
+    ...(Number.isFinite(Number(amount)) ? [{ name: "Сумма", value: Number(amount) + " RUB", inline: true }] : []),
+    ...(orderId ? [{ name: "Заказ", value: String(orderId).slice(0, 100), inline: true }] : []),
+    ...(paymentMethod ? [{ name: "Способ оплаты", value: String(paymentMethod).slice(0, 80), inline: true }] : []),
   ];
-  const separator = webhookUrl.search ? "&" : "?";
-  const response = await fetch(webhookUrl.toString() + separator + "wait=true", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      username: "Rusty.Lub · VIP",
-      embeds: [{
-        title: "Изменение VIP",
-        color: action === "VIP выдан" ? 0xD4AF37 : action === "VIP снят" ? 0xC0392B : 0x7F8C8D,
-        fields,
-        footer: { text: "Rusty.Lub · VIP log" },
-        timestamp: new Date().toISOString(),
-      }],
-      allowed_mentions: { parse: [] },
-    }),
-    signal: AbortSignal.timeout(8000),
+  return sendCmsDiscordWebhook("vip-log", {
+    username: "Rusty.Lub · VIP",
+    embeds: [{
+      title: "Изменение VIP",
+      color: action === "VIP выдан" || action === "VIP куплен" ? 0xD4AF37 : action === "VIP снят" ? 0xC0392B : 0x7F8C8D,
+      fields,
+      footer: { text: "Rusty.Lub · VIP log" },
+      timestamp: occurredAt ? new Date(occurredAt).toISOString() : new Date().toISOString(),
+    }],
   });
-  if (!response.ok) throw new Error("Discord VIP webhook returned HTTP " + response.status);
-  return true;
 }
 
 app.post("/internal/carbon/ack", async (req, res) => {
@@ -3452,6 +3461,7 @@ app.post("/payments/platega/callback", async (req, res) => {
         { method: "GET" },
       );
       const verified = validatePlategaTransaction(callback, providerTransaction, supabaseOrder, PLATEGA_MERCHANT_ID);
+      const fullyRefunded = isFullyRefunded(verified.refundedAmount, supabaseOrder.amount);
       const result = await supabasePayments.applyVipPaymentEvent({
         orderId: supabaseOrder.id,
         providerTransactionId: callback.id,
@@ -3459,10 +3469,34 @@ app.post("/payments/platega/callback", async (req, res) => {
         eventKey: paymentEventKey(callback.id, verified.status, callback.refundId || "", verified.refundedAmount),
         refundId: callback.refundId || null,
         refundedAmount: verified.refundedAmount,
-        fullyRefunded: isFullyRefunded(verified.refundedAmount, supabaseOrder.amount),
+        fullyRefunded,
         durationMs: VIP_DURATION_MS,
       });
       if (!result?.ok) return res.status(result?.error === "order_not_found" ? 404 : 409).json({ error: result?.error || "payment_order_rejected" });
+      if (result.duplicate !== true && verified.status === "CONFIRMED") {
+        try {
+          await sendVipDiscordLog({
+            action: "VIP куплен", steamId64: supabaseOrder.steamId64, displayName: supabaseOrder.displayName,
+            duration: "10 дней", reason: "Оплата VIP-заказа", amount: supabaseOrder.amount,
+            orderId: supabaseOrder.id, paymentMethod: supabaseOrder.paymentMethod || "Platega",
+          });
+        } catch (discordError) {
+          console.error("[VIP-DISCORD] Could not publish VIP purchase event:", discordError?.message || "unknown error");
+        }
+      } else if (result.duplicate !== true && ["DISPUTED", "CHARGEBACKED", "PARTIALLY_REFUNDED"].includes(verified.status)) {
+        try {
+          await sendVipDiscordLog({
+            action: verified.status === "DISPUTED" ? "Платёж оспорен" :
+              verified.status === "CHARGEBACKED" ? "VIP отменён по chargeback" :
+              fullyRefunded ? "VIP возвращён" : "Частичный возврат VIP",
+            steamId64: supabaseOrder.steamId64, displayName: supabaseOrder.displayName,
+            duration: "10 дней", reason: "Изменение статуса платежа", amount: verified.refundedAmount,
+            orderId: supabaseOrder.id, paymentMethod: supabaseOrder.paymentMethod || "Platega",
+          });
+        } catch (discordError) {
+          console.error("[VIP-DISCORD] Could not publish VIP payment update:", discordError?.message || "unknown error");
+        }
+      }
       return res.sendStatus(200);
     }
     const orderRef = db.collection("orders").doc(callback.payload);
@@ -3554,7 +3588,7 @@ app.post("/payments/platega/callback", async (req, res) => {
     const entitlementRef = existingEntitlementDoc?.ref || db.collection("entitlements").doc("steam_" + order.steamId64);
     const orderLockRef = db.collection("paymentLocks").doc(order.userId);
 
-    await db.runTransaction(async (transaction) => {
+    const paymentLogAction = await db.runTransaction(async (transaction) => {
       const [currentOrder, eventSnapshot, entitlementSnapshot, lockSnapshot] = await Promise.all([
         transaction.get(orderRef), transaction.get(eventRef), transaction.get(entitlementRef), transaction.get(orderLockRef),
       ]);
@@ -3566,9 +3600,9 @@ app.post("/payments/platega/callback", async (req, res) => {
           orderId: order.id, providerTransactionId: callback.id, providerStatus: status,
           refundId: callback.refundId || null, receivedAt: FieldValue.serverTimestamp(),
         });
-        return;
+        return null;
       }
-      if (eventSnapshot.exists && currentOrder.data()?.lastProviderStatus === status) return;
+      if (eventSnapshot.exists && currentOrder.data()?.lastProviderStatus === status) return null;
       if (!eventSnapshot.exists) transaction.create(eventRef, {
         orderId: order.id, providerTransactionId: callback.id, providerStatus: status,
         refundId: callback.refundId || null, receivedAt: FieldValue.serverTimestamp(),
@@ -3650,8 +3684,25 @@ app.post("/payments/platega/callback", async (req, res) => {
         }
       }
       transaction.update(orderRef, orderUpdate);
+      if (status === "CONFIRMED") return "VIP куплен";
+      if (status === "DISPUTED") return "Платёж оспорен";
+      if (status === "CHARGEBACKED") return "VIP отменён по chargeback";
+      if (status === "PARTIALLY_REFUNDED") return fullyRefunded ? "VIP возвращён" : "Частичный возврат VIP";
+      return null;
     });
 
+    if (paymentLogAction) {
+      try {
+        await sendVipDiscordLog({
+          action: paymentLogAction, steamId64: order.steamId64, displayName: order.displayName,
+          duration: "10 дней", reason: "Изменение статуса VIP-платежа",
+          amount: status === "CONFIRMED" ? order.amount : verified.refundedAmount,
+          orderId: order.id, paymentMethod: order.paymentMethod || "Platega",
+        });
+      } catch (discordError) {
+        console.error("[VIP-DISCORD] Could not publish VIP payment event:", discordError?.message || "unknown error");
+      }
+    }
     return res.sendStatus(200);
   } catch (error) {
     console.error("Platega callback processing failed:", error?.message || "unknown error");
