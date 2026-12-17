@@ -49,6 +49,8 @@ export function createPrivateAccessTools({ db, FieldValue, Timestamp, secret, au
   const hash = (value) => crypto.createHmac("sha256", secret).update(String(value)).digest("hex");
   const BLOCKED_IP_CACHE_TTL_MS = 8 * 60 * 1000;
   const blockedIpCache = new Map();
+  const recentAccess = new Map();
+  const listRecent = (siteId, limit = 2000) => [...recentAccess.values()].filter((row) => !siteId || row.siteId === siteId).sort((a, b) => Date.parse(b.lastSeenAt || 0) - Date.parse(a.lastSeenAt || 0)).slice(0, Math.max(1, Math.min(5000, limit)));
   const rememberBlockedIp = (ip, blocked) => {
     if (blockedIpCache.size > 5000) {
       for (const [key, value] of blockedIpCache) {
@@ -69,13 +71,17 @@ export function createPrivateAccessTools({ db, FieldValue, Timestamp, secret, au
   };
 
   async function resolveSiteId(req) {
+    const requestedSiteId = String(req.headers["x-site-id"] || "").trim();
+    if (/^[a-z0-9-]{3,80}$/.test(requestedSiteId)) return requestedSiteId;
     const origin = String(req.headers.origin || req.headers.referer || "");
     let hostname = "";
     try { hostname = new URL(origin).hostname.toLowerCase().replace(/^www\./, ""); } catch {}
     if (hostname === "rusty-lub.ru") hostname = "rusty-lub.online";
     if (!hostname || hostname.endsWith(".onrender.com")) hostname = "rusty-lub.online";
-    const match = await db.collection("cmsSites").where("domain", "==", hostname).where("status", "==", "active").limit(1).get();
-    return match.empty ? "rusty-lub-online" : match.docs[0].id;
+    try {
+      const match = await db.collection("cmsSites").where("domain", "==", hostname).where("status", "==", "active").limit(1).get();
+      return match.empty ? "rusty-lub-online" : match.docs[0].id;
+    } catch { return "rusty-lub-online"; }
   }
 
   async function record(req, extra = {}) {
@@ -96,13 +102,16 @@ export function createPrivateAccessTools({ db, FieldValue, Timestamp, secret, au
     const agent = parseAgent(ua);
     let profile = {};
     if (uid) {
-      const user = await db.collection("users").doc(uid).get();
-      profile = user.data() || {};
+      try {
+        const user = await db.collection("users").doc(uid).get();
+        profile = user.data() || {};
+      } catch { profile = {}; }
     }
     const now = Date.now();
     const docId = hash(siteId + "|" + ip + "|" + sessionHash + "|" + path);
     const ref = db.collection("cmsSites").doc(siteId).collection("privateAccessLogs").doc(docId);
-    const existing = await ref.get();
+    let existingData = {};
+    try { const existing = await ref.get(); existingData = existing.data() || {}; } catch {}
     const data = {
       siteId, ip,
       country: String(req.headers["cf-ipcountry"] || "").slice(0, 8) || null,
@@ -123,11 +132,13 @@ export function createPrivateAccessTools({ db, FieldValue, Timestamp, secret, au
       restrictedAttempt,
       userAgent: ua,
       lastSeenAt: Timestamp.fromMillis(now),
-      expiresAt: Timestamp.fromMillis((existing.data()?.createdAt?.toMillis?.() || now) + 30 * 24 * 60 * 60 * 1000),
-      ...(existing.exists ? {} : { createdAt: Timestamp.fromMillis(now), hits: 0 }),
+      expiresAt: Timestamp.fromMillis((existingData.createdAt?.toMillis?.() || now) + 30 * 24 * 60 * 60 * 1000),
+      ...(!existingData.createdAt ? { createdAt: Timestamp.fromMillis(now), hits: 0 } : {}),
     };
-    const lastSeenMs = existing.data()?.lastSeenAt?.toMillis?.() || 0;
-    const isRecentDuplicate = existing.exists && now - lastSeenMs < 20_000;
+    const lastSeenMs = existingData.lastSeenAt?.toMillis?.() || 0;
+    const isRecentDuplicate = Boolean(existingData.createdAt) && now - lastSeenMs < 20_000;
+    recentAccess.set(docId, { id: docId, ...data, createdAt: existingData.createdAt?.toDate?.()?.toISOString?.() || new Date(now).toISOString(), lastSeenAt: new Date(now).toISOString(), hits: Number(existingData.hits || 0) + (isRecentDuplicate ? 0 : 1) });
+    if (recentAccess.size > 5000) recentAccess.delete(recentAccess.keys().next().value);
     await ref.set({ ...data, ...(isRecentDuplicate ? {} : { hits: FieldValue.increment(1) }) }, { merge: true });
 
     if (uid) {
@@ -172,7 +183,7 @@ export function createPrivateAccessTools({ db, FieldValue, Timestamp, secret, au
   }
 
   function trackingMiddleware(req, res, next) {
-    if (["OPTIONS", "GET", "HEAD"].includes(req.method) || req.path === "/health" || req.path === "/public/track") return next();
+    if (["OPTIONS", "HEAD"].includes(req.method) || req.path === "/health" || req.path === "/public/track" || (req.method === "GET" && req.path !== "/cms/me")) return next();
     res.on("finish", () => {
       record(req, { statusCode: res.statusCode }).catch((error) =>
         console.error("Private access log failed:", error?.message || "unknown error"));
@@ -180,5 +191,5 @@ export function createPrivateAccessTools({ db, FieldValue, Timestamp, secret, au
     next();
   }
 
-  return { record, blockMiddleware, trackingMiddleware, setBlockedIpCache };
+  return { record, listRecent, blockMiddleware, trackingMiddleware, setBlockedIpCache };
 }
