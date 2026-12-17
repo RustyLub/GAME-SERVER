@@ -132,6 +132,11 @@ export function registerAdminRoutes({
       console.error("Admin request failed:", req.method, req.path, error?.message || "unknown error");
       if (isQuotaError(error)) {
         const cached = req.method === "GET" ? stateStore.get(stateCacheKey) : null;
+        if (req.path === "/cms/overview") {
+          const live = await buildOverviewQuotaFallback();
+          const base = cached || live;
+          return res.status(200).json({ ...base, rust: live.rust, services: { ...(base.services || {}), ...live.services }, privateMetrics: live.privateMetrics, quotaExceeded: true, stale: Boolean(cached) });
+        }
         if (cached && !res.headersSent) return res.status(200).json({ ...cached, quotaExceeded: true, stale: true });
         const fallback = req.method === "GET" ? quotaFallback(req.path) : null;
         if (fallback && !res.headersSent) return res.status(200).json({ ...fallback, quotaExceeded: true });
