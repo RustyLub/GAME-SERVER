@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createSupabasePaymentsAdapter } from "./supabase-payments.js";
 const json = (value) => new Response(JSON.stringify(value), { status: 200 });
 const makeAdapter = (fetchImpl) => createSupabasePaymentsAdapter({
-  projectUrl: "https://project.supabase.co", secretKey: "sb_secret_test",
+  projectUrl: "https://project.supabase.co", secretKey: "placeholder",
   now: () => new Date("2026-12-17T12:00:00.000Z"), fetchImpl,
 });
 test("reserves VIP checkout atomically through PostgreSQL and binds identity", async () => {
@@ -16,7 +16,7 @@ test("reserves VIP checkout atomically through PostgreSQL and binds identity", a
     listAmount: 500, amount: 350, expiresAt: "2026-12-17T13:00:00Z", termsVersion: "v1",
   });
   assert.equal(result.amount, 350); assert.match(call.url, /rpc\/reserve_vip_order$/);
-  assert.equal(call.options.headers.Authorization, "Bearer sb_secret_test");
+  assert.equal(call.options.headers.Authorization, "Bearer placeholder");
   const body = JSON.parse(call.options.body); assert.equal(body.p_user_id, "11111111-1111-4111-8111-111111111111");
   assert.equal(body.p_promo_code, "WELCOME"); assert.equal(body.p_amount, 350);
 });

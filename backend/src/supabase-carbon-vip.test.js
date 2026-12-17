@@ -2,13 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createSupabaseCarbonVipBridge } from "./supabase-carbon-vip.js";
 const json = (value) => new Response(JSON.stringify(value), { status: 200 });
-const makeBridge = (fetchImpl, options = {}) => createSupabaseCarbonVipBridge({ projectUrl: "https://project.supabase.co", secretKey: "sb_secret_test", now: () => new Date("2026-12-17T12:00:00.000Z"), fetchImpl, ...options });
+const makeBridge = (fetchImpl, options = {}) => createSupabaseCarbonVipBridge({ projectUrl: "https://project.supabase.co", secretKey: "placeholder", now: () => new Date("2026-12-17T12:00:00.000Z"), fetchImpl, ...options });
 test("claims Carbon jobs through the atomic PostgreSQL RPC", async () => {
   const calls = [];
   const bridge = makeBridge(async (url, options) => { calls.push({ url: String(url), options }); return json([{ id: "steam_76561198000000000", type: "grant", leaseToken: "4fa85f64-5717-4562-b3fc-2c963f66afa6" }]); });
   const jobs = await bridge.claimJobs(20);
   assert.equal(jobs.length, 1); assert.match(calls[0].url, /rpc\/carbon_claim_jobs$/);
-  assert.equal(calls[0].options.headers.Authorization, "Bearer sb_secret_test");
+  assert.equal(calls[0].options.headers.Authorization, "Bearer placeholder");
   assert.deepEqual(JSON.parse(calls[0].options.body), { p_limit: 20, p_lease_ms: 60000, p_duration_ms: 864000000, p_now: "2026-12-17T12:00:00.000Z" });
 });
 test("records heartbeat and checks online state using PostgreSQL", async () => {
