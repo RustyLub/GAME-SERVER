@@ -218,7 +218,7 @@ test("returns only public profile fields and active VIP status by public ID", as
     calls.push(String(url));
     const parsed = new URL(String(url));
     if (parsed.pathname.endsWith("/app_users")) return jsonResponse([{
-      id: userId, public_id: "RL-000004", display_name: "Rusty Player",
+      id: userId, steam_id64: "76561198000000000", public_id: "RL-000004", display_name: "Rusty Player",
       avatar_url: "https://cdn.example/avatar.png", created_at: "2026-12-01T00:00:00.000Z",
     }]);
     if (parsed.pathname.endsWith("/entitlements")) return jsonResponse([{
@@ -229,7 +229,7 @@ test("returns only public profile fields and active VIP status by public ID", as
   }, { now: () => new Date("2026-12-17T00:00:00.000Z") });
   const profile = await adapter.getPublicPlayerProfile("RL-000004");
   assert.deepEqual(profile, {
-    userId, publicId: "RL-000004", displayName: "Rusty Player",
+    userId, steamId64: "76561198000000000", publicId: "RL-000004", displayName: "Rusty Player",
     avatarUrl: "https://cdn.example/avatar.png", createdAt: "2026-12-01T00:00:00.000Z",
     vip: { active: true, permanent: false, expiresAt: "2026-12-27T00:00:00.000Z" },
   });
