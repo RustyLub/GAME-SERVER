@@ -2231,18 +2231,61 @@ app.get("/vip/me", async (req, res) => {
   } catch { return res.status(401).json({ error: "unauthorized" }); }
 });
 
+const CARBON_ACTIVE_CACHE_TTL_MS = 60_000;
+let carbonActiveSnapshot = [];
+let carbonActiveSnapshotAt = 0;
+let carbonHeartbeatAt = 0;
+let carbonPollLastErrorAt = 0;
+
+function logCarbonPollDegradation(error, stage) {
+  const now = Date.now();
+  if (now - carbonPollLastErrorAt < 60_000) return;
+  carbonPollLastErrorAt = now;
+  console.error("Carbon VIP " + stage + " unavailable; serving a stale-safe response:",
+    error?.code || "", error?.message || "unknown error");
+}
+
 app.get("/internal/carbon/jobs", async (req, res) => {
   if (!isCarbonBridgeRequest(req)) return res.sendStatus(401);
+
+  let jobs = [];
+  let active = carbonActiveSnapshot;
+  let stale = false;
   try {
-    const [jobs, active] = await Promise.all([
-      carbonVipBridge.claimJobs(20),
-      carbonVipBridge.listActive(),
-    ]);
-    await carbonVipBridge.recordHeartbeat();
-    return res.status(200).json({ jobs, active });
+    jobs = await carbonVipBridge.claimJobs(20);
+
+    const now = Date.now();
+    if (now - carbonActiveSnapshotAt >= CARBON_ACTIVE_CACHE_TTL_MS) {
+      try {
+        active = await carbonVipBridge.listActive();
+        carbonActiveSnapshot = active;
+        carbonActiveSnapshotAt = now;
+      } catch (error) {
+        stale = true;
+        logCarbonPollDegradation(error, "active entitlement snapshot");
+      }
+    }
+
+    if (now - carbonHeartbeatAt >= CARBON_ACTIVE_CACHE_TTL_MS) {
+      carbonHeartbeatAt = now;
+      void carbonVipBridge.recordHeartbeat().catch((error) =>
+        logCarbonPollDegradation(error, "heartbeat"));
+    }
+
+    return res.status(200).json({
+      jobs,
+      active: stale ? carbonActiveSnapshot : active,
+      stale,
+      retryAfterSeconds: stale ? 60 : 0,
+    });
   } catch (error) {
-    console.error("Carbon VIP job poll failed:", error?.message || "unknown error");
-    return res.status(503).json({ error: "carbon_jobs_unavailable" });
+    logCarbonPollDegradation(error, "job polling");
+    return res.status(200).json({
+      jobs: [],
+      active: carbonActiveSnapshot,
+      stale: true,
+      retryAfterSeconds: 60,
+    });
   }
 });
 
