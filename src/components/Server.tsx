@@ -172,10 +172,13 @@ export function ServerShowcase({ server, lang }: { server: Server; lang: Lang })
 
 export function WipeDays({ lang }: { lang: Lang }) {
   const en = lang === "en";
+  const config = usePublicSiteConfig();
+  const globalRule = config?.wipeSchedule?.globalRule || (en ? "First Thursday of the month" : "Первый четверг месяца");
+  const mapRule = config?.wipeSchedule?.mapRule || (en ? "Third Thursday of the month" : "Третий четверг месяца");
   return <>
     <dl className="wipe-days">
-      <div><dt>{en ? "1st Thu" : "1-й чт"}</dt><dd><strong>Global wipe</strong>{en ? "First Thursday of the month, with the game update. Blueprints are reset." : "Первый четверг месяца, вместе с обновлением игры. Чертежи сбрасываются."}</dd></div>
-      <div><dt>{en ? "3rd Thu" : "3-й чт"}</dt><dd><strong>{en ? "Map wipe" : "Вайп карты"}</strong>{en ? "Third Thursday, two weeks after the global wipe. Blueprints stay." : "Третий четверг, через две недели после Global. Чертежи остаются."}</dd></div>
+      <div><dt>{en ? "1st Thu" : "1-й чт"}</dt><dd><strong>Global wipe</strong>{globalRule}{en ? ", with the game update. Blueprints are reset." : ", вместе с обновлением игры. Чертежи сбрасываются."}</dd></div>
+      <div><dt>{en ? "3rd Thu" : "3-й чт"}</dt><dd><strong>{en ? "Map wipe" : "Вайп карты"}</strong>{mapRule}{en ? ", two weeks after the global wipe. Blueprints stay." : ", через две недели после Global. Чертежи остаются."}</dd></div>
     </dl>
     <p>{en ? "22:00 Moscow time in winter and 21:00 in summer. Changes are announced on Discord." : "Зимой — 22:00 МСК, летом — 21:00 МСК. О переносах сообщаем в Discord."}</p>
   </>;
