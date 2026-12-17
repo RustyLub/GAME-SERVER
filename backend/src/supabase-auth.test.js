@@ -1,0 +1,108 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createSupabaseAuthAdapter } from "./supabase-auth.js";
+
+const userId = "3f5b3d8a-ef17-4a15-9d22-4a31d8a9e201";
+const steamId64 = "76561199180387602";
+const jsonResponse = (value, status = 200) => new Response(JSON.stringify(value), {
+  status, headers: { "Content-Type": "application/json" },
+});
+const makeAdapter = (fetchImpl, extra = {}) => createSupabaseAuthAdapter({
+  projectUrl: "https://project.supabase.co",
+  publishableKey: "sb_publishable_test",
+  secretKey: "sb_secret_test",
+  fetchImpl,
+  ...extra,
+});
+
+test("verifies a Supabase session and extracts the Steam identity from the linked provider", async () => {
+  let requested;
+  const adapter = makeAdapter(async (url, options) => {
+    requested = { url, options };
+    return jsonResponse({
+      id: userId,
+      app_metadata: { provider: "custom:steam" },
+      user_metadata: { name: "Rusty Player", picture: "https://cdn.example/avatar.png" },
+      identities: [{ provider: "custom:steam", identity_data: { sub: steamId64 } }],
+    });
+  });
+  const identity = await adapter.verifyAccessToken("a".repeat(64));
+  assert.equal(identity.id, userId);
+  assert.equal(identity.steamId64, steamId64);
+  assert.equal(identity.displayName, "Rusty Player");
+  assert.equal(identity.avatarUrl, "https://cdn.example/avatar.png");
+  assert.equal(requested.url, "https://project.supabase.co/auth/v1/user");
+  assert.equal(requested.options.headers.apikey, "sb_publishable_test");
+  assert.equal(requested.options.headers.Authorization, "Bearer " + "a".repeat(64));
+});
+
+test("rejects a valid Supabase user that is not authenticated through custom Steam", async () => {
+  const adapter = makeAdapter(async () => jsonResponse({
+    id: userId,
+    app_metadata: { provider: "email" },
+    identities: [{ provider: "email", identity_data: { sub: "someone@example.com" } }],
+  }));
+  await assert.rejects(adapter.verifyAccessToken("a".repeat(64)), /unauthorized/);
+});
+
+test("rejects malformed or duplicate Steam identities", async () => {
+  const adapter = makeAdapter(async () => jsonResponse({
+    id: userId,
+    app_metadata: { provider: "custom:steam" },
+    identities: [
+      { provider: "custom:steam", identity_data: { sub: steamId64 } },
+      { provider: "custom:steam", identity_data: { sub: steamId64 } },
+    ],
+  }));
+  await assert.rejects(adapter.verifyAccessToken("a".repeat(64)), /unauthorized/);
+});
+
+test("creates a fresh app_users row and never sends profile role changes on update", async () => {
+  const calls = [];
+  const adapter = makeAdapter(async (url, options) => {
+    calls.push({ url: String(url), options });
+    if (options.method === "POST") return new Response(null, { status: 201 });
+    if (options.method === "GET") return jsonResponse([{
+      id: userId, steam_id64: steamId64, role: "user", disabled_at: null,
+    }]);
+    if (options.method === "PATCH") return new Response(null, { status: 204 });
+    throw new Error("Unexpected request");
+  }, { ownerSteamIds: [steamId64], now: () => new Date("2026-12-17T08:00:00.000Z") });
+
+  const row = await adapter.ensureAppUser({
+    id: userId, steamId64, displayName: "Rusty Player", avatarUrl: "https://cdn.example/avatar.png",
+  });
+  assert.equal(calls[0].options.method, "POST");
+  const insert = JSON.parse(calls[0].options.body);
+  assert.equal(insert.role, "owner");
+  assert.equal(calls[1].options.method, undefined);
+  assert.equal(calls[2].options.method, "PATCH");
+  const patch = JSON.parse(calls[2].options.body);
+  assert.equal("role" in patch, false);
+  assert.equal(row.id, userId);
+});
+
+test("rejects a SteamID mapping that belongs to another Supabase UUID", async () => {
+  const adapter = makeAdapter(async (_url, options) => {
+    if (options.method === "POST") return new Response(null, { status: 201 });
+    return jsonResponse([{ id: "4f5b3d8a-ef17-4a15-9d22-4a31d8a9e202", steam_id64: steamId64, role: "user" }]);
+  });
+  await assert.rejects(adapter.ensureAppUser({ id: userId, steamId64 }), /supabase_identity_mapping_conflict/);
+});
+
+test("checks active bans in the new database by Supabase UUID", async () => {
+  let requestedUrl = "";
+  const adapter = makeAdapter(async (url) => {
+    requestedUrl = String(url);
+    return jsonResponse([{ user_id: userId, status: "active", expires_at: null }]);
+  });
+  assert.equal(await adapter.hasActiveBan(userId), true);
+  assert.match(requestedUrl, /bans\?/);
+  assert.match(requestedUrl, /user_id=eq\./);
+  assert.match(requestedUrl, /status=eq\.active/);
+});
+
+test("fails closed when the Supabase Auth API is unavailable", async () => {
+  const adapter = makeAdapter(async () => { throw new Error("network down"); });
+  await assert.rejects(adapter.verifyAccessToken("a".repeat(64)), /supabase_auth_unavailable/);
+});
