@@ -5,6 +5,7 @@ export function sanitizeInputValue(value: string, profile: "generalText" | "mult
   if (profile === "code") return value.replace(CODE, "").slice(0, 64);
   if (profile === "steamId") return value.replace(/\D/g, "").slice(0, 17);
   if (profile === "rconCommand") return value.replace(/[\u0000\r\n;]/g, "").slice(0, 500);
+  if (profile === "ip") return value.replace(/[^0-9a-fA-F:.]/g, "").slice(0, 45);
   if (profile === "multilineText") return value.replace(/[^A-Za-zА-Яа-яЁё0-9 .,!?_:;()@#№+=/\n-]/gu, "").slice(0, 5000);
   return value.replace(GENERAL_TEXT, "").slice(0, 5000);
 }
