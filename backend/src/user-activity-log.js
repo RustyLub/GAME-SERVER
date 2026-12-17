@@ -69,8 +69,9 @@ export function createUserActivityLog({
 }
 
 export function createSupabaseUserActivityLogAdapter({ projectUrl, secretKey, fetchImpl = fetch }) {
-  const baseUrl = String(projectUrl || "").replace(/\\/$/, "");
-  if (!/^https:\\/\\//.test(baseUrl) || !secretKey) {
+  const baseUrl = String(projectUrl || "").replace(/\/$/, "");
+  const validSteamId = (value) => typeof value === "string" && /^\d{17}$/.test(value);
+  if (!/^https:\/\//.test(baseUrl) || !secretKey) {
     throw new Error("Supabase user activity log adapter is not configured");
   }
 
@@ -168,7 +169,7 @@ export function createSupabaseUserActivityLogAdapter({ projectUrl, secretKey, fe
     }
     const players = new Map();
     for (const row of collected) {
-      const steamId64 = /^steam_(\\d{17})$/.exec(String(row.target || ""))?.[1];
+      const steamId64 = /^steam_(\d{17})$/.exec(String(row.target || ""))?.[1];
       if (!steamId64) continue;
       const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
       const current = players.get(steamId64) || {
