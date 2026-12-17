@@ -28,7 +28,7 @@ import { createSupabasePaymentsAdapter } from "./supabase-payments.js";
 import { createSupabaseDiscordBoostsAdapter } from "./supabase-discord-boosts.js";
 import { createSupabaseAdminOrdersAdapter } from "./supabase-admin-orders.js";
 import { parseFrontendOrigins, resolveFrontendOrigin, resolveDiscordFrontendOrigin } from "./frontend-origin.js";
-import { createDiscordBoostOrder, getDiscordBoostOrder, getDiscordBoostStock, extractHoldBoostOrder, validateDiscordBoostAmount, normalizeDiscordInvite } from "./holdboost.js";
+import { createDiscordBoostOrder, getDiscordBoostOrder, getDiscordBoostStock, extractHoldBoostOrder, validateDiscordBoostAmount, normalizeDiscordInvite, getDiscordInviteDetails } from "./holdboost.js";
 import { createUserActivityLog, createSupabaseUserActivityLogAdapter } from "./user-activity-log.js";
 import { createUserDirectory } from "./user-directory.js";
 import { createSupabaseSteamOAuthStorage, registerSteamOAuthBridge } from "./steam-oauth-bridge.js";
@@ -2851,6 +2851,22 @@ app.get("/discord-boosts/config", async (_req, res) => {
     });
   } catch {
     return res.status(200).json({ enabled: false, price: DISCORD_BOOST_PRICE_RUB, currency: "RUB", min: 2, max: 12, step: 2, boostMonths: 1 });
+  }
+});
+
+app.post("/discord-boosts/validate-invite", async (req, res) => {
+  if (!requestFrontendOrigin(req)) return res.sendStatus(403);
+  if (!req.is("application/json")) return res.sendStatus(415);
+  try {
+    const invite = normalizeDiscordInvite(req.body?.guildInvite);
+    const details = await getDiscordInviteDetails(invite);
+    return res.status(200).json(details);
+  } catch (error) {
+    if (error?.message === "invalid_discord_invite" || error?.message === "discord_invite_not_found") {
+      return res.status(400).json({ error: "invalid_discord_invite" });
+    }
+    console.warn("Discord invite validation failed:", error?.message || "unknown error");
+    return res.status(502).json({ error: "discord_invite_validation_unavailable" });
   }
 });
 
