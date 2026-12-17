@@ -153,7 +153,6 @@ app.use("/api/integrations/rust/f7-report", express.json({ limit: "16kb", type: 
 app.use("/api/server/reports", express.json({ limit: "16kb", type: "application/json" }));
 app.use(express.json({ limit: "2kb", type: "application/json" }));
 app.use(express.urlencoded({ extended: false, limit: "2kb", type: "application/x-www-form-urlencoded" }));
-app.use(validateInputMiddleware);
 app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");
@@ -177,6 +176,7 @@ app.use((req, res, next) => {
 });
 
 app.use(privateAccess.blockMiddleware);
+app.use(validateInputMiddleware);
 app.use(privateAccess.trackingMiddleware);
 
 function parseCookies(header = "") {
