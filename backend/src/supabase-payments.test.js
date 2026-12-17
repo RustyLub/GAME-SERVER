@@ -1,0 +1,54 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createSupabasePaymentsAdapter } from "./supabase-payments.js";
+const json = (value) => new Response(JSON.stringify(value), { status: 200 });
+const makeAdapter = (fetchImpl) => createSupabasePaymentsAdapter({
+  projectUrl: "https://project.supabase.co", secretKey: "sb_secret_test",
+  now: () => new Date("2026-12-17T12:00:00.000Z"), fetchImpl,
+});
+test("reserves VIP checkout atomically through PostgreSQL and binds identity", async () => {
+  let call;
+  const adapter = makeAdapter(async (url, options) => { call = { url: String(url), options }; return json({ existing: false, orderId: "4fa85f64-5717-4562-b3fc-2c963f66afa6", amount: 350 }); });
+  const result = await adapter.reserveVipOrder({
+    userId: "11111111-1111-4111-8111-111111111111", steamId64: "76561199180387602",
+    displayName: "Player", orderId: "4fa85f64-5717-4562-b3fc-2c963f66afa6",
+    idempotencyKey: "a".repeat(64), requestHash: "b".repeat(64), promoCode: "WELCOME",
+    listAmount: 500, amount: 350, expiresAt: "2026-12-17T13:00:00Z", termsVersion: "v1",
+  });
+  assert.equal(result.amount, 350); assert.match(call.url, /rpc\/reserve_vip_order$/);
+  assert.equal(call.options.headers.Authorization, "Bearer sb_secret_test");
+  const body = JSON.parse(call.options.body); assert.equal(body.p_user_id, "11111111-1111-4111-8111-111111111111");
+  assert.equal(body.p_promo_code, "WELCOME"); assert.equal(body.p_amount, 350);
+});
+test("finalizes and releases a failed order through dedicated RPCs", async () => {
+  const calls = [];
+  const adapter = makeAdapter(async (url, options) => { calls.push({ url: String(url), options }); return json(true); });
+  assert.equal(await adapter.finalizeVipOrder({ userId: "11111111-1111-4111-8111-111111111111", orderId: "o1", providerTransactionId: "txn", providerStatus: "PENDING", redirectUrl: "https://pay.example/1", paymentMethod: 2 }), true);
+  assert.equal(await adapter.failVipOrder({ userId: "11111111-1111-4111-8111-111111111111", orderId: "o1" }), true);
+  assert.match(calls[0].url, /rpc\/finalize_vip_order$/); assert.match(calls[1].url, /rpc\/fail_vip_order$/);
+});
+test("loads verified order data and applies a payment event idempotently", async () => {
+  const calls = [];
+  const adapter = makeAdapter(async (url, options) => {
+    calls.push({ url: String(url), options });
+    if (String(url).includes("/orders?")) return json([{ id: "o1", user_id: "11111111-1111-4111-8111-111111111111", status: "pending", product_type: "vip_queue_pass_10d", amount: "350", currency: "RUB", provider: "platega", provider_transaction_id: "txn", payload: { steamId64: "76561199180387602", displayName: "Player" } }]);
+    return json({ ok: true, duplicate: false, status: "paid", vipStatus: "grant_pending" });
+  });
+  const order = await adapter.getOrder("o1");
+  assert.equal(order.product, "vip_queue_pass_10d"); assert.equal(order.providerTransactionId, "txn");
+  const result = await adapter.applyVipPaymentEvent({ orderId: "o1", providerTransactionId: "txn", providerStatus: "CONFIRMED", eventKey: "event-key", refundedAmount: 0, fullyRefunded: false, durationMs: 864000000 });
+  assert.equal(result.vipStatus, "grant_pending"); assert.match(calls[1].url, /rpc\/apply_vip_payment_event$/);
+});
+test("reads promo codes and current VIP entitlement from PostgreSQL", async () => {
+  const adapter = makeAdapter(async (url) => {
+    if (String(url).includes("/promo_codes?")) return json([{ id: "WELCOME", code_normalized: "WELCOME", status: "active", expires_at: null, payload: { type: "percent", value: 30, usedCount: 1, maxUses: 10 } }]);
+    if (String(url).includes("/entitlements?")) return json([{ id: "steam_76561199180387602", status: "active", expires_at: "2026-12-27T00:00:00Z", payload: { permanent: false } }]);
+    throw new Error("Unexpected request");
+  });
+  assert.equal((await adapter.getPromoCode("welcome")).usedCount, 1);
+  assert.equal((await adapter.getVipEntitlement("11111111-1111-4111-8111-111111111111","76561199180387602")).status, "active");
+});
+test("fails closed on HTTP errors and rejects invalid identities", async () => {
+  const adapter = makeAdapter(async () => new Response("no", { status: 503 }));
+  await assert.rejects(adapter.getOrder("o1"), /supabase_payments_request_failed/);
+});

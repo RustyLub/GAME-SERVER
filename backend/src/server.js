@@ -24,6 +24,7 @@ import { purgeExpiredPrivateAccessLogs } from "./private-access-cleanup.js";
 import { persistCreatedVipOrder } from "./payment-order.js";
 import { createCarbonVipBridge, createStaleSafeSnapshotCache, isValidCarbonAck } from "./carbon-vip.js";
 import { createSupabaseCarbonVipBridge } from "./supabase-carbon-vip.js";
+import { createSupabasePaymentsAdapter } from "./supabase-payments.js";
 import { parseFrontendOrigins, resolveFrontendOrigin, resolveDiscordFrontendOrigin } from "./frontend-origin.js";
 import { createDiscordBoostOrder, getDiscordBoostOrder, getDiscordBoostStock, extractHoldBoostOrder, validateDiscordBoostAmount, normalizeDiscordInvite } from "./holdboost.js";
 import { createUserActivityLog, createSupabaseUserActivityLogAdapter } from "./user-activity-log.js";
@@ -179,6 +180,9 @@ const supabaseAdminData = SUPABASE_URL && SUPABASE_SECRET_KEY && process.env.SUP
   : null;
 const supabaseCommerceRead = SUPABASE_URL && SUPABASE_SECRET_KEY && process.env.SUPABASE_COMMERCE_READ_ENABLED === "true"
   ? createSupabaseCommerceReadAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
+  : null;
+const supabasePayments = SUPABASE_URL && SUPABASE_SECRET_KEY
+  ? createSupabasePaymentsAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
   : null;
 const app = express();
 const privateAccess = createPrivateAccessTools({ db, FieldValue, Timestamp, secret: RATE_LIMIT_HASH_SECRET, authenticatedSteamUid, supabaseCommerceRead: supabaseAdminData, supabaseAuth });
@@ -2690,9 +2694,11 @@ app.get("/promo/check", async (req, res) => {
   const code = normalizePromoCode(String(req.query.code || ""));
   if (!code) return res.status(400).json({ error: "promo_not_found" });
   try {
-    const promo = supabaseCommerceRead
-      ? await supabaseCommerceRead.getPromoCode(code)
-      : await db.collection("promoCodes").doc(code).get().then((snapshot) => snapshot.exists ? snapshot.data() : null);
+    const promo = supabasePayments
+      ? await supabasePayments.getPromoCode(code)
+      : supabaseCommerceRead
+        ? await supabaseCommerceRead.getPromoCode(code)
+        : await db.collection("promoCodes").doc(code).get().then((snapshot) => snapshot.exists ? snapshot.data() : null);
     const problem = promoProblem(promo);
     if (problem) {
       if (activitySteamId64) recordUserEvent({ steamId64: activitySteamId64, status: "error", action: "promo_apply", message: "Промокод не применён.", details: problem });
@@ -2729,8 +2735,8 @@ app.get("/me/orders", async (req, res) => {
   if (!requestFrontendOrigin(req)) return res.sendStatus(403);
   try {
     const uid = await authenticatedSteamUid(req);
-    if (req.supabaseIdentity && supabaseCommerceRead) {
-      const orders = await supabaseCommerceRead.listUserOrders(req.supabaseIdentity.id, { limit: 30 });
+    if (req.supabaseIdentity && supabasePayments) {
+      const orders = await supabasePayments.listUserOrders(req.supabaseIdentity.id, { limit: 30 });
       res.setHeader("Cache-Control", "private, no-store");
       return res.status(200).json({ orders });
     }
@@ -2747,8 +2753,8 @@ app.get("/vip/me", async (req, res) => {
   if (!requestFrontendOrigin(req)) return res.sendStatus(403);
   try {
     const uid = await authenticatedSteamUid(req);
-    if (req.supabaseIdentity && supabaseCommerceRead) {
-      const entitlement = await supabaseCommerceRead.getVipEntitlement(req.supabaseIdentity.id, req.supabaseIdentity.steamId64);
+    if (req.supabaseIdentity && supabasePayments) {
+      const entitlement = await supabasePayments.getVipEntitlement(req.supabaseIdentity.id, req.supabaseIdentity.steamId64);
       return res.status(200).json({ entitlement });
     }
     const snapshot = await db.collection("entitlements").where("userId", "==", uid).limit(20).get();
@@ -2907,6 +2913,65 @@ app.post("/payments/orders", async (req, res) => {
   if (!await carbonVipBridge.isOnline()) return res.status(503).json({ error: "carbon_bridge_offline" });
   try {
     const uid = await authenticatedSteamUid(req);
+    if (req.supabaseIdentity && supabasePayments) {
+      const userId = req.supabaseIdentity.id;
+      const steamId64 = req.supabaseIdentity.steamId64;
+      const displayName = String(req.supabaseIdentity.displayName || req.supabaseAppUser?.display_name || "Rusty.Lub Player").slice(0, 64);
+      const rawPromo = typeof req.body?.promoCode === "string" ? req.body.promoCode.trim() : "";
+      const promoCode = rawPromo ? normalizePromoCode(rawPromo) : "";
+      if (rawPromo && !promoCode) return res.status(400).json({ error: "promo_not_found" });
+      if (promoCode && !await promoCheckAllowed(clientIp(req) || uid)) return res.status(429).json({ error: "too_many_requests" });
+      const requestId = req.body?.requestId;
+      if (typeof requestId !== "string" || !/^[0-9a-f-]{36}$/i.test(requestId)) return res.status(400).json({ error: "invalid_request_id" });
+      let promo = null;
+      if (promoCode) {
+        promo = await supabasePayments.getPromoCode(promoCode);
+        const problem = promoProblem(promo);
+        if (problem) return res.status(400).json({ error: problem });
+      }
+      const amount = promo ? promoPrice(VIP_PRICE_RUB, promo) : VIP_PRICE_RUB;
+      const orderId = crypto.randomUUID();
+      const reservation = await supabasePayments.reserveVipOrder({
+        userId, steamId64, displayName, orderId,
+        idempotencyKey: sha256(userId + ":" + requestId),
+        requestHash: sha256(JSON.stringify({ userId, requestId, product: "vip_queue_pass_10d", promoCode, termsVersion: VIP_TERMS_VERSION })),
+        promoCode, listAmount: VIP_PRICE_RUB, amount,
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+        termsVersion: VIP_TERMS_VERSION,
+      });
+      if (reservation.error) {
+        const status = reservation.error === "promo_not_found" || reservation.error.startsWith("promo_") ? 400 : 409;
+        return res.status(status).json({ error: reservation.error });
+      }
+      if (reservation.existing) {
+        if (reservation.redirectUrl) return res.status(200).json({ orderId: reservation.orderId, redirectUrl: reservation.redirectUrl });
+        return res.status(409).json({ error: "order_creation_in_progress" });
+      }
+      try {
+        const createRequest = buildPlategaCreateRequest({
+          amount: reservation.amount, orderId: reservation.orderId, steamId64, displayName,
+          paymentMethod: PLATEGA_PAYMENT_METHOD, frontendOrigin,
+        });
+        const providerResponse = await plategaRequest(PLATEGA_API_BASE.replace(/\/$/, "") + "/transaction/process", {
+          method: "POST", body: JSON.stringify(createRequest),
+        });
+        if (!isSafePlategaRedirect(providerResponse.redirect) ||
+            typeof providerResponse.transactionId !== "string" || !/^[0-9a-f-]{36}$/i.test(providerResponse.transactionId)) {
+          throw new Error("Invalid Platega checkout response");
+        }
+        const redirectUrl = new URL(providerResponse.redirect).toString();
+        const finalized = await supabasePayments.finalizeVipOrder({
+          userId, orderId: reservation.orderId, providerTransactionId: providerResponse.transactionId,
+          providerStatus: providerResponse.status || "PENDING", redirectUrl, paymentMethod: PLATEGA_PAYMENT_METHOD,
+        });
+        if (finalized !== true) throw new Error("Supabase VIP order reservation expired before finalization");
+        return res.status(201).json({ orderId: reservation.orderId, redirectUrl, amount: reservation.amount, currency: "RUB" });
+      } catch (error) {
+        await supabasePayments.failVipOrder({ userId, orderId: reservation.orderId }).catch(() => null);
+        console.error("Supabase Platega VIP order creation failed:", error?.message || "unknown error");
+        return res.status(502).json({ error: "payment_creation_failed" });
+      }
+    }
     const steamId64 = uid.slice("steam_".length);
     const rawPromo = typeof req.body?.promoCode === "string" ? req.body.promoCode.trim() : "";
     const promoCode = rawPromo ? normalizePromoCode(rawPromo) : "";
@@ -3056,6 +3121,28 @@ app.post("/payments/platega/callback", async (req, res) => {
     return res.status(400).json({ error: "invalid_callback" });
   }
   try {
+    const supabaseOrder = supabasePayments ? await supabasePayments.getOrder(callback.payload) : null;
+    if (supabaseOrder) {
+      if (supabaseOrder.provider !== "platega" || supabaseOrder.providerTransactionId !== callback.id ||
+          supabaseOrder.product !== "vip_queue_pass_10d") return res.sendStatus(409);
+      const providerTransaction = await plategaRequest(
+        PLATEGA_API_BASE.replace(/\/$/, "") + "/transaction/" + encodeURIComponent(callback.id),
+        { method: "GET" },
+      );
+      const verified = validatePlategaTransaction(callback, providerTransaction, supabaseOrder, PLATEGA_MERCHANT_ID);
+      const result = await supabasePayments.applyVipPaymentEvent({
+        orderId: supabaseOrder.id,
+        providerTransactionId: callback.id,
+        providerStatus: verified.status,
+        eventKey: paymentEventKey(callback.id, verified.status, callback.refundId || "", verified.refundedAmount),
+        refundId: callback.refundId || null,
+        refundedAmount: verified.refundedAmount,
+        fullyRefunded: isFullyRefunded(verified.refundedAmount, supabaseOrder.amount),
+        durationMs: VIP_DURATION_MS,
+      });
+      if (!result?.ok) return res.status(result?.error === "order_not_found" ? 404 : 409).json({ error: result?.error || "payment_order_rejected" });
+      return res.sendStatus(200);
+    }
     const orderRef = db.collection("orders").doc(callback.payload);
     const orderSnapshot = await orderRef.get();
     if (!orderSnapshot.exists) return res.sendStatus(404);
