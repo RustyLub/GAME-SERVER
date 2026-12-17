@@ -640,6 +640,8 @@ async function authenticatedSteamUid(req, allowFormToken = false) {
       const identity = await supabaseAuth.verifyAccessToken(token);
       const appUser = await supabaseAuth.ensureAppUser(identity);
       if (await supabaseAuth.hasActiveBan(identity.id)) throw new Error("banned");
+      void supabaseAuth.recordAccess(identity.id, req.ip).catch((error) =>
+        console.error("Supabase access tracking failed:", error?.message || "unknown error"));
       if (appUser.isNewUser && IP_HASH_SECRET) {
         void supabaseAuth.recordRegistrationIp(identity.id, req.ip).then(({ accountCount }) => {
           if (Number.isInteger(accountCount)) {
@@ -1363,6 +1365,32 @@ app.get("/admin/users", async (req, res) => {
 
   try {
     const pageSize = 200;
+    if (req.supabaseIdentity) {
+      if (!supabaseAuth?.listAdminUsers) return res.status(503).json({ error: "admin_users_unavailable" });
+      const allUsers = await supabaseAuth.listAdminUsers();
+      const cursorIndex = rawCursor ? allUsers.findIndex((row) => row.uid === rawCursor) : -1;
+      if (rawCursor && cursorIndex < 0) return res.status(400).json({ error: "invalid_cursor" });
+      const startIndex = rawCursor ? cursorIndex + 1 : 0;
+      const page = allUsers.slice(startIndex, startIndex + pageSize);
+      let users = page.map((row) => ({
+        steamId64: row.steamId64,
+        nickname: row.steamId64 === "76561199180387602" ? "[EAC]{CHEATER} Rusty.Lub" : (row.displayName || "Steam Player"),
+        registeredAt: row.createdAt || null,
+        lastAuthorizedAt: row.lastIpAt || null,
+        vipStatus: row.vipStatus || null,
+        expiresAt: row.vipExpiresAt || null,
+        vipExpiresAt: row.vipExpiresAt || null,
+        vipPermanent: row.vipPermanent === true,
+        vipProcessingUntil: row.vipProcessingUntil || null,
+        vipDeliveryError: row.vipDeliveryError || null,
+      }));
+      if (!rawCursor) {
+        const existing = new Set(users.map((row) => row.steamId64));
+        users = [...buildOwnerVipRows().filter((row) => !existing.has(row.steamId64)), ...users];
+      }
+      const nextCursor = allUsers.length > startIndex + pageSize ? page[page.length - 1]?.uid || null : null;
+      return res.status(200).json({ users, nextCursor });
+    }
     let usersQuery = db.collection("users")
       .orderBy(FieldPath.documentId())
       .limit(pageSize);
@@ -1430,6 +1458,7 @@ app.get("/admin/users", async (req, res) => {
     return res.status(200).json(result);
   } catch (error) {
     console.error("Admin user list failed:", error?.message || "unknown error");
+    if (req.supabaseIdentity) return res.status(503).json({ error: "admin_users_unavailable" });
     const cached = adminVipUsersCache.get(cacheKey);
     if (cached) return res.status(200).json({ ...cached, quotaExceeded: true, stale: true });
     return res.status(200).json({ users: rawCursor ? [] : buildOwnerVipRows(), nextCursor: null, quotaExceeded: true });
