@@ -76,6 +76,8 @@ test("site content is cleaned and unsafe links are dropped", () => {
   assert.equal(clean.news[0].date, "2026-12-15");
   assert.equal(sanitizeSiteContent({ banner: { url: "/store" } }).banner.url, "/store");
   assert.equal(sanitizeSiteContent({ banner: { url: "//evil.example" } }).banner.url, "");
+  assert.equal(sanitizeSiteContent({}).home.titleRu, "МИР RUST. ТВОЯ ИСТОРИЯ.");
+  assert.equal(sanitizeSiteContent({ home: { titleRu: "" } }).home.titleRu, "");
 });
 
 test("rate-limit IP identifiers use keyed HMAC and reject weak keys", () => {
