@@ -114,6 +114,7 @@ export function ServerDetailsPage({ slug = SITE_CONFIG.server.slug }: { slug?: s
  return <ServerShowcase server={server} lang="ru" />;
 }
 export function WipesPage() {
+ const config = usePublicSiteConfig();
  return <section className="content-section page-section">
   <PageTitle title={"Расписание вайпов"} subtitle="Два вайпа в месяц на Rusty.Lub EU Medium." />
   <div className="page-columns">
@@ -122,9 +123,10 @@ export function WipesPage() {
     <NextWipe lang="ru" />
     <WipeCountdown lang="ru" />
    </div>
-   <div><WipeDays lang="ru" /><a className="text-link" href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">Открыть Discord</a></div>
+   <div><WipeDays lang="ru" /><a className="text-link" href={config?.contacts?.discord || "https://discord.gg/rustylub"} target="_blank" rel="noreferrer">Открыть Discord</a></div>
   </div>
    <UpcomingWipes lang="ru" />
+   {!!config?.wipes?.length && <section className="content-section"><h2>История вайпов</h2><div className="server-card">{config.wipes.map((wipe) => <p key={wipe.wipeId}><strong>{wipe.label || (wipe.kind === "global" ? "Global wipe" : "Вайп карты")}</strong> — {wipe.startedAt ? new Date(wipe.startedAt).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" }) : "Дата не указана"}</p>)}</div></section>}
  </section>;
 }
 export function RulesPage() {
