@@ -195,3 +195,45 @@ test("lists and manages wipe records in Supabase", async () => {
   assert.equal(calls.some((call) => call.options.method === "PATCH"), true);
   assert.equal(calls.filter((call) => call.options.method === "DELETE").length, 2);
 });
+
+test("adjusts activity points through the atomic admin RPC", async () => {
+  let sent;
+  const adapter = adapterFor(async (url, options) => {
+    sent = { url: String(url), options };
+    return json({ ok: true, activityPoints: 450 });
+  });
+  const result = await adapter.adjustActivityPoints({
+    steamId64: "76561198000000001", amount: 50, reason: "Admin correction",
+    actorUid: "steam_76561198000000002", siteId: "rusty-lub-online",
+  });
+  assert.deepEqual(result, { activityPoints: 450 });
+  assert.equal(new URL(sent.url).pathname, "/rest/v1/rpc/admin_adjust_activity_points");
+  assert.deepEqual(JSON.parse(sent.options.body), {
+    p_steam_id64: "76561198000000001", p_amount: 50, p_reason: "Admin correction",
+    p_actor_uid: "steam_76561198000000002", p_site_id: "rusty-lub-online",
+  });
+});
+
+test("rejects an activity-points deduction that would make the balance negative", async () => {
+  const adapter = adapterFor(async () => json({ ok: false, error: "insufficient_activity_points" }));
+  await assert.rejects(adapter.adjustActivityPoints({
+    steamId64: "76561198000000001", amount: -500, reason: "Correction",
+    actorUid: "steam_76561198000000002",
+  }), /insufficient_activity_points/);
+});
+
+test("resets season activity points through the atomic admin RPC", async () => {
+  let sent;
+  const adapter = adapterFor(async (url, options) => {
+    sent = { url: String(url), options };
+    return json({ ok: true, players: 12, wipeRows: 18 });
+  });
+  const result = await adapter.resetActivityPoints({
+    actorUid: "steam_76561198000000002", siteId: "rusty-lub-online",
+  });
+  assert.deepEqual(result, { players: 12, wipeRows: 18 });
+  assert.equal(new URL(sent.url).pathname, "/rest/v1/rpc/admin_reset_activity_points");
+  assert.deepEqual(JSON.parse(sent.options.body), {
+    p_actor_uid: "steam_76561198000000002", p_site_id: "rusty-lub-online",
+  });
+});

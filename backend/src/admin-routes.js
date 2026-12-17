@@ -2480,8 +2480,64 @@ export function registerAdminRoutes({
     await auditSite(context, siteId, "settings_update", "settings", { maintenanceMode: merged.maintenanceMode, seo: true });
     return res.json({ settings: merged });
   }));
-  app.post("/cms/activity-points/season-reset",guard("admin",async(_req,res,context)=>{if(!context.siteId)return res.status(400).json({error:"site_context_required"});const players=await db.collection("rustStatsPlayers").get();for(const player of players.docs){const ref=player.ref;await db.runTransaction(async tx=>{const snap=await tx.get(ref);if(!snap.exists)return;const old=Math.max(0,Number(snap.data()?.activityPoints)||0);tx.set(ref,{activityPoints:0,unrewardedPlaytimeSec:0,activityPointsUpdatedAt:FieldValue.serverTimestamp()},{merge:true});const log=ref.collection("pointsHistory").doc(crypto.randomUUID());tx.set(log,{id:log.id,uid:"steam_"+player.id,steamId64:player.id,type:"season_reset",amount:-old,reason:"Сезонный сброс поинтов",createdAt:FieldValue.serverTimestamp()});});}await auditSite(context,context.siteId,"activity_points_season_reset","rustStatsPlayers",{players:players.size});return res.json({ok:true,players:players.size});}));
-  app.post("/cms/users/:uid/activity-points",guard("admin",async(req,res,context)=>{if(!STEAM_UID.test(req.params.uid))return res.status(400).json({error:"invalid_user"});const user=await db.collection("users").doc(req.params.uid).get();if(!user.exists)return res.status(404).json({error:"not_found"});const id=req.params.uid.slice(6),amount=Number(req.body?.amount),reason=cleanReason(req.body?.reason);if(!Number.isSafeInteger(amount)||!amount||Math.abs(amount)>1000000)return res.status(400).json({error:"invalid_amount"});if(reason.length<3)return res.status(400).json({error:"reason_required"});const ref=db.collection("rustStatsPlayers").doc(id);let balance=0;await db.runTransaction(async tx=>{const snap=await tx.get(ref),old=Math.max(0,Number(snap.data()?.activityPoints)||0);balance=old+amount;if(balance<0)throw new Error("insufficient_activity_points");tx.set(ref,{steamId64:id,activityPoints:balance,activityPointsUpdatedAt:FieldValue.serverTimestamp()},{merge:true});const log=ref.collection("pointsHistory").doc(crypto.randomUUID());tx.set(log,{id:log.id,uid:req.params.uid,steamId64:id,type:"admin_adjust",amount,reason,createdAt:FieldValue.serverTimestamp(),actor:context.uid});});await user.ref.set({activityPoints:balance},{merge:true});await auditSite(context,context.siteId||"rusty-lub-online","activity_points_adjust",req.params.uid,{amount,reason,balance});return res.json({ok:true,activityPoints:balance});}));
+  app.post("/cms/activity-points/season-reset", guard("admin", async (req, res, context) => {
+    if (!context.siteId) return res.status(400).json({ error: "site_context_required" });
+    if (req.supabaseIdentity) {
+      if (!supabaseRustStatsRead?.resetActivityPoints) return res.status(503).json({ error: "supabase_rust_stats_unavailable" });
+      const result = await supabaseRustStatsRead.resetActivityPoints({ actorUid: context.uid, siteId: context.siteId });
+      return res.json({ ok: true, players: result.players });
+    }
+    const players = await db.collection("rustStatsPlayers").get();
+    for (const player of players.docs) {
+      const ref = player.ref;
+      await db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) return;
+        const old = Math.max(0, Number(snap.data()?.activityPoints) || 0);
+        tx.set(ref, { activityPoints: 0, unrewardedPlaytimeSec: 0, activityPointsUpdatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        const log = ref.collection("pointsHistory").doc(crypto.randomUUID());
+        tx.set(log, { id: log.id, uid: "steam_" + player.id, steamId64: player.id, type: "season_reset", amount: -old, reason: "Сезонный сброс поинтов", createdAt: FieldValue.serverTimestamp() });
+      });
+    }
+    await auditSite(context, context.siteId, "activity_points_season_reset", "rustStatsPlayers", { players: players.size });
+    return res.json({ ok: true, players: players.size });
+  }));
+  app.post("/cms/users/:uid/activity-points", guard("admin", async (req, res, context) => {
+    if (!STEAM_UID.test(req.params.uid)) return res.status(400).json({ error: "invalid_user" });
+    const id = req.params.uid.slice("steam_".length);
+    const amount = Number(req.body?.amount);
+    const reason = cleanReason(req.body?.reason);
+    if (!Number.isSafeInteger(amount) || !amount || Math.abs(amount) > 1000000) return res.status(400).json({ error: "invalid_amount" });
+    if (reason.length < 3) return res.status(400).json({ error: "reason_required" });
+    if (req.supabaseIdentity) {
+      if (!supabaseRustStatsRead?.adjustActivityPoints) return res.status(503).json({ error: "supabase_rust_stats_unavailable" });
+      try {
+        const result = await supabaseRustStatsRead.adjustActivityPoints({
+          steamId64: id, amount, reason, actorUid: context.uid, siteId: context.siteId || "rusty-lub-online",
+        });
+        return res.json({ ok: true, activityPoints: result.activityPoints });
+      } catch (error) {
+        if (error?.message === "not_found") return res.status(404).json({ error: "not_found" });
+        if (error?.message === "insufficient_activity_points") return res.status(409).json({ error: "insufficient_activity_points" });
+        throw error;
+      }
+    }
+    const user = await db.collection("users").doc(req.params.uid).get();
+    if (!user.exists) return res.status(404).json({ error: "not_found" });
+    const ref = db.collection("rustStatsPlayers").doc(id);
+    let balance = 0;
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref), old = Math.max(0, Number(snap.data()?.activityPoints) || 0);
+      balance = old + amount;
+      if (balance < 0) throw new Error("insufficient_activity_points");
+      tx.set(ref, { steamId64: id, activityPoints: balance, activityPointsUpdatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      const log = ref.collection("pointsHistory").doc(crypto.randomUUID());
+      tx.set(log, { id: log.id, uid: req.params.uid, steamId64: id, type: "admin_adjust", amount, reason, createdAt: FieldValue.serverTimestamp(), actor: context.uid });
+    });
+    await user.ref.set({ activityPoints: balance }, { merge: true });
+    await auditSite(context, context.siteId || "rusty-lub-online", "activity_points_adjust", req.params.uid, { amount, reason, balance });
+    return res.json({ ok: true, activityPoints: balance });
+  }));
 
   app.post("/cms/settings/api-keys", guard("admin", async (req, res, context) => {
     const siteId = context.siteId;

@@ -201,6 +201,42 @@ export function createSupabaseRustStatsReadAdapter({ projectUrl, secretKey, fetc
     }));
   }
 
+  async function adjustActivityPoints({ steamId64, amount, reason, actorUid, siteId = null }) {
+    if (typeof steamId64 !== "string" || !/^7656119[0-9]{10}$/.test(steamId64) ||
+        !Number.isSafeInteger(amount) || amount === 0 || Math.abs(amount) > 1000000 ||
+        typeof reason !== "string" || reason.trim().length < 3 ||
+        typeof actorUid !== "string" || !/^steam_[0-9]{17}$/.test(actorUid)) {
+      throw new Error("invalid_activity_points_adjustment");
+    }
+    const result = await request("rpc/admin_adjust_activity_points", {
+      method: "POST",
+      body: JSON.stringify({
+        p_steam_id64: steamId64,
+        p_amount: amount,
+        p_reason: reason.trim(),
+        p_actor_uid: actorUid,
+        p_site_id: siteId,
+      }),
+    });
+    if (result?.ok !== true) throw new Error(result?.error || "activity_points_adjustment_failed");
+    return { activityPoints: Math.max(0, Number(result.activityPoints) || 0) };
+  }
+
+  async function resetActivityPoints({ actorUid, siteId = null }) {
+    if (typeof actorUid !== "string" || !/^steam_[0-9]{17}$/.test(actorUid)) {
+      throw new Error("invalid_activity_points_actor");
+    }
+    const result = await request("rpc/admin_reset_activity_points", {
+      method: "POST",
+      body: JSON.stringify({ p_actor_uid: actorUid, p_site_id: siteId }),
+    });
+    if (result?.ok !== true) throw new Error(result?.error || "activity_points_reset_failed");
+    return {
+      players: Math.max(0, Number(result.players) || 0),
+      wipeRows: Math.max(0, Number(result.wipeRows) || 0),
+    };
+  }
+
   async function getPublicStatsConsent(steamId64) {
     const rows = await request("public_stats_consents?select=enabled,payload&legacy_user_uid=eq." +
       encodeURIComponent("steam_" + steamId64) + "&limit=1");
@@ -293,7 +329,7 @@ export function createSupabaseRustStatsReadAdapter({ projectUrl, secretKey, fetc
     return { ...empty, players: players.slice(0, Math.max(1, Math.min(100, Number(limit) || 50))) };
   }
 
-  return { readPlayerStats, readPlayerRank, listWipes, getWipeMeta, listWipeRecords, updateWipe, deleteWipe, getActivityPoints, listLeaderboard, getPublicStatsConsent, savePublicStatsConsent, getPublicPlayerStats };
+  return { readPlayerStats, readPlayerRank, listWipes, getWipeMeta, listWipeRecords, updateWipe, deleteWipe, getActivityPoints, listLeaderboard, adjustActivityPoints, resetActivityPoints, getPublicStatsConsent, savePublicStatsConsent, getPublicPlayerStats };
 }
 
 export const supabaseRustStatsReadInternals = { totals, iso };
