@@ -497,7 +497,7 @@ test("CMS sites, pages, content, settings and API keys follow the admin session 
     const supabaseContent = await t.call(OWNER, "PUT", "/cms/content", { news: [{ titleRu: "Postgres" }] }, undefined, "admin");
     assert.equal(supabaseContent.status, 200);
     assert.equal(content.news[0].titleRu, "Postgres");
-    assert.equal((await t.db.collection("siteContent").doc("main").get()).data().news[0].title, "Legacy");
+    assert.equal((await t.db.collection("siteContent").doc("main").get()).data().news[0].titleRu, "Legacy");
 
     const settings = await t.call(OWNER, "PATCH", "/cms/settings", { maintenanceMode: true }, "rusty-lub-online", "admin");
     assert.equal(settings.status, 200);
