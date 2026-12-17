@@ -918,8 +918,11 @@ export function registerAdminRoutes({
     };
 
     if (privileged) {
-      const recentLogsRows = supabaseCommerceRead
-        ? await supabaseCommerceRead.listPrivateAccess(siteId, { limit: 2000 })
+      if (context.isSupabase && !cmsRead?.listPrivateAccess) {
+        return res.status(503).json({ error: "supabase_private_logs_unavailable" });
+      }
+      const recentLogsRows = context.isSupabase
+        ? await cmsRead.listPrivateAccess(siteId, { limit: 2000 })
         : (await db.collection("cmsSites").doc(siteId).collection("privateAccessLogs").limit(2000).get())
           .docs.map((doc) => ({ id: doc.id, ...doc.data() }));
       const liveRowsBySession = new Map();
