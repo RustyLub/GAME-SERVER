@@ -45,6 +45,29 @@ async function holdBoostRequest(path, apiKey, options = {}) {
   return payload;
 }
 
+export async function getDiscordInviteDetails(value) {
+  const invite = normalizeDiscordInvite(value);
+  const code = invite.split("/").filter(Boolean).at(-1);
+  const response = await fetch("https://discord.com/api/v10/invites/" + encodeURIComponent(code) + "?with_counts=true", {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(10000),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (response.status === 404 || response.status === 401 || response.status === 403 || !response.ok) {
+    throw new Error("discord_invite_not_found");
+  }
+  const guildName = typeof payload.guild?.name === "string" ? payload.guild.name.trim() : "";
+  const channelName = typeof payload.channel?.name === "string" ? payload.channel.name.trim() : "";
+  if (!guildName || !channelName) throw new Error("discord_invite_not_found");
+  return {
+    invite: invite,
+    guildName,
+    channelName,
+    memberCount: Number.isFinite(Number(payload.approximate_member_count)) ? Number(payload.approximate_member_count) : null,
+    onlineCount: Number.isFinite(Number(payload.approximate_presence_count)) ? Number(payload.approximate_presence_count) : null,
+  };
+}
+
 export async function getDiscordBoostStock(apiKey) {
   return holdBoostRequest("/v1/external/stock", apiKey);
 }
