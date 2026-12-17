@@ -427,6 +427,103 @@ test("promo codes: create, duplicate, toggle, delete rules", async () => {
   } finally { await t.close(); }
 });
 
+test("CMS sites, pages, content, settings and API keys follow the admin session provider", async () => {
+  const sites = new Map();
+  const pages = new Map();
+  const privateData = new Map();
+  const apiKeys = new Map();
+  const audits = [];
+  let content = { news: [], banner: { enabled: false } };
+  const pageKey = (siteId, pageId) => siteId + ":" + pageId;
+  const adapter = {
+    getCmsSite: async (id) => sites.get(id) || null,
+    saveCmsSite: async (id, value, options = {}) => {
+      if (options.createOnly && sites.has(id)) throw new Error("duplicate key");
+      const saved = { ...value, id };
+      sites.set(id, saved);
+      return saved;
+    },
+    listCmsSites: async () => [...sites.values()],
+    findCmsSiteByDomain: async (domain) => [...sites.values()].find((site) => site.domain === domain) || null,
+    listCmsPages: async (siteId) => [...pages.values()].filter((page) => page.siteId === siteId),
+    getCmsPage: async (siteId, pageId) => pages.get(pageKey(siteId, pageId)) || null,
+    saveCmsPage: async (siteId, pageId, value, options = {}) => {
+      const key = pageKey(siteId, pageId);
+      if (options.createOnly && pages.has(key)) throw new Error("duplicate key");
+      const saved = { ...value, id: pageId, siteId };
+      pages.set(key, saved);
+      return saved;
+    },
+    deleteCmsPage: async (siteId, pageId) => pages.delete(pageKey(siteId, pageId)),
+    getSiteContent: async () => content,
+    saveSiteContent: async (value) => { content = value; return content; },
+    getCmsPrivateData: async (siteId, key) => privateData.get(siteId + ":" + key) || null,
+    saveCmsPrivateData: async (siteId, key, value) => { privateData.set(siteId + ":" + key, value); return value; },
+    listCmsApiKeys: async (siteId) => [...apiKeys.values()].filter((key) => key.siteId === siteId),
+    createCmsApiKey: async (value) => {
+      const key = { ...value, id: "pg-key-" + (apiKeys.size + 1), revoked: false };
+      apiKeys.set(key.id, key);
+      return key;
+    },
+    revokeCmsApiKey: async (siteId, id, actorUid) => {
+      const key = apiKeys.get(id);
+      if (!key || key.siteId !== siteId) return false;
+      apiKeys.set(id, { ...key, revoked: true, revokedBy: actorUid });
+      return true;
+    },
+    recordAdminAudit: async (entry) => { audits.push(entry); },
+  };
+  const t = await setup({ supabaseCommerceRead: adapter });
+  try {
+    const legacySites = await t.call(ADMIN, "GET", "/cms/sites");
+    assert.equal(legacySites.status, 200);
+    assert.equal(sites.has("rusty-lub-online"), false);
+    assert.equal((await t.db.collection("cmsSites").doc("rusty-lub-online").get()).exists, true);
+
+    const legacyContent = await t.call(ADMIN, "PUT", "/cms/content", { news: [{ title: "Legacy" }] });
+    assert.equal(legacyContent.status, 200);
+    assert.equal((await t.db.collection("siteContent").doc("main").get()).data().news[0].title, "Legacy");
+    assert.equal(content.news.length, 0);
+
+    const legacyKey = await t.call(ADMIN, "POST", "/cms/settings/api-keys", { name: "Legacy key" }, "rusty-lub-online");
+    assert.equal(legacyKey.status, 201);
+    assert.equal((await t.db.collection("cmsSites").doc("rusty-lub-online").collection("apiKeys").doc(legacyKey.body.id).get()).exists, true);
+    assert.equal(apiKeys.size, 0);
+
+    const supabaseSites = await t.call(OWNER, "GET", "/cms/sites", undefined, undefined, "admin");
+    assert.equal(supabaseSites.status, 200);
+    assert.equal(sites.has("rusty-lub-online"), true);
+
+    const supabaseContent = await t.call(OWNER, "PUT", "/cms/content", { news: [{ title: "Postgres" }] }, undefined, "admin");
+    assert.equal(supabaseContent.status, 200);
+    assert.equal(content.news[0].title, "Postgres");
+    assert.equal((await t.db.collection("siteContent").doc("main").get()).data().news[0].title, "Legacy");
+
+    const settings = await t.call(OWNER, "PATCH", "/cms/settings", { maintenanceMode: true }, "rusty-lub-online", "admin");
+    assert.equal(settings.status, 200);
+    assert.equal((await adapter.getCmsPrivateData("rusty-lub-online", "settings")).maintenanceMode, true);
+
+    const createdKey = await t.call(OWNER, "POST", "/cms/settings/api-keys", { name: "Postgres key" }, "rusty-lub-online", "admin");
+    assert.equal(createdKey.status, 201);
+    assert.equal(apiKeys.size, 1);
+    assert.equal((await t.db.collection("cmsSites").doc("rusty-lub-online").collection("apiKeys").get()).size, 1);
+
+    const revoked = await t.call(OWNER, "DELETE", "/cms/settings/api-keys/" + createdKey.body.id, undefined, "rusty-lub-online", "admin");
+    assert.equal(revoked.status, 200);
+    assert.equal(apiKeys.get(createdKey.body.id).revoked, true);
+
+    const pagesList = await t.call(OWNER, "GET", "/cms/pages", undefined, "rusty-lub-online", "admin");
+    assert.equal(pagesList.status, 200);
+    assert.ok(pagesList.body.pages.length >= 5);
+    const createdPage = await t.call(OWNER, "POST", "/cms/pages", { slug: "postgres-page", title: "Postgres page" }, "rusty-lub-online", "admin");
+    assert.equal(createdPage.status, 201);
+    assert.equal(pages.has(pageKey("rusty-lub-online", createdPage.body.page.id)), true);
+    assert.ok(audits.some((entry) => entry.action === "content_update"));
+  } finally {
+    await t.close();
+  }
+});
+
 test("promo codes use PostgreSQL for Supabase sessions and keep Firestore for legacy sessions", async () => {
   const adapter = {
     promoCodes: new Map(),
