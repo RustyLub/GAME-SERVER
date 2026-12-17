@@ -1,7 +1,6 @@
 import { VIP_PRICE_RUB } from "./config/site";
 import { useEffect, useState } from "react";
-import { onAuthStateChanged, signInWithCustomToken, signOut, type User } from "firebase/auth";
-import { auth } from "./lib/firebase";
+import { auth, onAuthStateChanged, signOut, startSteamSignIn, type User } from "./lib/auth";
 import { sanitizeInputValue } from "./lib/inputValidation";
 import RustoriaProfile from "./components/RustoriaProfile";
 
@@ -132,18 +131,11 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   useEffect(() => { void refreshActivityLog(); }, [user]);
 
   useEffect(() => {
-    if (!auth) {
-      setChecking(false);
-      setError(t("Firebase пока не настроен для этого сайта.", "Firebase has not been configured for this website yet."));
-      return;
-    }
     return onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setChecking(false);
-      setError("");
-    }, () => {
-      setChecking(false);
-      setError(t("Не удалось проверить состояние авторизации.", "Could not check the sign-in status."));
+      if (auth.lastError) setError(t("Не удалось завершить вход через Steam. Попробуй ещё раз.", "Could not complete Steam sign-in. Please try again."));
+      else setError("");
     });
   }, []);
 
@@ -182,60 +174,6 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
       params.delete("discordLinked"); params.delete("discordError"); params.delete("discordGuildJoin"); params.delete("payment");
       window.history.replaceState({}, document.title, window.location.pathname + (params.toString() ? "?" + params.toString() : "") + window.location.hash);
     }
-  }, []);
-
-  useEffect(() => {
-    if (!auth || !apiBase) return;
-    const firebaseAuth = auth;
-    const params = new URLSearchParams(window.location.search);
-    const code = params.get("steamCode");
-    const steamError = params.get("steamError");
-    if (!code && !steamError) return;
-
-    params.delete("steamCode");
-    params.delete("steamError");
-    const query = params.toString();
-    window.history.replaceState({}, document.title,
-      window.location.pathname + (query ? "?" + query : "") + window.location.hash);
-
-    if (steamError) {
-      setError(steamError === "banned"
-        ? t("Этот аккаунт заблокирован. Если это ошибка, напиши в Discord.", "This account is blocked. If this is a mistake, contact us on Discord.")
-        : steamError === "verification_failed"
-        ? t("Steam не подтвердил вход. Попробуй авторизоваться ещё раз.", "Steam did not verify the sign-in. Please try again.")
-        : t("Не удалось завершить вход через Steam.", "Could not complete Steam sign-in."));
-      return;
-    }
-    if (!code) return;
-
-    let active = true;
-    setBusy(true);
-    setError("");
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 12000);
-    const timedOut = (promise: Promise<unknown>) => Promise.race([promise, new Promise((_, reject) => window.setTimeout(() => reject(new Error("timeout")), 12000))]);
-    fetch(apiBase + "/auth/steam/exchange", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code }),
-      signal: controller.signal,
-    }).then(async (response) => {
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok || typeof payload.customToken !== "string") {
-        throw new Error(t("Не удалось обменять одноразовый код Steam.", "Could not exchange the one-time Steam code."));
-      }
-      await timedOut(signInWithCustomToken(firebaseAuth, payload.customToken));
-      if (active) setMessage(t("Вход через Steam выполнен.", "Signed in through Steam."));
-    }).catch((cause: unknown) => {
-      const slow = (cause instanceof DOMException && cause.name === "AbortError") || (cause instanceof Error && cause.message === "timeout");
-      if (active) setError(slow
-        ? t("Вход занял слишком много времени. Нажми «Повторить», чтобы войти через Steam ещё раз.", "Sign-in took too long. Press Retry to sign in with Steam again.")
-        : cause instanceof Error ? cause.message : t("Ошибка входа через Steam.", "Steam sign-in error."));
-    }).finally(() => {
-      window.clearTimeout(timeout);
-      if (active) setBusy(false);
-    });
-    return () => { active = false; };
   }, []);
 
   useEffect(() => {
@@ -435,15 +373,9 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
       setError(t("Steam-вход пока не подключён: сервер авторизации ещё не развёрнут.", "Steam sign-in is not connected yet: the authentication server has not been deployed."));
       return;
     }
-    if (!auth) {
-      setError(t("Firebase пока не настроен для этого сайта.", "Firebase has not been configured for this website yet."));
-      return;
-    }
     setBusy(true);
     setError("");
     setRetryLogin(false);
-    // Wake the Render service first (it sleeps on the free plan) with a hard 15s limit,
-    // so the button never spins forever before the redirect to Steam.
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 15000);
     const failed = () => {
@@ -451,10 +383,10 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
       setError(t("Сервер авторизации просыпается, нажмите «Повторить» через несколько секунд.", "The authentication server is waking up. Press Retry in a few seconds."));
       setBusy(false);
     };
-    fetch(apiBase + "/health", { mode: "no-cors", cache: "no-store", signal: controller.signal }).then(() => {
-      window.location.assign(apiBase + "/auth/steam?origin=" + encodeURIComponent(window.location.origin));
-      window.setTimeout(failed, 15000); // the redirect itself stalled
-    }).catch(failed).finally(() => window.clearTimeout(timer));
+    fetch(apiBase + "/health", { mode: "no-cors", cache: "no-store", signal: controller.signal })
+      .then(() => startSteamSignIn())
+      .catch(failed)
+      .finally(() => window.clearTimeout(timer));
   }
 
   async function linkDiscord() {
