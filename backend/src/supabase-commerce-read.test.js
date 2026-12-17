@@ -179,3 +179,35 @@ test("reads and upserts the CMS site registry in Supabase", async () => {
   assert.equal(new URL(calls.at(-1).url).pathname, "/rest/v1/cms_sites");
   assert.equal(JSON.parse(calls.at(-1).options.body).id, "rusty-lub-online");
 });
+
+test("reads, versions, updates and deletes CMS pages and settings in Supabase", async () => {
+  const calls = [];
+  const pageRow = {
+    site_id: "rusty-lub-online", page_id: "home", slug: "/", status: "published",
+    created_at: "2026-12-17T00:00:00Z", updated_at: "2026-12-17T00:00:00Z",
+    payload: { title: "Главная", order: 0, sections: [] },
+  };
+  const adapter = makeAdapter(async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    const path = new URL(url).pathname;
+    if (options.method === "DELETE") return new Response(null, { status: 204 });
+    if (options.method === "POST") return json([{ ...pageRow, ...JSON.parse(options.body), payload: JSON.parse(options.body).payload || pageRow.payload }]);
+    if (path.endsWith("/cms_site_pages")) return json([pageRow]);
+    if (path.endsWith("/cms_page_versions")) return json([{ version_id: "version-1", created_at: "2026-12-17T00:00:00Z", payload: { label: "Snapshot", page: { title: "Главная" }, createdBy: "steam_owner" } }]);
+    if (path.endsWith("/cms_private_data")) return json([{ payload: { maintenanceMode: false }, updated_at: "2026-12-17T00:00:00Z" }]);
+    return json([]);
+  });
+  const pages = await adapter.listCmsPages("rusty-lub-online");
+  assert.equal(pages[0].id, "home");
+  assert.equal((await adapter.getCmsPage("rusty-lub-online", "home")).title, "Главная");
+  await adapter.saveCmsPage("rusty-lub-online", "home", { slug: "/", title: "Главная", status: "published" });
+  const versionId = await adapter.createCmsPageVersion("rusty-lub-online", "home", { label: "Snapshot", page: { title: "Главная" } });
+  assert.ok(versionId);
+  assert.equal((await adapter.listCmsPageVersions("rusty-lub-online", "home"))[0].label, "Snapshot");
+  assert.equal((await adapter.getCmsPageVersion("rusty-lub-online", "home", "version-1")).label, "Snapshot");
+  await adapter.deleteCmsPage("rusty-lub-online", "home");
+  assert.equal(calls.filter((call) => call.options.method === "DELETE").length, 2);
+  assert.equal((await adapter.getCmsPrivateData("rusty-lub-online", "settings")).maintenanceMode, false);
+  await adapter.saveCmsPrivateData("rusty-lub-online", "settings", { maintenanceMode: true });
+  assert.equal(new URL(calls.at(-1).url).pathname, "/rest/v1/cms_private_data");
+});
