@@ -47,3 +47,17 @@ Content-Type: application/json
 This bypasses the website purchase button and creates an audited 10-day test entitlement without charging money. It is an administrative test route, not a customer payment method. Remove `VIP_DEMO_SECRET` from Render after the test if it is no longer needed.
 
 Never put either secret in Git, a public config, screenshots or chat.
+
+## Scheduled statistics wipe rotation
+
+`RustyLubWipeScheduler.cs` is a small companion plugin for `RustyLubPlayerStats`. It checks the configured wipe calendar every 10 seconds (MSK, UTC+3) and calls the existing `rustylubstats.startwipe` command at the scheduled time. The existing statistics plugin flushes its counters and sends the `wipe_start` event; the scheduler does not write statistics or call the backend itself.
+
+Install:
+
+1. Copy `RustyLubWipeScheduler.cs` to `carbon/plugins/` alongside `RustyLubPlayerStats.cs`.
+2. Ensure `RustyLubPlayerStats` is loaded and its ingestion secret is configured.
+3. Load `RustyLubWipeScheduler` in Carbon. It stores processed wipe dates in its own Carbon data file to avoid repeating a scheduled trigger after reload.
+4. Check the Carbon console for `RustyLubWipeScheduler started` and the scheduled trigger message.
+
+The scheduler mirrors the calendar and hour rules in `RustyLubPlayerStats.GetWipeHour()`: first Thursday is global wipe, 14 days later is map wipe; the December 17, 2026 map wipe is explicitly scheduled for 19:00 MSK. Other months use the existing seasonal hours (21:00 MSK April–October, 22:00 MSK otherwise). If the server starts within six hours after a scheduled time, it catches up once. Keep the two `GetWipeHour()` implementations in sync when changing the wipe calendar.
+
