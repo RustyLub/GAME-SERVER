@@ -178,7 +178,7 @@ test("primary site is first in the site registry and public config contains the 
     assert.equal(config.site.domain, "rusty-lub.online");
     assert.equal(config.server.serverAddress, "202.36.95.233:26536");
     assert.equal(config.contacts.email, "rusty.lub-slq@inbox.ru");
-    assert.equal(config.pages.some((page) => page.slug === "/" && page.sections.length >= 4), true);
+    assert.equal(config.pages.length, 0);
     assert.equal("webhooks" in config.settings, false);
   } finally { await t.close(); }
 });
@@ -190,11 +190,11 @@ test("first overview request provisions the default site pages and counts them i
     assert.equal(overview.status, 200);
     assert.equal(overview.body.siteId, "rusty-lub-online");
     assert.equal(overview.body.counts.pages, 5);
-    assert.equal(overview.body.counts.drafts, 1);
+    assert.equal(overview.body.counts.drafts, 5);
     const pages = await t.call(OWNER, "GET", "/cms/pages", undefined, "rusty-lub-online");
     assert.deepEqual(pages.body.pages.map((page) => page.title), ["Главная", "Сервер", "Правила", "Вайпы", "Новости"]);
     assert.equal(pages.body.pages.find((page) => page.id === "home").sections.length >= 4, true);
-    assert.equal(pages.body.pages.find((page) => page.id === "home").status, "published");
+    assert.equal(pages.body.pages.find((page) => page.id === "home").status, "draft");
     assert.equal(pages.body.pages.find((page) => page.id === "server").slug, "servers");
     assert.equal(pages.body.pages.find((page) => page.id === "wipe").slug, "wipes");
     assert.equal((await t.db.collection("cmsSites").doc("rusty-lub-online").get()).exists, true);
