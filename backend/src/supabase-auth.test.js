@@ -190,23 +190,51 @@ test("reads and updates social profile fields without replacing unrelated profil
   assert.equal(body.profile.twitchUrl, "https://www.twitch.tv/rustylub");
 });
 
-test("assigns a unique public ID to a Supabase user and returns the stored value", async () => {
+test("assigns a permanent sequential public ID from the database sequence", async () => {
   const calls = [];
   const adapter = makeAdapter(async (url, options) => {
     calls.push({ url: String(url), options });
-    if (!options.method) return jsonResponse([{ public_id: null }]);
-    if (options.method === "PATCH") {
+    const parsed = new URL(String(url));
+    if (parsed.pathname.endsWith("/app_users") && !options.method) return jsonResponse([{ public_id: null }]);
+    if (parsed.pathname.endsWith("/rpc/next_app_user_public_id")) return jsonResponse("RL-000004");
+    if (parsed.pathname.endsWith("/app_users") && options.method === "PATCH") {
       const body = JSON.parse(options.body);
-      assert.match(body.public_id, /^[A-Za-z0-9]{32}$/);
-      assert.equal((body.public_id.match(/\d/g) || []).length, 8);
+      assert.equal(body.public_id, "RL-000004");
       return jsonResponse([{ public_id: body.public_id }]);
     }
-    throw new Error("Unexpected request");
+    throw new Error("Unexpected request: " + parsed.pathname);
   });
   const publicId = await adapter.ensurePublicId(userId);
-  assert.equal(publicId.length, 32);
+  assert.equal(publicId, "RL-000004");
   assert.match(calls[0].url, /app_users\?/);
-  assert.match(calls[1].url, /public_id=is\.null/);
+  assert.match(calls[1].url, /rpc\/next_app_user_public_id$/);
+  assert.match(calls[2].url, /public_id=is\.null/);
+});
+
+
+test("returns only public profile fields and active VIP status by public ID", async () => {
+  const calls = [];
+  const adapter = makeAdapter(async (url) => {
+    calls.push(String(url));
+    const parsed = new URL(String(url));
+    if (parsed.pathname.endsWith("/app_users")) return jsonResponse([{
+      id: userId, public_id: "RL-000004", display_name: "Rusty Player",
+      avatar_url: "https://cdn.example/avatar.png", created_at: "2026-12-01T00:00:00.000Z",
+    }]);
+    if (parsed.pathname.endsWith("/entitlements")) return jsonResponse([{
+      status: "active", expires_at: "2026-12-27T00:00:00.000Z", payload: { permanent: false },
+      updated_at: "2026-12-17T00:00:00.000Z",
+    }]);
+    throw new Error("Unexpected request: " + parsed.pathname);
+  }, { now: () => new Date("2026-12-17T00:00:00.000Z") });
+  const profile = await adapter.getPublicPlayerProfile("RL-000004");
+  assert.deepEqual(profile, {
+    userId, publicId: "RL-000004", displayName: "Rusty Player",
+    avatarUrl: "https://cdn.example/avatar.png", createdAt: "2026-12-01T00:00:00.000Z",
+    vip: { active: true, permanent: false, expiresAt: "2026-12-27T00:00:00.000Z" },
+  });
+  assert.equal(await adapter.getPublicPlayerProfile("not-an-id"), null);
+  assert.equal(calls.length, 2);
 });
 
 test("records the last 20 distinct IPs and skips repeated access within 30 minutes", async () => {
