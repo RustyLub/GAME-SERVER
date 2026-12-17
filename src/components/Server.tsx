@@ -12,6 +12,15 @@ const hasStatus = Boolean(import.meta.env.VITE_API_BASE_URL?.trim());
 const RUSTMAPS_URL = "https://rustmaps.com/map/3750_1016260499";
 const RUSTMAPS_EMBED_IMAGE = "https://content.rustmaps.com/maps/291/ad65666e9dc347d1a93d9c5c99f72839/map_icons.png";
 
+function configuredWipe(config: ReturnType<typeof usePublicSiteConfig>, lang: Lang) {
+  const timestamp = config?.wipeSchedule?.nextWipeAt;
+  const date = timestamp ? new Date(timestamp) : null;
+  if (!date || Number.isNaN(date.getTime())) return formatNextWipe(lang === "en" ? "en-GB" : "ru-RU");
+  const kind = config?.wipeSchedule?.nextWipeKind || "map";
+  const dateText = new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "ru-RU", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Moscow" }).format(date);
+  const timeText = new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Europe/Moscow" }).format(date) + " MSK";
+  return { kind, date: dateText, time: timeText };
+}
 function configuredServer(server: Server, config: ReturnType<typeof usePublicSiteConfig>): Server {
   const value = config?.server;
   if (!value) return server;
@@ -48,11 +57,12 @@ export function BattleMetricsLinks({ lang }: { lang: Lang }) {
   const en = lang === "en";
   const config = usePublicSiteConfig();
   const battleMetricsUrl = config?.server?.battleMetricsUrl || "https://battlemetrics.ru/game/rust/server/54724752?from=widget";
+  const connectAddress = config?.server?.serverAddress || SITE_CONFIG.server.address;
   return <div className="battlemetrics-links" style={{ display: "flex", flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 14, marginTop: 22, width: "100%" }}>
     <a href={battleMetricsUrl} target="_blank" rel="noreferrer" aria-label={en ? "Open Rusty.Lub EU Medium on BattleMetrics" : "Открыть Rusty.Lub EU Medium на BattleMetrics"} style={{ display: "block", flex: "1 1 320px", width: "100%", maxWidth: 560 }}>
       <img src="https://battlemetrics.ru/w/560/54724752-light-ff5d6e.svg" alt="Rusty.Lub EU Medium" width="560" style={{ display: "block", width: "100%", maxWidth: 560, height: "auto" }} />
     </a>
-    <a href={"steam://connect/" + SITE_CONFIG.server.address} aria-label={en ? "Connect to Rusty.Lub EU Medium" : "Подключиться к Rusty.Lub EU Medium"} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "0 0 auto" }}>
+    <a href={"steam://connect/" + connectAddress} aria-label={en ? "Connect to Rusty.Lub EU Medium" : "Подключиться к Rusty.Lub EU Medium"} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "0 0 auto" }}>
       <img src="https://battlemetrics.ru/w/connect/54724752-light.svg" alt={en ? "Connect" : "Подключиться"} width="160" style={{ display: "block", width: 160, maxWidth: "100%", height: "auto" }} />
     </a>
   </div>;
@@ -60,13 +70,15 @@ export function BattleMetricsLinks({ lang }: { lang: Lang }) {
 
 export function NextWipe({ lang }: { lang: Lang }) {
   const en = lang === "en";
-  const wipe = formatNextWipe(en ? "en-GB" : "ru-RU");
+  const config = usePublicSiteConfig();
+  const wipe = configuredWipe(config, lang);
   return <p className="next-wipe">{en ? (wipe.kind === "global" ? "Next Global wipe: " : "Next map wipe: ") : (wipe.kind === "global" ? "Следующий Global wipe: " : "Следующий вайп карты: ")}<strong suppressHydrationWarning>{wipe.date.replace(/\s?г\.$/, "")}, {wipe.time.replace("MSK", en ? "Moscow time" : "МСК")}</strong></p>;
 }
 
 // Rendered only in the browser, so the prerendered page never shows a stale number.
 export function WipeCountdown({ lang }: { lang: Lang }) {
   const en = lang === "en";
+  const config = usePublicSiteConfig();
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => {
     const update = () => setNow(new Date());
@@ -75,8 +87,9 @@ export function WipeCountdown({ lang }: { lang: Lang }) {
     return () => window.clearInterval(timer);
   }, []);
   if (!now) return null;
+  const configuredTarget = config?.wipeSchedule?.nextWipeAt ? Date.parse(config.wipeSchedule.nextWipeAt) : NaN;
   const wipe = getNextWipe(now);
-  const target = wipe.date.getTime() + (wipe.hour - 3) * 3_600_000;
+  const target = Number.isFinite(configuredTarget) ? configuredTarget : wipe.date.getTime() + (wipe.hour - 3) * 3_600_000;
   const totalSeconds = Math.max(0, Math.floor((target - now.getTime()) / 1_000));
   const parts = [
     [Math.floor(totalSeconds / 86400), en ? "days" : "дн."],
@@ -89,7 +102,8 @@ export function WipeCountdown({ lang }: { lang: Lang }) {
 
 export function WipeBanner({ lang, href }: { lang: Lang; href: string }) {
   const en = lang === "en";
-  const wipe = formatNextWipe(en ? "en-GB" : "ru-RU");
+  const config = usePublicSiteConfig();
+  const wipe = configuredWipe(config, lang);
   return <a className="wipe-banner" href={href} suppressHydrationWarning>{en ? (wipe.kind === "global" ? "Next Global wipe: " : "Next map wipe: ") : (wipe.kind === "global" ? "Следующий Global wipe: " : "Следующий вайп карты: ")}{wipe.date.replace(/\s?г\.$/, "")}, {wipe.time.replace("MSK", en ? "Moscow time" : "МСК")}</a>;
 }
 
