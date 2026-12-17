@@ -82,16 +82,17 @@ function validateValue(key, value) {
   return true;
 }
 
-function inspect(value, mutateHtml) {
+function inspect(value, mutateHtml, skippedFields = null) {
   if (Array.isArray(value)) return value.every((item) => inspect(item, mutateHtml));
   if (!value || typeof value !== "object") return true;
   for (const [key, child] of Object.entries(value)) {
+    if (skippedFields?.has(key) && typeof child === "string") continue;
     if (key === "html" && typeof child === "string" && mutateHtml) {
       value[key] = sanitizeHtml(child);
       continue;
     }
     if (!validateValue(key, child)) return false;
-    if (child && typeof child === "object" && !inspect(child, mutateHtml)) return false;
+    if (child && typeof child === "object" && !inspect(child, mutateHtml, skippedFields)) return false;
   }
   return true;
 }
@@ -104,6 +105,7 @@ export function isValidSteamId(value) { return typeof value === "string" && STEA
 export function isValidRconCommand(value) { return typeof value === "string" && value.length <= 500 && RCON_COMMAND.test(value); }
 
 export function validateInputMiddleware(req, res, next) {
-  if (!inspect(req.body, true) || !inspect(req.query, false)) return res.status(400).json({ error: "invalid_input_characters" });
+  const trustedStatsFields = req.path === "/internal/rust-stats/event" ? new Set(["displayName", "victimName", "label"]) : null;
+  if (!inspect(req.body, true, trustedStatsFields) || !inspect(req.query, false, trustedStatsFields)) return res.status(400).json({ error: "invalid_input_characters" });
   return next();
 }
