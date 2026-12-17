@@ -19,14 +19,17 @@ export function createSupabaseRustStatsReadAdapter({ projectUrl, secretKey, fetc
     throw new Error("Supabase Rust stats read adapter is not configured");
   }
 
-  async function request(path) {
+  async function request(path, options = {}) {
     let response;
     try {
       response = await fetchImpl(baseUrl + "/rest/v1/" + path, {
+        ...options,
         headers: {
           apikey: secretKey,
           Authorization: "Bearer " + secretKey,
           Accept: "application/json",
+          ...(options.body ? { "Content-Type": "application/json" } : {}),
+          ...(options.headers || {}),
         },
         signal: AbortSignal.timeout(5000),
         cache: "no-store",
@@ -35,7 +38,8 @@ export function createSupabaseRustStatsReadAdapter({ projectUrl, secretKey, fetc
       throw new Error("supabase_rust_stats_unavailable");
     }
     if (!response.ok) throw new Error("supabase_rust_stats_read_failed");
-    return response.json();
+    const body = await response.text();
+    return body ? JSON.parse(body) : [];
   }
 
   async function readPlayerStats(steamId64, { wipeLimit = 24 } = {}) {
@@ -80,18 +84,14 @@ export function createSupabaseRustStatsReadAdapter({ projectUrl, secretKey, fetc
   }
 
   async function readPlayerRank(steamId64, wipeId) {
-    const query = "rust_stats_players?select=steam_id64,stats&wipe_id=eq." +
-      encodeURIComponent(wipeId) + "&order=steam_id64.asc&limit=10000";
-    const rows = await request(query);
-    const own = rows.find((row) => row.steam_id64 === steamId64);
-    if (!own) return { total: rows.length, ranks: {} };
-    const keys = ["kills", "resourcesGathered", "playtimeSeconds"];
+    const rows = await request("rpc/get_rust_stats_rank", {
+      method: "POST",
+      body: JSON.stringify({ p_steam_id64: steamId64, p_wipe_id: wipeId }),
+    });
+    const result = Array.isArray(rows) ? rows[0] : rows;
     return {
-      total: rows.length,
-      ranks: Object.fromEntries(keys.map((key) => [
-        key,
-        1 + rows.filter((row) => Number(row.stats?.[key] || 0) > Number(own.stats?.[key] || 0)).length,
-      ])),
+      total: Math.max(0, Number(result?.total) || 0),
+      ranks: result?.ranks && typeof result.ranks === "object" ? result.ranks : {},
     };
   }
 
