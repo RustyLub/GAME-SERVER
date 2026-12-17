@@ -34,7 +34,7 @@ export function CmsPageFallback({path,existingPage,isEnglish}:{path:string;exist
    else setData(null)
   })
   return()=>{active=false}
- },[path])
+ },[path,publicConfig])
  useEffect(()=>{
   const seo=data?.page.seo
   const globalSeo=data?.settings.seo||siteSettings?.seo
