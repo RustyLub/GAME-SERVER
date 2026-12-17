@@ -253,7 +253,7 @@ export default function AdminUsersPanel({ user, apiBase, language }: {
                     </>;
               })()}
               {!(row.vipStatus === "active" &&
-                (row.vipPermanent === true || (Boolean(row.vipExpiresAt) && Date.parse(row.vipExpiresAt) > Date.now()))) && <>
+                (row.vipPermanent === true || (row.vipExpiresAt !== null && row.vipExpiresAt !== undefined && Date.parse(row.vipExpiresAt) > Date.now()))) && <>
                 <button className="btn admin-users-grant" type="button"
                   disabled={testOrderSteamId !== null}
                   onClick={() => void createTestOrder(row)}>
