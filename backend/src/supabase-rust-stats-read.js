@@ -56,10 +56,11 @@ export function createSupabaseRustStatsReadAdapter({ projectUrl, secretKey, fetc
 
   async function readPlayerStats(steamId64, { wipeLimit = 24 } = {}) {
     const id = encodeURIComponent(steamId64);
+    const visibleAt = encodeURIComponent(new Date().toISOString());
     const [lifetimeRows, metaRows, wipeRows] = await Promise.all([
       request("rust_stats_lifetime?select=steam_id64,display_name,last_seen_at,stats,activity_points,unrewarded_playtime_sec&steam_id64=eq." + id + "&limit=1"),
       request("rust_stats_meta?select=payload&id=eq.current&limit=1"),
-      request("rust_stats_wipes?select=id,kind,started_at,metadata&order=started_at.desc&limit=" + Math.max(1, Math.min(31, Number(wipeLimit) || 24))),
+      request("rust_stats_wipes?select=id,kind,started_at,metadata&started_at=lte." + visibleAt + "&order=started_at.desc&limit=" + Math.max(1, Math.min(31, Number(wipeLimit) || 24))),
     ]);
     const lifetime = lifetimeRows[0] || {};
     const wipes = Array.isArray(wipeRows) ? wipeRows : [];
@@ -108,9 +109,10 @@ export function createSupabaseRustStatsReadAdapter({ projectUrl, secretKey, fetc
   }
 
   async function listWipes({ limit = 30 } = {}) {
+    const visibleAt = encodeURIComponent(new Date().toISOString());
     const [metaRows, rows] = await Promise.all([
       request("rust_stats_meta?select=payload&id=eq.current&limit=1"),
-      request("rust_stats_wipes?select=id,kind,started_at,metadata&order=started_at.desc&limit=" + Math.max(1, Math.min(31, Number(limit) + 1))),
+      request("rust_stats_wipes?select=id,kind,started_at,metadata&started_at=lte." + visibleAt + "&order=started_at.desc&limit=" + Math.max(1, Math.min(31, Number(limit) + 1))),
     ]);
     const currentWipeId = metaRows[0]?.payload?.currentWipeId || null;
     return {
@@ -129,9 +131,10 @@ export function createSupabaseRustStatsReadAdapter({ projectUrl, secretKey, fetc
   }
 
   async function listWipeRecords({ limit = 100 } = {}) {
+    const visibleAt = encodeURIComponent(new Date().toISOString());
     const [meta, rows] = await Promise.all([
       getWipeMeta(),
-      request("rust_stats_wipes?select=id,kind,started_at,metadata&order=started_at.desc&limit=" + Math.max(1, Math.min(200, Number(limit) || 100))),
+      request("rust_stats_wipes?select=id,kind,started_at,metadata&started_at=lte." + visibleAt + "&order=started_at.desc&limit=" + Math.max(1, Math.min(200, Number(limit) || 100))),
     ]);
     const currentWipeId = meta.currentWipeId || null;
     return {
