@@ -3199,7 +3199,7 @@ registerAdminRoutes({
 
 
 if (process.env.NODE_ENV !== "test") {
-  const cleanupExpiredLogs = () => purgeExpiredPrivateAccessLogs(db, Timestamp)
+  const cleanupExpiredLogs = () => purgeExpiredPrivateAccessLogs(db, Timestamp, Date.now(), supabaseAdminData)
     .then((count) => { if (count) console.log("Expired private access records deleted:", count); })
     .catch((error) => console.error("Private access log cleanup failed:", error?.message || "unknown error"));
   void cleanupExpiredLogs();
