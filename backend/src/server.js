@@ -1219,6 +1219,31 @@ app.post("/admin/orders/test-vip", async (req, res) => {
     return res.status(400).json({ error: "invalid_steam_id" });
   }
   try {
+    if (req.supabaseIdentity && supabasePayments) {
+      const grantId = crypto.randomUUID();
+      const grant = await supabasePayments.adminGrantVip({
+        steamId64, actorUid: adminUid, grantId, duration, reason, durationMs: VIP_DURATION_MS,
+      });
+      if (grant.error === "user_not_found") return res.status(404).json({ error: "user_not_found" });
+      if (grant.error) {
+        const status = ["vip_suspended", "vip_already_permanent", "vip_grant_pending"].includes(grant.error) ? 409 : 503;
+        return res.status(status).json({ error: grant.error });
+      }
+      vipPersonaName = grant.displayName || "Rusty.Lub Player";
+      try {
+        await sendVipDiscordLog({
+          action: "VIP поставлен в очередь", steamId64, displayName: vipPersonaName,
+          duration: grant.permanent ? "Навсегда" : "10 дней", reason,
+          occurredAt: new Date().toLocaleString("ru-RU", { timeZone: "Europe/Moscow" }),
+        });
+      } catch (discordError) {
+        console.error("[VIP-DISCORD] Could not publish VIP queued event:", discordError?.message || "unknown error");
+      }
+      recordUserEvent({ steamId64, personaName: vipPersonaName, status: "success", action: "vip_grant",
+        message: grant.permanent ? "Выдан постоянный VIP." : "Выдача VIP поставлена в очередь.",
+        details: { duration, expiresAt: grant.expiresAt, reason } });
+      return res.status(202).json({ ok: true, steamId64, status: "grant_pending", duration, permanent: grant.permanent, expiresAt: grant.expiresAt });
+    }
     const uid = "steam_" + steamId64;
     const profileSnapshot = await db.collection("users").doc(uid).get();
     if (!profileSnapshot.exists) return res.status(404).json({ error: "user_not_found" });
@@ -1381,6 +1406,10 @@ app.get("/admin/users/:steamId64/vip-status", async (req, res) => {
     return res.status(400).json({ error: "invalid_steam_id" });
   }
   try {
+    if (req.supabaseIdentity && supabasePayments) {
+      const entitlement = await supabasePayments.getAdminVipStatus(steamId64);
+      return res.status(200).json(entitlement || { status: null, expiresAt: null });
+    }
     const snapshot = await db.collection("entitlements")
       .where("userId", "==", "steam_" + steamId64).limit(20).get();
     const latest = [...snapshot.docs].sort((a, b) =>
@@ -1509,6 +1538,14 @@ app.post("/admin/users/:steamId64/vip-revoke", async (req, res) => {
   if (reason.length < 3) return res.status(400).json({ error: "reason_required" });
   if (CARBON_SYNC_SECRET.length < 32 || !await carbonVipBridge.isOnline()) return res.status(503).json({ error: "carbon_bridge_offline" });
   try {
+    if (req.supabaseIdentity && supabasePayments) {
+      const actionId = crypto.randomUUID();
+      const result = await supabasePayments.adminRevokeVip({ steamId64, actorUid: adminUid, actionId, reason });
+      if (result.error === "user_not_found") return res.status(404).json({ error: "user_not_found" });
+      if (result.error === "vip_not_active") return res.status(409).json({ error: "vip_not_active" });
+      if (result.error) return res.status(503).json({ error: "admin_vip_revoke_failed" });
+      return res.status(202).json({ ok: true, steamId64, status: "revoke_pending", actionId, affected: result.affected });
+    }
     const uid = "steam_" + steamId64;
     const profile = await db.collection("users").doc(uid).get();
     if (!profile.exists) return res.status(404).json({ error: "user_not_found" });

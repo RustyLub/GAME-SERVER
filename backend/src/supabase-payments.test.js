@@ -57,6 +57,28 @@ test("reads promo codes and current VIP entitlement from PostgreSQL", async () =
   assert.equal((await adapter.getPromoCode("welcome")).usedCount, 1);
   assert.equal((await adapter.getVipEntitlement("11111111-1111-4111-8111-111111111111","76561199180387602")).status, "active");
 });
+
+test("reads admin VIP status from Supabase entitlements", async () => {
+  const adapter = makeAdapter(async () => json([{ id: "steam_76561199180387602", status: "active", expires_at: "2026-12-27T00:00:00Z", payload: { permanent: false } }]));
+  const status = await adapter.getAdminVipStatus("76561199180387602");
+  assert.equal(status.status, "active");
+  assert.equal(status.permanent, false);
+});
+
+test("queues manual VIP grants and revocations through privileged PostgreSQL RPCs", async () => {
+  const calls = [];
+  const adapter = makeAdapter(async (url, options) => {
+    calls.push({ url: String(url), options });
+    return json(calls.length === 1
+      ? { ok: true, steamId64: "76561199180387602", permanent: true, expiresAt: null }
+      : { ok: true, steamId64: "76561199180387602", status: "revoke_pending", actionId: "action-1", affected: 2 });
+  });
+  const grant = await adapter.adminGrantVip({ steamId64: "76561199180387602", actorUid: "steam_76561199180387602", grantId: "grant-1", duration: "permanent", reason: "Admin grant", durationMs: 864000000 });
+  const revoke = await adapter.adminRevokeVip({ steamId64: "76561199180387602", actorUid: "steam_76561199180387602", actionId: "action-1", reason: "Admin revoke" });
+  assert.equal(grant.permanent, true); assert.equal(revoke.affected, 2);
+  assert.match(calls[0].url, /rpc\/admin_grant_vip$/); assert.match(calls[1].url, /rpc\/admin_revoke_vip$/);
+});
+
 test("fails closed on HTTP errors and rejects invalid identities", async () => {
   const adapter = makeAdapter(async () => new Response("no", { status: 503 }));
   await assert.rejects(adapter.getOrder("o1"), /supabase_payments_request_failed/);

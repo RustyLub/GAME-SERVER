@@ -126,6 +126,38 @@ export function createSupabasePaymentsAdapter({ projectUrl, secretKey, fetchImpl
     });
   }
 
+  async function getAdminVipStatus(steamId64) {
+    const rows = await request("entitlements?" + new URLSearchParams({
+      select: "id,status,expires_at,payload,updated_at",
+      steam_id64: "eq." + steamId64, entitlement_type: "eq.vip",
+      order: "expires_at.desc.nullslast,updated_at.desc", limit: "20",
+    }).toString());
+    const items = (rows || []).map((row) => {
+      const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
+      return {
+        status: row.status || "unknown",
+        permanent: payload.permanent === true,
+        expiresAt: iso(row.expires_at),
+      };
+    });
+    items.sort((a,b) => Number(b.permanent) - Number(a.permanent) || String(b.expiresAt || "").localeCompare(String(a.expiresAt || "")));
+    return items[0] || null;
+  }
+
+  async function adminGrantVip({ steamId64, actorUid, grantId, duration, reason, durationMs }) {
+    return rpc("admin_grant_vip", {
+      p_steam_id64: steamId64, p_actor_uid: actorUid, p_grant_id: grantId,
+      p_duration: duration, p_reason: reason, p_duration_ms: durationMs, p_now: now().toISOString(),
+    });
+  }
+
+  async function adminRevokeVip({ steamId64, actorUid, actionId, reason }) {
+    return rpc("admin_revoke_vip", {
+      p_steam_id64: steamId64, p_actor_uid: actorUid, p_action_id: actionId,
+      p_reason: reason, p_now: now().toISOString(),
+    });
+  }
+
   async function getVipEntitlement(userId, steamId64) {
     const rows = await request("entitlements?" + new URLSearchParams({
       select: "id,status,expires_at,granted_at,revoked_at,payload,updated_at",
@@ -144,5 +176,5 @@ export function createSupabasePaymentsAdapter({ projectUrl, secretKey, fetchImpl
     return items[0] || null;
   }
 
-  return { getPromoCode, reserveVipOrder, finalizeVipOrder, failVipOrder, expireStaleVipOrders, getOrder, applyVipPaymentEvent, listUserOrders, getVipEntitlement };
+  return { getPromoCode, reserveVipOrder, finalizeVipOrder, failVipOrder, expireStaleVipOrders, getOrder, applyVipPaymentEvent, listUserOrders, getVipEntitlement, getAdminVipStatus, adminGrantVip, adminRevokeVip };
 }
