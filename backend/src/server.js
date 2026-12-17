@@ -25,6 +25,7 @@ import { persistCreatedVipOrder } from "./payment-order.js";
 import { createCarbonVipBridge, createStaleSafeSnapshotCache, isValidCarbonAck } from "./carbon-vip.js";
 import { createSupabaseCarbonVipBridge } from "./supabase-carbon-vip.js";
 import { createSupabasePaymentsAdapter } from "./supabase-payments.js";
+import { createSupabaseDiscordBoostsAdapter } from "./supabase-discord-boosts.js";
 import { parseFrontendOrigins, resolveFrontendOrigin, resolveDiscordFrontendOrigin } from "./frontend-origin.js";
 import { createDiscordBoostOrder, getDiscordBoostOrder, getDiscordBoostStock, extractHoldBoostOrder, validateDiscordBoostAmount, normalizeDiscordInvite } from "./holdboost.js";
 import { createUserActivityLog, createSupabaseUserActivityLogAdapter } from "./user-activity-log.js";
@@ -183,6 +184,9 @@ const supabaseCommerceRead = SUPABASE_URL && SUPABASE_SECRET_KEY && process.env.
   : null;
 const supabasePayments = SUPABASE_URL && SUPABASE_SECRET_KEY
   ? createSupabasePaymentsAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
+  : null;
+const supabaseDiscordBoosts = SUPABASE_URL && SUPABASE_SECRET_KEY
+  ? createSupabaseDiscordBoostsAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
   : null;
 const app = express();
 const privateAccess = createPrivateAccessTools({ db, FieldValue, Timestamp, secret: RATE_LIMIT_HASH_SECRET, authenticatedSteamUid, supabaseCommerceRead: supabaseAdminData, supabaseAuth });
@@ -2610,6 +2614,42 @@ app.post("/discord-boosts/orders", async (req, res) => {
     const available = holdBoostMonthOneStock(stock);
     if (available !== null && available < amount) return res.status(409).json({ error: "boost_stock_unavailable", available });
 
+    if (req.supabaseIdentity && supabaseDiscordBoosts) {
+      const userId = req.supabaseIdentity.id;
+      const steamId64 = req.supabaseIdentity.steamId64;
+      const displayName = String(req.supabaseIdentity.displayName || req.supabaseAppUser?.display_name || "Rusty.Lub Player").slice(0, 64);
+      const orderId = crypto.randomUUID();
+      const total = amount * DISCORD_BOOST_PRICE_RUB;
+      const reservation = await supabaseDiscordBoosts.reserveOrder({
+        userId, steamId64, displayName, orderId,
+        idempotencyKey: sha256(userId + ":" + requestId),
+        requestHash: sha256(JSON.stringify({ userId, requestId, product: "discord_boosts_month1", amount, guildInvite, termsVersion: VIP_TERMS_VERSION })),
+        amount: total, boostAmount: amount, guildInvite,
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(), termsVersion: VIP_TERMS_VERSION,
+      });
+      if (reservation.error) return res.status(reservation.error === "supabase_user_not_found" ? 401 : 409).json({ error: reservation.error });
+      if (reservation.existing) {
+        if (reservation.redirectUrl) return res.status(200).json({ orderId: reservation.orderId, redirectUrl: reservation.redirectUrl });
+        return res.status(409).json({ error: "order_creation_in_progress" });
+      }
+      try {
+        const createRequest = buildPlategaCreateRequest({
+          amount: total, orderId, steamId64, displayName, paymentMethod: PLATEGA_PAYMENT_METHOD, frontendOrigin,
+          description: "Rusty.Lub — Discord Boosts (" + amount + " × 1 month)",
+        });
+        const providerResponse = await plategaRequest(PLATEGA_API_BASE.replace(/\/$/, "") + "/transaction/process", { method: "POST", body: JSON.stringify(createRequest) });
+        if (!isSafePlategaRedirect(providerResponse.redirect) || typeof providerResponse.transactionId !== "string" || !/^[0-9a-f-]{36}$/i.test(providerResponse.transactionId)) throw new Error("Invalid Platega checkout response");
+        const redirectUrl = new URL(providerResponse.redirect).toString();
+        const finalized = await supabaseDiscordBoosts.finalizeOrder({ userId, orderId, providerTransactionId: providerResponse.transactionId, providerStatus: providerResponse.status || "PENDING", redirectUrl, paymentMethod: PLATEGA_PAYMENT_METHOD });
+        if (finalized !== true) throw new Error("Supabase Discord Boost order reservation expired before finalization");
+        return res.status(201).json({ orderId, redirectUrl, amount: total, currency: "RUB" });
+      } catch (error) {
+        await supabaseDiscordBoosts.failOrder({ userId, orderId }).catch(() => null);
+        console.error("Supabase Discord Boost payment creation failed:", error?.message || "unknown error");
+        return res.status(502).json({ error: "payment_creation_failed" });
+      }
+    }
+
     const pending = await db.collection("orders").where("userId", "==", uid).limit(30).get();
     if (pending.docs.some((doc) => ["creating", "pending"].includes(doc.data()?.status) &&
         doc.data()?.expiresAt?.toMillis?.() > Date.now())) {
@@ -2690,6 +2730,20 @@ app.get("/discord-boosts/orders/:orderId", async (req, res) => {
   if (!requestFrontendOrigin(req)) return res.sendStatus(403);
   try {
     const uid = await authenticatedSteamUid(req);
+    if (req.supabaseIdentity && supabaseDiscordBoosts) {
+      const order = await supabaseDiscordBoosts.getOrder(req.params.orderId);
+      if (!order || order.userId !== req.supabaseIdentity.id) return res.sendStatus(404);
+      let delivery = await supabaseDiscordBoosts.getDelivery(order.id);
+      if (delivery?.holdBoostOrderId && ["PENDING", "PROCESSING"].includes(delivery.status) && HOLDBOOST_API_KEY) {
+        try {
+          const provider = await getDiscordBoostOrder({ apiKey: HOLDBOOST_API_KEY, orderId: delivery.holdBoostOrderId });
+          const normalized = extractHoldBoostOrder(provider);
+          await supabaseDiscordBoosts.updateDelivery({ orderId: order.id, holdBoostOrderId: normalized.orderId || delivery.holdBoostOrderId, status: normalized.status, progress: normalized.progress });
+          delivery = { ...delivery, status: normalized.status, progress: normalized.progress };
+        } catch (error) { console.warn("HoldBoost status lookup failed:", error?.message || "unknown error"); }
+      }
+      return res.status(200).json({ orderId: order.id, amount: order.boostAmount, total: order.amount, currency: order.currency, status: order.status, boostStatus: delivery?.status || order.boostStatus || null, progress: delivery?.progress ?? order.boostProgress ?? null });
+    }
     const orderRef = db.collection("orders").doc(req.params.orderId);
     const snapshot = await orderRef.get();
     if (!snapshot.exists || snapshot.data()?.userId !== uid || snapshot.data()?.product !== "discord_boosts_month1") {
@@ -3165,8 +3219,30 @@ app.post("/payments/platega/callback", async (req, res) => {
   try {
     const supabaseOrder = supabasePayments ? await supabasePayments.getOrder(callback.payload) : null;
     if (supabaseOrder) {
-      if (supabaseOrder.provider !== "platega" || supabaseOrder.providerTransactionId !== callback.id ||
-          supabaseOrder.product !== "vip_queue_pass_10d") return res.sendStatus(409);
+      if (supabaseOrder.provider !== "platega" || supabaseOrder.providerTransactionId !== callback.id) return res.sendStatus(409);
+      if (supabaseOrder.product === "discord_boosts_month1") {
+        const providerTransaction = await plategaRequest(PLATEGA_API_BASE.replace(/\/$/, "") + "/transaction/" + encodeURIComponent(callback.id), { method: "GET" });
+        const verified = validatePlategaTransaction(callback, providerTransaction, supabaseOrder, PLATEGA_MERCHANT_ID);
+        const result = await supabaseDiscordBoosts.applyPaymentEvent({
+          orderId: supabaseOrder.id, providerTransactionId: callback.id, providerStatus: verified.status,
+          eventKey: paymentEventKey(callback.id, verified.status, callback.refundId || "", verified.refundedAmount),
+          refundId: callback.refundId || null, refundedAmount: verified.refundedAmount, fullyRefunded: isFullyRefunded(verified.refundedAmount, supabaseOrder.amount),
+        });
+        if (!result?.ok) return res.status(result?.error === "order_not_found" ? 404 : 409).json({ error: result?.error || "payment_order_rejected" });
+        if (result.shouldSubmit) {
+          try {
+            const provider = await createDiscordBoostOrder({ apiKey: HOLDBOOST_API_KEY, guildInvite: supabaseOrder.guildInvite, amount: supabaseOrder.boostAmount });
+            const normalized = extractHoldBoostOrder(provider);
+            if (!normalized.orderId) throw new Error("HoldBoost response did not contain an order ID");
+            await supabaseDiscordBoosts.updateDelivery({ orderId: supabaseOrder.id, holdBoostOrderId: normalized.orderId, status: normalized.status, progress: normalized.progress });
+          } catch (error) {
+            await supabaseDiscordBoosts.updateDelivery({ orderId: supabaseOrder.id, status: "FAILED", failureCode: error?.message || "holdboost_order_failed" }).catch((updateError) => console.error("Supabase HoldBoost failure state write failed:", updateError?.message || "unknown error"));
+            console.error("Paid Discord Boost delivery failed:", error?.message || "unknown error");
+          }
+        }
+        return res.sendStatus(200);
+      }
+      if (supabaseOrder.product !== "vip_queue_pass_10d") return res.sendStatus(409);
       const providerTransaction = await plategaRequest(
         PLATEGA_API_BASE.replace(/\/$/, "") + "/transaction/" + encodeURIComponent(callback.id),
         { method: "GET" },
