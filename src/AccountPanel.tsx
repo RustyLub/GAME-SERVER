@@ -657,10 +657,10 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     settingsPanel={(<section className="account-public-profile-settings">
       <small>{t("ПУБЛИЧНЫЙ ПРОФИЛЬ", "PUBLIC PROFILE")}</small>
       <h2>{t("Приватность профиля", "Profile privacy")}</h2>
-      <p>{t("Открытый профиль показывает VIP, клан, статистику и историю игры. Закрытый оставляет только никнейм, ID Rusty.Lub, Discord и аватар.", "A public profile shows VIP, clan, statistics and game history. A private profile only shows your nickname, Rusty.Lub ID, Discord and avatar.")}</p>
+      <p>{t("Открытый профиль показывает VIP, клан, статистику и историю игры другим авторизованным игрокам. Закрытый оставляет только никнейм, ID Rusty.Lub, Discord и аватар.", "An open profile shows VIP, clan, statistics and game history to other signed-in players. A private profile only shows your nickname, Rusty.Lub ID, Discord and avatar.")}</p>
       <label className="account-public-stats-choice">
         <input type="checkbox" checked={publicProfileVisibility === "public"} disabled={publicProfileVisibilityBusy} onChange={(event) => void updatePublicProfileVisibility(event.target.checked ? "public" : "private")} />
-        <span>{t("Показывать открытый профиль всем посетителям", "Make my profile public to all visitors")}</span>
+        <span>{t("Показывать расширенную информацию авторизованным игрокам", "Show expanded details to signed-in players")}</span>
       </label>
       <p className="account-disclaimer">{publicProfileVisibility === "private" ? t("Сейчас профиль закрыт.", "Your profile is currently private.") : t("Сейчас профиль открыт.", "Your profile is currently public.")}</p>
     </section>)}
