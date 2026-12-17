@@ -38,8 +38,11 @@ jobs:
           for name in RESTORE_DB_URL RESTORE_SUPABASE_URL RESTORE_SUPABASE_SECRET_KEY AGE_IDENTITY; do
             [[ -n "${!name:-}" ]] || { echo "::error::Missing $name"; exit 1; }
           done
-      - name: Check restore script
-        run: node --check scripts/restore-supabase-storage.mjs
+      - name: Check restore scripts and install Firebase Admin SDK
+        run: |
+          node --check scripts/restore-supabase-storage.mjs
+          node --check scripts/restore-firebase.mjs
+          npm install --no-save --ignore-scripts firebase-admin@13.5.0
       - name: Download and decrypt backup
         env:
           GH_TOKEN: ${{ github.token }}
@@ -62,6 +65,8 @@ jobs:
           test -s /tmp/rustylub-restore/extracted/rustylub-backup/public.dump
           test -s /tmp/rustylub-restore/extracted/rustylub-backup/auth-users.dump
           test -s /tmp/rustylub-restore/extracted/rustylub-backup/storage-manifest.json
+          test -s /tmp/rustylub-restore/extracted/rustylub-backup/firestore-documents.json
+          test -s /tmp/rustylub-restore/extracted/rustylub-backup/firebase-auth-users.json
       - name: Restore Auth then public schema
         env:
           RESTORE_DB_URL: ${{ secrets.RESTORE_DB_URL }}
@@ -70,6 +75,14 @@ jobs:
           BACKUP=/tmp/rustylub-restore/extracted/rustylub-backup
           pg_restore --data-only --disable-triggers --no-owner --no-acl --dbname="$RESTORE_DB_URL" "$BACKUP/auth-users.dump"
           pg_restore --clean --if-exists --no-owner --no-acl --dbname="$RESTORE_DB_URL" "$BACKUP/public.dump"
+      - name: Restore Firebase Auth and Firestore
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.RESTORE_FIREBASE_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_PROJECT_ID: ${{ secrets.RESTORE_FIREBASE_PROJECT_ID }}
+          FIRESTORE_DATABASE_ID: ${{ secrets.RESTORE_FIRESTORE_DATABASE_ID }}
+          FIREBASE_HASH_CONFIG: ${{ secrets.FIREBASE_HASH_CONFIG }}
+          RESTORE_DIR: /tmp/rustylub-restore/extracted/rustylub-backup
+        run: node scripts/restore-firebase.mjs
       - name: Restore Storage objects
         env:
           SUPABASE_URL: ${{ secrets.RESTORE_SUPABASE_URL }}
