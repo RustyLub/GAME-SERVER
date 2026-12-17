@@ -1,5 +1,5 @@
 create or replace function public.admin_grant_vip(
- p_steam_id64 text,p_actor_uid text,p_grant_id text,p_duration text,p_reason text,p_duration_ms bigint default 864000000,p_now timestamptz default clock_timestamp()
+ p_steam_id64 text,p_actor_uid text,p_grant_id text,p_duration text,p_reason text,p_duration_ms bigint default 1209600000,p_now timestamptz default clock_timestamp()
 ) returns jsonb language plpgsql security invoker set search_path=public as $$
 declare v_user public.app_users%rowtype; v_ent public.entitlements%rowtype; v_id text; v_payload jsonb; v_permanent boolean; v_expiry timestamptz; v_base timestamptz;
 begin
