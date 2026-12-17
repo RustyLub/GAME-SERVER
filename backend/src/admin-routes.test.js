@@ -209,6 +209,24 @@ test("first overview request provisions the default site pages and counts them i
   } finally { await t.close(); }
 });
 
+test("Firebase admin overview stays on Firestore when the Supabase commerce adapter exists", async () => {
+  let supabaseCalls = 0;
+  const supabaseCommerceRead = new Proxy({}, {
+    get() {
+      supabaseCalls += 1;
+      throw new Error("Supabase commerce adapter must not be used by Firebase sessions");
+    },
+  });
+  const t = await setup({ supabaseCommerceRead });
+  try {
+    const overview = await t.call(OWNER, "GET", "/cms/overview");
+    assert.equal(overview.status, 200);
+    assert.equal(supabaseCalls, 0);
+  } finally {
+    await t.close();
+  }
+});
+
 test("overview counts users and bans", async () => {
   const t = await setup();
   try {
