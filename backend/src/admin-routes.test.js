@@ -1072,6 +1072,7 @@ test("Supabase Steam sessions load the admin overview without Firestore reads", 
   const now = new Date().toISOString();
   let privateLogReads = 0;
   const supabaseAdminOverviewRead = {
+    getCmsSite: async (siteId) => ({ id: siteId, status: "active" }),
     listCmsPages: async () => [
       { id: "home", status: "published" },
       { id: "rules", status: "draft" },
