@@ -1402,3 +1402,52 @@ test("Supabase Steam sessions load the admin overview without Firestore reads", 
     assert.equal(privateLogReads, 1);
   } finally { await t.close(); }
 });
+
+
+test("F7 reports use the Supabase CMS adapter independently of the session provider", async () => {
+  const calls = [];
+  const supabaseCmsRead = {
+    getCmsSite: async (id) => ({ id, status: "active" }),
+    createF7Report: async (report) => {
+      calls.push({ type: "create", report });
+      return { id: "f7-supabase-1", status: "new", createdAt: "2026-12-17T00:00:00.000Z" };
+    },
+    listF7Reports: async () => [{
+      id: "f7-supabase-1", status: "new", targetSteamId: PLAYER, reporterName: "Reporter",
+      reporterSteamId: ADMIN, targetName: "Alice", subject: "Cheating", message: "Report details",
+      reportType: "F7 / report", createdAt: "2026-12-17T00:00:00.000Z", handledBy: null,
+    }],
+    updateF7Report: async (id, status, handledBy) => {
+      calls.push({ type: "update", id, status, handledBy });
+      return { id, status, targetSteamId: PLAYER };
+    },
+    recordAdminAudit: async (entry) => { calls.push({ type: "audit", entry }); },
+  };
+  const token = "f7-server-token-for-supabase-test-123456";
+  const t = await setup({ f7ServerToken: token, supabaseCmsRead });
+  try {
+    const reports = await t.call(OWNER, "GET", "/cms/rust/f7-reports", undefined, "rusty-lub-online");
+    assert.equal(reports.status, 200);
+    assert.equal(reports.body.reports[0].id, "f7-supabase-1");
+
+    const updated = await t.call(OWNER, "PATCH", "/cms/rust/f7-reports/f7-supabase-1",
+      { status: "resolved" }, "rusty-lub-online");
+    assert.equal(updated.status, 200);
+    assert.equal(updated.body.status, "resolved");
+    assert.equal(calls.find((entry) => entry.type === "update")?.handledBy, "steam_" + OWNER);
+
+    const response = await fetch(t.base + "/api/integrations/rust/f7-report", {
+      method: "POST",
+      headers: { "x-server-token": token, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        reporterName: "Reporter", reporterSteamId: ADMIN, targetName: "Alice",
+        targetSteamId: PLAYER, subject: "Cheating", message: "Report details",
+      }),
+    });
+    assert.equal(response.status, 201);
+    assert.equal((await response.json()).id, "f7-supabase-1");
+    assert.equal(calls.filter((entry) => entry.type === "create").length, 1);
+  } finally {
+    await t.close();
+  }
+});
