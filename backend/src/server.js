@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import dgram from "node:dgram";
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import express from "express";
 import { OAuth2Client } from "google-auth-library";
 import { isExpectedSchedulerIdentity, normalizeCloudRunAudience } from "./scheduler-auth.js";
@@ -470,6 +470,37 @@ function clearDiscordStateCookie(res) {
   res.setHeader("Set-Cookie", DISCORD_STATE_COOKIE + "=; HttpOnly" + secure +
     "; SameSite=Lax; Path=/auth/discord; Max-Age=0");
 }
+const discordAuthStatesMemory = new Map();
+const discordLinksMemory = new Map();
+const steamProfileMemory = new Map();
+const publicStatsConsentMemory = new Map();
+const LOCAL_BACKUP_DIR = process.env.RUSTYLUB_LOCAL_BACKUP_DIR?.trim() || "/tmp";
+const DISCORD_LINK_BACKUP = LOCAL_BACKUP_DIR + "/rustylub-discord-links.jsonl";
+const PUBLIC_STATS_BACKUP = LOCAL_BACKUP_DIR + "/rustylub-public-stats-consents.jsonl";
+function appendLocalBackup(path, value) {
+  try { appendFileSync(path, JSON.stringify(value) + "\\n", { encoding: "utf8", mode: 0o600 }); }
+  catch (error) { console.warn("Local best-effort backup failed:", error?.message || "unknown error"); }
+}
+function loadLocalBackup(path, target, keyField) {
+  try {
+    for (const line of readFileSync(path, "utf8").split("\\n")) {
+      if (!line.trim()) continue;
+      const item = JSON.parse(line);
+      if (typeof item?.[keyField] === "string") target.set(item[keyField], item);
+    }
+  } catch {}
+}
+loadLocalBackup(DISCORD_LINK_BACKUP, discordLinksMemory, "discordId");
+loadLocalBackup(PUBLIC_STATS_BACKUP, publicStatsConsentMemory, "steamId64");
+function withFirestoreTimeout(promise, label) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      const timer = setTimeout(() => reject(new Error(label + "_timeout")), 3000);
+      timer.unref?.();
+    }),
+  ]);
+}
 
 // Ban lookups are cached briefly and never block owners, so Firestore quota
 // exhaustion cannot turn every signed-in request into a 401.
@@ -863,9 +894,11 @@ app.get("/auth/steam/callback", async (req, res) => {
   }
 });
 
+const steamProfileMemoryTtlMs = 6 * 60 * 60 * 1000;
 app.get("/auth/steam/profile", async (req, res) => {
+  let authenticatedUid = "";
   try {
-    const uid = await authenticatedSteamUid(req);
+    const uid = authenticatedUid = await authenticatedSteamUid(req);
     const profileRef = db.collection("users").doc(uid);
     await ensurePublicId(db, FieldValue, uid).catch(() => {});
     await recordAccess(db, FieldValue, uid, clientIp(req)).catch(() => {});
@@ -903,9 +936,18 @@ app.get("/auth/steam/profile", async (req, res) => {
     const steamIdOfUser = uid.slice("steam_".length);
     const cmsAccess = CMS_OWNER_IDS.has(steamIdOfUser) || snapshot.data()?.role === "admin";
     const { role: _storedRole, knownIps: _knownIps, ...visibleProfile } = snapshot.data();
-    return res.status(200).json({ ...visibleProfile, role: isOwnerUid(uid) ? "owner" : "player", isOwner: isOwnerUid(uid), cmsAccess });
+    const responseProfile = { ...visibleProfile, role: isOwnerUid(uid) ? "owner" : "player", isOwner: isOwnerUid(uid), cmsAccess };
+    steamProfileMemory.set(uid, { profile: responseProfile, expiresAt: Date.now() + steamProfileMemoryTtlMs });
+    return res.status(200).json(responseProfile);
   } catch (error) {
-    return res.status(error?.message === "banned" ? 403 : 401).json({ error: error?.message === "banned" ? "banned" : "unauthorized" });
+    if (error?.message === "banned") return res.status(403).json({ error: "banned" });
+    if (authenticatedUid) {
+      const cached = steamProfileMemory.get(authenticatedUid);
+      if (cached && cached.expiresAt > Date.now()) return res.status(200).json(cached.profile);
+      const steamId64 = authenticatedUid.slice("steam_".length);
+      return res.status(200).json({ steamId: steamId64, steamId64, displayName: "Steam Player", role: "player", isOwner: isOwnerUid(authenticatedUid), cmsAccess: CMS_OWNER_IDS.has(steamId64) });
+    }
+    return res.status(401).json({ error: "unauthorized" });
   }
 });
 
@@ -1346,11 +1388,10 @@ app.post("/auth/discord/start", async (req, res) => {
   try {
     const uid = await authenticatedSteamUid(req, true);
     const state = crypto.randomBytes(32).toString("base64url");
-    await db.collection("discordAuthStates").doc(sha256(state)).create({
-      uid,
-      frontendOrigin,
-      expiresAt: Timestamp.fromMillis(Date.now() + 5 * 60 * 1000),
-    });
+    discordAuthStatesMemory.set(state, { uid, frontendOrigin, expiresAt: Date.now() + 5 * 60 * 1000 });
+    if (discordAuthStatesMemory.size > 2000) {
+      for (const [key, value] of discordAuthStatesMemory) if (value.expiresAt <= Date.now()) discordAuthStatesMemory.delete(key);
+    }
     setDiscordStateCookie(res, state);
     return res.redirect(303, buildDiscordAuthorizeUrl(state));
   } catch (error) {
@@ -1370,18 +1411,12 @@ app.get("/auth/discord/callback", async (req, res) => {
     if (!state || typeof req.query.state !== "string" || req.query.state !== state || typeof req.query.code !== "string") {
       return fail("state_invalid");
     }
-    const stateRef = db.collection("discordAuthStates").doc(sha256(state));
-    const stateData = await db.runTransaction(async (transaction) => {
-      const snapshot = await transaction.get(stateRef);
-      if (!snapshot.exists) return null;
-      const data = snapshot.data();
-      transaction.delete(stateRef);
-      if (FRONTEND_ORIGINS.includes(data?.frontendOrigin)) frontendOrigin = data.frontendOrigin;
-      if (!data?.expiresAt || data.expiresAt.toMillis() <= Date.now() ||
-          !/^steam_\d{17}$/.test(data.uid || "") || !FRONTEND_ORIGINS.includes(data.frontendOrigin)) return null;
-      return data;
-    });
-    if (!stateData) return fail("state_expired");
+    const stateData = discordAuthStatesMemory.get(state);
+    discordAuthStatesMemory.delete(state);
+    if (!stateData || stateData.expiresAt <= Date.now() ||
+        !/^steam_\\d{17}$/.test(stateData.uid || "") || !FRONTEND_ORIGINS.includes(stateData.frontendOrigin)) {
+      return fail("state_expired");
+    }
     frontendOrigin = stateData.frontendOrigin;
     const uid = stateData.uid;
 
@@ -1414,6 +1449,8 @@ app.get("/auth/discord/callback", async (req, res) => {
     }
 
     const discordId = String(discordUser.id);
+    const existingMemoryLink = discordLinksMemory.get(discordId);
+    if (existingMemoryLink && existingMemoryLink.uid !== uid) return fail("already_linked");
     const guildJoin = await addDiscordUserToGuild(discordId, tokenData.access_token);
     const profileRef = db.collection("users").doc(uid);
     const linkRef = db.collection("discordLinks").doc(discordId);
@@ -1422,11 +1459,13 @@ app.get("/auth/discord/callback", async (req, res) => {
       ? "https://cdn.discordapp.com/avatars/" + discordId + "/" + discordUser.avatar + ".png?size=128"
       : null;
 
-    await db.runTransaction(async (transaction) => {
-      const [profileSnapshot, linkSnapshot] = await Promise.all([
-        transaction.get(profileRef),
-        transaction.get(linkRef),
-      ]);
+    const previousLink = [...discordLinksMemory.entries()].find(([, value]) => value.uid === uid);
+    if (previousLink && previousLink[0] !== discordId) discordLinksMemory.delete(previousLink[0]);
+    const linkRecord = { discordId, uid, username, avatarUrl, guildJoinStatus: guildJoin.status, linkedAt: new Date().toISOString() };
+    discordLinksMemory.set(discordId, linkRecord);
+    appendLocalBackup(DISCORD_LINK_BACKUP, linkRecord);
+    const persistLink = db.runTransaction(async (transaction) => {
+      const [profileSnapshot, linkSnapshot] = await Promise.all([transaction.get(profileRef), transaction.get(linkRef)]);
       if (linkSnapshot.exists && linkSnapshot.data()?.uid !== uid) throw new Error("discord_already_linked");
       const previousDiscordId = profileSnapshot.data()?.discordId;
       if (previousDiscordId && previousDiscordId !== discordId) {
@@ -1436,18 +1475,22 @@ app.get("/auth/discord/callback", async (req, res) => {
       }
       transaction.set(linkRef, { uid, linkedAt: FieldValue.serverTimestamp() });
       transaction.set(profileRef, {
-        discordId,
-        discordUsername: username,
-        discordAvatarUrl: avatarUrl,
-        discordLinkedAt: FieldValue.serverTimestamp(),
-        discordGuildJoinStatus: guildJoin.status,
+        discordId, discordUsername: username, discordAvatarUrl: avatarUrl,
+        discordLinkedAt: FieldValue.serverTimestamp(), discordGuildJoinStatus: guildJoin.status,
         ...(DISCORD_GUILD_ID ? { discordGuildId: DISCORD_GUILD_ID } : {}),
-        ...(guildJoin.status === "joined"
-          ? { discordGuildJoinedAt: FieldValue.serverTimestamp() }
-          : { discordGuildJoinedAt: FieldValue.delete() }),
+        ...(guildJoin.status === "joined" ? { discordGuildJoinedAt: FieldValue.serverTimestamp() } : { discordGuildJoinedAt: FieldValue.delete() }),
         updatedAt: FieldValue.serverTimestamp(),
       }, { merge: true });
     });
+    try {
+      await withFirestoreTimeout(persistLink, "discord_link_write");
+    } catch (error) {
+      if (error?.message === "discord_already_linked") {
+        discordLinksMemory.delete(discordId);
+        return fail("already_linked");
+      }
+      console.warn("Discord link saved in memory; Firestore update deferred:", error?.message || "unknown error");
+    }
     clearDiscordStateCookie(res);
     return res.redirect(303, frontendOrigin + "/account?discordLinked=1&discordGuildJoin=" + guildJoin.status);
   } catch (error) {
@@ -1710,13 +1753,25 @@ app.get("/public/player-stats", async (req, res) => {
       res.setHeader("Cache-Control", "public, max-age=15, stale-while-revalidate=15");
       return res.status(200).json(cached.payload);
     }
-    const consentSnapshot = await db.collection("publicStatsConsents").where("enabled", "==", true).get();
-    const playerSnapshots = await Promise.all(consentSnapshot.docs.map((consent) => collection.doc(consent.id).get()));
+    let consentRows = [];
+    try {
+      const consentSnapshot = await db.collection("publicStatsConsents").where("enabled", "==", true).get();
+      consentRows = consentSnapshot.docs.map((consent) => [consent.id, consent.data()]);
+    } catch (error) {
+      console.warn("Public stats consent read using memory cache:", error?.message || "unknown error");
+    }
+    for (const [steamId64, consent] of publicStatsConsentMemory) {
+      consentRows = consentRows.filter(([id]) => id !== steamId64);
+      if (consent.enabled === true) consentRows.push([steamId64, consent]);
+    }
+    const playerSnapshots = await Promise.all(consentRows.map(([steamId64]) => collection.doc(steamId64).get()));
     const rows = playerSnapshots.flatMap((doc, index) => {
       if (!doc.exists) return [];
       const data = doc.data();
-      const consent = consentSnapshot.docs[index].data();
-      if (data.publicStatsEnabled !== true || !Array.isArray(consent.dataCategories) || consent.dataCategories.length === 0) return [];
+      const consent = consentRows[index][1];
+      const memoryConsent = publicStatsConsentMemory.get(doc.id);
+      if ((memoryConsent ? memoryConsent.enabled !== true : data.publicStatsEnabled !== true) ||
+          !Array.isArray(consent.dataCategories) || consent.dataCategories.length === 0) return [];
       const selected = new Set(consent.dataCategories);
       const kills = Number(data.kills || 0);
       const deaths = Number(data.deaths || 0);
@@ -1754,14 +1809,22 @@ app.get("/me/player-stats/public-consent", async (req, res) => {
   try {
     const uid = await authenticatedSteamUid(req);
     const steamId64 = uid.slice("steam_".length);
-    const snapshot = await db.collection("publicStatsConsents").doc(steamId64).get();
-    const data = snapshot.data() || {};
-    res.setHeader("Cache-Control", "private, no-store");
-    return res.status(200).json({
-      enabled: data.enabled === true,
-      dataCategories: Array.isArray(data.dataCategories) ? data.dataCategories : [],
-      documentVersion: data.documentVersion || null,
-    });
+    const cached = publicStatsConsentMemory.get(steamId64);
+    if (cached) {
+      res.setHeader("Cache-Control", "private, no-store");
+      return res.status(200).json({ enabled: cached.enabled === true, dataCategories: cached.dataCategories || [], documentVersion: cached.documentVersion || null });
+    }
+    try {
+      const snapshot = await withFirestoreTimeout(db.collection("publicStatsConsents").doc(steamId64).get(), "public_stats_consent_read");
+      const data = snapshot.data() || {};
+      publicStatsConsentMemory.set(steamId64, { steamId64, enabled: data.enabled === true, dataCategories: Array.isArray(data.dataCategories) ? data.dataCategories : [], documentVersion: data.documentVersion || null });
+      res.setHeader("Cache-Control", "private, no-store");
+      return res.status(200).json({ enabled: data.enabled === true, dataCategories: Array.isArray(data.dataCategories) ? data.dataCategories : [], documentVersion: data.documentVersion || null });
+    } catch (error) {
+      console.warn("Public stats consent read unavailable; defaulting to private:", error?.message || "unknown error");
+      res.setHeader("Cache-Control", "private, no-store");
+      return res.status(200).json({ enabled: false, dataCategories: [], documentVersion: null });
+    }
   } catch {
     return res.status(401).json({ error: "unauthorized" });
   }
@@ -1772,57 +1835,41 @@ app.post("/me/player-stats/public-consent", async (req, res) => {
   if (!req.is("application/json")) return res.sendStatus(415);
   if (typeof req.body?.enabled !== "boolean") return res.status(400).json({ error: "invalid_consent_choice" });
   let uid;
-  try {
-    uid = await authenticatedSteamUid(req);
-  } catch {
-    return res.status(401).json({ error: "unauthorized" });
-  }
-  try {
-    const steamId64 = uid.slice("steam_".length);
+  try { uid = await authenticatedSteamUid(req); }
+  catch { return res.status(401).json({ error: "unauthorized" }); }
+  const steamId64 = uid.slice("steam_".length);
+  const enabled = req.body.enabled;
+  const allowedCategories = ["displayName", "steamProfileLink", "kills", "deaths", "kd", "playtimeSeconds", "resourcesGathered", "pvpKills"];
+  const requestedCategories = req.body.dataCategories;
+  if (requestedCategories !== undefined && (!Array.isArray(requestedCategories) || requestedCategories.length > allowedCategories.length || requestedCategories.some((item) => !allowedCategories.includes(item)))) return res.status(400).json({ error: "invalid_consent_categories" });
+  if (enabled && (!Array.isArray(requestedCategories) || requestedCategories.length < 1)) return res.status(400).json({ error: "invalid_consent_categories" });
+  const previousData = publicStatsConsentMemory.get(steamId64) || {};
+  const dataCategories = enabled
+    ? [...new Set(requestedCategories)]
+    : (Array.isArray(requestedCategories) ? [...new Set(requestedCategories)] : (Array.isArray(previousData.dataCategories) ? previousData.dataCategories : []));
+  const documentVersion = "public-stats-2026-12-15-v4";
+  const documentHash = sha256("Отдельное согласие на публикацию. Выбери категории данных самостоятельно: игровой ник; ссылка на профиль Steam (SteamID64); убийства; смерти; K/D; время в игре; собранные ресурсы; PvP-убийства. Разрешённые данные используются только для показа в рейтинге Rusty.Lub; проект не передаёт их третьим лицам для других целей. Согласие добровольное и может быть отозвано здесь в любой момент. Разрешаю публикацию выбранных категорий в публичном рейтинге Rusty.Lub. Получатель — все посетители сайта. Только отмеченные категории; дополнительные ограничения можно направить на почту из Политики конфиденциальности. I separately consent to publication. Select data categories yourself: in-game name; Steam profile link (SteamID64); kills; deaths; K/D; playtime; gathered resources; PvP kills. Permitted data is used only to display the Rusty.Lub leaderboard; the project does not transfer it to third parties for other purposes. Consent is voluntary and can be withdrawn here at any time. I agree to publish the selected categories in the Rusty.Lub public leaderboard. Recipient: all website visitors. Only checked categories are published; additional restrictions can be sent to the contact email in the Privacy Policy.");
+  const consent = { steamId64, userId: uid, enabled, dataCategories, documentVersion, documentHash,
+    conditions: "Use only for display in the Rusty.Lub public leaderboard; no transfer by the project to third parties for other purposes.",
+    publicId: previousData.publicId || crypto.randomUUID(), updatedAt: new Date().toISOString() };
+  publicStatsConsentMemory.set(steamId64, consent);
+  appendLocalBackup(PUBLIC_STATS_BACKUP, consent);
+  publicStatsCache.clear();
+  res.setHeader("Cache-Control", "private, no-store");
+  res.status(200).json({ ok: true, enabled, dataCategories });
+  const persistConsent = async () => {
     const consentRef = db.collection("publicStatsConsents").doc(steamId64);
-    const previous = await consentRef.get();
-    const previousData = previous.data() || {};
-    const enabled = req.body.enabled;
-    const allowedCategories = ["displayName", "steamProfileLink", "kills", "deaths", "kd", "playtimeSeconds", "resourcesGathered", "pvpKills"];
-    const requestedCategories = req.body.dataCategories;
-    if (enabled && (!Array.isArray(requestedCategories) || requestedCategories.length < 1 || requestedCategories.length > allowedCategories.length || requestedCategories.some((item) => !allowedCategories.includes(item)))) {
-      return res.status(400).json({ error: "invalid_consent_categories" });
-    }
-    const dataCategories = enabled
-      ? [...new Set(requestedCategories)]
-      : (Array.isArray(previousData.dataCategories) ? previousData.dataCategories : []);
-    const eventDataCategories = enabled ? dataCategories : dataCategories;
-    const documentVersion = "public-stats-2026-12-15-v4";
-    const documentHash = sha256("Отдельное согласие на публикацию. Выбери категории данных самостоятельно: игровой ник; ссылка на профиль Steam (SteamID64); убийства; смерти; K/D; время в игре; собранные ресурсы; PvP-убийства. Разрешённые данные используются только для показа в рейтинге Rusty.Lub; проект не передаёт их третьим лицам для других целей. Согласие добровольное и может быть отозвано здесь в любой момент. Разрешаю публикацию выбранных категорий в публичном рейтинге Rusty.Lub. Получатель — все посетители сайта. Только отмеченные категории; дополнительные ограничения можно направить на почту из Политики конфиденциальности. I separately consent to publication. Select data categories yourself: in-game name; Steam profile link (SteamID64); kills; deaths; K/D; playtime; gathered resources; PvP kills. Permitted data is used only to display the Rusty.Lub leaderboard; the project does not transfer it to third parties for other purposes. Consent is voluntary and can be withdrawn here at any time. I agree to publish the selected categories in the Rusty.Lub public leaderboard. Recipient: all website visitors. Only checked categories are published; additional restrictions can be sent to the contact email in the Privacy Policy.");
     const consentEventRef = db.collection("publicStatsConsentEvents").doc(crypto.randomUUID());
-    const consentBatch = db.batch();
-    consentBatch.set(consentRef, {
-      userId: uid,
-      steamId64,
-      enabled,
-      dataCategories,
-      documentVersion,
-      documentHash,
-      conditions: "Use only for display in the Rusty.Lub public leaderboard; no transfer by the project to third parties for other purposes.",
-      publicId: previousData.publicId || crypto.randomUUID(),
+    const batch = db.batch();
+    batch.set(consentRef, {
+      userId: uid, steamId64, enabled, dataCategories, documentVersion, documentHash,
+      conditions: consent.conditions, publicId: consent.publicId,
       ...(enabled ? { grantedAt: FieldValue.serverTimestamp(), revokedAt: FieldValue.delete() } : { revokedAt: FieldValue.serverTimestamp() }),
-      updatedAt: FieldValue.serverTimestamp(),
-      source: "account-public-stats-control",
+      updatedAt: FieldValue.serverTimestamp(), source: "account-public-stats-control",
     }, { merge: true });
-    consentBatch.set(consentEventRef, {
-      userId: uid,
-      steamId64,
-      action: enabled ? "granted" : "withdrawn",
-      dataCategories: eventDataCategories,
-      documentVersion,
-      documentHash,
-      conditions: "Use only for display in the Rusty.Lub public leaderboard; no transfer by the project to third parties for other purposes.",
-      source: "account-public-stats-control",
-      occurredAt: FieldValue.serverTimestamp(),
-    });
-    await consentBatch.commit();
-    publicStatsCache.clear();
-
+    batch.set(consentEventRef, { userId: uid, steamId64, action: enabled ? "granted" : "withdrawn", dataCategories,
+      documentVersion, documentHash, conditions: consent.conditions, source: "account-public-stats-control", occurredAt: FieldValue.serverTimestamp() });
+    await batch.commit();
     const [lifetime, wipePeriods] = await Promise.all([
       db.collection(RUST_STATS_COLLECTION).doc(steamId64).get(),
       db.collection(RUST_STATS_WIPES_COLLECTION).get(),
@@ -1832,19 +1879,13 @@ app.post("/me/player-stats/public-consent", async (req, res) => {
     const playerSnapshots = await Promise.all(wipePeriods.docs.map((wipe) => wipe.ref.collection("players").doc(steamId64).get()));
     for (const player of playerSnapshots) if (player.exists) refs.push(player.ref);
     for (let offset = 0; offset < refs.length; offset += 450) {
-      const batch = db.batch();
-      for (const ref of refs.slice(offset, offset + 450)) {
-        batch.update(ref, { publicStatsEnabled: enabled, updatedAt: FieldValue.serverTimestamp() });
-      }
-      await batch.commit();
+      const updateBatch = db.batch();
+      for (const ref of refs.slice(offset, offset + 450)) updateBatch.update(ref, { publicStatsEnabled: enabled, updatedAt: FieldValue.serverTimestamp() });
+      await updateBatch.commit();
     }
-    publicStatsCache.clear();
-    res.setHeader("Cache-Control", "private, no-store");
-    return res.status(200).json({ ok: true, enabled, dataCategories });
-  } catch (error) {
-    console.error("Public stats consent update failed:", error?.message || "unknown error");
-    return res.status(503).json({ error: "public_stats_consent_update_failed" });
-  }
+  };
+  void withFirestoreTimeout(persistConsent(), "public_stats_consent_write")
+    .catch((error) => console.warn("Public stats consent saved in memory; Firestore update deferred:", error?.message || "unknown error"));
 });
 
 const ownStatsCache = new Map();
