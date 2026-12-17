@@ -4,7 +4,7 @@ import { auth, onAuthStateChanged, signOut, startSteamSignIn, type User } from "
 import { sanitizeInputValue } from "./lib/inputValidation";
 import RustoriaProfile from "./components/RustoriaProfile";
 
-type SteamProfile = { displayName?: string; personaName?: string; steamId?: string; publicId?: string; cmsAccess?: boolean; avatarUrl?: string; avatar?: string; discordId?: string; discordUsername?: string; discordAvatarUrl?: string; discordGuildJoinStatus?: string };
+type SteamProfile = { displayName?: string; personaName?: string; steamId?: string; publicId?: string; cmsAccess?: boolean; avatarUrl?: string; avatar?: string; discordId?: string; discordUsername?: string; discordAvatarUrl?: string; discordGuildJoinStatus?: string; publicProfileVisibility?: "public" | "private" };
 type ActivityLogEntry = { id: string; steamId64: string; personaName: string; status: "success" | "error"; action: string; message: string; details: string | null; timestamp: string };
 type OrderRow = {
   id: string; status?: string; amount?: number; currency?: string; product?: string; boostAmount?: number; boostStatus?: string; boostProgress?: number | null;
@@ -99,6 +99,8 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   const [publicStatsCategories, setPublicStatsCategories] = useState<string[]>([]);
   const [publicStatsCategoriesDirty, setPublicStatsCategoriesDirty] = useState(false);
   const [publicStatsConsentBusy, setPublicStatsConsentBusy] = useState(false);
+  const [publicProfileVisibility, setPublicProfileVisibility] = useState<"public" | "private">("public");
+  const [publicProfileVisibilityBusy, setPublicProfileVisibilityBusy] = useState(false);
   const [activityLog, setActivityLog] = useState<ActivityLogEntry[]>([]);
   const [activityLogBusy, setActivityLogBusy] = useState(false);
   const refreshActivityLog = async () => {
@@ -222,6 +224,9 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
         discordUsername: typeof data.discordUsername === "string" ? data.discordUsername : undefined,
         discordAvatarUrl: typeof data.discordAvatarUrl === "string" ? data.discordAvatarUrl : undefined,
         discordGuildJoinStatus: typeof data.discordGuildJoinStatus === "string" ? data.discordGuildJoinStatus : undefined,
+        publicProfileVisibility: data.publicProfileVisibility === "private" ? "private" : "public",
+      });
+      setPublicProfileVisibility(data.publicProfileVisibility === "private" ? "private" : "public");
       });
     }).catch((cause: unknown) => {
       if (active && cause instanceof Error && cause.message === "banned") { setError(t("Этот аккаунт заблокирован. Если это ошибка, напиши в Discord.", "This account is blocked. If this is a mistake, contact us on Discord.")); return; }
@@ -347,6 +352,31 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     const interval = window.setInterval(() => { void refreshPayment(); }, 5000);
     return () => { active = false; window.clearInterval(interval); };
   }, [user, paymentReturn]);
+
+  async function updatePublicProfileVisibility(visibility: "public" | "private") {
+    if (!user || !apiBase) return;
+    setPublicProfileVisibilityBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const token = await user.getIdToken();
+      const response = await fetch(apiBase + "/me/profile-visibility", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        body: JSON.stringify({ visibility }),
+      });
+      if (!response.ok) throw new Error("profile_visibility_update_failed");
+      setPublicProfileVisibility(visibility);
+      setProfile((current) => ({ ...current, publicProfileVisibility: visibility }));
+      setMessage(visibility === "private"
+        ? t("Профиль закрыт. Посетители увидят только никнейм, ID, Discord и аватар.", "Your profile is private. Visitors will only see your nickname, ID, Discord and avatar.")
+        : t("Профиль открыт. Посетители увидят доступную статистику и игровые статусы.", "Your profile is public. Visitors can see your available statistics and game statuses."));
+    } catch {
+      setError(t("Не удалось изменить приватность профиля. Попробуй ещё раз.", "Could not update profile privacy. Please try again."));
+    } finally {
+      setPublicProfileVisibilityBusy(false);
+    }
+  }
 
   function updatePublicStatsCategory(category: string, checked: boolean) {
     setPublicStatsCategories((current) => checked
@@ -607,6 +637,16 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
       {activityLog.length ? activityLog.map((event) => <div className="account-order" key={event.id}><span>{event.message}</span><b className={event.status === "success" ? "badge bg-success-lt" : "badge bg-danger-lt"}>{event.status === "success" ? t("Успешно", "Success") : t("Ошибка", "Error")}</b><time>{new Date(event.timestamp).toLocaleString(en ? "en-GB" : "ru-RU")}</time>{event.details && <small className="account-disclaimer">{event.details}</small>}</div>) : <p>{t("Событий пока нет.", "No events yet.")}</p>}
     </section>}
     ordersPanel={(<section className="account-orders-panel">
+        <section className="account-public-profile-settings">
+          <small>{t("ПУБЛИЧНЫЙ ПРОФИЛЬ", "PUBLIC PROFILE")}</small>
+          <h2>{t("Приватность профиля", "Profile privacy")}</h2>
+          <p>{t("Открытый профиль показывает VIP, клан, статистику и историю игры. Закрытый оставляет только никнейм, ID Rusty.Lub, Discord и аватар.", "A public profile shows VIP, clan, statistics and game history. A private profile only shows your nickname, Rusty.Lub ID, Discord and avatar.")}</p>
+          <label className="account-public-stats-choice">
+            <input type="checkbox" checked={publicProfileVisibility === "public"} disabled={publicProfileVisibilityBusy} onChange={(event) => void updatePublicProfileVisibility(event.target.checked ? "public" : "private")} />
+            <span>{t("Показывать открытый профиль всем посетителям", "Make my profile public to all visitors")}</span>
+          </label>
+          <p className="account-disclaimer">{publicProfileVisibility === "private" ? t("Сейчас профиль закрыт.", "Your profile is currently private.") : t("Сейчас профиль открыт.", "Your profile is currently public.")}</p>
+        </section>
         {profile.cmsAccess && <section className="account-admin-entry"><div><small>{t("УПРАВЛЕНИЕ ПРОЕКТОМ", "PROJECT ADMINISTRATION")}</small><h2>{t("Администрирование Rusty.Lub", "Rusty.Lub administration")}</h2><p>{t("Доступ к панели управления сайтом.", "Access the website control panel.")}</p></div><a className="btn btn-red" href="/admin-v2">{t("Войти в админ-панель", "Open admin panel")}</a></section>}
         <section className="account-vip"><small>{t("RUSTY.LUB STORE", "RUSTY.LUB STORE")}</small><h2>VIP QUEUE PASS · {vipDurationDays} {t("ДНЕЙ", "DAYS")}</h2><p>{t("Штатное право пропуска очереди Rust. Без предметов, повышенных рейтов и игровых плагинов. Свободный слот не гарантируется.", "Native Rust queue-skip permission. No items, boosted rates or game plugins. A free slot is not guaranteed.")}</p>{vipEntitlement?.permanent ? <p className="vip-entitlement-status">{t("ПОСТОЯННЫЙ VIP", "PERMANENT VIP")}</p> : vipEntitlement?.status === "active" && vipEntitlement.expiresAt ? <p className="vip-entitlement-status">{t("АКТИВЕН ДО", "ACTIVE UNTIL")} {new Date(vipEntitlement.expiresAt).toLocaleString(en ? "en-GB" : "ru-RU")}. {t(`Продление добавит следующие ${vipDurationDays} дней после окончания текущего срока.`, `Renewal adds the next ${vipDurationDays} days after the current period ends.`)}</p> : vipEntitlement && !["expired", "revoked"].includes(vipEntitlement.status) ? <p className="vip-entitlement-status">{t("СТАТУС ПРОПУСКА", "PASS STATUS")}: {statusLabel(vipEntitlement.status, en)}</p> : null}{vipConfig?.enabled ? (!vipEntitlement?.permanent && <><label className="store-terms-acceptance"><input type="checkbox" checked={vipTermsAccepted} onChange={(event) => setVipTermsAccepted(event.target.checked)} /><span>{t("Принимаю", "I accept")} <a href="/terms#store" target="_blank" rel="noreferrer">{t("условия покупки VIP Queue Pass", "the VIP Queue Pass purchase terms")}</a>.</span></label><button className="btn btn-red" type="button" onClick={purchaseVip} disabled={busy || !vipTermsAccepted}>{vipEntitlement?.status === "active" ? t("ПРОДЛИТЬ НА СЛЕДУЮЩИЙ ПЕРИОД", "RENEW FOR NEXT PERIOD") : t("КУПИТЬ ЗА", "BUY FOR")} {vipConfig.price} {vipConfig.currency}</button></>) : <p className="account-disclaimer">{t("Покупка пока недоступна.", "Checkout is not available yet.")}</p>}</section>
         <section className="account-orders"><small>{t("ИСТОРИЯ ЗАКАЗОВ", "ORDER HISTORY")}</small>{orders.length ? orders.map((order) => <div className="account-order" key={order.id}><span>#{order.id.slice(0, 10)}{order.product === "discord_boosts_month1" ? " · Discord Boosts" : ""}</span><b>{order.product === "discord_boosts_month1" ? (order.boostAmount || "—") + " " + t("бустов", "boosts") + " · " + (order.amount ?? "—") + " ₽" : order.amount != null ? order.amount + " " + (order.currency || "RUB") : "—"}</b><em>{statusLabel(order.product === "discord_boosts_month1" ? (order.boostStatus || order.status) : order.status, en)}</em>{order.customerReplies?.map((reply, index) => <div className="account-order-reply" key={index}><b>{t("Ответ Rusty.Lub", "Reply from Rusty.Lub")}</b><span>{reply.message}</span>{reply.createdAt?.toDate && <time>{reply.createdAt.toDate().toLocaleString(en ? "en-GB" : "ru-RU")}</time>}</div>)}{order.product !== "discord_boosts_month1" && order.vipStatus && <time>{t("Выдача VIP", "VIP delivery")}: {statusLabel(order.vipStatus, en)}</time>}{order.product === "discord_boosts_month1" && order.boostProgress != null && <time>{t("Прогресс", "Progress")}: {order.boostProgress}</time>}{order.vipPeriodStartsAt?.toDate && order.vipPeriodEndsAt?.toDate && <time>{t("Период", "Period")}: {order.vipPeriodStartsAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")} — {order.vipPeriodEndsAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")}</time>}{order.createdAt?.toDate && <time>{order.createdAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")}</time>}</div>) : <p>{t("Заказов пока нет.", "No orders yet.")}</p>}</section>
