@@ -67,3 +67,122 @@ export function createUserActivityLog({
   }
   return { record, getLogs, getPlayers };
 }
+
+export function createSupabaseUserActivityLogAdapter({ projectUrl, secretKey, fetchImpl = fetch }) {
+  const baseUrl = String(projectUrl || "").replace(/\\/$/, "");
+  if (!/^https:\\/\\//.test(baseUrl) || !secretKey) {
+    throw new Error("Supabase user activity log adapter is not configured");
+  }
+
+  async function request(query, options = {}) {
+    let response;
+    try {
+      response = await fetchImpl(baseUrl + "/rest/v1/admin_audit?" + query, {
+        ...options,
+        headers: {
+          apikey: secretKey,
+          Authorization: "Bearer " + secretKey,
+          Accept: "application/json",
+          ...(options.body ? { "Content-Type": "application/json" } : {}),
+          ...(options.headers || {}),
+        },
+        cache: "no-store",
+        signal: AbortSignal.timeout(5000),
+      });
+    } catch {
+      throw new Error("supabase_user_activity_unavailable");
+    }
+    if (!response.ok) throw new Error("supabase_user_activity_write_failed");
+    const body = await response.text();
+    return body ? JSON.parse(body) : [];
+  }
+
+  async function record(entry) {
+    if (!validSteamId(entry?.steamId64)) return null;
+    const timestamp = typeof entry.timestamp === "string" && Number.isFinite(Date.parse(entry.timestamp))
+      ? new Date(entry.timestamp).toISOString() : new Date().toISOString();
+    const row = {
+      actor_uid: "steam_" + entry.steamId64,
+      action: "user_activity:" + String(entry.action || "unknown").slice(0, 64),
+      target: "steam_" + entry.steamId64,
+      created_at: timestamp,
+      payload: {
+        steamId64: entry.steamId64,
+        personaName: String(entry.personaName || "Steam Player").slice(0, 64),
+        status: entry.status === "error" ? "error" : "success",
+        action: String(entry.action || "unknown").slice(0, 64),
+        message: String(entry.message || "Событие аккаунта").slice(0, 500),
+        details: entry.details == null ? null : entry.details,
+        timestamp,
+      },
+    };
+    await request("select=id", {
+      method: "POST",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify(row),
+    });
+    return { ...entry, timestamp };
+  }
+
+  async function getLogs(steamId64, status = "all") {
+    if (!validSteamId(steamId64)) return [];
+    const query = new URLSearchParams({
+      select: "id,target,action,created_at,payload",
+      target: "eq.steam_" + steamId64,
+      action: "like.user_activity:*",
+      order: "created_at.desc",
+      limit: "500",
+    });
+    const rows = await request(query.toString());
+    return (rows || []).filter((row) => {
+      const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
+      return status === "all" || payload.status === status;
+    }).slice(0, 100).map((row) => {
+      const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
+      return {
+        id: String(row.id),
+        steamId64,
+        personaName: String(payload.personaName || "Steam Player").slice(0, 64),
+        status: payload.status === "error" ? "error" : "success",
+        action: String(payload.action || String(row.action || "").replace(/^user_activity:/, "")).slice(0, 64),
+        message: String(payload.message || "Событие аккаунта").slice(0, 500),
+        details: payload.details ?? null,
+        timestamp: payload.timestamp || row.created_at || null,
+      };
+    });
+  }
+
+  async function getPlayers() {
+    const collected = [];
+    for (let offset = 0; offset < 5000; offset += 1000) {
+      const query = new URLSearchParams({
+        select: "target,created_at,payload",
+        action: "like.user_activity:*",
+        order: "created_at.desc",
+        limit: "1000",
+      });
+      const page = await request(query.toString(), { headers: { Range: offset + "-" + (offset + 999) } });
+      if (!Array.isArray(page)) throw new Error("supabase_user_activity_read_failed");
+      collected.push(...page);
+      if (page.length < 1000) break;
+    }
+    const players = new Map();
+    for (const row of collected) {
+      const steamId64 = /^steam_(\\d{17})$/.exec(String(row.target || ""))?.[1];
+      if (!steamId64) continue;
+      const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
+      const current = players.get(steamId64) || {
+        steamId64,
+        personaName: String(payload.personaName || "Steam Player").slice(0, 64),
+        count: 0,
+        lastEventAt: row.created_at || null,
+      };
+      current.count += 1;
+      if (!players.has(steamId64)) current.personaName = String(payload.personaName || "Steam Player").slice(0, 64);
+      players.set(steamId64, current);
+    }
+    return [...players.values()];
+  }
+
+  return { record, getLogs, getPlayers };
+}
