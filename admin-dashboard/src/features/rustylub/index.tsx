@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { IconRefresh as RefreshCw, IconDeviceFloppy as Save, IconPlus as Plus, IconTrash as Trash2, IconPower as Power } from '@tabler/icons-react'
 import { ApiError, apiBase, apiFetch } from '@/lib/api'
+import { sanitizeInputValue, validationProfile } from '@/lib/input-validation'
 import { auth } from '@/lib/firebase'
 import { toast } from 'sonner'
 import { RustModerationPanel } from './moderation'
@@ -10,8 +11,21 @@ function Button({ children, className = '', variant = 'default', size, ...props 
   const color = variant === 'outline' ? 'btn-outline-secondary' : variant === 'destructive' ? 'btn-danger' : 'btn-primary'
   return <button className={`btn ${color} ${size === 'sm' ? 'btn-sm' : ''} ${className}`} {...props}>{children}</button>
 }
-function Input(props: React.InputHTMLAttributes<HTMLInputElement>) { return <input {...props} className={`form-control ${props.className || ''}`} /> }
-function Textarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) { return <textarea {...props} className={`form-control ${props.className || ''}`} /> }
+function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
+  const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const profile = validationProfile({ dataset: event.currentTarget.dataset, id: props.id, ariaLabel: typeof props['aria-label'] === 'string' ? props['aria-label'] : undefined, placeholder: props.placeholder, type: props.type });
+    if (profile) event.currentTarget.value = sanitizeInputValue(event.currentTarget.value, profile);
+    props.onChange?.(event);
+  };
+  return <input {...props} onChange={handleChange} className={'form-control ' + (props.className || '')} />;
+}
+function Textarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const handleChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
+    if (!props.className?.includes('font-mono')) event.currentTarget.value = sanitizeInputValue(event.currentTarget.value, 'multilineText');
+    props.onChange?.(event);
+  };
+  return <textarea {...props} onChange={handleChange} className={'form-control ' + (props.className || '')} />;
+}
 function Badge({ children, variant = 'default' }: NativeProps & { variant?: 'default'|'secondary' }) { return <span className={`badge ${variant === 'default' ? 'bg-success-lt' : 'bg-secondary-lt'}`}>{children}</span> }
 function Card({ children, className = '' }: NativeProps) { return <div className={`card ${className}`}>{children}</div> }
 function CardHeader({ children, className = '' }: NativeProps) { return <div className={`card-header ${className}`}>{children}</div> }
@@ -113,7 +127,7 @@ export function PromosPage() {
     {success && <div role='status' className='alert alert-success'>{success}</div>}
     {canManage && <Card><CardHeader><CardTitle>Новый промокод</CardTitle><CardDescription>Ограничения и срок действия проверяются backend.</CardDescription></CardHeader>
       <CardContent><form onSubmit={create} className='grid gap-3 sm:grid-cols-2 xl:grid-cols-3'>
-        <Input placeholder='Код (например, RUSTY10)' value={form.code} onChange={e=>setForm({...form,code:e.target.value})} required />
+        <Input data-validation='code' placeholder='Код (например, RUSTY10)' value={form.code} onChange={e=>setForm({...form,code:e.target.value})} required />
         <select aria-label='Тип скидки' className='h-9 rounded-md border bg-background px-3 text-sm' value={form.type} onChange={e=>setForm({...form,type:e.target.value as Promo['type']})}><option value='percent'>Скидка, %</option><option value='fixed_price'>Фиксированная цена, ₽</option></select>
         <Input aria-label='Размер скидки или цена' type='number' min='1' value={form.value} onChange={e=>setForm({...form,value:e.target.value})} required />
         <Input aria-label='Лимит активаций' type='number' min='1' max='100000' value={form.maxUses} onChange={e=>setForm({...form,maxUses:e.target.value})} required placeholder='Лимит использований' />
@@ -133,7 +147,7 @@ export function PromosPage() {
         <form className='modal-content' onSubmit={saveEdit}>
           <div className='modal-header'><h3 id='promo-edit-title' className='modal-title'>Редактирование промокода</h3><button type='button' className='btn-close' aria-label='Закрыть' disabled={busy} onClick={()=>setEditing(null)}/></div>
           <div className='modal-body grid gap-3'>
-            <label className='form-label'>Код<Input value={editForm.code} onChange={e=>setEditForm({...editForm,code:e.target.value})} required /></label>
+            <label className='form-label'>Код<Input data-validation='code' value={editForm.code} onChange={e=>setEditForm({...editForm,code:e.target.value})} required /></label>
             <label className='form-label'>Тип скидки<select className='form-select' value={editForm.type} onChange={e=>setEditForm({...editForm,type:e.target.value as Promo['type']})}><option value='percent'>Процент</option><option value='fixed_price'>Фиксированная цена, ₽</option></select></label>
             <label className='form-label'>Размер скидки / цена<Input type='number' min='1' value={editForm.value} onChange={e=>setEditForm({...editForm,value:e.target.value})} required /></label>
             <label className='form-label'>Лимит активаций<Input type='number' min={editing.usedCount} max='100000' value={editForm.maxUses} onChange={e=>setEditForm({...editForm,maxUses:e.target.value})} required /></label>
@@ -643,7 +657,7 @@ export function ServerPage() {
       <CardHeader><CardTitle>Быстрый бан / разбан по SteamID64</CardTitle><CardDescription>Работает и для игроков, которых сейчас нет на сервере. Бан выполняется через WebRCON и сохраняется в журнале наказаний.</CardDescription></CardHeader>
       <CardContent>
         <form onSubmit={submitQuickBan} className='row g-3'>
-          <div className='col-12 col-md-6'><label className='form-label' htmlFor='quick-steamid'>SteamID64</label><Input id='quick-steamid' inputMode='numeric' maxLength={17} value={quickForm.steamId64} onChange={event=>setQuickForm(current=>({...current,steamId64:event.target.value.replace(/\D/g,'').slice(0,17)}))} placeholder='7656119…' required /></div>
+          <div className='col-12 col-md-6'><label className='form-label' htmlFor='quick-steamid'>SteamID64</label><Input data-validation='steamId' id='quick-steamid' inputMode='numeric' maxLength={17} value={quickForm.steamId64} onChange={event=>setQuickForm(current=>({...current,steamId64:event.target.value.replace(/\D/g,'').slice(0,17)}))} placeholder='7656119…' required /></div>
           <div className='col-12 col-md-6'><label className='form-label' htmlFor='quick-nickname'>Ник</label><Input id='quick-nickname' maxLength={64} value={quickForm.nickname} onChange={event=>setQuickForm(current=>({...current,nickname:event.target.value}))} placeholder='Ник игрока' /></div>
           <div className='col-12 col-md-8'><label className='form-label' htmlFor='quick-reason'>Причина</label><Input id='quick-reason' maxLength={200} minLength={3} value={quickForm.reason} onChange={event=>setQuickForm(current=>({...current,reason:event.target.value}))} placeholder='Причина бана' required /></div>
           <div className='col-12 col-md-4'><label className='form-label' htmlFor='quick-duration'>Срок бана</label><select id='quick-duration' className='form-select' value={quickForm.durationSeconds} onChange={event=>setQuickForm(current=>({...current,durationSeconds:Number(event.target.value)}))}>{rustDurations.map(item=><option key={item.value} value={item.value}>{item.label}</option>)}</select></div>
@@ -663,7 +677,7 @@ export function ServerPage() {
           {!consoleEvents.length&&!consoleOutput.length&&<div className='text-secondary'>Ожидание событий WebRCON…</div>}
         </div>
         <form onSubmit={sendConsoleCommand} className='d-flex flex-wrap gap-2'>
-          <Input aria-label='RCON-команда' value={consoleCommand} onChange={event=>setConsoleCommand(event.target.value)} placeholder='Введите RCON-команду…' className='flex-fill font-monospace' maxLength={500} required />
+          <Input data-validation='rconCommand' aria-label='RCON-команда' value={consoleCommand} onChange={event=>setConsoleCommand(event.target.value)} placeholder='Введите RCON-команду…' className='flex-fill font-monospace' maxLength={500} required />
           <Button type='submit' disabled={consoleBusy||!consoleCommand.trim()}>{consoleBusy?'Отправка…':'Отправить'}</Button>
         </form>
       </CardContent>
