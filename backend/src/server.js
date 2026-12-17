@@ -2652,7 +2652,7 @@ function isVipCheckoutEnabled() {
     plategaSecret: PLATEGA_SECRET,
     plategaApiBase: PLATEGA_API_BASE,
     carbonSyncSecret: CARBON_SYNC_SECRET,
-    vipPriceRub: VIP_PRICE_RUB,
+    vipPriceRub: getVipPriceRub(),
     paymentMethod: PLATEGA_PAYMENT_METHOD,
   });
 }
