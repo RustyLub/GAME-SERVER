@@ -2880,6 +2880,7 @@ app.post("/discord-boosts/orders", async (req, res) => {
     const uid = await authenticatedSteamUid(req);
     const amount = validateDiscordBoostAmount(req.body?.amount);
     const guildInvite = normalizeDiscordInvite(req.body?.guildInvite);
+    await getDiscordInviteDetails(guildInvite);
     const requestId = req.body?.requestId;
     if (typeof requestId !== "string" || !/^[0-9a-f-]{36}$/i.test(requestId)) return res.status(400).json({ error: "invalid_request_id" });
     if (req.body?.termsVersion !== VIP_TERMS_VERSION) return res.status(400).json({ error: "vip_terms_not_accepted" });
@@ -2993,7 +2994,7 @@ app.post("/discord-boosts/orders", async (req, res) => {
   } catch (error) {
     if (error?.message === "unauthorized") return res.status(401).json({ error: "unauthorized" });
     if (error?.message === "invalid_boost_amount") return res.status(400).json({ error: "invalid_boost_amount" });
-    if (error?.message === "invalid_discord_invite") return res.status(400).json({ error: "invalid_discord_invite" });
+    if (error?.message === "invalid_discord_invite" || error?.message === "discord_invite_not_found") return res.status(400).json({ error: "invalid_discord_invite" });
     if (error?.message === "holdboost_not_configured") return res.status(503).json({ error: "holdboost_not_configured" });
     console.error("Discord boost order reservation failed:", error?.message || "unknown error");
     return res.status(500).json({ error: "order_creation_failed" });
