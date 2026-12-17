@@ -480,9 +480,9 @@ test("CMS sites, pages, content, settings and API keys follow the admin session 
     assert.equal(sites.has("rusty-lub-online"), false);
     assert.equal((await t.db.collection("cmsSites").doc("rusty-lub-online").get()).exists, true);
 
-    const legacyContent = await t.call(ADMIN, "PUT", "/cms/content", { news: [{ title: "Legacy" }] });
+    const legacyContent = await t.call(ADMIN, "PUT", "/cms/content", { news: [{ titleRu: "Legacy" }] });
     assert.equal(legacyContent.status, 200);
-    assert.equal((await t.db.collection("siteContent").doc("main").get()).data().news[0].title, "Legacy");
+    assert.equal((await t.db.collection("siteContent").doc("main").get()).data().news[0].titleRu, "Legacy");
     assert.equal(content.news.length, 0);
 
     const legacyKey = await t.call(ADMIN, "POST", "/cms/settings/api-keys", { name: "Legacy key" }, "rusty-lub-online");
@@ -494,9 +494,9 @@ test("CMS sites, pages, content, settings and API keys follow the admin session 
     assert.equal(supabaseSites.status, 200);
     assert.equal(sites.has("rusty-lub-online"), true);
 
-    const supabaseContent = await t.call(OWNER, "PUT", "/cms/content", { news: [{ title: "Postgres" }] }, undefined, "admin");
+    const supabaseContent = await t.call(OWNER, "PUT", "/cms/content", { news: [{ titleRu: "Postgres" }] }, undefined, "admin");
     assert.equal(supabaseContent.status, 200);
-    assert.equal(content.news[0].title, "Postgres");
+    assert.equal(content.news[0].titleRu, "Postgres");
     assert.equal((await t.db.collection("siteContent").doc("main").get()).data().news[0].title, "Legacy");
 
     const settings = await t.call(OWNER, "PATCH", "/cms/settings", { maintenanceMode: true }, "rusty-lub-online", "admin");

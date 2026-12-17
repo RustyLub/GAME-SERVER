@@ -146,7 +146,7 @@ export function registerAdminRoutes({
         if (context.isSupabase && !supabaseCommerceRead && !(isOverview && supabaseAdminOverviewRead)) {
           return res.status(503).json({ error: "supabase_commerce_unavailable" });
         }
-        if (requestedSiteId === "rusty-lub-online" && !isOverview) await ensureDefaultSite(context.isSupabase);
+        if (requestedSiteId === "rusty-lub-online" && (!isOverview || !context.isSupabase)) await ensureDefaultSite(context.isSupabase);
         const site = context.isSupabase
           ? (supabaseCommerceRead
             ? await supabaseCommerceRead.getCmsSite(requestedSiteId)
