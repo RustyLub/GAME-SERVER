@@ -43,7 +43,6 @@ export function registerAdminRoutes({
     const uid = await authenticatedSteamUid(req);
     const steamId = normalizeSteamId64(uid.startsWith("steam_") ? uid.slice("steam_".length) : "");
     if (!steamId) throw new Error("unauthorized");
-    const userRef = db.collection("users").doc("steam_" + steamId);
     if (configuredOwnerIds.has(steamId)) {
       // The configured owner allowlist is authoritative; do not write a role
       // document on every request or make owner access depend on Firestore quota.
@@ -54,6 +53,7 @@ export function registerAdminRoutes({
       if (role === "admin" || role === "moderator") return { uid, steamId, role, isSupabase: true };
       throw new Error("forbidden");
     }
+    const userRef = db.collection("users").doc("steam_" + steamId);
     const authUser = typeof auth.getUser === "function" ? await auth.getUser(uid).catch(() => null) : null;
     if (authUser?.customClaims?.role === "admin") return { uid, steamId, role: "admin" };
     if (authUser?.customClaims?.role === "moderator") return { uid, steamId, role: "moderator" };
