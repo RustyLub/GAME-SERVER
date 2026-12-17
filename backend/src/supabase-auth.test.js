@@ -299,3 +299,46 @@ test("revokes an existing Supabase ban without deleting its audit history", asyn
   assert.equal(JSON.parse(calls[1].options.body).status, "revoked");
   assert.equal(JSON.parse(calls[2].options.body).action, "unban");
 });
+
+test("links a Discord account through the atomic Supabase RPC", async () => {
+  let request;
+  const adapter = makeAdapter(async (url, options) => {
+    request = { url: String(url), options };
+    return jsonResponse({ ok: true, discordId: "123456789012345678" });
+  });
+  const result = await adapter.linkDiscordAccount(
+    steamId64,
+    "123456789012345678",
+    "Rusty Player",
+    "https://cdn.discordapp.com/avatars/123456789012345678/avatar_hash.png?size=128",
+    "joined",
+    "987654321098765432",
+  );
+  assert.equal(result.ok, true);
+  assert.equal(new URL(request.url).pathname, "/rest/v1/rpc/link_discord_account");
+  assert.equal(request.options.method, "POST");
+  assert.deepEqual(JSON.parse(request.options.body), {
+    p_steam_id64: steamId64,
+    p_discord_id: "123456789012345678",
+    p_username: "Rusty Player",
+    p_avatar_url: "https://cdn.discordapp.com/avatars/123456789012345678/avatar_hash.png?size=128",
+    p_guild_join_status: "joined",
+    p_guild_id: "987654321098765432",
+  });
+});
+
+test("rejects a Discord identity already linked to another Steam account", async () => {
+  const adapter = makeAdapter(async () => jsonResponse({ ok: false, error: "discord_already_linked" }));
+  await assert.rejects(adapter.linkDiscordAccount(
+    steamId64, "123456789012345678", "Rusty Player", null, "not_configured",
+  ), /discord_already_linked/);
+});
+
+test("validates Discord link data before calling Supabase", async () => {
+  let calls = 0;
+  const adapter = makeAdapter(async () => { calls += 1; return jsonResponse({ ok: true }); });
+  await assert.rejects(adapter.linkDiscordAccount(
+    steamId64, "bad", "Rusty Player", null, "joined",
+  ), /invalid_discord_link/);
+  assert.equal(calls, 0);
+});
