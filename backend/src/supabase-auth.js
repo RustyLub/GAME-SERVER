@@ -256,6 +256,106 @@ export function createSupabaseAuthAdapter({
     });
   }
 
+  async function getAdminUserDetails(steamId64) {
+    if (!validSteamId64(steamId64)) throw new Error("invalid_steam_id");
+    const userQuery = new URLSearchParams({
+      select: "id,steam_id64,public_id,display_name,avatar_url,role,profile,created_at,updated_at,disabled_at",
+      steam_id64: "eq." + steamId64,
+      limit: "1",
+    });
+    const users = await request("app_users?" + userQuery.toString());
+    const row = users[0];
+    if (!row) return null;
+    const [accessRows, banRows, statsRows, orderRows, entitlementRows] = await Promise.all([
+      request("user_access?" + new URLSearchParams({ select: "last_ip,last_ip_at,ip_history", user_id: "eq." + row.id, limit: "1" }).toString()),
+      request("bans?" + new URLSearchParams({ select: "status,reason,expires_at,created_at", user_id: "eq." + row.id, limit: "1" }).toString()),
+      request("rust_stats_players?" + new URLSearchParams({ select: "stats,activity_points,unrewarded_playtime_sec,last_seen_at", steam_id64: "eq." + steamId64, order: "last_seen_at.desc.nullslast", limit: "1" }).toString()),
+      request("orders?" + new URLSearchParams({ select: "id,amount,status,created_at,payload", user_id: "eq." + row.id, order: "created_at.desc", limit: "10" }).toString()),
+      request("entitlements?" + new URLSearchParams({ select: "id,status,expires_at,granted_at,revoked_at,payload", user_id: "eq." + row.id, order: "updated_at.desc", limit: "20" }).toString()),
+    ]);
+    const access = accessRows[0] || {};
+    const ban = banRows[0] || null;
+    const nowMs = now().getTime();
+    const banActive = ban?.status === "active" && (!ban.expires_at || Date.parse(ban.expires_at) > nowMs);
+    const stats = statsRows[0] || {};
+    const statsData = stats.stats && typeof stats.stats === "object" ? stats.stats : {};
+    const vipRow = entitlementRows.find((item) => item.status === "active") || entitlementRows[0] || null;
+    const vipPayload = vipRow?.payload && typeof vipRow.payload === "object" ? vipRow.payload : {};
+    const vipExpiry = vipRow?.expires_at ? Date.parse(vipRow.expires_at) : null;
+    const vip = vipRow ? {
+      entitlementId: vipRow.id,
+      status: vipRow.status || "unknown",
+      permanent: vipPayload.permanent === true || !vipRow.expires_at,
+      expiresAt: vipRow.expires_at || null,
+      remainingMs: !vipRow.expires_at ? null : Math.max(0, vipExpiry - nowMs),
+      active: vipRow.status === "active" && (!vipRow.expires_at || vipExpiry > nowMs),
+      canRevoke: ["active", "grant_pending", "revoke_pending"].includes(vipRow.status),
+      deliveryAttempts: Number(vipPayload.deliveryAttempts) || 0,
+      lastDeliveryError: vipPayload.lastDeliveryError || null,
+    } : null;
+    const ips = Array.isArray(access.ip_history) ? access.ip_history.map((item) => ({
+      ip: item.ip,
+      firstAt: item.firstAt ? new Date(Number(item.firstAt)).toISOString() : null,
+      lastAt: item.lastAt ? new Date(Number(item.lastAt)).toISOString() : null,
+      count: Number(item.count) || 0,
+    })) : [];
+    return {
+      user: {
+        uid: "steam_" + steamId64, publicId: row.public_id || null, steamId64,
+        displayName: row.display_name || ("Игрок " + steamId64.slice(-4)), avatarUrl: row.avatar_url || null,
+        profileUrl: "https://steamcommunity.com/profiles/" + steamId64,
+        role: owners.has(steamId64) ? "owner" : (["admin", "moderator"].includes(row.role) ? row.role : "user"),
+        discord: row.profile?.discordUsername || null, multiAccount: 0,
+        createdAt: row.created_at || null, updatedAt: row.updated_at || null,
+        lastIp: access.last_ip || null, lastIpAt: access.last_ip_at || null,
+        banned: banActive || Boolean(row.disabled_at),
+        ban: banActive ? { reason: ban.reason || null, expiresAt: ban.expires_at || null, at: ban.created_at || null } : null,
+        activityPoints: Math.max(0, Number(stats.activity_points) || 0),
+        playtimeSeconds: Math.max(0, Number(statsData.playtimeSeconds ?? statsData.playtime_seconds) || 0),
+        unrewardedPlaytimeSec: Math.max(0, Number(stats.unrewarded_playtime_sec) || 0),
+        vip,
+      },
+      ips,
+      orders: orderRows.map((order) => ({
+        id: order.id, amount: Number.isFinite(Number(order.amount)) ? Number(order.amount) : null,
+        status: order.status || "unknown", promoCode: order.payload?.promoCode || null,
+        createdAt: order.created_at || null, vipStatus: order.payload?.vipStatus || null,
+        expiresAt: order.payload?.vipExpiresAt || null, vipExpiresAt: order.payload?.vipExpiresAt || null,
+        vipActive: order.payload?.vipStatus === "active" && (!order.payload?.vipExpiresAt || Date.parse(order.payload.vipExpiresAt) > nowMs),
+        vipRemainingMs: order.payload?.vipExpiresAt ? Math.max(0, Date.parse(order.payload.vipExpiresAt) - nowMs) : null,
+      })),
+    };
+  }
+
+  async function updateAppUserRole(steamId64, role, actorUid) {
+    if (!validSteamId64(steamId64) || !["admin", "moderator", "user"].includes(role)) {
+      throw new Error("invalid_supabase_role_update");
+    }
+    const targetQuery = new URLSearchParams({ select: "id,role", steam_id64: "eq." + steamId64, limit: "1" });
+    const targets = await request("app_users?" + targetQuery.toString());
+    const target = targets[0];
+    if (!target) throw new Error("supabase_user_not_found");
+    const actorMatch = /^steam_(7\d{16})$/.exec(String(actorUid || ""));
+    const actorSteamId = actorMatch?.[1] || "";
+    const actorQuery = new URLSearchParams({ select: "id", steam_id64: "eq." + actorSteamId, limit: "1" });
+    const actors = actorSteamId ? await request("app_users?" + actorQuery.toString()) : [];
+    const actorId = actors[0]?.id || null;
+    await request("app_users?" + new URLSearchParams({ id: "eq." + target.id }).toString(), {
+      method: "PATCH",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ role, updated_at: now().toISOString() }),
+    });
+    await request("admin_audit", {
+      method: "POST",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({
+        actor_uid: actorUid || null, action: "role", target: "steam_" + steamId64,
+        payload: { role, actor_user_id: actorId, target_user_id: target.id },
+      }),
+    });
+    return { previousRole: target.role || "user", role };
+  }
+
   async function hasActiveBan(userId) {
     if (!UUID_PATTERN.test(userId || "")) throw new Error("invalid_supabase_user_id");
     const query = new URLSearchParams({
@@ -269,7 +369,7 @@ export function createSupabaseAuthAdapter({
     return rows.length > 0;
   }
 
-  return { verifyAccessToken, ensureAppUser, ensurePublicId, recordAccess, getAppUserProfile, updateAppUserProfile, listAdminUsers, hasActiveBan };
+  return { verifyAccessToken, ensureAppUser, ensurePublicId, recordAccess, getAppUserProfile, updateAppUserProfile, listAdminUsers, getAdminUserDetails, updateAppUserRole, hasActiveBan };
 }
 
 export function isSupabaseAccessToken(token, projectUrl) {
