@@ -52,6 +52,8 @@ jobs:
           gh release download "$BACKUP_TAG" --pattern '*.tar.gz.age.sha256' --dir /tmp/rustylub-restore
           ARCHIVE="$(find /tmp/rustylub-restore -maxdepth 1 -name '*.tar.gz.age' -print -quit)"
           test -n "$ARCHIVE"
+          CHECKSUM="$(cat "$ARCHIVE.sha256")"
+          printf '%s  %s\n' "$CHECKSUM" "$ARCHIVE" | sha256sum -c -
           printf '%s\n' "$AGE_IDENTITY" > /tmp/age-identity.txt
           chmod 600 /tmp/age-identity.txt
           age -d -i /tmp/age-identity.txt -o /tmp/rustylub-restore/backup.tar.gz "$ARCHIVE"
