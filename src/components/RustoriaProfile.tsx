@@ -38,8 +38,8 @@ export default function RustoriaProfile({
   const [tab, setTab] = useState<Tab>("stats");
   const [copied, setCopied] = useState(false);
     const publicId = profile.publicId || "";
-  const displayName = profile.displayName || user.displayName || t("Игрок Rusty.Lub", "Rusty.Lub player");
-  const avatarUrl = profile.avatarUrl || user.photoURL || "";
+  const displayName = profile.displayName || user?.displayName || t("Игрок Rusty.Lub", "Rusty.Lub player");
+  const avatarUrl = profile.avatarUrl || user?.photoURL || "";
 
   const copyId = async () => {
     try {
