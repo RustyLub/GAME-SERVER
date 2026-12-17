@@ -52,9 +52,12 @@ export function registerAdminRoutes({
     const authUser = typeof auth.getUser === "function" ? await auth.getUser(uid).catch(() => null) : null;
     if (authUser?.customClaims?.role === "admin") return { uid, steamId, role: "admin" };
     if (authUser?.customClaims?.role === "moderator") return { uid, steamId, role: "moderator" };
-    const snapshot = await userRef.get();
-    if (snapshot.data()?.role === "admin") return { uid, steamId, role: "admin" };
-    if (snapshot.data()?.role === "moderator") return { uid, steamId, role: "moderator" };
+    const snapshot = await userRef.get().catch((error) => {
+      console.warn("Admin role Firestore lookup unavailable:", error?.message || "unknown error");
+      return null;
+    });
+    if (snapshot?.data()?.role === "admin") return { uid, steamId, role: "admin" };
+    if (snapshot?.data()?.role === "moderator") return { uid, steamId, role: "moderator" };
     throw new Error("forbidden");
   }
 
@@ -712,6 +715,7 @@ export function registerAdminRoutes({
         uid: user.uid, steamId64, displayName: user.displayName || ("Игрок " + steamId64.slice(-4)),
         avatarUrl: user.photoURL || null, profileUrl: "https://steamcommunity.com/profiles/" + steamId64,
         role: configuredOwnerIds.has(steamId64) ? "owner" : (["admin", "moderator"].includes(user.customClaims?.role) ? user.customClaims.role : "user"),
+        authRole: ["owner", "admin", "moderator", "user"].includes(user.customClaims?.role) ? user.customClaims.role : null,
         discord: null, multiAccount: 0, createdAt: user.metadata?.creationTime || null,
         updatedAt: user.metadata?.lastRefreshTime || null, lastIp: null, lastIpAt: user.metadata?.lastSignInTime || null,
         banned: user.disabled === true, ban: null, publicId: null,
@@ -747,7 +751,7 @@ export function registerAdminRoutes({
           merged.set(row.steamId64, { ...previous, ...row,
             displayName: previous.displayName || row.displayName,
             avatarUrl: previous.avatarUrl || row.avatarUrl,
-            role: configuredOwnerIds.has(row.steamId64) ? "owner" : (row.roleStored ? row.role : (previous.role || row.role)),
+            role: configuredOwnerIds.has(row.steamId64) ? "owner" : (previous.authRole || (row.roleStored ? row.role : (previous.role || row.role))),
             banned: row.banned === true || previous.banned === true,
           });
         }
@@ -820,12 +824,24 @@ export function registerAdminRoutes({
     if (!STEAM_UID.test(uid)) { res.status(400).json({ error: "invalid_user" }); return null; }
     const steamId = uid.slice("steam_".length);
     if (configuredOwnerIds.has(normalizeSteamId64(steamId))) { res.status(400).json({ error: "cannot_touch_owner" }); return null; }
-    const snapshot = await db.collection("users").doc(uid).get();
-    if (!snapshot.exists) { res.status(404).json({ error: "not_found" }); return null; }
-    const targetRole = configuredOwnerIds.has(normalizeSteamId64(steamId)) ? "owner" : ["admin", "moderator"].includes(snapshot.data()?.role) ? snapshot.data().role : "user";
+    const snapshot = await db.collection("users").doc(uid).get().catch((error) => {
+      console.warn("Target user Firestore lookup unavailable:", error?.message || "unknown error");
+      return null;
+    });
+    let data = snapshot?.exists ? snapshot.data() : null;
+    const directoryUser = getUserDirectoryUsers().find((row) => row.steamId64 === steamId) || null;
+    const authUser = typeof auth.getUser === "function" ? await auth.getUser(uid).catch(() => null) : null;
+    if (!data && !directoryUser && !authUser) { res.status(snapshot ? 404 : 503).json({ error: snapshot ? "not_found" : "user_lookup_unavailable" }); return null; }
+    data = {
+      ...(data || {}), steamId64: steamId,
+      displayName: data?.displayName || authUser?.displayName || directoryUser?.displayName || directoryUser?.personaName || ("Игрок " + steamId.slice(-4)),
+      avatarUrl: data?.avatarUrl || authUser?.photoURL || directoryUser?.avatarUrl || null,
+      role: authUser?.customClaims?.role || data?.role || directoryUser?.role || "user",
+    };
+    const targetRole = ["admin", "moderator"].includes(data.role) ? data.role : "user";
     if (context.role === "moderator" && targetRole !== "user") { res.status(403).json({ error: "moderator_user_only" }); return null; }
-    if (snapshot.data()?.role === "admin" && context.role !== "owner") { res.status(403).json({ error: "owner_only" }); return null; }
-    return { uid, steamId, data: snapshot.data() };
+    if (targetRole === "admin" && context.role !== "owner") { res.status(403).json({ error: "owner_only" }); return null; }
+    return { uid, steamId, data };
   }
 
   app.post("/cms/users/:uid/ban", guard("moderator", async (req, res, context) => {
@@ -838,6 +854,9 @@ export function registerAdminRoutes({
     await db.collection("bans").doc(target.uid).set({
       uid: target.uid, steamId64: target.steamId, reason, bannedBy: context.uid, bannedAt: FieldValue.serverTimestamp(),
       expiresAt: days ? Timestamp.fromMillis(Date.now() + days * 86400_000) : null,
+    }).catch((error) => {
+      if (isQuotaError(error)) console.warn("Ban Firestore write deferred; Firebase Auth and RAM registry remain authoritative:", error?.message || "quota");
+      else throw error;
     });
     upsertUserDirectory({ steamId64: target.steamId, personaName: target.data.displayName || ("Игрок " + target.steamId.slice(-4)), displayName: target.data.displayName || ("Игрок " + target.steamId.slice(-4)), avatarUrl: target.data.avatarUrl || null, role: target.data.role || "user", banned: true, updatedAt: new Date().toISOString() });
     onBanChanged(target.uid);
@@ -858,7 +877,10 @@ export function registerAdminRoutes({
   app.post("/cms/users/:uid/unban", guard("moderator", async (req, res, context) => {
     const target = await loadTarget(req, res, context);
     if (!target) return;
-    await db.collection("bans").doc(target.uid).delete();
+    await db.collection("bans").doc(target.uid).delete().catch((error) => {
+      if (isQuotaError(error)) console.warn("Unban Firestore delete deferred; Firebase Auth and RAM registry remain authoritative:", error?.message || "quota");
+      else throw error;
+    });
     upsertUserDirectory({ steamId64: target.steamId, personaName: target.data.displayName || ("Игрок " + target.steamId.slice(-4)), displayName: target.data.displayName || ("Игрок " + target.steamId.slice(-4)), avatarUrl: target.data.avatarUrl || null, role: target.data.role || "user", banned: false, updatedAt: new Date().toISOString() });
     onBanChanged(target.uid);
     await auth.updateUser(target.uid, { disabled: false }).catch(() => {});
@@ -878,12 +900,16 @@ export function registerAdminRoutes({
     if (!["admin", "moderator", "user"].includes(role)) return res.status(400).json({ error: "invalid_role" });
     if (role === "admin" && context.role !== "owner") return res.status(403).json({ error: "owner_only" });
     if (context.role !== "owner" && target.data.role === "admin") return res.status(403).json({ error: "owner_only" });
-    await db.collection("users").doc(target.uid).set({ role, roleUpdatedAt: FieldValue.serverTimestamp(), roleUpdatedBy: context.uid }, { merge: true });
     const targetAuth = typeof auth.getUser === "function" ? await auth.getUser(target.uid).catch(() => null) : null;
     if (typeof auth.setCustomUserClaims === "function") await auth.setCustomUserClaims(target.uid, { ...(targetAuth?.customClaims || {}), role });
+    let firestoreSynced = true;
+    await db.collection("users").doc(target.uid).set({ role, roleUpdatedAt: FieldValue.serverTimestamp(), roleUpdatedBy: context.uid }, { merge: true }).catch((error) => {
+      if (isQuotaError(error)) { firestoreSynced = false; console.warn("Role Firestore write deferred; Firebase Auth and RAM registry updated:", error?.message || "quota"); }
+      else throw error;
+    });
     upsertUserDirectory({ steamId64: target.steamId, personaName: target.data.displayName || ("Игрок " + target.steamId.slice(-4)), displayName: target.data.displayName || ("Игрок " + target.steamId.slice(-4)), avatarUrl: target.data.avatarUrl || null, role, updatedAt: new Date().toISOString() });
-    if (context.siteId) await auditSite(context, context.siteId, "role", target.uid, { role }); else await audit(context, "role", target.uid, { role });
-    return res.json({ ok: true, role });
+    if (context.siteId) await auditSite(context, context.siteId, "role", target.uid, { role }).catch((error) => console.warn("Role audit write deferred:", error?.message || "unknown error")); else await audit(context, "role", target.uid, { role }).catch((error) => console.warn("Role audit write deferred:", error?.message || "unknown error"));
+    return res.json({ ok: true, role, firestoreSynced });
   }));
 
 
