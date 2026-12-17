@@ -84,6 +84,11 @@ jobs:
           test -s /tmp/rustylub-restore/extracted/rustylub-backup/storage-manifest.json
           test -s /tmp/rustylub-restore/extracted/rustylub-backup/firestore-documents.json
           test -s /tmp/rustylub-restore/extracted/rustylub-backup/firebase-auth-users.json
+      - name: Validate decrypted Firebase backup requirements
+        env:
+          FIREBASE_HASH_CONFIG: ${{ secrets.FIREBASE_HASH_CONFIG }}
+        run: |
+          node --input-type=module -e 'import { readFileSync } from "node:fs"; const backup = JSON.parse(readFileSync("/tmp/rustylub-restore/extracted/rustylub-backup/firebase-auth-users.json", "utf8")); if (backup.users.some((user) => user.passwordHash) && !process.env.FIREBASE_HASH_CONFIG) { console.error("Firebase password hashes exist but FIREBASE_HASH_CONFIG is missing."); process.exit(1); }'
       - name: Restore Auth then public schema
         env:
           RESTORE_DB_URL: ${{ secrets.RESTORE_DB_URL }}
