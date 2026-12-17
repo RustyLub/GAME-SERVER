@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import { auth, onAuthStateChanged, type User } from "../lib/auth";
+import ClanDirectory from "./ClanDirectory";
 
 type ClanMember = {
   userId: string; role: "owner" | "deputy" | "member"; joinedAt: string;
@@ -13,14 +14,18 @@ type Clan = {
   id: string; name: string; tag: string; description: string; logo_path: string | null;
   logoUrl: string | null; owner_user_id: string; created_at: string; updated_at: string;
 };
+type ClanJoinRequest = {
+  id: string; userId: string; message: string; createdAt: string;
+  displayName: string; avatarUrl: string | null; steamId64: string | null; publicId: string | null;
+};
 type Overview = {
   membership: { clan_id: string; user_id: string; role: ClanMember["role"]; joined_at: string } | null;
-  clan: Clan | null; members: ClanMember[]; invites: ClanInvite[];
+  clan: Clan | null; members: ClanMember[]; invites: ClanInvite[]; joinRequests: ClanJoinRequest[];
 };
 type Props = { language?: "ru" | "en" };
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL?.trim() || "https://rustylub-auth.onrender.com").replace(/\/$/, "");
-const emptyOverview: Overview = { membership: null, clan: null, members: [], invites: [] };
+const emptyOverview: Overview = { membership: null, clan: null, members: [], invites: [], joinRequests: [] };
 
 export default function ClansPage({ language = "ru" }: Props) {
   const en = language === "en";
@@ -41,6 +46,7 @@ export default function ClansPage({ language = "ru" }: Props) {
   const [inviteToken, setInviteToken] = useState("");
   const [inviteHandled, setInviteHandled] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [activeTab, setActiveTab] = useState<"list" | "manage" | "create">("list");
 
   const request = useCallback(async (path: string, init: RequestInit = {}) => {
     if (!user) throw new Error("unauthorized");
@@ -89,6 +95,7 @@ export default function ClansPage({ language = "ru" }: Props) {
         window.history.replaceState({}, document.title, window.location.pathname + (params.toString() ? "?" + params.toString() : "") + window.location.hash);
         setInviteToken("");
         setNotice(t("Ты вступил в клан.", "You joined the clan."));
+        setActiveTab("manage");
         await load();
       })
       .catch((e) => setError(errorText(e, en)))
@@ -118,6 +125,7 @@ export default function ClansPage({ language = "ru" }: Props) {
       } else {
         await request("/clans", { method: "POST", body: JSON.stringify({ name, tag, description }) });
         setNotice(t("Клан создан.", "Clan created."));
+        setActiveTab("manage");
       }
       await load();
     } catch (e) { setError(errorText(e, en)); }
@@ -152,6 +160,19 @@ export default function ClansPage({ language = "ru" }: Props) {
       else if (action === "transfer") await request("/clans/" + overview.clan.id + "/transfer", { method: "POST", body: JSON.stringify({ newOwnerId: member.userId }) });
       else await request(base, { method: "PATCH", body: JSON.stringify({ role: action }) });
       setNotice(action === "transfer" ? t("Владелец клана изменён.", "Clan owner transferred.") : t("Состав клана обновлён.", "Clan roster updated."));
+      await load();
+    } catch (e) { setError(errorText(e, en)); }
+    finally { setBusy(false); }
+  }
+
+  async function reviewJoinRequest(joinRequest: ClanJoinRequest, action: "accept" | "reject") {
+    if (!overview.clan) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await request("/clans/" + overview.clan.id + "/requests/" + joinRequest.id, {
+        method: "PATCH", body: JSON.stringify({ action }),
+      });
+      setNotice(action === "accept" ? t("Игрок принят в клан.", "Player joined the clan.") : t("Заявка отклонена.", "Request rejected."));
       await load();
     } catch (e) { setError(errorText(e, en)); }
     finally { setBusy(false); }
@@ -208,7 +229,14 @@ export default function ClansPage({ language = "ru" }: Props) {
       <h2>{t("Войди через Steam", "Sign in with Steam")}</h2>
       <p>{t("Для создания клана и вступления в него нужен аккаунт Rusty.Lub.", "Sign in to your Rusty.Lub account to create or join a clan.")}</p>
       <a className="btn btn-primary" href={en ? "/en/account" : "/account"}>{t("Войти через Steam", "Sign in with Steam")}</a>
-    </div> : overview.clan ? <>
+    </div> : <>
+      <nav className="clan-tabs" aria-label={t("Разделы кланов", "Clan sections")}>
+        <button type="button" className={activeTab === "list" ? "is-active" : ""} onClick={() => setActiveTab("list")}>{t("Список кланов", "Clan list")}</button>
+        <button type="button" className={activeTab === "manage" ? "is-active" : ""} disabled={!overview.clan} onClick={() => setActiveTab("manage")}>{t("Управление кланом", "Manage clan")}</button>
+        <button type="button" className={activeTab === "create" ? "is-active" : ""} disabled={!!overview.clan} onClick={() => setActiveTab("create")}>{t("Создать клан", "Create a clan")}</button>
+      </nav>
+      {activeTab === "list" && <ClanDirectory language={language} request={request} membership={overview.membership} onRefresh={load} />}
+      {activeTab === "manage" && overview.clan && <>
       <div className="clan-hero clan-panel">
         <div className="clan-logo-wrap">
           {overview.clan.logoUrl ? <img src={overview.clan.logoUrl} alt={overview.clan.name} className="clan-logo" /> : <div className="clan-logo clan-logo-empty">{overview.clan.tag}</div>}
@@ -271,7 +299,34 @@ export default function ClansPage({ language = "ru" }: Props) {
           </div>
         </section>}
       </div>
-    </> : inviteToken ? <div className="clan-panel">
+      {canInvite && <section className="clan-panel clan-requests-panel">
+        <div className="clan-section-title"><h2>{t("Заявки на вступление", "Join requests")}</h2><span>{overview.joinRequests.length}</span></div>
+        {!overview.joinRequests.length ? <p className="clan-muted">{t("Новых заявок нет.", "No pending requests.")}</p>
+          : <div className="clan-requests-list">{overview.joinRequests.map((joinRequest) => <article className="clan-request-row" key={joinRequest.id}>
+            {joinRequest.avatarUrl ? <img src={joinRequest.avatarUrl} alt="" /> : <div className="clan-member-avatar">{joinRequest.displayName.slice(0, 1).toUpperCase()}</div>}
+            <div className="clan-member-info"><strong>{joinRequest.displayName}</strong><small>{joinRequest.steamId64 || joinRequest.publicId || ""} · {new Date(joinRequest.createdAt).toLocaleString(en ? "en-GB" : "ru-RU")}</small>{joinRequest.message && <p>{joinRequest.message}</p>}</div>
+            <div className="clan-member-actions">
+              <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void reviewJoinRequest(joinRequest, "accept")}>{t("Принять", "Accept")}</button>
+              <button type="button" className="btn btn-danger" disabled={busy} onClick={() => void reviewJoinRequest(joinRequest, "reject")}>{t("Отклонить", "Reject")}</button>
+            </div>
+          </article>)}</div>}
+      </section>}
+      </>}
+      {activeTab === "create" && (overview.clan
+        ? <div className="clan-panel"><h2>{t("Ты уже состоишь в клане", "You are already in a clan")}</h2><p>{t("Для управления открой соответствующий раздел.", "Open the management section to manage your clan.")}</p></div>
+        : inviteToken ? <div className="clan-panel">
+          <h2>{t("Приглашение в клан", "Clan invitation")}</h2>
+          <p>{t("Приглашение не удалось принять автоматически. Попробуй ещё раз.", "The invitation could not be accepted automatically. Try again.")}</p>
+          <button className="btn btn-primary" type="button" disabled={busy} onClick={() => { setError(""); setInviteHandled(false); }}>{t("Принять приглашение", "Accept invitation")}</button>
+        </div> : <form className="clan-panel clan-form clan-create-form" onSubmit={submit}>
+          <p className="eyebrow">{t("НОВОЕ СООБЩЕСТВО", "NEW COMMUNITY")}</p><h2>{t("Создать клан", "Create a clan")}</h2>
+          <p>{t("У тебя ещё нет клана. Создай свой и пригласи команду.", "You are not in a clan yet. Create one and invite your team.")}</p>
+          <label>{t("Название клана", "Clan name")}<input value={name} onChange={(e) => setName(e.target.value)} minLength={3} maxLength={32} placeholder={t("Например, Rusty Squad", "For example, Rusty Squad")} required /></label>
+          <label>{t("Тег клана", "Clan tag")}<input value={tag} onChange={(e) => setTag(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} minLength={2} maxLength={6} placeholder="RUST" required /><small>{t("От 2 до 6 латинских букв или цифр.", "2–6 Latin letters or numbers.")}</small></label>
+          <label>{t("Описание", "Description")}<textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={500} rows={4} placeholder={t("Расскажи о своём клане…", "Tell players about your clan…")} /></label>
+          <button className="btn btn-primary" disabled={busy}>{t("Создать клан", "Create clan")}</button>
+        </form>)}
+    </>
       <h2>{t("Приглашение в клан", "Clan invitation")}</h2>
       <p>{user ? t("Прими приглашение, чтобы вступить в клан.", "Accept the invitation to join the clan.") : t("Войди через Steam, чтобы принять приглашение.", "Sign in with Steam to accept this invitation.")}</p>
       {user
@@ -309,6 +364,10 @@ function errorText(error: unknown, en: boolean) {
     clan_logo_invalid: ["Логотип должен быть PNG, JPG или WebP до 1 МБ.", "Logo must be PNG, JPG or WebP up to 1 MB."],
     clan_logo_upload_failed: ["Не удалось загрузить логотип.", "Could not upload the logo."],
     clan_service_unavailable: ["Система кланов временно недоступна.", "Clan service is temporarily unavailable."],
+    clan_request_pending: ["Заявка уже отправлена.", "A request has already been sent."],
+    clan_request_not_found: ["Заявка уже обработана или не найдена.", "The request was already handled or could not be found."],
+    clan_request_message_invalid: ["Сообщение к заявке слишком длинное.", "The application message is too long."],
+    clan_user_unavailable: ["Аккаунт недоступен для вступления в клан.", "This account cannot join a clan."],
   };
   return messages[code]?.[en ? 1 : 0] || (en ? "The operation failed. Please try again." : "Не удалось выполнить действие. Попробуй ещё раз.");
 }
