@@ -121,36 +121,11 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
   }
 
   async function purchase() {
-    setError(""); setMessage("");
-    if (!user) { setMessage(t("Сначала войди через Steam.", "Sign in with Steam first.")); return; }
-    if (!config?.enabled) { setMessage(t("Оплата временно недоступна на этапе подключения платёжной системы.", "Checkout is temporarily unavailable while the payment system is being connected.")); return; }
-    if (!termsAccepted) { setError(t("Перед оформлением нужно принять условия покупки.", "Please accept the purchase terms before checkout.")); return; }
-    if (!inviteDetails || inviteDetails.invite !== invite.trim() || !inviteConfirmed) { setError(t("Проверь ссылку и подтверди, что сервер и канал указаны верно.", "Verify the invite and confirm that the server and channel are correct.")); return; }
-    setBusy(true);
-    try {
-      const token = await user.getIdToken();
-      const response = await fetch(API_BASE + "/discord-boosts/orders", {
-        method: "POST",
-        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-        body: JSON.stringify({ requestId: window.crypto.randomUUID(), amount, guildInvite: invite, termsVersion: TERMS_VERSION }),
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok || typeof payload.redirectUrl !== "string") {
-        const errors: Record<string, string> = {
-          invalid_boost_amount: t("Сейчас доступны только чётные количества от 2 до 12.", "Only even quantities from 2 to 12 are currently available."),
-          invalid_discord_invite: t("Укажи действительную ссылку-приглашение Discord.", "Enter a valid Discord invite link."),
-          boost_stock_unavailable: t("У поставщика недостаточно бустов для выбранного количества.", "The supplier does not have enough boosts for this quantity."),
-          payment_already_pending: t("У тебя уже есть незавершённый платёж.", "You already have a pending payment."),
-          holdboost_not_configured: t("Поставщик пока не подключён.", "The supplier is not configured yet."),
-          payment_not_configured: t("Платёжная система пока не настроена.", "The payment provider is not configured yet."),
-        };
-        throw new Error(errors[payload.error] || t("Не удалось создать заказ.", "Could not create the order."));
-      }
-      window.location.assign(payload.redirectUrl);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("Ошибка создания заказа.", "Order creation failed."));
-      setBusy(false);
-    }
+    setError("");
+    setMessage(t(
+      "Оплата временно недоступна на этапе подключения платёжной системы. Заказ и списание средств не выполняются.",
+      "Payment is temporarily unavailable while the payment system is being connected. No order is created and no money is charged."
+    ));
   }
 
   const total = amount * (config?.price || 36);
@@ -167,18 +142,14 @@ export default function DiscordBoostCheckout({ language = "ru" }: { language?: "
     </label>
     <label className="discord-boost-field">
       <span>{t("Ссылка-приглашение Discord", "Discord server invite")}</span>
-      <input type="url" value={invite} onChange={(event) => { setInvite(sanitizeInputValue(event.target.value, "url")); setInviteDetails(null); setInviteConfirmed(false); setError(""); setMessage(""); }} placeholder="https://discord.gg/..." maxLength={256} disabled={busy || checkingInvite} />
+      <input type="url" value={invite} onChange={(event) => { setInvite(sanitizeInputValue(event.target.value, "url")); setInviteDetails(null); setInviteConfirmed(false); setError(""); setMessage(""); }} onBlur={() => { if (invite.trim()) void validateInvite(); }} placeholder="https://discord.gg/..." maxLength={256} disabled={busy || checkingInvite} />
       <button className="btn btn-ghost discord-invite-check" type="button" onClick={validateInvite} disabled={busy || checkingInvite}>{checkingInvite ? t("ПРОВЕРЯЕМ…", "CHECKING…") : t("ПРОВЕРИТЬ СЕРВЕР", "VERIFY SERVER")}</button>
     </label>
     <div className="discord-boost-total"><span>{t("К оплате", "Total")}</span><strong>{total} ₽</strong></div>
     <p className="store-checkout-copy">{t("Сейчас доступны заказы от 2 до 12 бустов, только чётное количество. Цена за один буст — 36 ₽.", "Currently available: even quantities from 2 to 12. Duration: 1 month. Fixed price: 36 RUB per boost.")}</p>
     {inviteDetails && <><div className="discord-invite-result" role="status"><strong>{t("Приглашение проверено", "Invite verified")}</strong><span>{t("Сервер:", "Server:")} {inviteDetails.guildName}</span><span>{t("Канал:", "Channel:")} #{inviteDetails.channelName}</span>{inviteDetails.memberCount != null && <small>{t("Участников:", "Members:")} {inviteDetails.memberCount.toLocaleString(en ? "en-US" : "ru-RU")}{inviteDetails.onlineCount != null ? " · " + t("в сети:", "online:") + " " + inviteDetails.onlineCount.toLocaleString(en ? "en-US" : "ru-RU") : ""}</small>}</div><label className="discord-invite-confirm"><input type="checkbox" checked={inviteConfirmed} onChange={(event) => setInviteConfirmed(event.target.checked)} /><span>{t("Подтверждаю, что это нужный Discord-сервер и канал.", "I confirm this is the correct Discord server and channel.")}</span></label></>}
     <label className="store-terms-acceptance"><input type="checkbox" checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} /><span>{t("Принимаю", "I accept")} <a href="/terms#store" target="_blank" rel="noreferrer">{t("условия покупки", "the purchase terms")}</a>.</span></label>
-    {!authReady
-      ? <p className="store-checkout-copy">{t("Проверяем аккаунт…", "Checking account…")}</p>
-      : user
-        ? <button className="btn btn-red store-buy-button" type="button" onClick={purchase} disabled={busy}>{busy ? t("СОЗДАЁМ ЗАКАЗ…", "CREATING ORDER…") : t("ПЕРЕЙТИ К ОПЛАТЕ · ", "CONTINUE TO PAYMENT · ")}{total} ₽</button>
-        : <button className="btn btn-steam store-buy-button" type="button" onClick={signIn}>{t("ВОЙТИ ЧЕРЕЗ STEAM", "SIGN IN WITH STEAM")}</button>}
+    <button className="btn btn-red store-buy-button" type="button" onClick={purchase}>{t("ПЕРЕЙТИ К ОПЛАТЕ · ", "CONTINUE TO PAYMENT · ")}{total} ₽</button>
     {config && !config.enabled && <p className="account-disclaimer">{t("Оплата временно недоступна на этапе подключения платёжной системы.", "Checkout is temporarily unavailable while the payment system is being connected.")}</p>}
     {error && <p className="form-message form-error" role="alert">{error}</p>}
     {message && <p className="account-message" role="status">{message}</p>}
