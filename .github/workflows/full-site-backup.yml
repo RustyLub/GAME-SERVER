@@ -27,7 +27,7 @@ jobs:
         run: |
           set -euo pipefail
           TIMESTAMP="$(date -u +'%Y-%m-%d_%H-%M')"
-          ARCHIVE="rustylub-full-backup-${TIMESTAMP}.tar.gz"
+          ARCHIVE="/tmp/rustylub-full-backup-${TIMESTAMP}.tar.gz"
           tar --exclude='./.git' --exclude='*/.git' --exclude='node_modules' --exclude='*/node_modules' -czf "$ARCHIVE" .
           test -s "$ARCHIVE"
           echo "timestamp=$TIMESTAMP" >> "$GITHUB_OUTPUT"
