@@ -326,7 +326,7 @@ export default function ClansPage({ language = "ru" }: Props) {
           <label>{t("Описание", "Description")}<textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={500} rows={4} placeholder={t("Расскажи о своём клане…", "Tell players about your clan…")} /></label>
           <button className="btn btn-primary" disabled={busy}>{t("Создать клан", "Create clan")}</button>
         </form>)}
-    </>
+    </>}
     {error && <p className="clan-message clan-error" role="alert">{t("Ошибка: ", "Error: ")}{errorTextLabel(error, en)}</p>}
     {notice && <p className="clan-message clan-success" role="status">{notice}</p>}
     {busy && <p className="clan-muted">{t("Выполняется операция…", "Working…")}</p>}
