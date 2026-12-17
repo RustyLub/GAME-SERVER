@@ -12,6 +12,7 @@ import {
   AccountPage, LinkPage, LeaderboardsPage, StorePage, NotFoundPage, pageMeta,
 } from "./pages/Pages";
 import ClansPage from "./components/ClansPage";
+import PublicPlayerProfile from "./components/PublicPlayerProfile";
 import {
   HomePageEn, ServersPageEn, CommunityPageEn, ServerDetailsPageEn, WipesPageEn, RulesPageEn, SupportPageEn, PrivacyPageEn, CookiesPageEn,
   TermsPageEn, AccountPageEn, LinkPageEn, LeaderboardsPageEn, StorePageEn, NotFoundPageEn,
@@ -90,7 +91,8 @@ function App({ initialPath }: { initialPath?: string } = {}) {
   const publicConfig = usePublicSiteConfig();
   const isEnglish = path === "/en" || path.startsWith("/en/");
   const routePath = isEnglish ? path.slice(3) || "/" : path;
-  const isKnownPublicPath = new Set(["/", "/servers", "/community", "/wipes", "/rules", "/support", "/privacy", "/cookies", "/terms", "/account", "/link", "/leaderboards", "/store", "/clans"]).has(routePath) || /^\/servers\/[a-z0-9-]+$/.test(routePath);
+  const publicProfileId = /^\/profile\/(RL-\d{6,})$/.exec(routePath)?.[1] || "";
+  const isKnownPublicPath = new Set(["/", "/servers", "/community", "/wipes", "/rules", "/support", "/privacy", "/cookies", "/terms", "/account", "/link", "/leaderboards", "/store", "/clans"]).has(routePath) || /^\/servers\/[a-z0-9-]+$/.test(routePath) || Boolean(publicProfileId);
   const nav = isEnglish ? enNav : ruNav;
   const localize = (route: string) => isEnglish
     ? (route === "/" ? "/en" : "/en" + route)
@@ -167,7 +169,10 @@ function App({ initialPath }: { initialPath?: string } = {}) {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
   useEffect(() => {
-    const meta = pageMeta[path] || {
+    const meta = publicProfileId ? {
+      title: (isEnglish ? "Player profile " : "Профиль игрока ") + publicProfileId + " — Rusty.Lub",
+      description: isEnglish ? "Public Rusty.Lub player profile." : "Публичный профиль игрока Rusty.Lub.",
+    } : pageMeta[path] || {
       title: isEnglish ? "Page not found — Rusty.Lub" : "Страница не найдена — Rusty.Lub",
       description: isEnglish ? "The requested page could not be found." : "Запрошенная страница не найдена.",
     };
@@ -215,7 +220,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
   const dynamicServerPage = configuredServer
     ? isEnglish ? <ServerDetailsPageEn slug={configuredServer.slug} /> : <ServerDetailsPage slug={configuredServer.slug} />
     : null;
-  const activePage = currentPages[routePath] ?? dynamicServerPage;
+  const activePage = currentPages[routePath] ?? (publicProfileId ? <PublicPlayerProfile publicId={publicProfileId} language={isEnglish ? "en" : "ru"} /> : null) ?? dynamicServerPage;
 
   const navLink = ([url, label]: NavItem) => <a key={url} href={localize(url)} aria-current={routePath === url ? "page" : undefined} onClick={() => setMenuOpen(false)}>{label}</a>;
 
