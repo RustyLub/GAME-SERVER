@@ -221,7 +221,15 @@ namespace Oxide.Plugins
 
         private bool IsValidOrderId(string value)
         {
-            return !string.IsNullOrEmpty(value) && Guid.TryParse(value, out _);
+            if (string.IsNullOrEmpty(value) || value.Length > 128) return false;
+            for (var i = 0; i < value.Length; i++)
+            {
+                var c = value[i];
+                if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') ||
+                    (c >= 'a' && c <= 'z') || c == '-' || c == '_'))
+                    return false;
+            }
+            return true;
         }
 
         private void SchedulePoll(float seconds)
