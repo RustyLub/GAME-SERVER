@@ -1,7 +1,7 @@
 import { URLSearchParams } from "node:url";
 import { createHmac } from "node:crypto";
 import net from "node:net";
-import { generatePublicId, isPublicId } from "./admin-tools.js";
+
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -170,24 +170,64 @@ export function createSupabaseAuthAdapter({
     const query = new URLSearchParams({ select: "public_id", id: "eq." + userId, limit: "1" });
     const rows = await request("app_users?" + query.toString());
     if (!rows[0]) throw new Error("supabase_user_not_found");
-    if (isPublicId(rows[0].public_id)) return rows[0].public_id;
+    if (/^RL-\d{6,}$/.test(rows[0].public_id || "")) return rows[0].public_id;
     for (let attempt = 0; attempt < 6; attempt += 1) {
-      const candidate = generatePublicId();
-      const updateQuery = new URLSearchParams({ id: "eq." + userId, public_id: "is.null" });
-      try {
-        const updated = await request("app_users?" + updateQuery.toString(), {
-          method: "PATCH",
-          headers: { Prefer: "return=representation" },
-          body: JSON.stringify({ public_id: candidate, updated_at: now().toISOString() }),
-        });
-        if (updated[0] && isPublicId(updated[0].public_id)) return updated[0].public_id;
-      } catch (error) {
-        if (error.status !== 409) throw error;
+      const candidate = await request("rpc/next_app_user_public_id", {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      if (typeof candidate !== "string" || !/^RL-\d{6,}$/.test(candidate)) {
+        throw new Error("supabase_public_id_sequence_invalid");
       }
+      const updateQuery = new URLSearchParams({ id: "eq." + userId, public_id: "is.null" });
+      const updated = await request("app_users?" + updateQuery.toString(), {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({ public_id: candidate, updated_at: now().toISOString() }),
+      });
+      if (updated[0] && /^RL-\d{6,}$/.test(updated[0].public_id || "")) return updated[0].public_id;
       const refreshed = await request("app_users?" + query.toString());
-      if (isPublicId(refreshed[0]?.public_id)) return refreshed[0].public_id;
+      if (/^RL-\d{6,}$/.test(refreshed[0]?.public_id || "")) return refreshed[0].public_id;
     }
     throw new Error("supabase_public_id_assignment_failed");
+  }
+
+  async function getPublicPlayerProfile(publicId) {
+    if (typeof publicId !== "string" || !/^RL-\d{6,}$/.test(publicId)) return null;
+    const userQuery = new URLSearchParams({
+      select: "id,public_id,display_name,avatar_url,created_at",
+      public_id: "eq." + publicId,
+      disabled_at: "is.null",
+      limit: "1",
+    });
+    const users = await request("app_users?" + userQuery.toString());
+    const row = users[0];
+    if (!row) return null;
+    const entitlements = await request("entitlements?" + new URLSearchParams({
+      select: "status,expires_at,payload,updated_at",
+      user_id: "eq." + row.id,
+      entitlement_type: "eq.vip",
+      order: "updated_at.desc",
+      limit: "20",
+    }).toString());
+    const nowMs = now().getTime();
+    const activeVip = entitlements.find((item) => {
+      const payload = item.payload && typeof item.payload === "object" ? item.payload : {};
+      return item.status === "active" && (payload.permanent === true || !item.expires_at || Date.parse(item.expires_at) > nowMs);
+    });
+    const vipPayload = activeVip?.payload && typeof activeVip.payload === "object" ? activeVip.payload : {};
+    return {
+      userId: row.id,
+      publicId: row.public_id,
+      displayName: row.display_name || "Игрок Rusty.Lub",
+      avatarUrl: row.avatar_url || null,
+      createdAt: row.created_at || null,
+      vip: {
+        active: Boolean(activeVip),
+        permanent: Boolean(activeVip && (vipPayload.permanent === true || !activeVip.expires_at)),
+        expiresAt: activeVip?.expires_at || null,
+      },
+    };
   }
 
   async function recordAccess(userId, ip) {
@@ -548,7 +588,7 @@ export function createSupabaseAuthAdapter({
     return true;
   }
 
-  return { verifyAccessToken, ensureAppUser, ensurePublicId, recordAccess, recordRegistrationIp, getAppUserProfile, updateAppUserProfile, updateSteamProfile, listAdminUsers, getAdminUserDetails, updateAppUserRole, setAdminBan, revokeAdminBan, hasActiveBan, hasActiveBanBySteamId, linkDiscordAccount, unlinkDiscordAccount };
+  return { verifyAccessToken, ensureAppUser, ensurePublicId, getPublicPlayerProfile, recordAccess, recordRegistrationIp, getAppUserProfile, updateAppUserProfile, updateSteamProfile, listAdminUsers, getAdminUserDetails, updateAppUserRole, setAdminBan, revokeAdminBan, hasActiveBan, hasActiveBanBySteamId, linkDiscordAccount, unlinkDiscordAccount };
 }
 
 export function isSupabaseAccessToken(token, projectUrl) {
