@@ -15,6 +15,7 @@ function SectionView({section}:{section:Section}){
  return <section className="content-section page-section"><div className="server-card"><h2>{section.title}</h2><div style={{overflowX:'auto'}}><table className="data-table"><thead><tr><th>Позиция</th><th>Описание</th><th>Значение</th></tr></thead><tbody>{(c.items||[]).map((item,i)=><tr key={i}><td>{item.title}</td><td>{item.text}</td><td>{item.value}</td></tr>)}</tbody></table></div></div></section>
 }
 export function CmsPageFallback({path,existingPage,isEnglish}:{path:string;existingPage:React.ReactNode;isEnglish:boolean}){
+ const publicConfig=usePublicSiteConfig()
  const [data,setData]=useState<CmsResult|null>(null)
  const [siteSettings,setSiteSettings]=useState<CmsSettings|null>(null)
  useEffect(()=>{
