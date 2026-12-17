@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { IconArrowUpRight, IconChartLine, IconCloudDownload, IconCoin, IconFilePlus, IconGift, IconRefresh, IconServer, IconSettings, IconShieldCheck, IconShoppingCart } from '@tabler/icons-react'
 import { apiFetch } from '@/lib/api'
+import { sanitizeInputValue } from '@/lib/input-validation'
 import { useSite } from '@/context/site-provider'
 
 type Overview = {
@@ -146,7 +147,7 @@ export function Dashboard() {
 
     {promoOpen && <div className="modal modal-blur fade show d-block" role="dialog" aria-modal="true" aria-label="Создать промокод"><div className="modal-dialog modal-dialog-centered"><form className="modal-content" onSubmit={createPromo}><div className="modal-header"><h3 className="modal-title">Быстрое создание промокода</h3><button type="button" className="btn-close" onClick={() => setPromoOpen(false)} aria-label="Закрыть"/></div><div className="modal-body">
       {promoError && <div className="alert alert-danger">{promoError}</div>}
-      <label className="form-label">Код (пусто — сгенерировать)</label><input className="form-control mb-3" value={promo.code} onChange={e => setPromo({ ...promo, code: e.target.value })} maxLength={32}/>
+      <label className="form-label">Код (пусто — сгенерировать)</label><input className="form-control mb-3" value={promo.code} onChange={e => setPromo({ ...promo, code: sanitizeInputValue(e.target.value, 'code') })} maxLength={32}/>
       <label className="form-label">Тип скидки</label><select className="form-select mb-3" value={promo.type} onChange={e => setPromo({ ...promo, type: e.target.value as PromoDraft['type'] })}><option value="percent">Процент</option><option value="fixed_price">Фиксированная цена</option></select>
       <label className="form-label">Значение</label><input className="form-control mb-3" type="number" min="1" value={promo.value} onChange={e => setPromo({ ...promo, value: e.target.value })} required/>
       <label className="form-label">Лимит активаций</label><input className="form-control" type="number" min="1" value={promo.maxUses} onChange={e => setPromo({ ...promo, maxUses: e.target.value })} required/>
