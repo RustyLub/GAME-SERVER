@@ -13,7 +13,7 @@ import { createCachedServerStatusReader } from "./server-status.js";
 import { readPlayerStats, readPlayerRank, emptyPlayerStats } from "./my-stats.js";
 import { cleanPlayerStats } from "./stat-keys.js";
 import { calculateActivityReward, serializeActivityLeaderboard } from "./activity-points.js";
-import { clientIp, createFirestoreRateLimiter, normalizePromoCode, parseOwnerIds, promoPrice, promoProblem, sanitizeSiteContent } from "./admin-tools.js";
+import { clientIp, createFirestoreRateLimiter, normalizePromoCode, promoPrice, promoProblem, sanitizeSiteContent } from "./admin-tools.js";
 import { ensurePublicId, getActiveBan, recordAccess } from "./user-registry.js";
 import { registerAdminRoutes } from "./admin-routes.js";
 import { validateInputMiddleware } from "./input-validation.js";
@@ -67,8 +67,8 @@ const FIREBASE_PROJECT_ID = requiredEnv("FIREBASE_PROJECT_ID");
 const STEAM_API_KEY = process.env.STEAM_API_KEY?.trim() || "";
 const OWNER_STEAM_ID64 = "76561199180387602";
 const isOwnerUid = (uid) => uid === "steam_" + OWNER_STEAM_ID64;
-// The owner above plus any extra owners from OWNER_STEAM_IDS (comma separated SteamID64).
-const CMS_OWNER_IDS = new Set([OWNER_STEAM_ID64, ...parseOwnerIds(process.env.OWNER_STEAM_IDS)]);
+// The new Supabase database has one owner: the primary Steam account only.
+const CMS_OWNER_IDS = new Set([OWNER_STEAM_ID64]);
 const userActivityLog = createUserActivityLog();
 const userDirectory = createUserDirectory();
 const recordUserEvent = (event) => userActivityLog.record(event);
