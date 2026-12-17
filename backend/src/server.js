@@ -561,8 +561,10 @@ async function authenticatedSteamUid(req, allowFormToken = false) {
     if (!token) throw new Error("unauthorized");
     if (supabaseAuth && isSupabaseAccessToken(token, SUPABASE_URL)) {
       const identity = await supabaseAuth.verifyAccessToken(token);
-      await supabaseAuth.ensureAppUser(identity);
+      const appUser = await supabaseAuth.ensureAppUser(identity);
       if (await supabaseAuth.hasActiveBan(identity.id)) throw new Error("banned");
+      req.supabaseIdentity = identity;
+      req.supabaseAppUser = appUser;
       return "steam_" + identity.steamId64;
     }
     const decoded = await verifyFirebaseIdToken(auth, token);
@@ -974,6 +976,17 @@ app.get("/auth/steam/profile", async (req, res) => {
   let sessionFallbackProfile = null;
   try {
     const uid = authenticatedUid = await authenticatedSteamUid(req);
+    if (req.supabaseIdentity) {
+      const steamId64 = req.supabaseIdentity.steamId64;
+      const displayName = req.supabaseIdentity.displayName || ("Игрок " + steamId64.slice(-4));
+      const avatarUrl = req.supabaseIdentity.avatarUrl || "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/avatars/fe/fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb_full.jpg";
+      return res.status(200).json({
+        ok: true, steamId: steamId64, steamId64,
+        personaName: displayName, displayName,
+        avatar: avatarUrl, avatarUrl,
+        role: "player", isOwner: isOwnerUid(uid), cmsAccess: CMS_OWNER_IDS.has(steamId64),
+      });
+    }
     const bearerToken = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || "")?.[1] || "";
     const tokenClaims = bearerToken ? await verifyFirebaseIdToken(auth, bearerToken) : {};
     const steamId64 = uid.slice("steam_".length);
