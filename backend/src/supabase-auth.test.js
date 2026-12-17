@@ -147,7 +147,7 @@ test("assigns a unique public ID to a Supabase user and returns the stored value
     if (options.method === "PATCH") {
       const body = JSON.parse(options.body);
       assert.match(body.public_id, /^[A-Za-z0-9]{32}$/);
-      assert.equal((body.public_id.match(/\\d/g) || []).length, 8);
+      assert.equal((body.public_id.match(/\d/g) || []).length, 8);
       return jsonResponse([{ public_id: body.public_id }]);
     }
     throw new Error("Unexpected request");
