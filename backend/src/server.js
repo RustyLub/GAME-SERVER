@@ -743,6 +743,7 @@ const withTimeout = (promise, ms, label) => Promise.race([
 ]);
 const steamExchangeCodes = new Map();
 const steamLoginStates = new Map();
+const steamStartAttempts = new Map();
 const rememberInMemory = (map, key, value, ttlMs) => {
   const now = Date.now();
   for (const [k, v] of map) if (v.expiresAt <= now) map.delete(k);
@@ -755,28 +756,34 @@ app.get("/auth/steam", async (req, res) => {
     : resolveFrontendOrigin(req.query.origin, FRONTEND_ORIGINS);
   if (!frontendOrigin) return res.sendStatus(400);
 
-  // One shared limit across all backend instances, keyed by the proxy-verified client IP.
+  // Starting a login must not depend on Firestore: an in-memory limit applies at once,
+  // the shared Firestore limit is best-effort (bounded to 1.5s, fail-open), and the
+  // state is kept in memory while its Firestore copy is written in the background.
+  const startIp = clientIp(req);
+  const startWindow = steamStartAttempts.get(startIp) || { count: 0, resetAt: Date.now() + 10 * 60 * 1000 };
+  if (startWindow.resetAt <= Date.now()) { startWindow.count = 0; startWindow.resetAt = Date.now() + 10 * 60 * 1000; }
+  startWindow.count += 1;
+  if (steamStartAttempts.size > 5000) steamStartAttempts.clear();
+  steamStartAttempts.set(startIp, startWindow);
+  if (startWindow.count > 30) {
+    res.setHeader("Retry-After", "600");
+    return res.status(429).json({ error: "too_many_login_attempts" });
+  }
   try {
-    if (!await steamAuthStartAllowed(clientIp(req))) {
+    if (!await withTimeout(steamAuthStartAllowed(startIp), 1500, "Steam start rate limit")) {
       res.setHeader("Retry-After", "600");
       return res.status(429).json({ error: "too_many_login_attempts" });
     }
   } catch (error) {
-    console.error("Steam auth rate limit failed:", error?.message || "unknown error");
-    return res.status(503).json({ error: "login_temporarily_unavailable" });
+    console.warn("Steam auth rate limit skipped:", error?.message || "unknown error");
   }
 
   const state = crypto.randomBytes(32).toString("base64url");
   rememberInMemory(steamLoginStates, sha256(state), { frontendOrigin }, 5 * 60 * 1000);
-  try {
-    await withTimeout(db.collection("steamAuthStates").doc(sha256(state)).create({
-      frontendOrigin,
-      expiresAt: Timestamp.fromMillis(Date.now() + 5 * 60 * 1000),
-    }), 3000, "Steam auth state write");
-  } catch (error) {
-    // The in-memory copy is enough for this instance; do not block sign-in on Firestore.
-    console.warn("Steam auth state not stored in Firestore; continuing with memory only:", error?.code || "", error?.message || "unknown error");
-  }
+  void db.collection("steamAuthStates").doc(sha256(state)).create({
+    frontendOrigin,
+    expiresAt: Timestamp.fromMillis(Date.now() + 5 * 60 * 1000),
+  }).catch((error) => console.warn("Steam auth state kept in memory only:", error?.code || "", error?.message || "unknown error"));
   setStateCookie(res, state);
   return res.redirect(302, buildSteamOpenIdUrl(state));
 });

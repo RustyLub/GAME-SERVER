@@ -364,6 +364,8 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     }
   }
 
+  const [retryLogin, setRetryLogin] = useState(false);
+
   function loginWithSteam() {
     if (!apiBase) {
       setError(t("Steam-вход пока не подключён: сервер авторизации ещё не развёрнут.", "Steam sign-in is not connected yet: the authentication server has not been deployed."));
@@ -375,7 +377,20 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     }
     setBusy(true);
     setError("");
-    window.location.assign(apiBase + "/auth/steam?origin=" + encodeURIComponent(window.location.origin));
+    setRetryLogin(false);
+    // Wake the Render service first (it sleeps on the free plan) with a hard 15s limit,
+    // so the button never spins forever before the redirect to Steam.
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 15000);
+    const failed = () => {
+      setRetryLogin(true);
+      setError(t("Сервер авторизации просыпается, нажмите «Повторить» через несколько секунд.", "The authentication server is waking up. Press Retry in a few seconds."));
+      setBusy(false);
+    };
+    fetch(apiBase + "/health", { mode: "no-cors", cache: "no-store", signal: controller.signal }).then(() => {
+      window.location.assign(apiBase + "/auth/steam?origin=" + encodeURIComponent(window.location.origin));
+      window.setTimeout(failed, 15000); // the redirect itself stalled
+    }).catch(failed).finally(() => window.clearTimeout(timer));
   }
 
   async function linkDiscord() {
@@ -501,6 +516,13 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     } finally {
       setBusy(false);
     }
+  }
+
+  if (retryLogin && !busy) {
+    return <div className="account-panel">
+      <p className="form-message form-error" role="alert">{error}</p>
+      <button className="btn btn-steam" type="button" onClick={loginWithSteam}>{t("Повторить", "Retry")}</button>
+    </div>;
   }
 
   if (checking || busy) {
