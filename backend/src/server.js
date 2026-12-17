@@ -748,7 +748,7 @@ app.get("/public/profiles/:publicId", async (req, res) => {
   try {
     const profile = await supabaseAuth.getPublicPlayerProfile(publicId);
     if (!profile) return res.status(404).json({ error: "profile_not_found" });
-    const { userId, ...publicFields } = profile;
+    const { userId, steamId64, ...publicFields } = profile;
     let clan = null;
     if (supabaseClans && userId) {
       const membership = await supabaseClans.getMembership(userId);
@@ -766,6 +766,23 @@ app.get("/public/profiles/:publicId", async (req, res) => {
   } catch (error) {
     console.error("Public player profile lookup failed:", error?.message || "unknown error");
     return res.status(503).json({ error: "profile_unavailable" });
+  }
+});
+
+app.get("/public/profiles/:publicId/player-stats", async (req, res) => {
+  const publicId = String(req.params.publicId || "");
+  if (!/^RL-\d{6,}$/.test(publicId) || !supabaseAuth?.getPublicPlayerProfile || !supabaseRustStatsSessionRead) {
+    return res.status(404).json({ error: "profile_not_found" });
+  }
+  try {
+    const profile = await supabaseAuth.getPublicPlayerProfile(publicId);
+    if (!profile?.steamId64) return res.status(404).json({ error: "profile_not_found" });
+    const stats = await supabaseRustStatsSessionRead.readPlayerStats(profile.steamId64);
+    res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=120");
+    return res.status(200).json(stats);
+  } catch (error) {
+    console.error("Public player stats lookup failed:", error?.message || "unknown error");
+    return res.status(503).json({ error: "stats_unavailable" });
   }
 });
 
