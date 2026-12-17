@@ -195,7 +195,7 @@ export function createSupabaseAuthAdapter({
   async function getPublicPlayerProfile(publicId) {
     if (typeof publicId !== "string" || !/^RL-\d{6,}$/.test(publicId)) return null;
     const userQuery = new URLSearchParams({
-      select: "id,public_id,display_name,avatar_url,created_at",
+      select: "id,steam_id64,public_id,display_name,avatar_url,created_at",
       public_id: "eq." + publicId,
       disabled_at: "is.null",
       limit: "1",
@@ -218,6 +218,7 @@ export function createSupabaseAuthAdapter({
     const vipPayload = activeVip?.payload && typeof activeVip.payload === "object" ? activeVip.payload : {};
     return {
       userId: row.id,
+      steamId64: row.steam_id64,
       publicId: row.public_id,
       displayName: row.display_name || "Игрок Rusty.Lub",
       avatarUrl: row.avatar_url || null,
