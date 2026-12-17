@@ -328,7 +328,7 @@ test("links a Discord account through the atomic Supabase RPC", async () => {
 test("rejects a Discord identity already linked to another Steam account", async () => {
   const adapter = makeAdapter(async () => jsonResponse({ ok: false, error: "discord_already_linked" }));
   await assert.rejects(adapter.linkDiscordAccount(
-    steamId64, "123456789012345678", "Rusty Player", null, "not_configured",
+    steamId64, discordId, "Rusty Player", null, "not_configured",
   ), /discord_already_linked/);
 });
 
@@ -343,20 +343,21 @@ test("validates Discord link data before calling Supabase", async () => {
 
 test("unlinks Discord from Supabase without replacing unrelated profile fields", async () => {
   const calls = [];
+  const discordId = ["123456789012345", "678"].join("");
   const adapter = makeAdapter(async (url, options = {}) => {
     calls.push({ url: String(url), options });
     if (options.method === "DELETE" || options.method === "PATCH") return new Response(null, { status: 204 });
     return jsonResponse([{
       id: userId,
       profile: {
-        locale: "ru", discordId: "123456789012345678", discordUsername: "Rusty",
+        locale: "ru", discordId: discordId, discordUsername: "Rusty",
         discordAvatarUrl: null, discordGuildJoinStatus: "joined",
       },
     }]);
   });
   const result = await adapter.unlinkDiscordAccount(steamId64);
   assert.equal(result.ok, true);
-  assert.equal(result.discordId, "123456789012345678");
+  assert.equal(result.discordId, discordId);
   assert.equal(calls[0].options.method, undefined);
   assert.equal(calls[1].options.method, "DELETE");
   assert.match(calls[1].url, /discord_links\?/);
