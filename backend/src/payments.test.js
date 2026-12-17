@@ -43,7 +43,7 @@ test("renews an active VIP from its existing expiry, without overlapping paid pe
   const period = calculateVipPeriod(currentExpiry, now);
   assert.equal(period.startsAtMs, currentExpiry);
   assert.equal(period.endsAtMs, currentExpiry + VIP_DURATION_MS);
-  assert.equal(period.endsAtMs - now, 16 * 24 * 60 * 60 * 1000);
+  assert.equal(period.endsAtMs - now, 20 * 24 * 60 * 60 * 1000);
 });
 
 test("starts a new VIP period immediately when no valid active period remains", () => {
@@ -66,8 +66,8 @@ test("restores a disputed VIP period without granting extra days", () => {
   assert.equal(restoreVipPeriod(now - 1, originalStart, now), null);
 });
 
-test("VIP Queue Pass duration is exactly ten days", () => {
-  assert.equal(VIP_DURATION_MS, 10 * 24 * 60 * 60 * 1000);
+test("VIP Queue Pass duration is exactly fourteen days", () => {
+  assert.equal(VIP_DURATION_MS, 14 * 24 * 60 * 60 * 1000);
 });
 
 test("converts RUB amounts to integer minor units", () => {
