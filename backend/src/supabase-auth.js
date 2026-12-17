@@ -484,7 +484,37 @@ export function createSupabaseAuthAdapter({
     return rows.length > 0;
   }
 
-  return { verifyAccessToken, ensureAppUser, ensurePublicId, recordAccess, recordRegistrationIp, getAppUserProfile, updateAppUserProfile, listAdminUsers, getAdminUserDetails, updateAppUserRole, setAdminBan, revokeAdminBan, hasActiveBan, hasActiveBanBySteamId, linkDiscordAccount, unlinkDiscordAccount };
+  async function updateSteamProfile(identity, profile) {
+    if (!identity || !UUID_PATTERN.test(identity.id || "") || !validSteamId64(identity.steamId64) ||
+        !profile || typeof profile !== "object" || Array.isArray(profile)) {
+      throw new Error("invalid_supabase_steam_profile");
+    }
+    const update = {};
+    if (typeof profile.displayName === "string" && profile.displayName.trim()) {
+      update.display_name = profile.displayName.trim().slice(0, 64);
+    }
+    if (typeof profile.avatarUrl === "string" && /^https:\/\//.test(profile.avatarUrl)) {
+      update.avatar_url = profile.avatarUrl;
+    }
+    if (!Object.keys(update).length) return false;
+    const query = new URLSearchParams({
+      select: "id,steam_id64",
+      id: "eq." + identity.id,
+      steam_id64: "eq." + identity.steamId64,
+    });
+    const rows = await request("app_users?" + query.toString(), {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({ ...update, updated_at: now().toISOString() }),
+    });
+    if (!Array.isArray(rows) || rows.length !== 1 || rows[0].id !== identity.id ||
+        rows[0].steam_id64 !== identity.steamId64) {
+      throw new Error("supabase_steam_profile_update_failed");
+    }
+    return true;
+  }
+
+  return { verifyAccessToken, ensureAppUser, ensurePublicId, recordAccess, recordRegistrationIp, getAppUserProfile, updateAppUserProfile, updateSteamProfile, listAdminUsers, getAdminUserDetails, updateAppUserRole, setAdminBan, revokeAdminBan, hasActiveBan, hasActiveBanBySteamId, linkDiscordAccount, unlinkDiscordAccount };
 }
 
 export function isSupabaseAccessToken(token, projectUrl) {
