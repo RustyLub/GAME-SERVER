@@ -33,7 +33,8 @@ export function SiteManager({ role }: { role: 'owner' | 'admin' | 'moderator' })
     setError('')
     try {
       const result = await apiFetch<{ sites: CmsSite[] }>('/cms/sites')
-      setSites([DEFAULT_SITE, ...(result.sites || []).filter(site => site.id !== DEFAULT_SITE.id)])
+      const primary = (result.sites || []).find(site => site.id === DEFAULT_SITE.id) || DEFAULT_SITE
+      setSites([primary, ...(result.sites || []).filter(site => site.id !== DEFAULT_SITE.id)])
     } catch {
       setError('Не удалось загрузить список сайтов')
     }
