@@ -95,7 +95,7 @@ export function createSupabaseClansAdapter({ projectUrl, secretKey, fetchImpl = 
 
   async function getOverview(userId) {
     const membership = await getMembership(userId);
-    if (!membership) return { membership: null, clan: null, members: [], invites: [] };
+    if (!membership) return { membership: null, clan: null, members: [], invites: [], joinRequests: [] };
     const clan = await getClan(membership.clan_id);
     if (!clan) throw new Error("clan_not_found");
     const members = await getMembers(clan.id);
