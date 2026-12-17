@@ -211,7 +211,7 @@ export function createSupabaseRustStatsReadAdapter({ projectUrl, secretKey, fetc
       const data = row.stats && typeof row.stats === "object" ? row.stats : {};
       const kills = Number(data.kills || 0);
       const deaths = Number(data.deaths || 0);
-      const name = String(row.display_name || "").replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0,64);
+      const name = String(row.display_name || "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0,64);
       return [{
         ...(categories.has("steamProfileLink") ? { steamId64: row.steam_id64 } : {}),
         displayName: categories.has("displayName") ? (name || "Unknown player") : "__anonymous__",
