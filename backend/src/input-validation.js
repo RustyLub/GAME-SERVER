@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 const GENERAL_TEXT = /^[A-Za-zА-Яа-яЁё0-9 .,!?_:;()@#№+=/-]*$/u;
 const MULTILINE_TEXT = /^[-A-Za-zА-Яа-яЁё0-9 .,!?_:;()@#№+=/\n]*$/u;
 const CODE = /^[a-zA-Z0-9_-]+$/;
@@ -68,6 +69,7 @@ function isSafeUrl(value) {
 function validateValue(key, value) {
   if (typeof value !== "string") return true;
   if (key === "html") return true;
+  if (key === "ip") return value === "" || isIP(value) > 0;
   if (URL_FIELDS.has(key)) return isSafeUrl(value);
   if (EMAIL_FIELDS.has(key)) return value === "" || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
   if (PHONE_FIELDS.has(key)) return value === "" || /^\+?[0-9 ()-]{5,24}$/.test(value);
