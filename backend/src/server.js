@@ -2925,7 +2925,7 @@ app.post("/discord-boosts/orders", async (req, res) => {
       transaction.create(orderRef, {
         userId: uid, steamId64, displayName, product: "discord_boosts_month1",
         amount: total, currency: "RUB", boostAmount: amount, boostMonths: 1, guildInvite,
-        status: "creating", createdAt: FieldValue.serverTimestamp(), expiresAt, vipDurationDays: getVipDurationDays(),
+        status: "creating", createdAt: FieldValue.serverTimestamp(), expiresAt,
       });
       transaction.set(orderLockRef, { userId: uid, orderId, status: "creating", expiresAt, updatedAt: FieldValue.serverTimestamp() });
       return { existing: false, orderId };
@@ -3377,7 +3377,7 @@ app.post("/payments/orders", async (req, res) => {
         amount, currency: "RUB", status: "creating",
         termsAcceptance: { version: VIP_TERMS_VERSION, acceptedAt: FieldValue.serverTimestamp(), method: "vip_checkout_checkbox" },
         ...(promoCode ? { promoCode, listAmount: VIP_PRICE_RUB } : {}),
-        createdAt: FieldValue.serverTimestamp(), expiresAt,
+        createdAt: FieldValue.serverTimestamp(), expiresAt, vipDurationDays: getVipDurationDays(),
       });
       transaction.set(orderLockRef, {
         userId: uid, orderId, status: "creating", expiresAt,
