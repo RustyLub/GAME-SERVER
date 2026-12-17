@@ -86,16 +86,11 @@ class SupabaseSteamAuth {
   }
 
   private async request(path: string, init: RequestInit = {}) {
-    return fetch(SUPABASE_URL + path, {
-      ...init,
-      headers: {
-        apikey: SUPABASE_PUBLISHABLE_KEY,
-        Accept: "application/json",
-        ...(init.body ? { "Content-Type": "application/json" } : {}),
-        ...init.headers,
-      },
-      cache: "no-store",
-    });
+    const headers = new Headers(init.headers);
+    headers.set("apikey", SUPABASE_PUBLISHABLE_KEY);
+    headers.set("Accept", "application/json");
+    if (init.body) headers.set("Content-Type", "application/json");
+    return fetch(SUPABASE_URL + path, { ...init, headers, cache: "no-store" });
   }
 
   private async refreshSession(): Promise<boolean> {
