@@ -4,7 +4,7 @@ export const apiBase = (import.meta.env.VITE_API_BASE_URL?.trim() || 'https://ru
 
 export class ApiError extends Error {
   constructor(message: string, public status: number) {
-    super(message)
+    super(message === 'invalid_input_characters' ? 'Допустимы только русские и английские буквы, цифры и стандартные знаки препинания' : message)
     this.name = 'ApiError'
   }
 }
