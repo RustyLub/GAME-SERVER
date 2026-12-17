@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { User } from "firebase/auth";
+import type { User } from "../lib/auth";
 
 type StatRow = { [key: string]: number | string | null | undefined; wipeId?: string; kind?: string; startedAt?: string | null };
 type MyStatsData = { current?: StatRow; alltime: StatRow; wipes: StatRow[] };
