@@ -1692,3 +1692,20 @@ body.is-text-editing main :hover { outline: 1px dashed #c6402e; outline-offset: 
 @keyframes site-toast-countdown { to { transform: scaleX(0); } }
 @media (max-width: 520px) { .site-toast-viewport { top: 10px; right: 10px; width: calc(100vw - 20px); } }
 @media (prefers-reduced-motion: reduce) { .site-toast, .site-toast.is-closing, .site-toast-progress { animation-duration: .01ms !important; } }
+
+
+/* Ensure toast text stays readable even inside light/admin themed sections. */
+.site-toast {
+  background: #24262b !important;
+  color: #f5f5f5 !important;
+}
+.site-toast-message {
+  color: #f5f5f5 !important;
+  opacity: 1 !important;
+}
+.site-toast-close {
+  color: #d0d3d8 !important;
+}
+.site-toast-close:hover {
+  color: #ffffff !important;
+}
