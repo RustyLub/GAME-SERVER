@@ -1672,3 +1672,23 @@ body { background:#f4f6f8; color:#252c35; }
 .text-editor-box div { display: flex; flex-wrap: wrap; gap: 6px; }
 .text-editor-box .btn { min-height: 34px; padding: 3px 12px; font-size: 14px; }
 body.is-text-editing main :hover { outline: 1px dashed #c6402e; outline-offset: 2px; cursor: text; }
+
+
+/* Global feedback notifications */
+.site-toast-viewport { position: fixed; z-index: 10050; top: 18px; right: 18px; display: flex; flex-direction: column; gap: 10px; width: min(390px, calc(100vw - 36px)); pointer-events: none; }
+.site-toast { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr) 28px; align-items: center; gap: 10px; min-height: 66px; padding: 14px 12px 16px; overflow: hidden; border: 1px solid var(--line); border-left: 3px solid var(--red); border-radius: 8px; background: #171513; color: var(--silver); box-shadow: 0 12px 34px rgb(0 0 0 / .48); pointer-events: auto; animation: site-toast-enter .28s cubic-bezier(.2,.8,.2,1) both; }
+.site-toast-success { border-left-color: #4caa75; }
+.site-toast-error { border-left-color: var(--red-bright); }
+.site-toast-mark { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: rgb(76 170 117 / .16); color: #77d69b; font: 800 16px var(--body); }
+.site-toast-error .site-toast-mark { background: rgb(255 90 72 / .14); color: var(--red-bright); }
+.site-toast-message { font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; }
+.site-toast-close { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--muted); font: 400 24px/1 var(--body); cursor: pointer; }
+.site-toast-close:hover { background: rgb(255 255 255 / .08); color: #fff; }
+.site-toast-progress { position: absolute; right: 0; bottom: 0; left: 0; height: 2px; background: var(--red); transform-origin: left; animation: site-toast-countdown 3s linear both; }
+.site-toast-success .site-toast-progress { background: #4caa75; }
+.site-toast.is-closing { animation: site-toast-exit .26s ease-in both; }
+@keyframes site-toast-enter { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes site-toast-exit { to { opacity: 0; transform: translateX(36px); } }
+@keyframes site-toast-countdown { to { transform: scaleX(0); } }
+@media (max-width: 520px) { .site-toast-viewport { top: 10px; right: 10px; width: calc(100vw - 20px); } }
+@media (prefers-reduced-motion: reduce) { .site-toast, .site-toast.is-closing, .site-toast-progress { animation-duration: .01ms !important; } }
