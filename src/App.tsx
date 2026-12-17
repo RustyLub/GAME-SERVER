@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "./lib/firebase";
 import { SITE_CONFIG, isNoindexRoute } from "./config/site";
@@ -14,6 +14,50 @@ import {
   HomePageEn, ServersPageEn, CommunityPageEn, ServerDetailsPageEn, WipesPageEn, RulesPageEn, SupportPageEn, PrivacyPageEn, CookiesPageEn,
   TermsPageEn, AccountPageEn, LinkPageEn, LeaderboardsPageEn, StorePageEn, NotFoundPageEn,
 } from "./pages/EnglishPages";
+
+type ToastType = "success" | "error";
+type ToastItem = { id: number; type: ToastType; message: string; closing?: boolean };
+
+function ToastViewport({ language }: { language: "ru" | "en" }) {
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const nextId = useRef(0);
+  const timers = useRef(new Map<number, number[]>());
+
+  const removeToast = (id: number) => {
+    const activeTimers = timers.current.get(id) || [];
+    activeTimers.forEach((timer) => window.clearTimeout(timer));
+    timers.current.delete(id);
+    setToasts((current) => current.map((toast) => toast.id === id ? { ...toast, closing: true } : toast));
+    const timer = window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), 260);
+    timers.current.set(id, [timer]);
+  };
+
+  useEffect(() => {
+    const receive = (event: Event) => {
+      const detail = (event as CustomEvent<{ type?: ToastType; message?: string }>).detail;
+      if (!detail?.message) return;
+      const id = ++nextId.current;
+      setToasts((current) => [...current.slice(-3), { id, type: detail.type === "error" ? "error" : "success", message: detail.message! }]);
+      const timer = window.setTimeout(() => removeToast(id), 2740);
+      timers.current.set(id, [timer]);
+    };
+    window.addEventListener("rustylub:toast", receive);
+    return () => {
+      window.removeEventListener("rustylub:toast", receive);
+      timers.current.forEach((activeTimers) => activeTimers.forEach((timer) => window.clearTimeout(timer)));
+      timers.current.clear();
+    };
+  }, []);
+
+  return <div className="site-toast-viewport" aria-live="polite" aria-relevant="additions text">
+    {toasts.map((toast) => <div key={toast.id} className={"site-toast site-toast-" + toast.type + (toast.closing ? " is-closing" : "")} role={toast.type === "error" ? "alert" : "status"}>
+      <span className="site-toast-mark" aria-hidden="true">{toast.type === "error" ? "!" : "✓"}</span>
+      <span className="site-toast-message">{toast.message}</span>
+      <button type="button" className="site-toast-close" onClick={() => removeToast(toast.id)} aria-label={language === "en" ? "Close notification" : "Закрыть уведомление"}>×</button>
+      <span className="site-toast-progress" aria-hidden="true" />
+    </div>)}
+  </div>;
+}
 
 type NavItem = readonly [string, string];
 type NavEntry = NavItem | { label: string; items: readonly NavItem[] };
@@ -154,6 +198,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
   const navLink = ([url, label]: NavItem) => <a key={url} href={localize(url)} aria-current={routePath === url ? "page" : undefined} onClick={() => setMenuOpen(false)}>{label}</a>;
 
   return <div className="app-shell">
+    <ToastViewport language={isEnglish ? "en" : "ru"} />
     <SiteBanner lang={isEnglish ? "en" : "ru"} />
     <TextOverrides />
     <a className="skip-link" href="#main-content">{isEnglish ? "Skip to content" : "Перейти к содержимому"}</a>
