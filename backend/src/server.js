@@ -591,6 +591,11 @@ app.get("/me/social-links", async (req, res) => {
   if (!requestFrontendOrigin(req)) return res.sendStatus(403);
   try {
     const uid = await authenticatedSteamUid(req);
+    if (req.supabaseIdentity) {
+      const profile = await supabaseAuth.getAppUserProfile(req.supabaseIdentity.id);
+      const twitchUrl = typeof profile.twitchUrl === "string" ? profile.twitchUrl : "";
+      return res.status(200).json({ twitchUrl });
+    }
     const snapshot = await db.collection("users").doc(uid).get();
     const twitchUrl = typeof snapshot.data()?.twitchUrl === "string" ? snapshot.data().twitchUrl : "";
     return res.status(200).json({ twitchUrl });
@@ -618,10 +623,17 @@ app.post("/me/social-links", async (req, res) => {
         return res.status(400).json({ error: "invalid_twitch_url" });
       }
     }
-    await db.collection("users").doc(uid).set({
-      twitchUrl,
-      socialLinksUpdatedAt: FieldValue.serverTimestamp(),
-    }, { merge: true });
+    if (req.supabaseIdentity) {
+      await supabaseAuth.updateAppUserProfile(req.supabaseIdentity.id, {
+        twitchUrl,
+        socialLinksUpdatedAt: new Date().toISOString(),
+      });
+    } else {
+      await db.collection("users").doc(uid).set({
+        twitchUrl,
+        socialLinksUpdatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+    }
     return res.status(200).json({ twitchUrl });
   } catch {
     return res.status(401).json({ error: "unauthorized" });
