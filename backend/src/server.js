@@ -26,6 +26,7 @@ import { createCarbonVipBridge, createStaleSafeSnapshotCache, isValidCarbonAck }
 import { createSupabaseCarbonVipBridge } from "./supabase-carbon-vip.js";
 import { createSupabasePaymentsAdapter } from "./supabase-payments.js";
 import { createSupabaseDiscordBoostsAdapter } from "./supabase-discord-boosts.js";
+import { createSupabaseAdminOrdersAdapter } from "./supabase-admin-orders.js";
 import { parseFrontendOrigins, resolveFrontendOrigin, resolveDiscordFrontendOrigin } from "./frontend-origin.js";
 import { createDiscordBoostOrder, getDiscordBoostOrder, getDiscordBoostStock, extractHoldBoostOrder, validateDiscordBoostAmount, normalizeDiscordInvite } from "./holdboost.js";
 import { createUserActivityLog, createSupabaseUserActivityLogAdapter } from "./user-activity-log.js";
@@ -178,6 +179,9 @@ const supabaseRustStatsRead = SUPABASE_URL && SUPABASE_SECRET_KEY && process.env
   : null;
 const supabaseAdminData = SUPABASE_URL && SUPABASE_SECRET_KEY && process.env.SUPABASE_ADMIN_DATA_ENABLED === "true"
   ? createSupabaseCommerceReadAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
+  : null;
+const supabaseAdminOrders = supabaseAdminData
+  ? createSupabaseAdminOrdersAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
   : null;
 const supabaseCommerceRead = SUPABASE_URL && SUPABASE_SECRET_KEY && process.env.SUPABASE_COMMERCE_READ_ENABLED === "true"
   ? createSupabaseCommerceReadAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
@@ -3481,7 +3485,7 @@ app.post("/internal/vip/reconcile", async (req, res) => {
 });
 
 registerAdminRoutes({
-  app, db, auth, supabaseAuth, supabaseCommerceRead: supabaseAdminData, supabaseCommerceEnabled: process.env.SUPABASE_COMMERCE_READ_ENABLED === "true", supabaseRustStats, supabaseRustStatsRead, supabaseUserActivityLog, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
+  app, db, auth, supabaseAuth, supabaseAdminOrders, supabaseCommerceRead: supabaseAdminData, supabaseCommerceEnabled: process.env.SUPABASE_COMMERCE_READ_ENABLED === "true", supabaseRustStats, supabaseRustStatsRead, supabaseUserActivityLog, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
   ownerIds: CMS_OWNER_IDS, setBlockedIpCache: privateAccess.setBlockedIpCache, listRecentAccess: privateAccess.listRecent, onBanChanged: forgetBanCache, sendRconCommand, sendWebRconCommand, webRconEventStream, f7ServerToken: RUST_F7_SERVER_TOKEN,
   muteCommandTemplate: RCON_MUTE_COMMAND_TEMPLATE, unmuteCommandTemplate: RCON_UNMUTE_COMMAND_TEMPLATE,
   ensurePublicId: (uid) => ensurePublicId(db, FieldValue, uid),

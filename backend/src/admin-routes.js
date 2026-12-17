@@ -16,7 +16,7 @@ const normalizeSteamId64 = (value) => {
 
 // Admin panel API. Every route needs a verified Steam session of an owner or admin.
 export function registerAdminRoutes({
-  app, db, auth, supabaseAuth = null, supabaseCommerceRead = null, supabaseCommerceEnabled = false, supabaseRustStats = null, supabaseRustStatsRead = null, supabaseUserActivityLog = null, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
+  app, db, auth, supabaseAuth = null, supabaseAdminOrders = null, supabaseCommerceRead = null, supabaseCommerceEnabled = false, supabaseRustStats = null, supabaseRustStatsRead = null, supabaseUserActivityLog = null, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
   ownerIds, setBlockedIpCache = () => {}, onBanChanged = () => {}, sendRconCommand, sendWebRconCommand, webRconEventStream, muteCommandTemplate = "mute {steamId64}", unmuteCommandTemplate = "unmute {steamId64}", f7ServerToken = "", status, ensurePublicId, listRecentAccess = () => [],
   recordUserEvent = () => {}, getUserActivityPlayers = () => [], getUserActivityLogs = () => [],
   getUserDirectoryUsers = () => [], upsertUserDirectory = () => null,
@@ -1125,12 +1125,21 @@ export function registerAdminRoutes({
     context.siteId ? auditSite(context, context.siteId, action, orderId, details) : audit(context, action, orderId, details);
   app.get("/cms/orders", guard("moderator", async (req, res) => {
     const limit = Math.max(1, Math.min(100, Number.parseInt(String(req.query.limit || "100"), 10) || 100));
+    if (req.supabaseIdentity && supabaseAdminOrders) {
+      const orders = await supabaseAdminOrders.listOrders({ limit });
+      return res.json({ orders });
+    }
     const snapshot = await db.collection("orders").orderBy("createdAt", "desc").limit(limit).get();
     const orders = snapshot.docs.map(orderRow);
     return res.json({ orders });
   }));
   app.get("/cms/orders/:orderId", guard("moderator", async (req, res, context) => {
     if (!orderIdIsValid(req.params.orderId)) return res.status(400).json({ error: "invalid_order_id" });
+    if (req.supabaseIdentity && supabaseAdminOrders) {
+      const detail = await supabaseAdminOrders.getOrderDetail(req.params.orderId);
+      if (!detail) return res.status(404).json({ error: "order_not_found" });
+      return res.json({ ...detail, permissions: { canReply: true, canManage: context.role !== "moderator", role: context.role } });
+    }
     const orderRef = db.collection("orders").doc(req.params.orderId);
     const snapshot = await orderRef.get();
     if (!snapshot.exists) return res.status(404).json({ error: "order_not_found" });
@@ -1185,6 +1194,11 @@ export function registerAdminRoutes({
     if (!["public", "internal"].includes(type)) return res.status(400).json({ error: "invalid_reply_type" });
     const message = cleanText(req.body?.message, 2000);
     if (message.length < 1) return res.status(400).json({ error: "message_required" });
+    if (req.supabaseIdentity && supabaseAdminOrders) {
+      const result = await supabaseAdminOrders.addMessage({ orderId: req.params.orderId, authorUid: context.uid, role: context.role, type, message });
+      if (!result?.ok) return res.status(result?.error === "order_not_found" ? 404 : 409).json({ error: result?.error || "order_message_failed" });
+      return res.status(201).json({ ok: true, type });
+    }
     const orderRef = db.collection("orders").doc(req.params.orderId);
     const snapshot = await orderRef.get();
     if (!snapshot.exists) return res.status(404).json({ error: "order_not_found" });
@@ -1199,10 +1213,28 @@ export function registerAdminRoutes({
   }));
   app.patch("/cms/orders/:orderId", guard("admin", async (req, res, context) => {
     if (!orderIdIsValid(req.params.orderId)) return res.status(400).json({ error: "invalid_order_id" });
+    const body = req.body || {};
+    if (req.supabaseIdentity && supabaseAdminOrders) {
+      if (body.retryDelivery === true) {
+        const result = await supabaseAdminOrders.retryDelivery({ orderId: req.params.orderId, actorUid: context.uid });
+        if (!result?.ok) {
+          const status = result?.error === "order_not_found" ? 404 : ["order_not_paid","order_user_missing","vip_already_active","pending_vip_entitlement_not_found"].includes(result?.error) ? 409 : 400;
+          return res.status(status).json({ error: result?.error || "order_delivery_retry_failed" });
+        }
+        const detail = await supabaseAdminOrders.getOrderDetail(req.params.orderId);
+        return res.json({ ok: true, order: detail?.order || null, retryQueued: true });
+      }
+      const result = await supabaseAdminOrders.updateOrder({ orderId: req.params.orderId, actorUid: context.uid, status: body.status === undefined ? null : body.status, fulfillmentStatus: body.fulfillmentStatus === undefined ? null : body.fulfillmentStatus });
+      if (!result?.ok) {
+        const status = result?.error === "order_not_found" ? 404 : result?.error === "only_paid_orders_can_be_marked_refunded" ? 409 : 400;
+        return res.status(status).json({ error: result?.error || "order_update_failed" });
+      }
+      const detail = await supabaseAdminOrders.getOrderDetail(req.params.orderId);
+      return res.json({ ok: true, order: detail?.order || null, retryQueued: false });
+    }
     const orderRef = db.collection("orders").doc(req.params.orderId);
     const snapshot = await orderRef.get();
     if (!snapshot.exists) return res.status(404).json({ error: "order_not_found" });
-    const body = req.body || {};
     const update = { updatedAt: FieldValue.serverTimestamp() };
     if (body.status !== undefined) {
       if (!["pending", "paid", "canceled", "cancelled", "refunded", "expired"].includes(body.status)) return res.status(400).json({ error: "invalid_order_status" });
