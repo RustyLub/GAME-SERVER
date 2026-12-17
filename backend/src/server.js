@@ -111,6 +111,11 @@ const PLATEGA_API_BASE = process.env.PLATEGA_API_BASE?.trim() || "https://api.eu
 const PLATEGA_MERCHANT_ID = process.env.PLATEGA_MERCHANT_ID?.trim() || "";
 const PLATEGA_SECRET = process.env.PLATEGA_SECRET || "";
 const VIP_PRICE_RUB = Number(process.env.VIP_PRICE_RUB || 0);
+const VIP_SALE_PRICE_RUB = 150;
+const VIP_SALE_END_AT = Date.parse("2027-02-01T00:00:00+03:00");
+const getVipPriceRub = () => Number.isInteger(VIP_PRICE_RUB) && VIP_PRICE_RUB > 0
+  ? (Date.now() < VIP_SALE_END_AT ? Math.min(VIP_PRICE_RUB, VIP_SALE_PRICE_RUB) : VIP_PRICE_RUB)
+  : 0;
 const DISCORD_BOOST_PRICE_RUB = 36;
 const HOLDBOOST_API_KEY = process.env.HOLDBOOST_API_KEY?.trim() || "";
 const PLATEGA_PAYMENT_METHOD = Number(process.env.PLATEGA_PAYMENT_METHOD || 2);
@@ -3036,7 +3041,7 @@ app.get("/promo/check", async (req, res) => {
       return res.status(200).json({ valid: false, error: problem });
     }
     if (activitySteamId64) recordUserEvent({ steamId64: activitySteamId64, status: "success", action: "promo_apply", message: "Промокод проверен и принят.", details: { code } });
-    return res.status(200).json({ valid: true, code, price: promoPrice(VIP_PRICE_RUB, promo), listPrice: VIP_PRICE_RUB });
+    return res.status(200).json({ valid: true, code, price: promoPrice(getVipPriceRub(), promo), listPrice: VIP_PRICE_RUB });
   } catch (error) {
     if (activitySteamId64) recordUserEvent({ steamId64: activitySteamId64, status: "error", action: "promo_apply", message: "Не удалось проверить промокод.", details: error?.message || "promo_unavailable" });
     return res.status(503).json({ error: "promo_unavailable" });
@@ -3055,12 +3060,18 @@ app.get("/public/site-content", async (_req, res) => {
   }
 });
 
-app.get("/vip/config", async (_req, res) => res.status(200).json({
-  enabled: isVipCheckoutEnabled() && await carbonVipBridge.isOnline(),
-  price: Number.isInteger(VIP_PRICE_RUB) && VIP_PRICE_RUB > 0 ? VIP_PRICE_RUB : null,
-  currency: "RUB",
-  durationDays: 10,
-}));
+app.get("/vip/config", async (_req, res) => {
+  const price = getVipPriceRub();
+  const saleActive = price > 0 && price < VIP_PRICE_RUB;
+  return res.status(200).json({
+    enabled: isVipCheckoutEnabled() && await carbonVipBridge.isOnline(),
+    price: price > 0 ? price : null,
+    listPrice: Number.isInteger(VIP_PRICE_RUB) && VIP_PRICE_RUB > 0 ? VIP_PRICE_RUB : null,
+    saleEndsAt: saleActive ? new Date(VIP_SALE_END_AT).toISOString() : null,
+    currency: "RUB",
+    durationDays: 10,
+  });
+});
 
 app.get("/me/orders", async (req, res) => {
   if (!requestFrontendOrigin(req)) return res.sendStatus(403);
@@ -3238,7 +3249,8 @@ app.post("/payments/orders", async (req, res) => {
         const problem = promoProblem(promo);
         if (problem) return res.status(400).json({ error: problem });
       }
-      const amount = promo ? promoPrice(VIP_PRICE_RUB, promo) : VIP_PRICE_RUB;
+      const basePrice = getVipPriceRub();
+      const amount = promo ? promoPrice(basePrice, promo) : basePrice;
       const orderId = crypto.randomUUID();
       const reservation = await supabasePayments.reserveVipOrder({
         userId, steamId64, displayName, orderId,
@@ -3336,11 +3348,11 @@ app.post("/payments/orders", async (req, res) => {
       if (lock.exists && isCheckoutLockActive(lock.data())) {
         return { locked: true };
       }
-      let amount = VIP_PRICE_RUB;
+      let amount = getVipPriceRub();
       if (promoRef) {
         const problem = promoProblem(promoSnapshot.exists ? promoSnapshot.data() : null);
         if (problem) return { promoError: problem };
-        amount = promoPrice(VIP_PRICE_RUB, promoSnapshot.data());
+        amount = promoPrice(getVipPriceRub(), promoSnapshot.data());
         // The use is reserved with the order and given back if the order expires or fails.
         transaction.update(promoRef, { usedCount: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp() });
       }
@@ -3746,7 +3758,7 @@ registerAdminRoutes({
   getUserDirectoryUsers: () => userDirectory.getUsers(),
   upsertUserDirectory: (user) => userDirectory.upsert(user),
   status: {
-    vipCheckout: isVipCheckoutEnabled(), vipPriceRub: Number.isInteger(VIP_PRICE_RUB) && VIP_PRICE_RUB > 0 ? VIP_PRICE_RUB : null, discordBoostCheckout: Boolean(HOLDBOOST_API_KEY && isPlategaCheckoutEnabled()), rcon: !!(RCON_HOST && RCON_PASSWORD), steamApiKey: !!STEAM_API_KEY,
+    vipCheckout: isVipCheckoutEnabled(), vipPriceRub: getVipPriceRub() || null, discordBoostCheckout: Boolean(HOLDBOOST_API_KEY && isPlategaCheckoutEnabled()), rcon: !!(RCON_HOST && RCON_PASSWORD), steamApiKey: !!STEAM_API_KEY,
     statsIngest: !!RUST_STATS_INGEST_SECRET, discord: !!DISCORD_CLIENT_ID, owners: CMS_OWNER_IDS.size,
   },
 });
