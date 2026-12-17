@@ -89,7 +89,7 @@ function validateValue(key, value) {
   if (PATH_FIELDS.has(key)) return value === "" || /^[A-Za-z0-9_./?=&%:+-]{1,2048}$/.test(value);
   if (CODE_FIELDS.has(key)) return value === "" || (value.length <= 64 && CODE.test(value));
   if (STEAM_FIELDS.has(key)) return STEAM_ID.test(value);
-  if (key === "command" || key === "rconCommand") return value.length <= 500 && RCON_COMMAND.test(value);
+  if (key === "command" || key === "rconCommand") return value.length > 0 && value.length <= 500 && RCON_COMMAND.test(value);
   if (GENERAL_FIELDS.has(key)) return value.length <= 5000 && (MULTILINE_FIELDS.has(key) ? MULTILINE_TEXT.test(value) : GENERAL_TEXT.test(value));
   return true;
 }
@@ -116,7 +116,7 @@ export function isValidGeneralText(value, { multiline = false } = {}) {
 }
 export function isValidCode(value) { return typeof value === "string" && CODE.test(value); }
 export function isValidSteamId(value) { return typeof value === "string" && STEAM_ID.test(value); }
-export function isValidRconCommand(value) { return typeof value === "string" && value.length <= 500 && RCON_COMMAND.test(value); }
+export function isValidRconCommand(value) { return typeof value === "string" && value.length > 0 && value.length <= 500 && RCON_COMMAND.test(value); }
 
 export function validateInputMiddleware(req, res, next) {
   const trustedStatsFields = req.path === "/internal/rust-stats/event" ? new Set(["displayName", "victimName", "label"]) : null;
