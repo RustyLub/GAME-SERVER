@@ -1,4 +1,4 @@
-export function createSupabaseCarbonVipBridge({ projectUrl, secretKey, now = () => new Date(), fetchImpl = fetch, durationMs = 10 * 24 * 60 * 60 * 1000, leaseMs = 60_000, heartbeatTtlMs = 90_000 }) {
+export function createSupabaseCarbonVipBridge({ projectUrl, secretKey, now = () => new Date(), fetchImpl = fetch, durationMs = 14 * 24 * 60 * 60 * 1000, leaseMs = 60_000, heartbeatTtlMs = 90_000 }) {
   const baseUrl = String(projectUrl || "").replace(/\/$/, "");
   if (!/^https:\/\//.test(baseUrl) || !secretKey) throw new Error("Supabase Carbon VIP bridge is not configured");
   async function rpc(name, args = {}) {
