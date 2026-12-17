@@ -1626,8 +1626,11 @@ app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
       const current = snapshot.exists ? snapshot.data() : {};
       if (current.status === "suspended" ||
           (current.status === "revoke_pending" && ["suspended", "revoked"].includes(current.revokeToStatus))) throw new Error("vip_suspended");
-      if (current.status === "active" && current.permanent === true) throw new Error("vip_already_permanent");
       const nowMs = Date.now();
+      if (current.status === "active" &&
+          (current.permanent === true || (current.expiresAt?.toMillis?.() || 0) > nowMs)) {
+        throw new Error("vip_already_active");
+      }
       const processingUntil = current.processingUntil?.toMillis?.();
       const updatedAtMs = current.updatedAt?.toMillis?.();
       const pendingUntil = Number.isFinite(processingUntil)
@@ -1681,6 +1684,7 @@ app.post("/admin/users/:steamId64/vip-grant", async (req, res) => {
     recordUserEvent({ steamId64, personaName: vipPersonaName, status: "error", action: "vip_grant", message: "Не удалось выдать VIP.", details: error?.message || "admin_vip_grant_failed" });
     if (error?.message === "vip_suspended") return res.status(409).json({ error: "vip_suspended" });
     if (error?.message === "vip_grant_pending") return res.status(409).json({ error: "vip_grant_pending" });
+    if (error?.message === "vip_already_active") return res.status(409).json({ error: "vip_already_active" });
     if (error?.message === "vip_already_permanent") return res.status(409).json({ error: "vip_already_permanent" });
     console.error("Admin VIP grant failed:", error?.message || "unknown error");
     return res.status(503).json({ error: "admin_vip_grant_failed" });
