@@ -104,7 +104,7 @@ test("persists and reads public stats consent without a Firebase UID", async () 
   const adapter = adapterFor(async (url, options) => {
     calls.push({ url: String(url), options });
     const parsed = new URL(url);
-    if (parsed.pathname.endsWith("/public_stats_consents") && options.method === "GET") {
+    if (parsed.pathname.endsWith("/public_stats_consents") && (!options.method || options.method === "GET")) {
       return json([{ enabled: true, payload: { dataCategories: ["displayName", "kills"], documentVersion: "v4", publicId: "public-id" } }]);
     }
     return new Response(null, { status: 204 });
