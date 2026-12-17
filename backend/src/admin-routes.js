@@ -776,18 +776,43 @@ export function registerAdminRoutes({
 
   app.get("/cms/users/:uid", guard("moderator", async (req, res, context) => {
     if (!STEAM_UID.test(req.params.uid)) return res.status(400).json({ error: "invalid_user" });
-    const doc = await db.collection("users").doc(req.params.uid).get();
-    if (!doc.exists) return res.status(404).json({ error: "not_found" });
-    const profileRole = configuredOwnerIds.has(normalizeSteamId64(doc.data()?.steamId64)) ? "owner" : ["admin", "moderator"].includes(doc.data()?.role) ? doc.data().role : "user";
-    if (context.role === "moderator" && profileRole !== "user") return res.status(403).json({ error: "moderator_user_only" });
-    const [row] = await userRows([doc]);
-    const gameStats=await db.collection("rustStatsPlayers").doc(doc.data()?.steamId64||req.params.uid.slice(6)).get(),gameData=gameStats.data()||{};
-    const [access, orders, privateSecurity, entitlementSnapshot] = await Promise.all([
-      db.collection("userAccess").doc(req.params.uid).get(),
-      db.collection("orders").where("userId", "==", req.params.uid).limit(10).get(),
-      db.collection("users").doc(req.params.uid).collection("privateSecurity").doc("access").get(),
-      db.collection("entitlements").where("userId", "==", req.params.uid).limit(20).get(),
+    const uid = req.params.uid;
+    const steamId64 = uid.slice("steam_".length);
+    const [doc, authUser] = await Promise.all([
+      db.collection("users").doc(uid).get().catch((error) => {
+        console.warn("User detail Firestore lookup unavailable:", error?.message || "unknown error");
+        return null;
+      }),
+      typeof auth.getUser === "function" ? auth.getUser(uid).catch(() => null) : Promise.resolve(null),
     ]);
+    const data = doc?.exists ? doc.data() : null;
+    const directoryUser = getUserDirectoryUsers().find((player) => player.steamId64 === steamId64) || null;
+    if (!data && !authUser && !directoryUser) return res.status(doc ? 404 : 503).json({ error: doc ? "not_found" : "user_lookup_unavailable" });
+    const profileRole = configuredOwnerIds.has(normalizeSteamId64(steamId64)) ? "owner" :
+      (authUser?.customClaims?.role || data?.role || directoryUser?.role || "user");
+    if (context.role === "moderator" && profileRole !== "user") return res.status(403).json({ error: "moderator_user_only" });
+    let row;
+    if (doc?.exists) {
+      try { [row] = await userRows([doc]); } catch (error) {
+        console.warn("User detail enrichment unavailable:", error?.message || "unknown error");
+      }
+    }
+    row ||= {
+      uid, publicId: null, steamId64, displayName: authUser?.displayName || directoryUser?.displayName || directoryUser?.personaName || ("Игрок " + steamId64.slice(-4)),
+      avatarUrl: authUser?.photoURL || directoryUser?.avatarUrl || null,
+      profileUrl: "https://steamcommunity.com/profiles/" + steamId64, role: profileRole,
+      discord: null, multiAccount: 0, createdAt: authUser?.metadata?.creationTime || directoryUser?.createdAt || null,
+      updatedAt: null, lastIp: null, lastIpAt: authUser?.metadata?.lastSignInTime || directoryUser?.lastSeenAt || null,
+      banned: authUser?.disabled === true || directoryUser?.banned === true, ban: null,
+    };
+    const [gameStats, access, orders, privateSecurity, entitlementSnapshot] = await Promise.all([
+      db.collection("rustStatsPlayers").doc(steamId64).get().catch(() => null),
+      db.collection("userAccess").doc(uid).get().catch(() => null),
+      db.collection("orders").where("userId", "==", uid).limit(10).get().catch(() => ({ docs: [] })),
+      db.collection("users").doc(uid).collection("privateSecurity").doc("access").get().catch(() => null),
+      db.collection("entitlements").where("userId", "==", uid).limit(20).get().catch(() => ({ docs: [] })),
+    ]);
+    const gameData = gameStats?.data() || {};
     const vipDoc = [...entitlementSnapshot.docs].sort((a, b) =>
       (b.data()?.permanent === true ? Number.MAX_SAFE_INTEGER : (b.data()?.expiresAt?.toMillis?.() || 0)) -
       (a.data()?.permanent === true ? Number.MAX_SAFE_INTEGER : (a.data()?.expiresAt?.toMillis?.() || 0)))[0];
@@ -806,8 +831,8 @@ export function registerAdminRoutes({
     } : null;
     return res.json({
       user: { ...row, activityPoints:Math.max(0,Number(gameData.activityPoints)||0),playtimeSeconds:Math.max(0,Number(gameData.playtimeSeconds)||0),unrewardedPlaytimeSec:Math.max(0,Number(gameData.unrewardedPlaytimeSec)||0), vip },
-      ips: context.role === "moderator" ? [] : (privateSecurity.data()?.knownIps || access.data()?.ips || []).map((item) => ({ ip: item.ip, firstAt: item.firstAt?.toDate?.().toISOString?.() || (typeof item.firstAt === "number" ? new Date(item.firstAt).toISOString() : null), lastAt: item.lastAt?.toDate?.().toISOString?.() || (typeof item.lastAt === "number" ? new Date(item.lastAt).toISOString() : null), count: item.count })),
-      orders: context.role === "moderator" ? [] : orders.docs.map((order) => ({
+      ips: context.role === "moderator" ? [] : (privateSecurity?.data()?.knownIps || access?.data()?.ips || []).map((item) => ({ ip: item.ip, firstAt: item.firstAt?.toDate?.().toISOString?.() || (typeof item.firstAt === "number" ? new Date(item.firstAt).toISOString() : null), lastAt: item.lastAt?.toDate?.().toISOString?.() || (typeof item.lastAt === "number" ? new Date(item.lastAt).toISOString() : null), count: item.count })),
+      orders: context.role === "moderator" ? [] : (orders?.docs || []).map((order) => ({
         id: order.id, amount: order.data().amount, status: order.data().status,
         promoCode: order.data().promoCode || null, createdAt: iso(order.data().createdAt),
         vipStatus: order.data().vipStatus || null,
