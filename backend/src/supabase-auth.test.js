@@ -246,6 +246,11 @@ test("lists Supabase users with access and active-ban enrichment for admin views
     if (parsed.pathname.endsWith("/bans")) return jsonResponse([{
       user_id: userId, status: "active", reason: "Abuse", expires_at: null, created_at: "2026-12-04T00:00:00.000Z",
     }]);
+    if (parsed.pathname.endsWith("/entitlements")) return jsonResponse([{
+      user_id: userId, entitlement_type: "vip", status: "grant_pending",
+      expires_at: "2026-12-27T00:00:00.000Z", processing_until: "2026-12-17T00:01:00.000Z",
+      payload: { lastDeliveryError: "temporary delivery failure" }, updated_at: "2026-12-17T00:00:00.000Z",
+    }]);
     throw new Error("Unexpected request: " + parsed.pathname);
   }, { now: () => new Date("2026-12-17T00:00:00.000Z") });
   const [row] = await adapter.listAdminUsers();
@@ -255,7 +260,12 @@ test("lists Supabase users with access and active-ban enrichment for admin views
   assert.equal(row.banned, true);
   assert.equal(row.ban.reason, "Abuse");
   assert.equal(row.multiAccount, 2);
-  assert.equal(calls.length, 3);
+  assert.equal(row.vipStatus, "grant_pending");
+  assert.equal(row.vipExpiresAt, "2026-12-27T00:00:00.000Z");
+  assert.equal(row.vipPermanent, false);
+  assert.equal(row.vipProcessingUntil, "2026-12-17T00:01:00.000Z");
+  assert.equal(row.vipDeliveryError, "temporary delivery failure");
+  assert.equal(calls.length, 4);
 });
 
 
