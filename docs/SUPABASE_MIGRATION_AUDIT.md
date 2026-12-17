@@ -1,0 +1,149 @@
+# Firebase → Supabase migration audit
+
+Status: discovery and architecture phase. This document does not change runtime behavior. Firebase remains the production identity and data source until each migration stage is implemented, verified, and explicitly cut over.
+
+## Confirmed project configuration
+
+- Supabase project URL: `https://xmpgtaolfikithgkttye.supabase.co`
+- Region: Europe; project status was reported as Healthy.
+- Data API enabled.
+- Automatic API grants for new tables disabled.
+- RLS enabled automatically for new tables.
+- Frontend stack: React 19 + TypeScript + Vite.
+- Backend: Node.js + Express, deployed separately on Render.
+- Admin dashboard: separate Vite app, reuses the site's Firebase Auth instance.
+- No Supabase SDK dependency or Supabase client is currently present in the root or backend package manifests.
+- The repository contains npm lockfiles (root and backend) and a pnpm lockfile for the admin dashboard; dependency changes must update the correct lockfiles rather than editing package manifests alone.
+
+## Firebase identity and session dependencies
+
+### Frontend
+
+- `src/lib/firebase.ts` initializes Firebase App, Firebase Auth, and the named Firestore database `ai-studio-rustylub-2e66bd8d-85dd-4eba-bb83-f354ddc97d59`.
+- `src/lib/api.ts` obtains Firebase ID tokens from `auth.currentUser.getIdToken()` and sends them as Bearer tokens to the Render backend.
+- `src/AccountPanel.tsx` listens with `onAuthStateChanged`, exchanges the Steam login response with `signInWithCustomToken`, and calls Firebase `signOut`.
+- `src/AccountPanel.tsx` also reads the `orders` collection directly from Firestore (including order history refreshes). These reads must move behind a trusted backend endpoint or a correctly protected Supabase policy before client Firestore access is removed.
+
+### Admin dashboard
+
+- `admin-dashboard/src/lib/firebase.ts` imports the exact Firebase Auth instance from the website.
+- `admin-dashboard/src/lib/api.ts` waits for `auth.authStateReady()`, obtains the Firebase ID token, and sends it to the backend.
+- `admin-dashboard/src/routes/_authenticated/route.tsx` checks `auth.currentUser`.
+- A migration must preserve the shared website/admin session behavior and server-side admin authorization; changing only the site's login component is insufficient.
+
+### Backend authentication
+
+- `backend/src/auth-security.js` validates Firebase ID tokens with revocation checking enabled (`verifyIdToken(token, true)`).
+- `backend/src/server.js` uses Firebase Admin Auth for account lookup/creation/update, disabling or re-enabling users, custom claims, and custom-token issuance.
+- Steam OpenID verification currently ends in a Firebase custom token. Existing account UIDs use the `steam_<SteamID64>` convention.
+- Role claims, disabled/ban state, refresh-token revocation semantics, and stable Steam identity mapping must be carried over. A validly signed token alone is not equivalent to the current Firebase revocation and disabled-user checks.
+
+## Firestore data inventory
+
+The following collection names were confirmed by scanning the current backend entry point, admin routes, and shared Firestore helper modules. Some are nested subcollections; this is an inventory of observed paths, not a claim that every name is a top-level collection.
+
+### Root-level or directly referenced collections
+
+- `adminAudit`
+- `adminMessages`
+- `adminVipGrants`
+- `adminVipRevocations`
+- `apiKeys`
+- `bans`
+- `cmsSiteStateCache`
+- `cmsSites`
+- `discordBoostDeliveries`
+- `discordLinks`
+- `entitlements`
+- `orders`
+- `paymentEvents`
+- `paymentLocks`
+- `paymentRequests`
+- `promoCodes`
+- `publicIds`
+- `publicStatsConsentEvents`
+- `publicStatsConsents`
+- `registrationIpBuckets`
+- `rustF7Reports`
+- `rustStatsEvents`
+- `rustStatsMeta`
+- `rustStatsPlayers`
+- `rustStatsWipes`
+- `securityBlockedIps`
+- `siteContent`
+- `steamAuthStates`
+- `steamOpenIdNonces`
+- `userAccess`
+- `users`
+- `versions`
+- `punishments`
+- `pages`
+- `private`
+- `privateAccessLogs`
+- `privateSecurity`
+- `players`
+- `pointsHistory`
+
+### Confirmed nested paths
+
+- `cmsSites/{siteId}/privateAccessLogs/{logId}`
+- `cmsSites/{siteId}/pages/{pageId}`
+- `cmsSites/{siteId}/pages/{pageId}/versions/{versionId}`
+- `cmsSites/{siteId}/private/...` (private CMS data)
+- `users/{uid}/privateSecurity/access`
+- `rustStatsWipes/{wipeId}/players/{steamId64}`
+- `players/{playerId}/pointsHistory/{eventId}` (player activity reward history; exact parent usage must be rechecked in the complete stats flow)
+- `orders/{orderId}/adminMessages/{messageId}`
+
+Additional collection names may be dynamically constructed or appear in less frequently used modules, scheduled jobs, or external integrations. This inventory must be reconciled against the complete repository and production data before any export or cutover.
+
+## Existing Firestore security and indexes
+
+- `firestore.rules` permits a user to read their own profile and own orders; profile writes are limited to `customDisplayName`; all other reads/writes are denied.
+- `firestore.indexes.json` contains composite indexes for orders by user and creation date, entitlements by status/expiry, orders by status/expiry, and TTL on `privateAccessLogs.expiresAt`.
+- The new database must reproduce these access boundaries, query patterns, uniqueness constraints, and TTL/cleanup behavior. Do not expose service credentials to either browser app.
+
+## Critical transaction and consistency paths
+
+The backend uses Firestore transactions and atomic document operations for, at minimum:
+
+- Steam OpenID nonce replay protection and login-state handling.
+- Registration IP/account limits and user profile synchronization.
+- Public ID uniqueness and user-access history.
+- Order/payment state transitions, idempotency, locks, and entitlement fulfillment.
+- VIP grants/revocations and expiry state.
+- Discord account linking.
+- Activity points and points history.
+- CMS and private-access security bookkeeping.
+
+These must become PostgreSQL transactions/constraints or equivalent atomic operations. A loose sequence of REST writes is not a safe replacement.
+
+## Steam → Supabase Auth design constraint
+
+Supabase documents custom OAuth2 providers and custom OIDC providers on the Free plan (up to three custom providers). However, Steam's current sign-in flow is OpenID 2.0, not OAuth2 or OIDC. It does not expose the standard OAuth authorization-code token and userinfo endpoints expected by a generic OAuth2 provider, nor OIDC discovery/JWKS.
+
+Therefore the direct configuration `provider: 'custom:steam'` cannot be assumed to work against Steam itself. A compatible bridge must be designed and tested. The likely Supabase Auth path is a server-side OAuth2 bridge that:
+1. Starts and verifies the existing Steam OpenID 2.0 flow.
+2. Issues short-lived, single-use authorization codes bound to the Supabase callback and PKCE/state requirements.
+3. Exposes standards-compliant token and userinfo endpoints for Supabase Auth.
+4. Maps the verified SteamID64 to one stable Supabase Auth user without creating duplicates.
+5. Preserves account roles, bans/disabled state, and account linking safely.
+
+A separate custom OIDC issuer that supplies JWTs directly to Supabase Data API is another possible architecture, but that is third-party JWT trust, not the same as creating a Supabase Auth session. It must not be presented as a completed Supabase Auth migration.
+
+## Safe implementation sequence
+
+1. Finish repository-wide and operational inventory, including every scheduled task, admin route, frontend read, Firestore rule/index, and external writer.
+2. Define SQL tables, constraints, indexes, RLS policies, TTL/cleanup jobs, and a lossless export/import mapping.
+3. Add Supabase client/server dependencies with lockfile updates; keep Firebase operational.
+4. Implement and test the Steam-to-Supabase Auth bridge independently before changing browser session code.
+5. Add server-side Supabase access using a secret key stored only in Render environment; do not put it in Vite variables or source control.
+6. Migrate one domain at a time with row counts, uniqueness checks, and read-back comparisons.
+7. Move direct browser Firestore reads behind authenticated backend APIs or Supabase RLS.
+8. Switch the website and admin dashboard to the same Supabase session and update backend token verification.
+9. Run regression tests for Steam login, profile, roles, bans, payments, VIP, promos, stats, points, user/admin logs, CMS, private access, Discord links, F7 reports, and server integrations.
+10. Remove Firebase dependencies and production Firebase resources only after an independently verified cutover and explicit approval.
+
+## Current change boundary
+
+No runtime code, dependency manifests, lockfiles, Firebase configuration, Render settings, Supabase settings, credentials, or production data have been changed by this audit. This document is a discovery artifact only.
