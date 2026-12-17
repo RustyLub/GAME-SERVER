@@ -1,5 +1,3 @@
-import type { Dispatch, SetStateAction } from "react";
-
 type Props = {
   consent: boolean | null;
   onConsentChange: (enabled: boolean) => void;
@@ -10,7 +8,7 @@ type Props = {
 
 export function CookieConsent({ consent, onConsentChange, settingsOpen, onSettingsClose, language }: Props) {
   const en = language === "en";
-  if (consent === null) {
+  if (consent === null && !settingsOpen) {
     return <aside className="cookie-consent" aria-label={en ? "Cookie preferences" : "Настройки cookies"}>
       <div className="cookie-consent-copy">
         <strong>{en ? "Your privacy matters" : "Ваш выбор важен"}</strong>
