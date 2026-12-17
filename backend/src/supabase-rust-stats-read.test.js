@@ -41,6 +41,8 @@ test("reads a player's all-time, current-wipe and per-wipe stats from JSONB", as
   assert.equal(result.alltime.kills, 12);
   assert.equal(result.wipes.length, 2);
   assert.equal(result.wipes[1].wipeId, "wipe-old");
+  const wipeQuery = calls.find(({ url }) => new URL(url).pathname.endsWith("/rust_stats_wipes"));
+  assert.match(new URL(wipeQuery.url).searchParams.get("started_at") || "", /^lte\./);
   assert.equal(calls.every(({ options }) => options.headers.Authorization === "Bearer sb_secret_test"), true);
 });
 
