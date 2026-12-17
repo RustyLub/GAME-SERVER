@@ -724,6 +724,26 @@ async function authenticatedSteamUid(req, allowFormToken = false) {
 
 if (supabaseClans) registerClansRoutes({ app, adapter: supabaseClans, authenticatedSteamUid, requestFrontendOrigin });
 
+app.get("/me/profile-views", async (req, res) => {
+  if (!requestFrontendOrigin(req)) return res.sendStatus(403);
+  try {
+    await authenticatedSteamUid(req);
+  } catch {
+    return res.status(401).json({ error: "unauthorized" });
+  }
+  if (!req.supabaseIdentity || !supabaseAuth?.getProfileViews) {
+    return res.status(503).json({ error: "profile_views_unavailable" });
+  }
+  try {
+    const views = await supabaseAuth.getProfileViews(req.supabaseIdentity.id);
+    res.setHeader("Cache-Control", "private, no-store");
+    return res.status(200).json({ views });
+  } catch (error) {
+    console.error("Profile view history lookup failed:", error?.message || "unknown error");
+    return res.status(503).json({ error: "profile_views_unavailable" });
+  }
+});
+
 app.get("/me/activity-log", async (req, res) => {
   if (!requestFrontendOrigin(req)) return res.sendStatus(403);
   try {
@@ -768,9 +788,18 @@ app.get("/public/profiles/:publicId", async (req, res) => {
     return res.status(404).json({ error: "profile_not_found" });
   }
   try {
+    await authenticatedSteamUid(req);
+  } catch {
+    return res.status(401).json({ error: "unauthorized" });
+  }
+  try {
     const profile = await supabaseAuth.getPublicPlayerProfile(publicId);
     if (!profile) return res.status(404).json({ error: "profile_not_found" });
     const { userId, steamId64, ...publicFields } = profile;
+    if (req.supabaseIdentity && userId !== req.supabaseIdentity.id && supabaseAuth.recordProfileView) {
+      try { await supabaseAuth.recordProfileView(userId, req.supabaseIdentity.id); }
+      catch (error) { console.error("Profile view history write failed:", error?.message || "unknown error"); }
+    }
     let clan = null;
     if (profile.profileVisibility === "public" && supabaseClans && userId) {
       const membership = await supabaseClans.getMembership(userId);
@@ -804,6 +833,11 @@ app.get("/public/profiles/:publicId/player-stats", async (req, res) => {
   const publicId = String(req.params.publicId || "");
   if (!/^RL-\d{6,}$/.test(publicId) || !supabaseAuth?.getPublicPlayerProfile || !supabaseRustStatsSessionRead) {
     return res.status(404).json({ error: "profile_not_found" });
+  }
+  try {
+    await authenticatedSteamUid(req);
+  } catch {
+    return res.status(401).json({ error: "unauthorized" });
   }
   try {
     const profile = await supabaseAuth.getPublicPlayerProfile(publicId);
