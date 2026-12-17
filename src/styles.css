@@ -1897,3 +1897,22 @@ body.is-text-editing main :hover { outline: 1px dashed #c6402e; outline-offset: 
   .store-product-heading { align-items: flex-start; }
   .store-product-description { min-height: 0; }
 }
+
+/* Store refinement: compact, balanced product cards with a restrained premium finish. */
+.store-layout { align-items: start; gap: 20px; }
+.store-product-card {
+  height: auto;
+  padding: clamp(22px, 2.4vw, 28px);
+  border-radius: 10px;
+  box-shadow: 0 14px 34px rgb(0 0 0 / 12%), 0 2px 6px rgb(0 0 0 / 5%);
+}
+.store-product-heading { margin-bottom: 15px; padding-bottom: 14px; }
+.store-product-description { min-height: 0; margin-bottom: 12px; }
+.store-product-card .store-checkout { margin-top: 20px; padding-top: 16px; }
+.store-product-card .discord-boost-field { margin: 12px 0; }
+.store-product-card .discord-boost-total { margin: 14px 0; padding: 12px 0; }
+.store-product-card .store-buy-button { min-height: 46px; }
+@media (max-width: 620px) {
+  .store-product-card { padding: 20px; }
+}
+
