@@ -16,7 +16,7 @@ const normalizeSteamId64 = (value) => {
 
 // Admin panel API. Every route needs a verified Steam session of an owner or admin.
 export function registerAdminRoutes({
-  app, db, auth, supabaseAuth = null, supabaseUserActivityLog = null, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
+  app, db, auth, supabaseAuth = null, supabaseCommerceRead = null, supabaseUserActivityLog = null, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
   ownerIds, setBlockedIpCache = () => {}, onBanChanged = () => {}, sendRconCommand, sendWebRconCommand, webRconEventStream, muteCommandTemplate = "mute {steamId64}", unmuteCommandTemplate = "unmute {steamId64}", f7ServerToken = "", status, ensurePublicId, listRecentAccess = () => [],
   recordUserEvent = () => {}, getUserActivityPlayers = () => [], getUserActivityLogs = () => [],
   getUserDirectoryUsers = () => [], upsertUserDirectory = () => null,
@@ -47,11 +47,11 @@ export function registerAdminRoutes({
     if (configuredOwnerIds.has(steamId)) {
       // The configured owner allowlist is authoritative; do not write a role
       // document on every request or make owner access depend on Firestore quota.
-      return { uid: "steam_" + steamId, steamId, role: "owner" };
+      return { uid: "steam_" + steamId, steamId, role: "owner", isSupabase: Boolean(req.supabaseIdentity) };
     }
     if (req.supabaseIdentity) {
       const role = req.supabaseAppUser?.role;
-      if (role === "admin" || role === "moderator") return { uid, steamId, role };
+      if (role === "admin" || role === "moderator") return { uid, steamId, role, isSupabase: true };
       throw new Error("forbidden");
     }
     const authUser = typeof auth.getUser === "function" ? await auth.getUser(uid).catch(() => null) : null;
@@ -183,12 +183,16 @@ export function registerAdminRoutes({
   };
 
   const audit = (context, action, target, details = {}) =>
-    db.collection("adminAudit").add({ actor: context.uid, role: context.role, action, target, details, at: FieldValue.serverTimestamp() });
+    context.isSupabase && supabaseCommerceRead
+      ? supabaseCommerceRead.recordAdminAudit({ actorUid: context.uid, role: context.role, action, target, details, siteId: context.siteId || DEFAULT_SITE.id })
+      : db.collection("adminAudit").add({ actor: context.uid, role: context.role, action, target, details, at: FieldValue.serverTimestamp() });
   const auditSite = (context, siteId, action, target, details = {}) =>
-    db.collection("adminAudit").add({ actor: context.uid, role: context.role, siteId, action, target, details, at: FieldValue.serverTimestamp() });
+    context.isSupabase && supabaseCommerceRead
+      ? supabaseCommerceRead.recordAdminAudit({ actorUid: context.uid, role: context.role, action, target, details, siteId })
+      : db.collection("adminAudit").add({ actor: context.uid, role: context.role, siteId, action, target, details, at: FieldValue.serverTimestamp() });
 
   const recordPunishment = async (context, type, steamId64, nickname, reason, durationSeconds = 0) => {
-    await db.collection("punishments").add({
+    const punishment = {
       siteId: context.siteId || "rusty-lub-online",
       actor: context.uid,
       administrator: context.uid,
@@ -198,8 +202,9 @@ export function registerAdminRoutes({
       reason: normalizeModerationReason(reason) || "—",
       durationSeconds: Number(durationSeconds) || 0,
       permanent: ["ban", "mute"].includes(type) && Number(durationSeconds) === 0,
-      at: FieldValue.serverTimestamp(),
-    });
+    };
+    if (context.isSupabase && supabaseCommerceRead) await supabaseCommerceRead.recordPunishment(punishment);
+    else await db.collection("punishments").add({ ...punishment, at: FieldValue.serverTimestamp() });
     const messages = { kick: "Игрок кикнут с сервера.", ban: "Игрок заблокирован на сервере.", mute: "Игроку выдан мут.", unban: "Блокировка игрока снята.", unmute: "Мут игрока снят." };
     recordUserEvent({ steamId64, personaName: cleanText(nickname, 64) || "Steam Player", status: "success", action: "server_punishment", message: messages[type] || "Наказание игрока выполнено.", details: { type, reason: normalizeModerationReason(reason), durationSeconds: Number(durationSeconds) || 0, administrator: context.uid } });
   };
@@ -2319,6 +2324,20 @@ export function registerAdminRoutes({
 
   app.get("/cms/audit", guard("admin", async (req, res, context) => {
     const siteId = context.siteId || contextSiteFilter(req.query.siteId) || DEFAULT_SITE.id;
+    if (req.supabaseIdentity && supabaseCommerceRead) {
+      const actor = cleanText(req.query.actor || "", 128);
+      const entries = await supabaseCommerceRead.listAdminAudit({
+        siteId,
+        action: req.query.action ? cleanText(req.query.action, 80) : null,
+        actor: actor || null,
+        limit: 500,
+      });
+      const sessionEntries = listRecentAccess(siteId, 1000).filter((row) => row.path === "/cms/me" && configuredOwnerIds.has(row.steamId64)).map((row) => ({
+        id: "session-" + row.id, actor: row.uid || "steam_" + row.steamId64, role: "owner", action: "admin_session", target: "/admin-v2",
+        details: { ip: row.ip, browser: row.browser, os: row.os }, at: row.lastSeenAt, siteId,
+      }));
+      return res.json({ entries: [...entries, ...sessionEntries].sort((a, b) => Date.parse(b.at || 0) - Date.parse(a.at || 0)).slice(0, 200) });
+    }
     let query = db.collection("adminAudit").orderBy("at", "desc");
     if (req.query.action) query = query.where("action", "==", cleanText(req.query.action, 80));
     const snapshot = await query.limit(500).get();
