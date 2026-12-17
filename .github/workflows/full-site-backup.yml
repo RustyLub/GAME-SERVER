@@ -35,6 +35,8 @@ jobs:
           for name in SUPABASE_DB_URL SUPABASE_URL SUPABASE_SECRET_KEY AGE_RECIPIENT; do
             [[ -n "${!name:-}" ]] || { echo "::error::Missing $name"; exit 1; }
           done
+      - name: Check backup scripts
+        run: node --check scripts/backup-supabase-storage.mjs
       - name: Export PostgreSQL, Auth and Storage
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
@@ -64,7 +66,7 @@ jobs:
           age -r "$AGE_RECIPIENT" -o "$ARCHIVE" "/tmp/rustylub-db-$TIMESTAMP.tar.gz"
           test -s "$ARCHIVE"
           head -c 20 "$ARCHIVE" | grep -q 'age-encryption.org'
-          sha256sum "$ARCHIVE" > "$ARCHIVE.sha256"
+          sha256sum "$ARCHIVE" | cut -d ' ' -f1 > "$ARCHIVE.sha256"
           echo "timestamp=$TIMESTAMP" >> "$GITHUB_OUTPUT"
           echo "archive=$ARCHIVE" >> "$GITHUB_OUTPUT"
       - name: Publish encrypted release
