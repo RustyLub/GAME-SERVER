@@ -231,7 +231,7 @@ test("support inbox is visible to moderators and admins; only admins can reply o
     assert.equal(messages[1].sender_role, "admin");
     assert.equal(conversation.status, "waiting_user");
 
-    const closed = await t.call(OWNER, "PATCH", "/cms/support/chats/" + conversation.id, { status: "closed" });
+    const closed = await t.call(OWNER, "PATCH", "/cms/support/chats/" + conversation.id, { status: "closed" }, undefined, "admin");
     assert.equal(closed.status, 200);
     assert.equal(conversation.status, "closed");
   } finally { await t.close(); }
