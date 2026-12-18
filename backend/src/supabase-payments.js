@@ -121,7 +121,7 @@ export function createSupabasePaymentsAdapter({ projectUrl, secretKey, fetchImpl
         product: row.product_type || payload.product || null, vipStatus: payload.vipStatus || null,
         vipDeliveryError: payload.vipDeliveryError || null, vipExpiresAt: iso(payload.vipExpiresAt || payload.vipPeriodEndsAt),
         vipPeriodStartsAt: iso(payload.vipPeriodStartsAt), vipPeriodEndsAt: iso(payload.vipPeriodEndsAt),
-        promoCode: payload.promoCode || null, createdAt: iso(row.created_at), expiresAt: iso(row.expires_at),
+        promoCode: payload.promoCode || null, customerReplies: Array.isArray(payload.customerReplies) ? payload.customerReplies : [], createdAt: iso(row.created_at), expiresAt: iso(row.expires_at),
       };
     });
   }
