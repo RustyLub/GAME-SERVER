@@ -44,3 +44,22 @@ test("does not mark an unrelated notification as read", async () => {
   assert.equal(await adapter.markRead(USER_ID, NOTIFICATION_ID), false);
   assert.equal(calls, 2);
 });
+
+
+test("creates a deduplicated personal notification after payment confirmation", async () => {
+  const calls = [];
+  const adapter = makeAdapter(async (url, options) => {
+    calls.push({ url: String(url), options });
+    if (String(url).includes("/orders?")) return json([{ id: "order-1", user_id: USER_ID }]);
+    if (String(url).includes("/app_users?")) return json([{ public_id: "RL-123456" }]);
+    return new Response(null, { status: 201 });
+  });
+  const result = await adapter.notifyOrderPaid("order-1");
+  assert.equal(result.ok, true);
+  const insert = calls.find((call) => call.options.method === "POST");
+  const row = JSON.parse(insert.options.body)[0];
+  assert.equal(row.category, "order");
+  assert.equal(row.dedupe_key, "order-paid:order-1");
+  assert.equal(row.user_id, USER_ID);
+  assert.match(row.href, /orderId=order-1/);
+});
