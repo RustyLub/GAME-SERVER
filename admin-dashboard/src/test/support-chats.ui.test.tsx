@@ -79,4 +79,26 @@ describe('admin private support inbox', () => {
     expect(screen.queryByPlaceholderText('Ответить пользователю…')).not.toBeInTheDocument()
     expect(screen.queryByText('Создать обращение')).not.toBeInTheDocument()
   })
+
+  it('does not let an older status-filter response overwrite the current inbox list', async () => {
+    const user = userEvent.setup()
+    const oldList = deferred<{ conversations: typeof chatA[] }>()
+    api.mockImplementation(async (path: string) => {
+      if (path === '/cms/support/chats?type=user&status=all') return oldList.promise as never
+      if (path === '/cms/support/chats?type=user&status=open') return { conversations: [chatB] } as never
+      return {} as never
+    })
+
+    render(<SupportChatsPage type="user" role="admin" />)
+    const filter = await screen.findByRole('combobox')
+    await user.selectOptions(filter, 'open')
+    expect(await screen.findByRole('button', { name: /Chat B/ })).toBeInTheDocument()
+
+    await act(async () => {
+      oldList.resolve({ conversations: [chatA] })
+      await oldList.promise
+    })
+    expect(screen.getByRole('button', { name: /Chat B/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Chat A/ })).not.toBeInTheDocument()
+  })
 })
