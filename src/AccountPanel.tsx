@@ -263,18 +263,28 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   useEffect(() => {
     if (!user) return;
     let active = true;
+    let didScrollToRequestedChat = false;
+    const requestedChatId = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("supportChatId") || "" : "";
     const refresh = async () => {
       try {
         const token = await user.getIdToken();
         const list = await fetch(apiBase + "/me/support/chats?type=user", { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
         if (!list.ok) return;
         const data = await list.json().catch(() => ({}));
-        const latest = Array.isArray(data.conversations) ? data.conversations[0] : null;
+        const conversations = Array.isArray(data.conversations) ? data.conversations : [];
+        const latest = conversations.find((item: { id?: string }) => item.id === requestedChatId) || conversations[0];
         if (!latest) { if (active) { setUserChatId(""); setUserChatMessages([]); } return; }
         const detail = await fetch(apiBase + "/me/support/chats/" + encodeURIComponent(latest.id), { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
         if (!detail.ok) return;
         const body = await detail.json().catch(() => ({}));
-        if (active) { setUserChatId(latest.id); setUserChatMessages(Array.isArray(body.messages) ? body.messages : []); }
+        if (active) {
+          setUserChatId(latest.id);
+          setUserChatMessages(Array.isArray(body.messages) ? body.messages : []);
+          if (requestedChatId && latest.id === requestedChatId && !didScrollToRequestedChat) {
+            didScrollToRequestedChat = true;
+            window.setTimeout(() => document.getElementById("user-support-chat")?.scrollIntoView({ behavior: "smooth", block: "center" }), 140);
+          }
+        }
       } catch {}
     };
     void refresh();
