@@ -27,6 +27,7 @@ import { createSupabaseCarbonVipBridge } from "./supabase-carbon-vip.js";
 import { createSupabasePaymentsAdapter } from "./supabase-payments.js";
 import { createSupabaseDiscordBoostsAdapter } from "./supabase-discord-boosts.js";
 import { createSupabaseAdminOrdersAdapter } from "./supabase-admin-orders.js";
+import { createSupabaseSupportChatsAdapter } from "./supabase-support-chats.js";
 import { parseFrontendOrigins, resolveFrontendOrigin, resolveDiscordFrontendOrigin } from "./frontend-origin.js";
 import { createDiscordBoostOrder, getDiscordBoostOrder, getDiscordBoostStock, extractHoldBoostOrder, validateDiscordBoostAmount, normalizeDiscordInvite, getDiscordInviteDetails } from "./holdboost.js";
 import { createUserActivityLog, createSupabaseUserActivityLogAdapter } from "./user-activity-log.js";
@@ -205,6 +206,9 @@ const supabaseAdminOverviewRead = supabaseAdminData ||
     : null);
 const supabaseAdminOrders = SUPABASE_URL && SUPABASE_SECRET_KEY
   ? createSupabaseAdminOrdersAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
+  : null;
+const supabaseSupportChats = SUPABASE_URL && SUPABASE_SECRET_KEY
+  ? createSupabaseSupportChatsAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
   : null;
 const supabaseCommerceRead = SUPABASE_URL && SUPABASE_SECRET_KEY && process.env.SUPABASE_COMMERCE_READ_ENABLED === "true"
   ? createSupabaseCommerceReadAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
@@ -3323,6 +3327,66 @@ app.post("/me/orders/:orderId/support", async (req, res) => {
   } catch (error) {
     return res.status(error?.message === "unauthorized" ? 401 : 503).json({ error: "support_request_failed" });
   }
+});
+
+app.get("/me/support/chats", async (req, res) => {
+  if (!requestFrontendOrigin(req)) return res.sendStatus(403);
+  if (!req.supabaseIdentity || !supabaseSupportChats) return res.status(401).json({ error: "supabase_auth_required" });
+  try {
+    const type = ["order", "user"].includes(String(req.query.type || "")) ? String(req.query.type) : null;
+    const conversations = await supabaseSupportChats.listUserConversations(req.supabaseIdentity.id, type);
+    return res.status(200).json({ conversations });
+  } catch { return res.status(503).json({ error: "support_chats_unavailable" }); }
+});
+
+app.post("/me/support/chats", async (req, res) => {
+  if (!requestFrontendOrigin(req)) return res.sendStatus(403);
+  if (!req.supabaseIdentity || !supabaseSupportChats) return res.status(401).json({ error: "supabase_auth_required" });
+  const subject = typeof req.body?.subject === "string" ? req.body.subject.trim().slice(0, 120) : "";
+  const message = typeof req.body?.message === "string" ? req.body.message.trim().slice(0, 2000) : "";
+  if (subject.length < 3 || !message) return res.status(400).json({ error: "message_required" });
+  try {
+    const result = await supabaseSupportChats.createUserConversation({ userId: req.supabaseIdentity.id, subject, message });
+    return result?.ok ? res.status(201).json(result) : res.status(400).json({ error: result?.error || "support_chat_create_failed" });
+  } catch { return res.status(503).json({ error: "support_chats_unavailable" }); }
+});
+
+app.post("/me/orders/:orderId/support-chat", async (req, res) => {
+  if (!requestFrontendOrigin(req)) return res.sendStatus(403);
+  if (!req.supabaseIdentity || !supabaseSupportChats) return res.status(401).json({ error: "supabase_auth_required" });
+  const orderId = String(req.params.orderId || "");
+  const subject = typeof req.body?.subject === "string" ? req.body.subject.trim().slice(0, 120) : "Обращение по заказу";
+  const message = typeof req.body?.message === "string" ? req.body.message.trim().slice(0, 2000) : "";
+  if (!/^[0-9a-f-]{36}$/i.test(orderId) || !message) return res.status(400).json({ error: "invalid_support_message" });
+  try {
+    const result = await supabaseSupportChats.createOrderConversation({ userId: req.supabaseIdentity.id, orderId, subject, message });
+    return result?.ok ? res.status(201).json(result) : res.status(result?.error === "order_not_found" ? 404 : 400).json({ error: result?.error || "support_chat_failed" });
+  } catch { return res.status(503).json({ error: "support_chats_unavailable" }); }
+});
+
+app.get("/me/support/chats/:conversationId", async (req, res) => {
+  if (!requestFrontendOrigin(req)) return res.sendStatus(403);
+  if (!req.supabaseIdentity || !supabaseSupportChats) return res.status(401).json({ error: "supabase_auth_required" });
+  try {
+    const conversation = await supabaseSupportChats.getConversation(req.params.conversationId, req.supabaseIdentity.id);
+    if (!conversation) return res.sendStatus(404);
+    const messages = await supabaseSupportChats.getMessages(conversation.id);
+    return res.status(200).json({ conversation, messages });
+  } catch { return res.status(503).json({ error: "support_chats_unavailable" }); }
+});
+
+app.post("/me/support/chats/:conversationId/messages", async (req, res) => {
+  if (!requestFrontendOrigin(req)) return res.sendStatus(403);
+  if (!req.supabaseIdentity || !supabaseSupportChats) return res.status(401).json({ error: "supabase_auth_required" });
+  const message = typeof req.body?.message === "string" ? req.body.message.trim().slice(0, 2000) : "";
+  if (!message) return res.status(400).json({ error: "message_required" });
+  try {
+    const conversation = await supabaseSupportChats.getConversation(req.params.conversationId, req.supabaseIdentity.id);
+    if (!conversation) return res.sendStatus(404);
+    if (conversation.status === "closed") return res.status(409).json({ error: "conversation_closed" });
+    const result = await supabaseSupportChats.sendMessage({ conversationId: conversation.id, userId: req.supabaseIdentity.id, role: "customer", message });
+    return res.status(201).json({ message: result });
+  } catch { return res.status(503).json({ error: "support_message_failed" }); }
 });
 
 app.get("/vip/me", async (req, res) => {
