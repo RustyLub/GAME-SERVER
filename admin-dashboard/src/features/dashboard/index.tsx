@@ -79,8 +79,8 @@ export function Dashboard() {
   useAdminAutoRefresh(load)
   const loadSupport = useCallback(async () => {
     const [support, orderSupport] = await Promise.all([
-      apiFetch<{ conversations: SupportSummary[] }>('/cms/support/chats?type=user&status=open').catch(() => null),
-      apiFetch<{ conversations: SupportSummary[] }>('/cms/support/chats?type=order&status=open').catch(() => null),
+      apiFetch<{ conversations: SupportSummary[] }>('/cms/support/chats?type=user&status=open&limit=5').catch(() => null),
+      apiFetch<{ conversations: SupportSummary[] }>('/cms/support/chats?type=order&status=open&limit=5').catch(() => null),
     ])
     setOpenSupportCount(support?.conversations?.length ?? null)
     setOpenOrderSupportCount(orderSupport?.conversations?.length ?? null)
