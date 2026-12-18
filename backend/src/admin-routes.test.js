@@ -17,7 +17,7 @@ const OTHER_ADMIN = "76561198000000003";
 const MODERATOR = "76561198000000004";
 const ENV_OWNER = "76561198000000005";
 
-async function setup({ extraOwnerIds = [], f7ServerToken = "", listRecentAccess = () => [], supabaseAuth = null, supabaseAdminOverviewRead = null, supabaseCommerceRead = null, supabaseCmsRead = null, supabaseRustStatsSessionRead = null, supabaseRustStatsSessionWrite = null } = {}) {
+async function setup({ extraOwnerIds = [], f7ServerToken = "", listRecentAccess = () => [], supabaseAuth = null, supabaseAdminOverviewRead = null, supabaseCommerceRead = null, supabaseCmsRead = null, supabaseRustStatsSessionRead = null, supabaseRustStatsSessionWrite = null, supabaseNotifications = null, supabaseSupportChats = null } = {}) {
   const db = createFakeDb();
   const calls = { updateUser: [], revoke: [], rcon: [], rconWeb: [] };
   const auth = {
@@ -51,7 +51,7 @@ async function setup({ extraOwnerIds = [], f7ServerToken = "", listRecentAccess 
     next();
   });
   registerAdminRoutes({
-    app, db, auth, supabaseAuth, supabaseAdminOverviewRead, supabaseCommerceRead, supabaseCmsRead, supabaseRustStatsSessionRead, supabaseRustStatsSessionWrite, FieldValue, Timestamp,
+    app, db, auth, supabaseAuth, supabaseNotifications, supabaseSupportChats, supabaseAdminOverviewRead, supabaseCommerceRead, supabaseCmsRead, supabaseRustStatsSessionRead, supabaseRustStatsSessionWrite, FieldValue, Timestamp,
     authenticatedSteamUid: async (req) => { const uid = req.headers["x-uid"]; if (!uid) throw new Error("unauthorized"); return String(uid); },
     requestFrontendOrigin: () => "https://rusty-lub.online",
     ownerIds: new Set([OWNER, ...extraOwnerIds]),
@@ -1450,4 +1450,44 @@ test("F7 reports use the Supabase CMS adapter independently of the session provi
   } finally {
     await t.close();
   }
+});
+
+
+test("notifies the customer when an administrator starts a support conversation", async () => {
+  const notifications = [];
+  const supabaseSupportChats = {
+    createAdminConversation: async (args) => {
+      assert.equal(args.userId, "customer-user-id");
+      assert.equal(args.subject, "Важная информация");
+      return { ok: true, conversationId: "chat-created", message: { id: "first-message-id" } };
+    },
+  };
+  const supabaseNotifications = {
+    notifySupportReply: async (...args) => { notifications.push(args); return { ok: true }; },
+  };
+  const t = await setup({ supabaseSupportChats, supabaseNotifications });
+  try {
+    const response = await t.call(ADMIN, "POST", "/cms/support/chats", {
+      userId: "customer-user-id", subject: "Важная информация", message: "Есть ответ по вашему вопросу.",
+    }, undefined, "admin");
+    assert.equal(response.status, 201);
+    assert.deepEqual(notifications, [["chat-created", "first-message-id"]]);
+  } finally { await t.close(); }
+});
+
+test("a failed notification does not block creation of an admin support conversation", async () => {
+  const supabaseSupportChats = {
+    createAdminConversation: async () => ({ ok: true, conversationId: "chat-created", message: { id: "first-message-id" } }),
+  };
+  const supabaseNotifications = {
+    notifySupportReply: async () => { throw new Error("temporary notification outage"); },
+  };
+  const t = await setup({ supabaseSupportChats, supabaseNotifications });
+  try {
+    const response = await t.call(ADMIN, "POST", "/cms/support/chats", {
+      userId: "customer-user-id", subject: "Вопрос", message: "Ответ администрации.",
+    }, undefined, "admin");
+    assert.equal(response.status, 201);
+    assert.equal(response.body.conversationId, "chat-created");
+  } finally { await t.close(); }
 });
