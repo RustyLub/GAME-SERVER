@@ -31,6 +31,48 @@ export function createSupabasePaymentsAdapter({ projectUrl, secretKey, fetchImpl
     return request("rpc/" + name, { method: "POST", body: JSON.stringify(args) });
   }
 
+  async function createOwnerTestOrder({ userId, orderId, steamId64, displayName, reason, duration }) {
+    const createdAt = now().toISOString();
+    const durationDays = duration === "14d" ? 14 : 10;
+    const payload = {
+      product: "vip_queue_pass_10d", steamId64, displayName: displayName || "Rusty.Lub Player",
+      paymentMode: "owner_test", paymentMethod: "owner_test", isTest: true,
+      vipStatus: "grant_pending", vipReason: reason, vipDurationDays: durationDays, paidAt: createdAt,
+    };
+    await request("orders", {
+      method: "POST",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify([{
+        id: orderId, user_id: userId, status: "paid", product_type: "vip_queue_pass_10d",
+        amount: 0, currency: "RUB", provider: "owner_test", payment_method: "owner_test",
+        created_at: createdAt, updated_at: createdAt, payload,
+      }]),
+    });
+    return { ok: true };
+  }
+
+  async function updateOwnerTestOrder({ orderId, steamId64, displayName, reason, duration, expiresAt, permanent }) {
+    const updatedAt = now().toISOString();
+    const durationDays = duration === "14d" ? 14 : 10;
+    const payload = {
+      product: "vip_queue_pass_10d", steamId64, displayName: displayName || "Rusty.Lub Player",
+      paymentMode: "owner_test", paymentMethod: "owner_test", isTest: true,
+      vipStatus: "grant_pending", vipReason: reason, vipDurationDays: permanent ? null : durationDays,
+      vipPermanent: permanent === true, vipExpiresAt: expiresAt || null,
+      vipPeriodStartsAt: updatedAt, vipPeriodEndsAt: expiresAt || null, paidAt: updatedAt,
+    };
+    await request("orders?id=eq." + encodeURIComponent(orderId), {
+      method: "PATCH", headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ status: "paid", updated_at: updatedAt, payload }),
+    });
+    return { ok: true };
+  }
+
+  async function deleteOwnerTestOrder(orderId) {
+    await request("orders?id=eq." + encodeURIComponent(orderId), { method: "DELETE", headers: { Prefer: "return=minimal" } });
+    return { ok: true };
+  }
+
   async function getPromoCode(code) {
     const normalized = String(code || "").trim().toUpperCase();
     if (!/^[A-Z0-9_-]{3,32}$/.test(normalized)) return null;
@@ -121,7 +163,8 @@ export function createSupabasePaymentsAdapter({ projectUrl, secretKey, fetchImpl
         product: row.product_type || payload.product || null, vipStatus: payload.vipStatus || null,
         vipDeliveryError: payload.vipDeliveryError || null, vipExpiresAt: iso(payload.vipExpiresAt || payload.vipPeriodEndsAt),
         vipPeriodStartsAt: iso(payload.vipPeriodStartsAt), vipPeriodEndsAt: iso(payload.vipPeriodEndsAt),
-        promoCode: payload.promoCode || null, customerReplies: Array.isArray(payload.customerReplies) ? payload.customerReplies : [], createdAt: iso(row.created_at), expiresAt: iso(row.expires_at),
+        promoCode: payload.promoCode || null, isTest: payload.isTest === true, paymentMode: payload.paymentMode || "provider",
+        customerReplies: Array.isArray(payload.customerReplies) ? payload.customerReplies : [], createdAt: iso(row.created_at), expiresAt: iso(row.expires_at),
       };
     });
   }
@@ -176,5 +219,5 @@ export function createSupabasePaymentsAdapter({ projectUrl, secretKey, fetchImpl
     return items[0] || null;
   }
 
-  return { getPromoCode, reserveVipOrder, finalizeVipOrder, failVipOrder, expireStaleVipOrders, getOrder, applyVipPaymentEvent, listUserOrders, getVipEntitlement, getAdminVipStatus, adminGrantVip, adminRevokeVip };
+  return { getPromoCode, reserveVipOrder, finalizeVipOrder, failVipOrder, expireStaleVipOrders, getOrder, applyVipPaymentEvent, listUserOrders, createOwnerTestOrder, updateOwnerTestOrder, deleteOwnerTestOrder, getVipEntitlement, getAdminVipStatus, adminGrantVip, adminRevokeVip };
 }
