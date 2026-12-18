@@ -14,6 +14,7 @@ import {
 } from "./pages/Pages";
 import ClansPage from "./components/ClansPage";
 import PublicPlayerProfile from "./components/PublicPlayerProfile";
+import { NotificationsBell } from "./components/NotificationsBell";
 import {
   HomePageEn, ServersPageEn, CommunityPageEn, ServerDetailsPageEn, WipesPageEn, RulesPageEn, SupportPageEn, PrivacyPageEn, CookiesPageEn,
   TermsPageEn, AccountPageEn, LinkPageEn, LeaderboardsPageEn, StorePageEn, StoreVipPageEn, StoreDiscordBoostsPageEn, NotFoundPageEn,
@@ -281,6 +282,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
       </nav>
       <div className="header-actions">
         <a className="language-switch" href={languageHref} lang={isEnglish ? "ru" : "en"} aria-label={isEnglish ? "Switch to Russian" : "Switch to English"}>{isEnglish ? "RU" : "EN"}</a>
+        {signedIn && <NotificationsBell language={isEnglish ? "en" : "ru"} />}
         <a className="steam-button" href={signedIn && userPublicId ? (isEnglish ? "/en" : "") + "/profile/" + userPublicId : localize("/account")}>{signedIn ? (isEnglish ? "My profile" : "Мой профиль") : (isEnglish ? "Sign in with Steam" : "Войти через Steam")}</a>
       </div>
       <button className="mobile-menu" type="button" onClick={() => setMenuOpen(!menuOpen)} aria-label={menuOpen ? (isEnglish ? "Close menu" : "Закрыть меню") : (isEnglish ? "Open menu" : "Открыть меню")} aria-expanded={menuOpen} aria-controls="primary-navigation">{menuOpen ? "✕" : "☰"}</button>
