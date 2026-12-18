@@ -493,3 +493,31 @@ td,th { border-color:#303740; }
 @media (max-width:760px) {
   .hero h1 { font-size:clamp(2.25rem,8.5vw,3.35rem); }
 }
+
+
+/* Keep the application shell dark even when the device prefers a light scheme. */
+.app-shell {
+  background:var(--stone);
+  color:var(--silver);
+}
+
+/* Store catalog cards must retain the graphite palette on hover. */
+.store-product-link:hover {
+  border-color:#8e403d;
+  background:linear-gradient(145deg,#20252c,#15191e);
+  color:var(--silver);
+  text-decoration:none;
+}
+.store-product-link:hover .store-product-heading h2,
+.store-product-link:hover .store-price-current {
+  color:#fff;
+}
+.store-product-link:hover .store-product-eyebrow,
+.store-product-link:hover .store-product-description {
+  color:#aeb6bf !important;
+}
+.store-product-link:hover .store-product-period {
+  border-color:#4a3435;
+  background:#21191a;
+  color:#e4c4c2;
+}
