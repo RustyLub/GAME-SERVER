@@ -2442,3 +2442,46 @@ body.is-text-editing main :hover { outline: 1px dashed #c6402e; outline-offset: 
   .notifications-popover { animation: none; }
   .notifications-trigger, .notification-item { transition: none; }
 }
+
+
+/* Support chat typography: prioritize comfortable reading at widget size. */
+.rl-support-widget .rl-support-status {
+  color:#c2b9ae;
+  font-size:13px;
+  line-height:1.45;
+}
+.rl-support-widget .rl-support-empty,
+.rl-support-widget .rl-support-welcome p,
+.rl-support-widget .rl-support-closed,
+.rl-support-widget .rl-support-error,
+.rl-support-widget .rl-support-retry {
+  font-size:14px;
+  line-height:1.55;
+}
+.rl-support-widget .rl-support-welcome strong {
+  font-size:18px;
+}
+.rl-support-widget .rl-support-message > strong {
+  font-size:13px;
+}
+.rl-support-widget .rl-support-message p {
+  color:#f4f0ea;
+  font-size:15px;
+  line-height:1.6;
+}
+.rl-support-widget .rl-support-message time {
+  color:#c0b5a9;
+  font-size:11px;
+}
+.rl-support-widget .rl-support-compose textarea {
+  font-size:15px;
+  line-height:1.5;
+}
+.rl-support-widget .rl-support-foot {
+  color:#b6aca1;
+  font-size:12px;
+  line-height:1.45;
+}
+.rl-support-widget .rl-support-retry {
+  padding:7px 12px;
+}
