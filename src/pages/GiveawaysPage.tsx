@@ -28,9 +28,9 @@ export default function GiveawaysPage({ language = "ru" }: { language?: Giveaway
           <div className="giveaway-prize-row"><span>04</span><strong>No Mercy HMLMG</strong><em>{en ? "SKIN" : "СКИН"}</em></div>
         </section>
         <aside className="giveaway-entry"><span className="giveaway-kicker">02 / {en ? "PARTICIPATION" : "УЧАСТИЕ"}</span><h3>{en ? "How to enter" : "Условия участия"}</h3><ol>
-          <li>{en ? "Subscribe to our Telegram channel." : "Подпишись на наш Telegram-канал."}<a href={telegramPost} target="_blank" rel="noreferrer">{en ? "Open Telegram" : "Открыть Telegram"}</a></li>
+          <li>{en ? "Subscribe to our Telegram channel, then press “I’m feeling lucky” below the giveaway post in Telegram." : "Подпишись на Telegram-канал, затем нажми «Мне повезёт» под постом розыгрыша в самом Telegram."}<a href={telegramPost} target="_blank" rel="noreferrer">{en ? "Open giveaway post" : "Открыть пост розыгрыша"}</a></li>
           <li>{en ? "Play at least 25 hours on the server. AFK time does not count." : "Проведи на сервере не менее 25 часов реальной игры. AFK-время не учитывается."}</li>
-        </ol><a className="giveaway-action" href={telegramPost} target="_blank" rel="noreferrer">{en ? "PARTICIPATE IN TELEGRAM" : "УЧАСТВОВАТЬ В TELEGRAM"}<span>↗</span></a></aside>
+        </ol><a className="giveaway-action" href={telegramPost} target="_blank" rel="noreferrer">{en ? "OPEN GIVEAWAY POST" : "ОТКРЫТЬ ПОСТ В TELEGRAM"}<span>↗</span></a></aside>
       </div>
       <footer className="giveaway-connect"><div><span className="giveaway-kicker">RUSTY.LUB / SERVER</span><strong>{en ? "Join the server" : "Подключайся к серверу"}</strong></div><code>{connectCommand}</code><button type="button" onClick={() => copyCommand(en ? "Connection command copied" : "Команда подключения скопирована")}>{en ? "COPY" : "КОПИРОВАТЬ"}</button></footer>
     </article>
