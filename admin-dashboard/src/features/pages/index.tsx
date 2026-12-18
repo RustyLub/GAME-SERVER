@@ -3,6 +3,7 @@ import { IconArrowDown, IconArrowUp, IconDeviceFloppy, IconEye, IconHistory, Ico
 import { apiFetch } from '@/lib/api'
 import { sanitizeInputValue } from '@/lib/input-validation'
 import { useSite } from '@/context/site-provider'
+import { useAdminAutoRefresh } from '@/hooks/use-admin-auto-refresh'
 
 type SectionType = 'hero' | 'text' | 'cards' | 'table' | 'gallery' | 'html'
 type SectionItem = { title?: string; text?: string; image?: string; value?: string }
@@ -94,6 +95,7 @@ export function PagesPage() {
   }, [selectedId, activeSiteId])
 
   useEffect(() => { setPages([]); setSelectedId(''); setDraft(null); void loadPages() }, [loadPages, activeSiteId])
+  useAdminAutoRefresh(loadPages)
   useEffect(() => { void loadSelected(); void loadVersions() }, [loadSelected, loadVersions])
 
   async function createPage(event: FormEvent) {
