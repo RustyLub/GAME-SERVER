@@ -8,6 +8,7 @@ create or replace function public.reserve_free_vip_order(
 declare v_promo public.promo_codes%rowtype; v_payload jsonb; v_result jsonb; v_order public.orders%rowtype;
 begin
  if p_promo_code is null or p_promo_code='' then return jsonb_build_object('error','promo_not_found'); end if;
+ perform pg_advisory_xact_lock(hashtextextended(p_user_id::text,0));
  select * into v_promo from public.promo_codes where code_normalized=p_promo_code for update;
  if not found then return jsonb_build_object('error','promo_not_found'); end if;
  v_payload:=coalesce(v_promo.payload,'{}'::jsonb);
@@ -47,6 +48,7 @@ begin
  select * into v_order from public.orders where id=p_order_id and user_id=p_user_id for update;
  if not found or v_order.status<>'creating' or v_order.amount<>0 or v_order.product_type<>'vip_queue_pass_10d' or v_order.expires_at<=p_now then return false; end if;
  select * into v_lock from public.checkout_locks where user_id=p_user_id for update;
+ if not found then return false; end if;
  select * into v_request from public.payment_idempotency where order_id=p_order_id and user_id=p_user_id for update;
  if not found or v_request.status<>'creating' or v_lock.order_id<>p_order_id or v_lock.status<>'creating' or v_lock.expires_at<=p_now then return false; end if;
  v_order_payload:=coalesce(v_order.payload,'{}'::jsonb);
