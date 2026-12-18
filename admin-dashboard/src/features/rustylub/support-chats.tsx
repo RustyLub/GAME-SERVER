@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { apiFetch } from '@/lib/api'
 import { toast } from 'sonner'
 
@@ -24,23 +24,35 @@ export function SupportChatsPage({ type, role = 'admin' }: { type:'order'|'user'
   const [newUserId,setNewUserId] = useState('')
   const [newSubject,setNewSubject] = useState('')
   const [newMessage,setNewMessage] = useState('')
+  const listRequestRef = useRef(0)
+  const openRequestRef = useRef(0)
+  const selectedIdRef = useRef<string | null>(null)
 
   const loadList = useCallback(async () => {
+    const requestId = ++listRequestRef.current
     setLoading(true)
     try {
       const result = await apiFetch<{conversations:ChatRow[]}>('/cms/support/chats?type='+type+'&status='+status)
-      setRows(result.conversations || [])
-    } catch (error) { toast.error(error instanceof Error ? error.message : 'Не удалось загрузить чаты') }
-    finally { setLoading(false) }
+      if (requestId === listRequestRef.current) setRows(result.conversations || [])
+    } catch (error) {
+      if (requestId === listRequestRef.current) toast.error(error instanceof Error ? error.message : 'Не удалось загрузить чаты')
+    } finally {
+      if (requestId === listRequestRef.current) setLoading(false)
+    }
   },[type,status])
 
   const openChat = useCallback(async (id:string, quiet = false) => {
+    const requestId = ++openRequestRef.current
+    selectedIdRef.current = id
     if (!quiet) { setOpening(true); setSelected(null) }
     try {
       const result = await apiFetch<{conversation:ChatDetail}>('/cms/support/chats/'+encodeURIComponent(id))
-      setSelected(result.conversation)
-    } catch (error) { toast.error(error instanceof Error ? error.message : 'Не удалось открыть чат') }
-    finally { if (!quiet) setOpening(false) }
+      if (requestId === openRequestRef.current && selectedIdRef.current === id) setSelected(result.conversation)
+    } catch (error) {
+      if (requestId === openRequestRef.current && selectedIdRef.current === id) toast.error(error instanceof Error ? error.message : 'Не удалось открыть чат')
+    } finally {
+      if (!quiet && requestId === openRequestRef.current && selectedIdRef.current === id) setOpening(false)
+    }
   },[])
 
   useEffect(() => { void loadList() },[loadList])
@@ -52,11 +64,13 @@ export function SupportChatsPage({ type, role = 'admin' }: { type:'order'|'user'
   async function sendReply(event:FormEvent) {
     event.preventDefault()
     if (!selected || !message.trim() || replying || selected.status === 'closed') return
+    const chatId = selected.id
     setReplying(true)
     try {
-      await apiFetch('/cms/support/chats/'+encodeURIComponent(selected.id)+'/reply',{method:'POST',body:{message:message.trim(),internalOnly:internal}})
+      await apiFetch('/cms/support/chats/'+encodeURIComponent(chatId)+'/reply',{method:'POST',body:{message:message.trim(),internalOnly:internal}})
+      if (selectedIdRef.current !== chatId) return
       setMessage('')
-      await openChat(selected.id,true)
+      await openChat(chatId,true)
       await loadList()
     } catch (error) { toast.error(error instanceof Error ? error.message : 'Не удалось отправить сообщение') }
     finally { setReplying(false) }
@@ -64,10 +78,12 @@ export function SupportChatsPage({ type, role = 'admin' }: { type:'order'|'user'
 
   async function changeStatus(next:string) {
     if (!selected || changingStatus) return
+    const chatId = selected.id
     setChangingStatus(true)
     try {
-      await apiFetch('/cms/support/chats/'+encodeURIComponent(selected.id),{method:'PATCH',body:{status:next}})
-      await openChat(selected.id,true); await loadList()
+      await apiFetch('/cms/support/chats/'+encodeURIComponent(chatId),{method:'PATCH',body:{status:next}})
+      if (selectedIdRef.current !== chatId) return
+      await openChat(chatId,true); await loadList()
     } catch (error) { toast.error(error instanceof Error ? error.message : 'Не удалось изменить статус') }
     finally { setChangingStatus(false) }
   }
