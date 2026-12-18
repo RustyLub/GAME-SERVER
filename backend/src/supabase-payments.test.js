@@ -83,3 +83,39 @@ test("fails closed on HTTP errors and rejects invalid identities", async () => {
   const adapter = makeAdapter(async () => new Response("no", { status: 503 }));
   await assert.rejects(adapter.getOrder("o1"), /supabase_payments_request_failed/);
 });
+
+test("persists owner VIP test orders and removes them when the grant is rejected", async () => {
+  const calls = [];
+  const adapter = makeAdapter(async (url, options) => {
+    calls.push({ url: String(url), options });
+    return new Response("", { status: 204 });
+  });
+  const orderId = "4fa85f64-5717-4562-b3fc-2c963f66afa6";
+  await adapter.createOwnerTestOrder({
+    userId: "11111111-1111-4111-8111-111111111111", orderId,
+    steamId64: "76561199180387602", displayName: "Player", reason: "Owner test",
+    duration: "14d",
+  });
+  const inserted = JSON.parse(calls[0].options.body)[0];
+  assert.match(calls[0].url, /\/orders$/);
+  assert.equal(calls[0].options.method, "POST");
+  assert.equal(inserted.id, orderId);
+  assert.equal(inserted.user_id, "11111111-1111-4111-8111-111111111111");
+  assert.equal(inserted.status, "paid");
+  assert.equal(inserted.payload.isTest, true);
+  assert.equal(inserted.payload.vipDurationDays, 14);
+
+  await adapter.updateOwnerTestOrder({
+    orderId, steamId64: "76561199180387602", displayName: "Player",
+    reason: "Owner test", duration: "14d", expiresAt: "2026-12-31T12:00:00.000Z", permanent: false,
+  });
+  assert.match(calls[1].url, /orders\?id=eq\./);
+  assert.equal(calls[1].options.method, "PATCH");
+  const updated = JSON.parse(calls[1].options.body);
+  assert.equal(updated.payload.vipExpiresAt, "2026-12-31T12:00:00.000Z");
+  assert.equal(updated.payload.vipStatus, "grant_pending");
+
+  await adapter.deleteOwnerTestOrder(orderId);
+  assert.match(calls[2].url, /orders\?id=eq\./);
+  assert.equal(calls[2].options.method, "DELETE");
+});
