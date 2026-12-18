@@ -690,8 +690,8 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
         return;
       }
     }
-    if (!vipConfig?.enabled) {
-      setMessage(t("Оплата пока недоступна: мы подключаем платёжную систему. Покупка откроется в ближайшее время, деньги сейчас не списываются.", "Payment is not available yet: we are connecting the payment system. Purchases will open soon, and nothing is charged now."));
+    if (!vipConfig?.enabled && promo?.price !== 0) {
+      setMessage(t("Оплата пока недоступна. Бесплатный промокод можно оформить без платёжной системы.", "Payment is unavailable. A free promo code can still be redeemed without a payment provider."));
       return;
     }
     if (!auth?.currentUser || !apiBase) {
@@ -707,13 +707,14 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
         body: JSON.stringify({ requestId: window.crypto.randomUUID(), termsVersion: "store-terms-2026-12-16-v1", ...(promo ? { promoCode: promo.code } : {}) }),
       });
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok || typeof payload.redirectUrl !== "string") {
+      if (!response.ok || (payload.free !== true && typeof payload.redirectUrl !== "string")) {
         const errors: Record<string, string> = {
           promo_not_found: t("Такого промокода нет.", "No such promo code."),
           promo_expired: t("Срок действия промокода истёк.", "This promo code has expired."),
           promo_used_up: t("Промокод уже использован максимальное число раз.", "This promo code has been used up."),
           promo_inactive: t("Промокод отключён.", "This promo code is switched off."),
           vip_checkout_not_configured: t("Магазин ещё не настроен.", "Store is not configured yet."),
+          free_order_creation_failed: t("Не удалось оформить бесплатный заказ. Попробуй ещё раз.", "Could not complete the free order. Please try again."),
           vip_suspended: t("Покупка временно недоступна для этого аккаунта. Обратись в поддержку.", "Purchases are temporarily unavailable for this account. Contact support."),
           carbon_bridge_offline: t("Серверная синхронизация VIP временно недоступна. Попробуй позже.", "VIP server sync is temporarily unavailable. Please try again later."),
           vip_delivery_pending: t("Предыдущая оплата уже подтверждена. Дождись выдачи VIP — повторно оплачивать не нужно.", "Your previous payment is confirmed. Wait for VIP delivery; do not pay again."),
@@ -721,6 +722,11 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
           vip_permanent: t("У тебя уже оформлен постоянный VIP. Продление не требуется.", "You already have permanent VIP. No renewal is needed."),
         };
         throw new Error(errors[payload.error] || t("Не удалось создать платёж.", "Could not create payment."));
+      }
+      if (payload.free === true && typeof payload.orderId === "string") {
+        const successPath = window.location.pathname.startsWith("/en/") ? "/en/store/vip/success" : "/store/vip/success";
+        window.location.assign(successPath + "?orderId=" + encodeURIComponent(payload.orderId) + "&free=1");
+        return;
       }
       window.location.assign(payload.redirectUrl);
     } catch (cause) {
@@ -815,7 +821,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
             : <p className="store-checkout-copy">{t("Для оформления покупки войди через Steam.", "Sign in through Steam to complete your purchase.")}</p>}
       <div className="store-promo"><input type="text" value={promoInput} onChange={(event) => { setPromoInput(sanitizeInputValue(event.target.value, 'code')); setPromo(null); }} placeholder={t("Промокод", "Promo code")} maxLength={32} aria-label={t("Промокод", "Promo code")} /><button className="btn btn-ghost" type="button" onClick={applyPromo}>{t("Применить", "Apply")}</button></div>
       {!vipEntitlement?.permanent && <label className="store-terms-acceptance"><input type="checkbox" checked={vipTermsAccepted} onChange={(event) => setVipTermsAccepted(event.target.checked)} /><span>{t("Принимаю", "I accept")} <a href="/terms#store" target="_blank" rel="noreferrer">{t("условия покупки VIP Queue Pass", "the VIP Queue Pass purchase terms")}</a>.</span></label>}
-      {!vipEntitlement?.permanent && <button className="btn btn-red store-buy-button" type="button" onClick={purchaseVip} disabled={!vipTermsAccepted}>{vipEntitlement?.status === "active" ? t(`ПРОДЛИТЬ НА ${vipDurationDays} ДНЕЙ · `, `RENEW FOR ${vipDurationDays} DAYS · `) : t("ПЕРЕЙТИ К ОПЛАТЕ · ", "PROCEED TO PAYMENT · ")}{promo?.price ?? vipConfig?.price ?? fallbackVipPrice} ₽</button>}
+      {!vipEntitlement?.permanent && <button className="btn btn-red store-buy-button" type="button" onClick={purchaseVip} disabled={!vipTermsAccepted}>{promo?.price === 0 ? t("ОФОРМИТЬ БЕСПЛАТНО · ", "REDEEM FOR FREE · ") : vipEntitlement?.status === "active" ? t(`ПРОДЛИТЬ НА ${vipDurationDays} ДНЕЙ · `, `RENEW FOR ${vipDurationDays} DAYS · `) : t("ПЕРЕЙТИ К ОПЛАТЕ · ", "PROCEED TO PAYMENT · ")}{promo?.price ?? vipConfig?.price ?? fallbackVipPrice} ₽</button>}
       {!vipEntitlement?.permanent && !vipConfig?.enabled && <p className="account-disclaimer">{t("Оплата временно недоступна. Платёжная система ещё подключается. Деньги не списываются.", "Payment is temporarily unavailable while the payment system is being connected. No money will be charged.")}</p>}
       {orders.length > 0 && <div className="store-order-history"><small>{t("ПОСЛЕДНИЕ ЗАКАЗЫ", "RECENT ORDERS")}</small>{orders.slice(0,3).map((order) => <div className="account-order" key={order.id}><span>#{order.id.slice(0,10)}</span><b>{order.amount != null ? order.amount + " " + (order.currency || "RUB") : "—"}</b><em>{statusLabel(order.status,en)}</em></div>)}</div>}
     </> : <>
