@@ -1370,6 +1370,10 @@ export function registerAdminRoutes({
     if (!userId || subject.length < 3 || !message) return res.status(400).json({ error: "invalid_support_chat" });
     const result = await supabaseSupportChats.createAdminConversation({ userId, subject, message, role: context.role === "owner" ? "owner" : "admin" });
     if (!result?.ok) return res.status(400).json({ error: result?.error || "support_chat_create_failed" });
+    if (supabaseNotifications && result.message?.id) {
+      try { await supabaseNotifications.notifySupportReply(result.conversationId, result.message.id); }
+      catch (error) { console.warn("New support chat notification failed:", error?.message || "unknown error"); }
+    }
     return res.status(201).json({ ok: true, conversationId: result.conversationId });
   }));
   app.post("/cms/support/chats/:conversationId/reply", guard("admin", async (req, res, context) => {
