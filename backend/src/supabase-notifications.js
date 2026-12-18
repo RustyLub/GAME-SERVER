@@ -149,9 +149,21 @@ export function createSupabaseNotificationsAdapter({ projectUrl, secretKey, fetc
     return unread.length;
   }
 
+  async function listAnnouncements(limit = 100) {
+    const rows = await request("notifications?" + new URLSearchParams({
+      select: "id,category,title_ru,body_ru,title_en,body_en,href,created_at",
+      user_id: "is.null", order: "created_at.desc",
+      limit: String(Math.max(1, Math.min(200, Number(limit) || 100))),
+    }));
+    return (rows || []).map((row) => ({
+      id: row.id, category: row.category, titleRu: row.title_ru, bodyRu: row.body_ru,
+      titleEn: row.title_en, bodyEn: row.body_en, href: row.href, createdAt: row.created_at,
+    }));
+  }
+
   async function createAnnouncement({ category = "update", titleRu, bodyRu, titleEn, bodyEn, href, dedupeKey }) {
     return create({ category, titleRu, bodyRu, titleEn, bodyEn, href, dedupeKey, userId: null });
   }
 
-  return { listForUser, markRead, markAllRead, notifyOrderPaid, notifyPublicOrderReply, notifySupportReply, createAnnouncement };
+  return { listForUser, listAnnouncements, markRead, markAllRead, notifyOrderPaid, notifyPublicOrderReply, notifySupportReply, createAnnouncement };
 }
