@@ -2878,3 +2878,238 @@ main > .content-section.page-section:not(:has(.page-account)) .player-stats .sta
   min-height:36px;
   font-size:13px;
 }
+
+/* Store catalog polish: clear product hierarchy, compact pricing and consistent actions. */
+.page-store {
+  max-width:none;
+}
+.page-store > .page-heading {
+  margin-bottom:clamp(22px,3vw,34px);
+}
+.page-store .store-layout {
+  width:100%;
+  max-width:1440px;
+  margin:0 auto;
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:stretch;
+  gap:clamp(14px,1.6vw,22px);
+}
+.page-store .store-product-card {
+  position:relative;
+  display:flex;
+  min-height:0;
+  flex-direction:column;
+  justify-content:space-between;
+  gap:26px;
+  overflow:hidden;
+  padding:clamp(22px,2.4vw,32px);
+  border:1px solid #d5dce5;
+  border-radius:14px;
+  background:linear-gradient(180deg,#f8fafc 0%,#f0f3f7 100%);
+  box-shadow:0 8px 24px rgba(31,43,60,.045);
+  transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease;
+}
+.page-store .store-product-card::before {
+  content:"";
+  position:absolute;
+  inset:0 0 auto;
+  height:3px;
+  background:#b53d30;
+}
+.page-store .store-discord-product::before { background:#6875d8; }
+.page-store .store-product-card:hover {
+  transform:translateY(-2px);
+  border-color:#b9c4d2;
+  background:#f8fafc;
+  box-shadow:0 14px 32px rgba(31,43,60,.09);
+}
+.page-store .store-product-link-main { display:grid; gap:16px; }
+.page-store .store-product-heading {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  margin:0;
+  padding:0 0 17px;
+  border-bottom:1px solid #dce2e9;
+}
+.page-store .store-product-title-group {
+  display:flex;
+  align-items:center;
+  gap:14px;
+  min-width:0;
+}
+.page-store .store-product-icon {
+  display:grid;
+  flex:0 0 46px;
+  width:46px;
+  height:46px;
+  place-items:center;
+  border:1px solid #ead2ce;
+  border-radius:12px;
+  background:#fff4f1;
+  color:#a83227;
+}
+.page-store .store-product-icon svg { width:23px; height:23px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+.page-store .store-discord-product .store-product-heading::before {
+  content:"";
+  display:none;
+}
+.page-store .store-product-eyebrow {
+  display:block;
+  margin-bottom:5px;
+  color:#687589;
+  font-size:10px;
+  font-weight:750;
+  letter-spacing:.12em;
+}
+.page-store .store-product-heading h2 {
+  margin:0;
+  color:#202b3b;
+  font-size:clamp(21px,2vw,26px);
+  font-weight:750;
+  line-height:1.15;
+  letter-spacing:-.025em;
+}
+.page-store .store-product-period {
+  flex:0 0 auto;
+  padding:7px 10px;
+  border:1px solid #d6dde6;
+  border-radius:7px;
+  background:#fff;
+  color:#4e5d70;
+  font-size:12px;
+  font-weight:650;
+}
+.page-store .store-product-description {
+  max-width:620px;
+  margin:0;
+  color:#4c596b;
+  font-size:14px;
+  line-height:1.65;
+}
+.page-store .store-product-link-action {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:18px;
+  margin:0;
+  padding-top:18px;
+  border-top:1px solid #dce2e9;
+}
+.page-store .store-price-current {
+  color:#202b3b;
+  font-size:clamp(32px,3.2vw,40px);
+  font-weight:800;
+  line-height:1;
+  letter-spacing:-.04em;
+}
+.page-store .store-price-current small { color:#687589; font-size:15px; font-weight:650; }
+.page-store .store-product-link-action .store-product-period {
+  margin-right:auto;
+  border:0;
+  background:transparent;
+  padding:0;
+  color:#536276;
+  font-size:13px;
+}
+.page-store .store-product-link-action .btn {
+  display:inline-flex;
+  min-width:132px;
+  min-height:44px;
+  align-items:center;
+  justify-content:center;
+  padding:0 18px;
+  border-radius:8px;
+  font-size:13px;
+  font-weight:750;
+}
+.page-store .store-discord-product .store-product-link-action .btn { background:#5865c8; border-color:#5865c8; }
+.page-store .store-discord-product .store-product-link-action .btn:hover { background:#4653b5; border-color:#4653b5; }
+.page-store-detail .store-detail-layout {
+  width:100%;
+  max-width:980px;
+  margin:0 auto;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:14px;
+}
+.page-store-detail .store-detail-card {
+  width:100%;
+  max-width:none;
+  padding:clamp(20px,3vw,34px);
+  border:1px solid #d5dce5;
+  border-radius:14px;
+  background:#f5f7fa;
+  box-shadow:0 8px 24px rgba(31,43,60,.045);
+}
+.page-store-detail .store-detail-card .store-product-heading {
+  margin-bottom:20px;
+  padding-bottom:17px;
+  border-bottom:1px solid #dce2e9;
+}
+.page-store-detail .store-detail-card .store-product-heading h2 { color:#202b3b; }
+.page-store-detail .store-detail-card .store-price-row {
+  display:flex;
+  align-items:center;
+  gap:18px;
+  margin:0 0 16px;
+  padding:0 0 18px;
+  border-bottom:1px solid #dce2e9;
+}
+.page-store-detail .store-detail-card .store-price-current { font-size:42px; }
+.page-store-detail .store-detail-card .store-checkout {
+  margin-top:22px;
+  padding-top:20px;
+  border-top:1px solid #dce2e9;
+}
+.page-store-detail .store-back-link {
+  margin:0 0 2px;
+  color:#59677a;
+  font-size:13px;
+}
+.page-store-detail .store-back-link:hover { color:#a83227; }
+.page-store-detail .discord-boost-product {
+  padding:clamp(20px,3vw,34px);
+  border:1px solid #d5dce5;
+  border-radius:14px;
+  background:#f5f7fa;
+  box-shadow:0 8px 24px rgba(31,43,60,.045);
+}
+.page-store-detail .discord-boost-product .store-product-heading {
+  padding-bottom:17px;
+  border-bottom:1px solid #dce2e9;
+}
+.page-store-detail .discord-boost-product .store-product-heading h2 { color:#202b3b; }
+.page-store-detail .discord-boost-product .vip-shop-price { margin:20px 0 5px; color:#202b3b; font-size:38px; }
+.page-store-detail .discord-boost-product .discord-boost-field { margin:16px 0; color:#3e4c60; font-size:13px; }
+.page-store-detail .discord-boost-product .discord-boost-field input,
+.page-store-detail .discord-boost-product .discord-boost-field select {
+  min-height:44px;
+  border:1px solid #cbd4df;
+  border-radius:8px;
+  background:#fff;
+}
+.page-store-detail .discord-boost-product .discord-boost-total {
+  margin:18px 0 12px;
+  padding:16px 0;
+  border-top:1px solid #dce2e9;
+  border-bottom:1px solid #dce2e9;
+}
+.page-store-detail .discord-boost-product .discord-boost-total strong { color:#202b3b; font-size:25px; }
+.page-store-detail .discord-boost-product .store-buy-button { min-height:46px; border-radius:8px; }
+@media (max-width:760px) {
+  .page-store .store-layout { grid-template-columns:minmax(0,1fr); gap:14px; }
+  .page-store .store-product-card { padding:21px; gap:22px; }
+  .page-store .store-product-heading { align-items:flex-start; }
+  .page-store .store-product-link-action { align-items:center; }
+  .page-store .store-product-link-action .btn { width:auto; min-width:116px; }
+}
+@media (max-width:440px) {
+  .page-store .store-product-heading { flex-wrap:wrap; }
+  .page-store .store-product-link-action { align-items:stretch; flex-wrap:wrap; }
+  .page-store .store-product-link-action .btn { width:100%; }
+  .page-store .store-price-current { font-size:34px; }
+}
+
