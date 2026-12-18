@@ -26,6 +26,7 @@ const messages = [{
 describe('SupportChatsPage', () => {
   beforeEach(() => {
     vi.mocked(apiFetch).mockImplementation(async (path, init) => {
+      if (path === '/cms/support/chats' && init?.method === 'POST') return { conversationId: 'chat-1' } as never
       if (path.startsWith('/cms/support/chats?')) return { conversations: [conversation] } as never
       if (path === '/cms/support/chats/chat-1' && init?.method === 'PATCH') return { conversation } as never
       if (path === '/cms/support/chats/chat-1') return { conversation: { ...conversation, messages, order: null } } as never
@@ -61,6 +62,29 @@ describe('SupportChatsPage', () => {
     await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/cms/support/chats/chat-1/reply', {
       method: 'POST',
       body: { message: 'Проверить Steam ID', internalOnly: true },
+    }))
+  })
+
+  it('allows an administrator to create a support conversation', async () => {
+    render(<SupportChatsPage type='user' role='admin'/>)
+    fireEvent.change(screen.getByPlaceholderText('UUID пользователя из app_users'), { target: { value: 'user-1' } })
+    fireEvent.change(screen.getByPlaceholderText('Тема'), { target: { value: 'Вопрос по аккаунту' } })
+    fireEvent.change(screen.getByPlaceholderText('Первое сообщение пользователю'), { target: { value: 'Нужна помощь' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Создать чат' }))
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/cms/support/chats', {
+      method: 'POST',
+      body: { userId: 'user-1', subject: 'Вопрос по аккаунту', message: 'Нужна помощь' },
+    }))
+  })
+
+  it('updates the conversation status through the admin endpoint', async () => {
+    render(<SupportChatsPage type='user' role='owner'/>)
+    fireEvent.click(await screen.findByText('Не могу войти'))
+    await screen.findByText('Нужна помощь')
+    fireEvent.change(screen.getByLabelText('Статус обращения'), { target: { value: 'closed' } })
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/cms/support/chats/chat-1', {
+      method: 'PATCH',
+      body: { status: 'closed' },
     }))
   })
 
