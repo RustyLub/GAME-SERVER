@@ -59,4 +59,24 @@ describe('admin private support inbox', () => {
     expect(screen.queryByText('Сообщение из чата A')).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Chat B' })).toBeInTheDocument()
   })
+
+  it('keeps moderator access read-only in the user support inbox', async () => {
+    const user = userEvent.setup()
+    const detail = {
+      ...chatA,
+      messages: [{ id: 'a-message', sender_role: 'customer', message: 'Вопрос пользователя', internal_only: false, created_at: '2026-12-18T12:00:00.000Z' }],
+    }
+    api.mockImplementation(async (path: string) => {
+      if (path === '/cms/support/chats?type=user&status=all') return { conversations: [chatA] } as never
+      if (path === '/cms/support/chats/chat-a') return { conversation: detail } as never
+      return {} as never
+    })
+
+    render(<SupportChatsPage type="user" role="moderator" />)
+    await user.click(await screen.findByRole('button', { name: /Chat A/ }))
+    expect(await screen.findByText('Вопрос пользователя')).toBeInTheDocument()
+    expect(screen.getByText('У вашей роли есть доступ только к просмотру переписки.')).toBeInTheDocument()
+    expect(screen.queryByPlaceholderText('Ответить пользователю…')).not.toBeInTheDocument()
+    expect(screen.queryByText('Создать обращение')).not.toBeInTheDocument()
+  })
 })
