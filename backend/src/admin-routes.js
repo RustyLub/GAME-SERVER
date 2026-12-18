@@ -1338,7 +1338,7 @@ export function registerAdminRoutes({
     if (!req.supabaseIdentity || !supabaseSupportChats) return res.status(503).json({ error: "support_chats_unavailable" });
     const conversation = await supabaseSupportChats.getAdminConversation(req.params.conversationId);
     if (!conversation) return res.status(404).json({ error: "conversation_not_found" });
-    return res.json({ conversation, permissions: { canReply: true, canManage: contextFor !== null } });
+    return res.json({ conversation, permissions: { canReply: true, canManage: false } });
   }));
   app.post("/cms/support/chats", guard("admin", async (req, res, context) => {
     if (!req.supabaseIdentity || !supabaseSupportChats) return res.status(503).json({ error: "support_chats_unavailable" });
@@ -1346,9 +1346,8 @@ export function registerAdminRoutes({
     const subject = cleanText(req.body?.subject, 120);
     const message = cleanText(req.body?.message, 2000);
     if (!userId || subject.length < 3 || !message) return res.status(400).json({ error: "invalid_support_chat" });
-    const result = await supabaseSupportChats.createUserConversation({ userId, subject, message: "[Создано администрацией] " + message });
+    const result = await supabaseSupportChats.createAdminConversation({ userId, subject, message, role: context.role === "owner" ? "owner" : "admin" });
     if (!result?.ok) return res.status(400).json({ error: result?.error || "support_chat_create_failed" });
-    await supabaseSupportChats.sendMessage({ conversationId: result.conversationId, userId: null, role: context.role === "owner" ? "owner" : "admin", message: "Обращение создано администрацией: " + message });
     return res.status(201).json({ ok: true, conversationId: result.conversationId });
   }));
   app.post("/cms/support/chats/:conversationId/reply", guard("admin", async (req, res, context) => {
