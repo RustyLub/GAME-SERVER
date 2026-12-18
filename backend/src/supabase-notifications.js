@@ -101,8 +101,8 @@ export function createSupabaseNotificationsAdapter({ projectUrl, secretKey, fetc
     return unread.length;
   }
 
-  async function createAnnouncement({ titleRu, bodyRu, titleEn, bodyEn, href, dedupeKey }) {
-    return create({ category: "system", titleRu, bodyRu, titleEn, bodyEn, href, dedupeKey, userId: null });
+  async function createAnnouncement({ category = "update", titleRu, bodyRu, titleEn, bodyEn, href, dedupeKey }) {
+    return create({ category, titleRu, bodyRu, titleEn, bodyEn, href, dedupeKey, userId: null });
   }
 
   return { listForUser, markRead, markAllRead, notifyPublicOrderReply, createAnnouncement };
