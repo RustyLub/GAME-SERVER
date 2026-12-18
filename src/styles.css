@@ -230,6 +230,23 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .92em; overflo
 .account-order, .vip-history-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 16px; }
 .account-order time { grid-column: 1 / -1; color: var(--muted); }
 .account-order em { font-style: normal; color: var(--muted); }
+.account-order-detail { width: 100%; max-width: 860px; margin: 0 auto; padding: 24px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel, #fff); }
+.account-order-back { display: inline-block; margin-bottom: 22px; color: var(--muted); text-decoration: none; }
+.account-order-detail > small { display: block; color: var(--muted); font-size: 11px; letter-spacing: .12em; }
+.account-order-detail h1 { margin: 8px 0 22px; }
+.account-order-detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.account-order-detail-grid > div { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 6px; }
+.account-order-detail-grid span { display: block; margin-bottom: 6px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+.account-order-detail-grid strong { overflow-wrap: anywhere; }
+.account-order-detail-replies, .account-order-detail-support { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
+.account-order-detail-replies h2, .account-order-detail-support h2 { margin: 0 0 14px; font-size: 20px; }
+.account-order-detail-support form, .account-order-detail-support label { display: grid; gap: 10px; }
+.account-order-detail-support form { gap: 14px; }
+.account-order-detail-support input, .account-order-detail-support textarea { width: 100%; }
+@media (max-width: 620px) {
+ .account-order-detail { padding: 18px 14px; }
+ .account-order-detail-grid { grid-template-columns: minmax(0, 1fr); }
+}
 .vip-shop-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
 .vip-shop-price { font: 800 32px var(--display); }
 .vip-entitlement, .vip-entitlement-status { padding: 10px 0; }
