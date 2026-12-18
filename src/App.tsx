@@ -15,6 +15,7 @@ import {
 import ClansPage from "./components/ClansPage";
 import PublicPlayerProfile from "./components/PublicPlayerProfile";
 import { NotificationsBell } from "./components/NotificationsBell";
+import { SupportChatWidget } from "./components/SupportChatWidget";
 import {
   HomePageEn, ServersPageEn, CommunityPageEn, ServerDetailsPageEn, WipesPageEn, RulesPageEn, SupportPageEn, PrivacyPageEn, CookiesPageEn,
   TermsPageEn, AccountPageEn, LinkPageEn, LeaderboardsPageEn, StorePageEn, StoreVipPageEn, StoreDiscordBoostsPageEn, NotFoundPageEn,
@@ -300,6 +301,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
         <a href={"mailto:" + (publicConfig?.contacts?.email || "rusty.lub-slq@inbox.ru")}>{publicConfig?.contacts?.email || "rusty.lub-slq@inbox.ru"}</a>
       </nav>
     </footer>
+    <SupportChatWidget language={isEnglish ? "en" : "ru"} />
   </div>;
 }
 
