@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { IconArrowUpRight, IconChartLine, IconCloudDownload, IconCoin, IconFilePlus, IconGift, IconMessageCircle, IconRefresh, IconServer, IconSettings, IconShieldCheck, IconShoppingCart } from '@tabler/icons-react'
+import { IconArrowUpRight, IconBell, IconChartLine, IconCloudDownload, IconCoin, IconFilePlus, IconGift, IconMessageCircle, IconRefresh, IconServer, IconSettings, IconShieldCheck, IconShoppingCart } from '@tabler/icons-react'
 import { apiFetch } from '@/lib/api'
 import { sanitizeInputValue } from '@/lib/input-validation'
 import { useSite } from '@/context/site-provider'
@@ -119,6 +119,7 @@ export function Dashboard() {
       <div className="col-12 col-xl-7"><div className="card h-100"><div className="card-header"><h3 className="card-title">Быстрые действия</h3></div><div className="card-body"><div className="d-flex flex-wrap gap-2">
         <button className="btn btn-primary" disabled={!privileged} onClick={() => go('/content')}><IconFilePlus size={18}/> Создать страницу</button>
         <button className="btn btn-outline-primary" disabled={!privileged} onClick={() => setPromoOpen(true)}><IconGift size={18}/> Создать промокод</button>
+        <button className="btn btn-outline-primary" disabled={!privileged} onClick={() => go('/notifications')}><IconBell size={18}/> Уведомление сайта</button>
         <button className="btn btn-outline-primary" onClick={() => go('/support-users')}><IconMessageCircle size={18}/> Чаты пользователей {openSupportCount !== null && <span className="badge bg-danger-lt ms-1">{openSupportCount}</span>}</button>
         <button className="btn btn-outline-primary" onClick={() => go('/support-orders')}><IconMessageCircle size={18}/> Чаты заказов {openOrderSupportCount !== null && <span className="badge bg-danger-lt ms-1">{openOrderSupportCount}</span>}</button>
         <button className="btn btn-outline-primary" onClick={() => go('/orders')}><IconShoppingCart size={18}/> Заказы</button>
