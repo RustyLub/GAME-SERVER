@@ -90,7 +90,7 @@ export function createSupabaseNotificationsAdapter({ projectUrl, secretKey, fetc
       userId: conversation.user_id, category: "support",
       titleRu: "Ответ поддержки", bodyRu: clean(conversation.subject || "Администратор ответил в чате.", 500),
       titleEn: "Support reply", bodyEn: clean(conversation.subject || "An administrator replied in chat.", 500),
-      href: "/profile/" + encodeURIComponent(publicId), dedupeKey: "support-reply:" + conversationId + ":" + messageId,
+      href: "/profile/" + encodeURIComponent(publicId) + "?supportChatId=" + encodeURIComponent(conversationId), dedupeKey: "support-reply:" + conversationId + ":" + messageId,
     });
   }
 
