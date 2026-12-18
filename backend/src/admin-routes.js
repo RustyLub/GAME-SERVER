@@ -2560,6 +2560,7 @@ export function registerAdminRoutes({
       } catch (error) {
         if (error?.message === "promo_code_exists") return res.status(409).json({ error: "code_exists" });
         if (error?.message === "max_uses_below_used_count") return res.status(400).json({ error: "max_uses_below_used_count" });
+        if (error?.message === "promo_was_used") return res.status(409).json({ error: "promo_was_used" });
         throw error;
       }
       if (!updatedPromo) return res.status(404).json({ error: "not_found" });
