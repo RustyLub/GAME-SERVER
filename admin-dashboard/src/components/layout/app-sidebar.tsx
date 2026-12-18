@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
-import { IconActivity, IconArticle, IconChartBar, IconDatabase, IconHistory, IconLayoutDashboard, IconSettings, IconUsers, IconWorld, IconTicket, IconCrown, IconShieldCheck, IconMenu2, IconX } from '@tabler/icons-react'
+import { IconActivity, IconArticle, IconChartBar, IconDatabase, IconHistory, IconLayoutDashboard, IconSettings, IconUsers, IconWorld, IconTicket, IconCrown, IconShieldCheck, IconMessageCircle, IconMenu2, IconX } from '@tabler/icons-react'
 
 type AdminRole = 'owner' | 'admin' | 'moderator'
 type NavItem = { label: string; to: string; icon: React.ElementType; ownerOnly?: boolean; adminOnly?: boolean }
@@ -8,7 +8,7 @@ type NavGroup = { title: string; items: NavItem[] }
 const groups: NavGroup[] = [
   { title: 'ОБЗОР', items: [{ label: 'Дашборд и аналитика', to: '/', icon: IconLayoutDashboard }] },
   { title: 'УПРАВЛЕНИЕ САЙТОМ', items: [{ label: 'Страницы и секции', to: '/content', icon: IconArticle }] },
-  { title: 'ПОЛЬЗОВАТЕЛИ', items: [{ label: 'Пользователи и RBAC', to: '/users', icon: IconUsers }, { label: 'Логи юзеров', to: '/user-logs', icon: IconHistory, adminOnly: true }] },
+  { title: 'ПОЛЬЗОВАТЕЛИ', items: [{ label: 'Пользователи и RBAC', to: '/users', icon: IconUsers }, { label: 'Чаты пользователей', to: '/support-users', icon: IconMessageCircle },  { label: 'Логи юзеров', to: '/user-logs', icon: IconHistory, adminOnly: true }] },
   { title: 'СИСТЕМА', items: [{ label: 'Настройки сайта и SEO', to: '/settings', icon: IconSettings }, { label: 'Журнал аудита', to: '/audit', icon: IconHistory }, { label: 'Мониторинг и IP-логи', to: '/private-logs', icon: IconShieldCheck, adminOnly: true }] },
 ]
 
