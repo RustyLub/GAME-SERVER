@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
-import { IconActivity, IconArticle, IconChartBar, IconDatabase, IconHistory, IconLayoutDashboard, IconSettings, IconUsers, IconWorld, IconTicket, IconCrown, IconShieldCheck, IconMessageCircle, IconMenu2, IconX } from '@tabler/icons-react'
+import { IconActivity, IconArticle, IconBell, IconChartBar, IconDatabase, IconHistory, IconLayoutDashboard, IconSettings, IconUsers, IconWorld, IconTicket, IconCrown, IconShieldCheck, IconMessageCircle, IconMenu2, IconX } from '@tabler/icons-react'
 
 type AdminRole = 'owner' | 'admin' | 'moderator'
 type NavItem = { label: string; to: string; icon: React.ElementType; ownerOnly?: boolean; adminOnly?: boolean }
@@ -12,7 +12,7 @@ const groups: NavGroup[] = [
   { title: 'ИГРОВОЙ СЕРВЕР', items: [{ label: 'Сервер Rust', to: '/server', icon: IconActivity }] },
   { title: 'ЗАКАЗЫ', items: [{ label: 'Заказы', to: '/orders', icon: IconDatabase }, { label: 'Чаты заказов', to: '/support-orders', icon: IconMessageCircle }] },
   { title: 'СООБЩЕСТВО', items: [{ label: 'Кланы', to: '/clans', icon: IconUsers, adminOnly: true }] },
-  { title: 'СИСТЕМА', items: [{ label: 'Настройки сайта и SEO', to: '/settings', icon: IconSettings }, { label: 'Журнал аудита', to: '/audit', icon: IconHistory }, { label: 'Мониторинг и IP-логи', to: '/private-logs', icon: IconShieldCheck, adminOnly: true }] },
+  { title: 'СИСТЕМА', items: [{ label: 'Настройки сайта и SEO', to: '/settings', icon: IconSettings }, { label: 'Уведомления сайта', to: '/notifications', icon: IconBell, adminOnly: true }, { label: 'Журнал аудита', to: '/audit', icon: IconHistory }, { label: 'Мониторинг и IP-логи', to: '/private-logs', icon: IconShieldCheck, adminOnly: true }] },
 ]
 
 export function AppSidebar({ role }: { role: AdminRole }) {
