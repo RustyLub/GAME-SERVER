@@ -18,6 +18,7 @@ type Overview = {
   privateMetrics?: { live: { total: number; steam: number; guests: number }; popularPages: { path: string; views: number }[]; newIpMatches: number; anomalies1h: number }
 }
 type PromoDraft = { code: string; type: 'percent' | 'fixed_price'; value: string; maxUses: string }
+type PublicPlayerStat = { displayName: string; kills: number | null; deaths: number | null; kd: number | null; playtimeSeconds: number | null; resourcesGathered: number | null; pvpKills: number | null }
 const date = (value: string | null | undefined) => value ? new Date(value).toLocaleString('ru-RU') : '—'
 const countdown = (value: string | null | undefined) => { if (!value) return 'Нет даты'; const ms = new Date(value).getTime() - Date.now(); if (!Number.isFinite(ms)) return 'Нет даты'; if (ms <= 0) return 'Ожидается'; const days = Math.floor(ms / 86400000); const hours = Math.floor((ms % 86400000) / 3600000); const minutes = Math.floor((ms % 3600000) / 60000); return days + ' дн. ' + hours + ' ч. ' + minutes + ' мин.' }
 const money = (value: number | null | undefined) => new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 0 }).format(Number(value) || 0)
@@ -35,6 +36,7 @@ export function Dashboard() {
   const [newF7Count, setNewF7Count] = useState<number | null>(null)
   const [clanCount, setClanCount] = useState<number | null>(null)
   const [clanMemberCount, setClanMemberCount] = useState<number | null>(null)
+  const [playerStats, setPlayerStats] = useState<{ current: PublicPlayerStat[]; alltime: PublicPlayerStat[] } | null>(null)
   const [loading, setLoading] = useState(false)
   const [actionBusy, setActionBusy] = useState('')
   const [period, setPeriod] = useState<7 | 30>(7)
@@ -56,12 +58,19 @@ export function Dashboard() {
       const clans = me.role === 'owner' || me.role === 'admin'
         ? await apiFetch<{ clans: { memberCount: number }[] }>('/clans').catch(() => null)
         : null
+      const stats = me.role === 'owner'
+        ? await Promise.all([
+            apiFetch<{ players: PublicPlayerStat[] }>('/public/player-stats?scope=current&sort=kills&limit=5').catch(() => null),
+            apiFetch<{ players: PublicPlayerStat[] }>('/public/player-stats?scope=alltime&sort=kills&limit=5').catch(() => null),
+          ])
+        : null
       setData(overview); setRole(me.role)
       setOpenSupportCount(support?.conversations?.length ?? null)
       setOpenOrderSupportCount(orderSupport?.conversations?.length ?? null)
       setNewF7Count(reports?.newCount ?? null)
       setClanCount(clans?.clans?.length ?? null)
       setClanMemberCount(clans?.clans?.reduce((total, clan) => total + (Number(clan.memberCount) || 0), 0) ?? null)
+      setPlayerStats(stats ? { current: stats[0]?.players || [], alltime: stats[1]?.players || [] } : null)
     } catch (e) { setError(errorText(e)) } finally { setLoading(false) }
   }, [activeSiteId])
 
@@ -160,6 +169,13 @@ export function Dashboard() {
         {privileged && <><hr/><div className="d-flex justify-content-between mb-2"><span>Кланы</span><strong>{clanCount === null ? '—' : clanCount}</strong></div><div className="d-flex justify-content-between"><span>Участники кланов</span><strong>{clanMemberCount === null ? '—' : clanMemberCount}</strong></div></>}
       </div></div></div>
     </div>
+
+    {role === 'owner' && <div className="row row-cards mb-3"><div className="col-12"><div className="card">
+      <div className="card-header"><h3 className="card-title">Статистика игроков</h3><span className="text-secondary small ms-auto">Текущий вайп и всё время · с учётом согласия игроков</span></div>
+      <div className="card-body"><div className="row g-4">
+        <div className="col-12 col-xl-6"><h4>Текущий вайп · убийства</h4>{playerStats?.current.map((player,index)=><div className="d-flex justify-content-between align-items-center border-bottom py-2 gap-3" key={'current-'+index}><span className="text-truncate">{index+1}. {player.displayName==='__anonymous__'?'Анонимный игрок':player.displayName}</span><strong>{player.kills ?? '—'}</strong></div>)}{!playerStats?.current.length&&<div className="text-secondary small">Нет опубликованных данных по текущему вайпу.</div>}</div>
+        <div className="col-12 col-xl-6"><h4>За всё время · убийства</h4>{playerStats?.alltime.map((player,index)=><div className="d-flex justify-content-between align-items-center border-bottom py-2 gap-3" key={'alltime-'+index}><span className="text-truncate">{index+1}. {player.displayName==='__anonymous__'?'Анонимный игрок':player.displayName}</span><strong>{player.kills ?? '—'}</strong></div>)}{!playerStats?.alltime.length&&<div className="text-secondary small">Нет опубликованных данных за всё время.</div>}</div>
+      </div></div></div></div></div>}
 
     {privileged && <div className="row row-cards mb-3"><div className="col-12"><div className="card border-danger"><div className="card-header"><h3 className="card-title"><IconShieldCheck size={19} className="me-2"/>Посетители, IP и антифрод</h3><span className="badge bg-danger-lt ms-auto">Только owner / admin</span></div><div className="card-body"><div className="row g-3 mb-3">
       <div className="col-6 col-lg-3"><div className="subheader">Сейчас на сайте</div><div className="h1 mb-0">{privateMetrics?.live.total ?? '—'}</div><div className="text-secondary small">за последние 5 минут</div></div>
