@@ -110,3 +110,20 @@ test("links a public support reply to the matching chat and stores its preview",
   assert.equal(row.dedupe_key, "support-reply:chat-1:message-1");
   assert.match(row.href, /supportChatId=chat-1/);
 });
+
+test("lists only broadcast announcements for the admin dashboard", async () => {
+  let requested = "";
+  const adapter = makeAdapter(async (url) => {
+    requested = String(url);
+    return json([{
+      id: NOTIFICATION_ID, category: "update", title_ru: "Обновление", body_ru: "Текст",
+      title_en: "Update", body_en: "Text", href: "/news", created_at: "2026-12-18T10:00:00Z",
+    }]);
+  });
+  const rows = await adapter.listAnnouncements(25);
+  const query = new URL(requested).searchParams;
+  assert.equal(query.get("user_id"), "is.null");
+  assert.equal(query.get("limit"), "25");
+  assert.equal(rows[0].titleRu, "Обновление");
+  assert.equal(rows[0].href, "/news");
+});
