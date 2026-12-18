@@ -1356,11 +1356,12 @@ export function registerAdminRoutes({
     const conversations = await supabaseSupportChats.listAdminConversations(type, status);
     return res.json({ conversations });
   }));
-  app.get("/cms/support/chats/:conversationId", guard("moderator", async (req, res) => {
+  app.get("/cms/support/chats/:conversationId", guard("moderator", async (req, res, context) => {
     if (!req.supabaseIdentity || !supabaseSupportChats) return res.status(503).json({ error: "support_chats_unavailable" });
     const conversation = await supabaseSupportChats.getAdminConversation(req.params.conversationId);
     if (!conversation) return res.status(404).json({ error: "conversation_not_found" });
-    return res.json({ conversation, permissions: { canReply: true, canManage: false } });
+    const canManage = context.role !== "moderator";
+    return res.json({ conversation, permissions: { canReply: canManage, canManage, role: context.role } });
   }));
   app.post("/cms/support/chats", guard("admin", async (req, res, context) => {
     if (!req.supabaseIdentity || !supabaseSupportChats) return res.status(503).json({ error: "support_chats_unavailable" });
