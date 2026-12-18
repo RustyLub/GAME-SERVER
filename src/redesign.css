@@ -971,3 +971,330 @@ td,th { border-color:#e4eaf1; }
   .rustoria-status-strip { grid-template-columns:1fr; }
   .rustoria-tabs { grid-template-columns:1fr 1fr; }
 }
+
+
+/* Neon Gaming compact system — multicolor accents, visual-only overrides. */
+:root {
+  --neon-cyan:#12cbd4;
+  --neon-blue:#527cff;
+  --neon-violet:#9b63f5;
+  --neon-pink:#ec65b7;
+  --neon-lime:#9acb48;
+  --neon-orange:#ff9b55;
+  --ui-ink:#1d2b40;
+  --ui-muted:#6b7b91;
+  --ui-surface:#fff;
+  --ui-canvas:#f2f5fa;
+  --ui-border:#e1e8f1;
+}
+html { scroll-padding-top:76px; }
+body { font-size:15px; line-height:1.5; }
+h1 { font-size:clamp(2rem,4vw,3.35rem); }
+h2 { font-size:clamp(1.35rem,2.4vw,2rem); }
+h3 { font-size:1.12rem; }
+p { line-height:1.55; }
+button,input,textarea,select { font-size:14px; }
+
+/* Compact header: reduce vertical footprint and make active navigation obvious. */
+.header {
+  min-height:66px;
+  padding-inline:clamp(16px,4vw,56px);
+  gap:clamp(12px,2vw,26px);
+}
+.logo img { width:54px; height:54px; }
+.main-nav { gap:clamp(10px,1.5vw,22px); }
+.main-nav a,.nav-group summary { font-size:13px; padding:5px 0; }
+.header-actions { gap:9px; }
+.language-switch { min-width:34px; height:32px; font-size:11px; }
+.steam-button { min-height:36px; padding-inline:13px; font-size:12px; }
+.nav-group > div { top:calc(100% + 9px); min-width:205px; padding:6px 13px; border-radius:10px; }
+.nav-group > div a { padding:8px 0; }
+
+/* Neon Gaming: clean white surfaces with cyan, blue, violet and pink signals. */
+.hero {
+  min-height:clamp(390px,52vh,560px);
+  padding:clamp(54px,7vw,88px) clamp(20px,7vw,92px);
+  background:
+    linear-gradient(90deg,rgba(248,251,255,.97) 0%,rgba(248,251,255,.9) 42%,rgba(248,251,255,.48) 100%),
+    radial-gradient(ellipse at 78% 24%,rgba(18,203,212,.22),transparent 38%),
+    radial-gradient(ellipse at 90% 82%,rgba(155,99,245,.13),transparent 32%),
+    url("/brand/hero.jpg") center 42%/cover no-repeat,#eef4fb;
+}
+.hero::before {
+  margin-bottom:13px;
+  color:#0a9da8;
+  font-size:10px;
+  letter-spacing:.19em;
+}
+.hero h1 {
+  max-width:700px;
+  margin-bottom:13px;
+  color:#1b2b42;
+  font-size:clamp(2.4rem,5.2vw,4.6rem);
+  line-height:.98;
+}
+.hero > p { max-width:560px; margin-bottom:22px; color:#5b6b81; font-size:clamp(14px,1.4vw,17px); }
+.hero-actions { gap:9px; }
+.hero-actions .btn { min-width:148px; }
+.btn { min-height:40px; padding:9px 17px; border-radius:8px; font-size:12px; }
+.btn-red {
+  background:linear-gradient(105deg,#d93632 0%,#ed4d67 100%);
+  box-shadow:0 6px 16px rgba(217,54,50,.15);
+}
+.btn-red:hover:not(:disabled) { background:linear-gradient(105deg,#c52e35,#db3f79); }
+.btn-ghost { border-color:#cdd9e7; background:#fff; color:#2c4059; }
+.btn-ghost:hover:not(:disabled) { border-color:#67d8df; background:#effdfe; }
+
+/* Shorter section rhythm; keep content aligned to a common dashboard width. */
+.content-section,.account-band { padding:clamp(34px,4.2vw,58px) clamp(16px,4vw,56px); }
+.page-section { min-height:55vh; }
+.page-heading { margin-bottom:22px; }
+.page-heading h1 { margin-bottom:7px; color:var(--ui-ink); font-size:clamp(1.8rem,3.4vw,2.8rem); }
+.page-heading .page-lead,.page-lead { max-width:760px; color:var(--ui-muted); font-size:14px; }
+.eyebrow,.store-product-eyebrow { font-size:9px; letter-spacing:.15em; }
+.page-columns { gap:13px; }
+.split { gap:22px; }
+.rules-grid { gap:10px; }
+.rules-grid > div,.faq-section details,.faq-section > details { padding:14px 16px; border-radius:10px; }
+.faq-section { gap:8px; }
+.faq-section summary { font-size:14px; }
+.faq-section details p,.faq-section details li { font-size:13px; }
+.facts { column-gap:24px; }
+.facts > div { padding:9px 12px; }
+.facts dt { font-size:11px; }
+.facts dd { font-size:13px; }
+
+/* Compact dashboard cards use a restrained multicolor edge instead of large glow effects. */
+.server-card,.page-panel,.clan-panel,.vip-success-card,.server-overview {
+  border-color:#e0e8f2;
+  border-radius:11px;
+  box-shadow:0 7px 22px rgba(35,58,88,.055);
+}
+.server-card { padding:clamp(16px,2vw,23px); }
+.page-panel { padding:clamp(16px,2vw,23px); }
+.server-card h2,.server-card h3 { margin-top:0; }
+.server-card p { font-size:13px; }
+.content-section > .server-card,
+.content-section > .page-columns,
+.content-section > .store-layout,
+.content-section > .store-detail-layout,
+.content-section > .faq-section,
+.content-section > .page-heading,
+.content-section > .server-list,
+.content-section > .upcoming-wipes,
+.content-section > .rules-grid,
+.content-section > .page-panel,
+.content-section > .my-stats,
+.content-section > .player-leaderboard,
+.content-section > .clans-page {
+  max-width:1240px;
+}
+.server-card::before,.page-panel::before { pointer-events:none; }
+.server-list { display:grid; gap:9px; }
+.server-list li {
+  margin:0;
+  padding:15px 18px;
+  border-radius:10px;
+  box-shadow:0 6px 18px rgba(35,58,88,.045);
+}
+.server-list h2 { margin:0 0 5px; font-size:20px; }
+.server-list p { margin:0; font-size:12px; }
+.server-list-actions { gap:7px; }
+.server-list-actions .btn { min-height:36px; padding:7px 13px; }
+
+/* Server status blocks: small metrics, high-contrast live state and compact countdown. */
+.showcase {
+  min-height:0;
+  grid-template-columns:minmax(0,1.05fr) minmax(280px,.8fr);
+  gap:clamp(20px,3vw,42px);
+  padding:clamp(36px,5vw,66px) clamp(18px,5vw,68px);
+  background:
+    radial-gradient(ellipse at 83% 18%,rgba(18,203,212,.15),transparent 35%),
+    radial-gradient(ellipse at 93% 85%,rgba(155,99,245,.11),transparent 34%),
+    linear-gradient(135deg,#f9fbff,#edf3fa);
+}
+.showcase h1 { font-size:clamp(2.2rem,4.4vw,3.8rem); }
+.showcase-lead { font-size:15px; }
+.showcase-map { width:min(38vw,470px,calc(100vh - 180px)); min-width:250px; }
+.showcase-map img { border-radius:12px; box-shadow:0 12px 30px rgba(40,70,105,.09); }
+.countdown { gap:7px; }
+.countdown span { min-width:70px; padding:7px 10px; border-radius:8px; font-size:10px; }
+.countdown b { font-size:23px; }
+.connect { max-width:540px; margin:17px 0 12px; }
+.connect-line { border-radius:8px; }
+.connect-line code { padding:10px 12px; font-size:13px; }
+.connect-line button { padding:8px 13px; font-size:12px; }
+.next-wipe { font-size:12px; }
+.wipe-banner { padding:7px 14px; font-size:11px; }
+.wipe-days { gap:8px; }
+.wipe-days > div { padding:11px 13px; border-radius:9px; }
+.wipe-days dt { font-size:26px; }
+.wipe-days dd { font-size:12px; }
+.server-overview { padding:clamp(16px,2.5vw,28px); }
+.server-overview-heading { margin-bottom:16px; }
+.server-overview-details { gap:18px; margin-top:22px; padding-top:20px; }
+.server-overview-map { max-width:320px; }
+.upcoming-wipes li { padding:10px 13px; font-size:12px; }
+
+/* Store cards: two clear product identities and a consistent compact purchase row. */
+.store-layout { gap:12px; }
+.store-product-card {
+  min-height:0;
+  padding:18px;
+  border-radius:12px;
+}
+.store-product-heading { gap:10px; }
+.store-product-heading h2 { margin:4px 0 0; font-size:22px; }
+.store-product-period { padding:5px 9px; border-radius:20px; font-size:10px; }
+.store-product-description { margin:12px 0 16px; font-size:13px; line-height:1.45; }
+.store-product-link-action { padding-top:12px; }
+.store-price-current { font-size:23px; }
+.store-price-current small { font-size:12px; }
+.store-product-link-action .btn { min-height:34px; padding:7px 14px; }
+.store-product-link:hover { transform:translateY(-2px); }
+.store-product-icon { width:38px; height:38px; border-radius:10px; background:linear-gradient(135deg,#e1fbfc,#e8edff); color:#168f9b; }
+.store-vip-product { box-shadow:inset 3px 0 0 #13c5d0,0 7px 22px rgba(35,58,88,.055); }
+.store-discord-product { box-shadow:inset 3px 0 0 #9864ed,0 7px 22px rgba(35,58,88,.055); }
+
+/* Statistics: preserve data/filters while differentiating metrics with subtle neon accents. */
+.my-stats .stats-metric-grid,.my-stats-overview .stats-metric-grid { gap:9px; }
+.my-stats .stats-metric-grid article,.my-stats-overview .stats-metric-grid article {
+  min-height:88px;
+  padding:13px 15px !important;
+  border-radius:10px !important;
+}
+.my-stats .stats-metric-grid article:nth-child(4n+1),
+.my-stats-overview .stats-metric-grid article:nth-child(4n+1) { box-shadow:inset 3px 0 #14cbd4 !important; }
+.my-stats .stats-metric-grid article:nth-child(4n+2),
+.my-stats-overview .stats-metric-grid article:nth-child(4n+2) { box-shadow:inset 3px 0 #527cff !important; }
+.my-stats .stats-metric-grid article:nth-child(4n+3),
+.my-stats-overview .stats-metric-grid article:nth-child(4n+3) { box-shadow:inset 3px 0 #a16af1 !important; }
+.my-stats .stats-metric-grid article:nth-child(4n),
+.my-stats-overview .stats-metric-grid article:nth-child(4n) { box-shadow:inset 3px 0 #ec70b9 !important; }
+.my-stats .stats-metric-grid article strong,.my-stats-overview .stats-metric-grid article strong { font-size:23px; }
+.my-stats .stats-category-tabs button,.my-stats .stats-mode-tabs button { padding:8px 11px; font-size:11px; }
+.my-stats .stats-category-tabs button.is-active,.my-stats .stats-mode-tabs button.is-active {
+  border-color:#bcecef !important;
+  background:linear-gradient(100deg,#e8fbfc,#eef1ff) !important;
+  color:#176d83 !important;
+}
+.my-stats .stats-table th,.my-stats .stats-table td { padding:9px 11px; font-size:12px; }
+
+/* Profile: compact identity panel, compact vertical tabs, multicolor metric accents. */
+.rustoria-profile-shell {
+  grid-template-columns:190px minmax(0,1fr);
+  gap:0 14px;
+  margin:12px auto 38px;
+  padding:15px;
+  border-radius:15px;
+  box-shadow:0 12px 36px rgba(34,58,88,.06);
+}
+.rustoria-profile-card { gap:18px; padding:17px 19px; border-radius:12px; }
+.rustoria-profile-main { gap:14px; }
+.rustoria-avatar { width:76px; height:76px; flex-basis:76px; }
+.rustoria-profile-title h1 { margin:3px 0 5px; font-size:25px; }
+.rustoria-eyebrow { font-size:9px; }
+.rustoria-user-id { font-size:11px; }
+.rustoria-private-pill { padding:5px 9px; font-size:9px; }
+.rustoria-privacy .rustoria-discord-button,.rustoria-privacy .rustoria-join-discord { min-height:32px; padding:6px 10px; font-size:10px; }
+.rustoria-status-strip {
+  grid-template-columns:repeat(2,minmax(0,1fr)) auto;
+  margin:10px 0 14px;
+  padding:11px 13px;
+  border-radius:10px;
+}
+.rustoria-status-item small { font-size:9px; }
+.rustoria-status-item strong { font-size:13px; }
+.rustoria-tabs { gap:4px; padding:6px; border-radius:10px; }
+.rustoria-tabs button { min-height:39px; padding:0 10px; border-radius:7px; font-size:10px; }
+.rustoria-content { min-height:350px; padding:17px; border-radius:11px; }
+.rustoria-section-head h2 { font-size:19px; }
+.rustoria-stats-toolbar { gap:8px; }
+.rustoria-stats-toolbar>div,.rustoria-stat-grid article { padding:11px; border-radius:9px; }
+.rustoria-stat-grid { gap:8px; }
+.rustoria-stat-grid article:nth-child(4n+1) { box-shadow:inset 3px 0 #14cbd4; }
+.rustoria-stat-grid article:nth-child(4n+2) { box-shadow:inset 3px 0 #527cff; }
+.rustoria-stat-grid article:nth-child(4n+3) { box-shadow:inset 3px 0 #a16af1; }
+.rustoria-stat-grid article:nth-child(4n) { box-shadow:inset 3px 0 #ec70b9; }
+.rustoria-hidden { padding:18px; border-radius:10px; }
+.rustoria-hidden h3 { margin:0 0 7px; font-size:17px; }
+
+/* Clan dashboard: compact navigation, roster rows and clear role colors. */
+.clans-page { max-width:1240px; margin:0 auto; padding:0; }
+.clans-page .page-heading { margin-bottom:18px; }
+.clan-tabs { display:flex; flex-wrap:wrap; gap:5px; margin-bottom:14px; padding-bottom:8px; }
+.clan-tabs button { min-height:36px; padding:7px 12px; border-radius:8px; font-size:11px; }
+.clan-hero { gap:14px; padding:16px; border-radius:11px; }
+.clan-logo { width:64px; height:64px; border-radius:10px; }
+.clan-identity h2 { margin:3px 0 5px; font-size:22px; }
+.clan-panel { padding:16px; border-radius:11px; }
+.clan-columns { gap:12px; }
+.clan-section-title { margin-bottom:10px; }
+.clan-section-title h2 { margin:0; font-size:18px; }
+.clan-members { gap:7px; }
+.clan-member,.clan-request-row { gap:10px; padding:9px 11px; border-radius:9px; }
+.clan-member img,.clan-member-avatar,.clan-request-row img { width:36px; height:36px; border-radius:9px; }
+.clan-member-info strong { font-size:12px; }
+.clan-member-info small { font-size:10px; }
+.clan-member-actions { gap:5px; }
+.clan-member-actions .btn,.clan-panel .btn { min-height:31px; padding:6px 10px; font-size:10px; }
+.clan-role-pill { padding:4px 8px; border-radius:20px; background:#e9f8ed; color:#218354; font-size:9px; }
+.clan-tag { color:#078e9a; }
+
+/* Shared forms, alerts and footer compactness. */
+input,textarea,select { min-height:36px; padding:8px 10px; border-radius:8px !important; }
+textarea { min-height:88px; }
+label { font-size:12px; }
+.footer { padding:23px clamp(16px,4vw,56px); }
+.footer p,.footer nav a,.footer-cookie-settings { font-size:11px; }
+.footer nav { gap:9px 17px; }
+
+/* Keep all layouts usable on tablets and narrow phones without changing controls. */
+@media (max-width:900px) {
+  .header { min-height:62px; padding-inline:15px; }
+  .logo img { width:50px; height:50px; }
+  .main-nav { gap:9px; }
+  .main-nav a,.nav-group summary { font-size:11px; }
+  .showcase { grid-template-columns:minmax(0,1fr) minmax(250px,.8fr); gap:18px; }
+  .showcase-map { width:min(42vw,360px); min-width:220px; }
+  .rustoria-profile-shell { grid-template-columns:160px minmax(0,1fr); padding:12px; }
+}
+@media (max-width:760px) {
+  .header { min-height:60px; }
+  .main-nav { padding:8px 16px 14px; }
+  .main-nav > a,.nav-group summary { padding:9px 2px; font-size:13px; }
+  .hero { min-height:440px; padding:54px 20px; }
+  .hero h1 { font-size:clamp(2.15rem,9vw,3.2rem); }
+  .hero > p { font-size:14px; }
+  .content-section,.account-band { padding:32px 16px; }
+  .showcase { grid-template-columns:1fr; padding:34px 16px; }
+  .showcase-map { width:min(100%,400px); min-width:0; }
+  .server-overview-details { grid-template-columns:1fr; }
+  .rustoria-profile-shell { display:flex; flex-direction:column; gap:10px; padding:10px; }
+  .rustoria-profile-card { padding:14px; }
+  .rustoria-status-strip { grid-template-columns:1fr 1fr; margin:0; }
+  .rustoria-tabs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .rustoria-tabs button { min-height:36px; font-size:9px; }
+  .rustoria-content { min-height:280px; padding:13px; }
+  .clan-columns { grid-template-columns:1fr; }
+  .clan-member-actions { flex-wrap:wrap; }
+}
+@media (max-width:440px) {
+  .header { padding-inline:10px; }
+  .logo img { width:44px; height:44px; }
+  .steam-button { min-height:33px; padding-inline:8px; font-size:10px; }
+  .language-switch { min-width:30px; height:30px; }
+  .hero { min-height:410px; padding:45px 16px; }
+  .hero h1 { font-size:clamp(2rem,10vw,2.7rem); }
+  .hero-actions .btn { min-width:0; flex:1 1 100%; }
+  .countdown span { min-width:calc(50% - 5px); }
+  .server-card,.page-panel { padding:14px; }
+  .store-product-card { padding:14px; }
+  .rustoria-profile-main { flex-direction:row; align-items:center; }
+  .rustoria-avatar { width:64px; height:64px; flex-basis:64px; }
+  .rustoria-status-strip { grid-template-columns:1fr; }
+  .clan-member { flex-wrap:wrap; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .store-product-link:hover { transform:none; }
+}
