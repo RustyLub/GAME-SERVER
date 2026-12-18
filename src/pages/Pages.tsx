@@ -323,7 +323,7 @@ export function StoreVipSuccessPage({ language = "ru" }: { language?: "ru" | "en
   const unsubscribe = onAuthStateChanged(auth, (user) => {
    if (!user) { if (active) setAccess("denied"); return; }
    void user.getIdToken().then((token) => fetch(
-    (import.meta.env.VITE_API_BASE_URL?.trim() || "https://rustylub-auth.onrender.com").replace(/\\/$/, "") + "/auth/steam/profile",
+    (import.meta.env.VITE_API_BASE_URL?.trim() || "https://rustylub-auth.onrender.com").replace(/\/$/, "") + "/auth/steam/profile",
     { headers: { Authorization: "Bearer " + token }, cache: "no-store" },
    )).then(async (response) => {
     if (!response.ok) throw new Error("owner_check_failed");
