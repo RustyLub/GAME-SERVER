@@ -133,7 +133,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
         const profile = response.ok ? await response.json() : null;
         const publicId = typeof profile?.publicId === "string" && /^RL-\d{6,}$/.test(profile.publicId) ? profile.publicId : "";
         setUserPublicId(publicId);
-        if (publicId && window.location.pathname.replace(/\/$/, "") === (isEnglish ? "/en/account" : "/account")) {
+        if (publicId && !new URLSearchParams(window.location.search).has("orderId") && window.location.pathname.replace(/\/$/, "") === (isEnglish ? "/en/account" : "/account")) {
           const destination = (isEnglish ? "/en" : "") + "/profile/" + publicId;
           window.history.replaceState(null, "", destination);
           setPath(destination);
