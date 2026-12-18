@@ -3377,6 +3377,8 @@ app.post("/me/orders/:orderId/support", async (req, res) => {
 
 app.get("/me/support/chats", async (req, res) => {
   if (!requestFrontendOrigin(req)) return res.sendStatus(403);
+  try { await authenticatedSteamUid(req); }
+  catch { return res.status(401).json({ error: "unauthorized" }); }
   if (!req.supabaseIdentity || !supabaseSupportChats) return res.status(401).json({ error: "supabase_auth_required" });
   try {
     const type = ["order", "user"].includes(String(req.query.type || "")) ? String(req.query.type) : null;
@@ -3387,6 +3389,8 @@ app.get("/me/support/chats", async (req, res) => {
 
 app.post("/me/support/chats", async (req, res) => {
   if (!requestFrontendOrigin(req)) return res.sendStatus(403);
+  try { await authenticatedSteamUid(req); }
+  catch { return res.status(401).json({ error: "unauthorized" }); }
   if (!req.supabaseIdentity || !supabaseSupportChats) return res.status(401).json({ error: "supabase_auth_required" });
   const subject = typeof req.body?.subject === "string" ? req.body.subject.trim().slice(0, 120) : "";
   const message = typeof req.body?.message === "string" ? req.body.message.trim().slice(0, 2000) : "";
@@ -3412,6 +3416,8 @@ app.post("/me/orders/:orderId/support-chat", async (req, res) => {
 
 app.get("/me/support/chats/:conversationId", async (req, res) => {
   if (!requestFrontendOrigin(req)) return res.sendStatus(403);
+  try { await authenticatedSteamUid(req); }
+  catch { return res.status(401).json({ error: "unauthorized" }); }
   if (!req.supabaseIdentity || !supabaseSupportChats) return res.status(401).json({ error: "supabase_auth_required" });
   try {
     const conversation = await supabaseSupportChats.getConversation(req.params.conversationId, req.supabaseIdentity.id);
@@ -3423,6 +3429,8 @@ app.get("/me/support/chats/:conversationId", async (req, res) => {
 
 app.post("/me/support/chats/:conversationId/messages", async (req, res) => {
   if (!requestFrontendOrigin(req)) return res.sendStatus(403);
+  try { await authenticatedSteamUid(req); }
+  catch { return res.status(401).json({ error: "unauthorized" }); }
   if (!req.supabaseIdentity || !supabaseSupportChats) return res.status(401).json({ error: "supabase_auth_required" });
   const message = typeof req.body?.message === "string" ? req.body.message.trim().slice(0, 2000) : "";
   if (!message) return res.status(400).json({ error: "message_required" });
