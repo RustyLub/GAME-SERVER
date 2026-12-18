@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { auth, onAuthStateChanged } from "./lib/auth";
-import { apiBase } from "./lib/api";
 import { usePublicSiteConfig } from "./lib/publicSiteConfig";
 import { SITE_CONFIG, isNoindexRoute } from "./config/site";
 import { WipeBanner } from "./components/Server";
@@ -17,7 +16,6 @@ import ClansPage from "./components/ClansPage";
 import PublicPlayerProfile from "./components/PublicPlayerProfile";
 import { NotificationsBell } from "./components/NotificationsBell";
 import { SupportChatWidget } from "./components/SupportChatWidget";
-import AdminPage from "./pages/AdminPage";
 import {
   HomePageEn, ServersPageEn, CommunityPageEn, ServerDetailsPageEn, WipesPageEn, RulesPageEn, SupportPageEn, PrivacyPageEn, CookiesPageEn,
   TermsPageEn, AccountPageEn, LinkPageEn, LeaderboardsPageEn, StorePageEn, StoreVipPageEn, StoreDiscordBoostsPageEn, NotFoundPageEn,
@@ -98,7 +96,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
   const isEnglish = path === "/en" || path.startsWith("/en/");
   const routePath = isEnglish ? path.slice(3) || "/" : path;
   const publicProfileId = /^\/(?:profile|account)\/(RL-\d{6,})$/.exec(routePath)?.[1] || "";
-  const isKnownPublicPath = new Set(["/", "/servers", "/community", "/wipes", "/rules", "/support", "/privacy", "/cookies", "/terms", "/account", "/link", "/leaderboards", "/store", "/store/vip", "/store/vip/success", "/store/discord-boosts", "/clans", "/giveaways", "/admin-v2"]).has(routePath) || /^\/servers\/[a-z0-9-]+$/.test(routePath) || Boolean(publicProfileId);
+  const isKnownPublicPath = new Set(["/", "/servers", "/community", "/wipes", "/rules", "/support", "/privacy", "/cookies", "/terms", "/account", "/link", "/leaderboards", "/store", "/store/vip", "/store/vip/success", "/store/discord-boosts", "/clans", "/giveaways"]).has(routePath) || /^\/servers\/[a-z0-9-]+$/.test(routePath) || Boolean(publicProfileId);
   const nav = isEnglish ? enNav : ruNav;
   const localize = (route: string) => isEnglish
     ? (route === "/" ? "/en" : "/en" + route)
@@ -254,7 +252,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
   const dynamicServerPage = configuredServer
     ? isEnglish ? <ServerDetailsPageEn slug={configuredServer.slug} /> : <ServerDetailsPage slug={configuredServer.slug} />
     : null;
-  const activePage = routePath === "/admin-v2" ? <AdminPage language={isEnglish ? "en" : "ru"} api={apiBase} /> : currentPages[routePath] ?? (publicProfileId ? <PublicPlayerProfile publicId={publicProfileId} language={isEnglish ? "en" : "ru"} /> : null) ?? dynamicServerPage;
+  const activePage = currentPages[routePath] ?? (publicProfileId ? <PublicPlayerProfile publicId={publicProfileId} language={isEnglish ? "en" : "ru"} /> : null) ?? dynamicServerPage;
 
   const navLink = ([url, label]: NavItem) => <a key={url} href={localize(url)} aria-current={routePath === url || (url === "/store" && routePath.startsWith("/store/")) ? "page" : undefined} onClick={() => setMenuOpen(false)}>{label}</a>;
 
