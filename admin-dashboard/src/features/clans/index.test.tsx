@@ -38,7 +38,7 @@ describe('ClansAdminPage', () => {
   it('loads the live clan directory and opens the selected roster', async () => {
     render(<ClansAdminPage/>)
     expect(await screen.findByText('Rust Wolves')).toBeInTheDocument()
-    expect(screen.getByText('2 участников')).toBeInTheDocument()
+    expect(screen.getByText('Участников').parentElement).toHaveTextContent('2')
     fireEvent.click(screen.getByRole('button', { name: /Rust Wolves/ }))
     expect(await screen.findByText('Player')).toBeInTheDocument()
     expect(apiFetch).toHaveBeenCalledWith('/clans')
