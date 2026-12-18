@@ -89,3 +89,24 @@ test("new user conversations store the first message against the created convers
   assert.equal(message.sender_role, "customer");
   assert.equal(message.internal_only, false);
 });
+
+test("limits admin support previews and includes customer summary", async () => {
+  const calls = [];
+  const adapter = createSupabaseSupportChatsAdapter({
+    projectUrl: "https://example.supabase.co",
+    secretKey: "test-service-key",
+    fetchImpl: async (url, options) => {
+      calls.push({ url: String(url), options });
+      if (String(url).includes("/support_conversations")) {
+        return response([{ id: "chat-1", user_id: "user-1", subject: "Need help", status: "open" }]);
+      }
+      return response([{ id: "user-1", display_name: "Player", steam_id64: "76561198000000001" }]);
+    },
+  });
+
+  const rows = await adapter.listAdminConversations("user", "open", 5);
+  const query = new URL(calls[0].url).searchParams;
+  assert.equal(query.get("limit"), "5");
+  assert.equal(query.get("status"), "eq.open");
+  assert.equal(rows[0].customer.display_name, "Player");
+});
