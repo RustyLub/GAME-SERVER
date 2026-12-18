@@ -137,7 +137,7 @@ export function SupportChatWidget({ language = "ru" }: { language?: "ru" | "en" 
         {loading && !messages.length && <p className="rl-support-empty">{t("Загружаем переписку…", "Loading conversation…")}</p>}
         {!loading && !conversation && <div className="rl-support-welcome">
           <strong>{t("Чем можем помочь?", "How can we help?")}</strong>
-          <p>{t("Напиши сообщение — оно появится в чате поддержки в личном кабинете.", "Send us a message. It will appear in the support inbox.")}</p>
+          <p>{t("Напиши сообщение — администрация увидит его в панели поддержки, а ответ появится здесь.", "Send us a message. The staff will see it in the support inbox and reply here.")}</p>
         </div>}
         {messages.map(item => <article key={item.id} className={"rl-support-message " + (item.sender_role === "customer" ? "is-customer" : "is-staff")}>
           {item.sender_role !== "customer" && <strong>{item.sender_role === "owner" ? t("Владелец", "Owner") : t("Администратор", "Administrator")}</strong>}
