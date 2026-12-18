@@ -415,13 +415,42 @@ export function createSupabaseCommerceReadAdapter({ projectUrl, secretKey, fetch
     return rows?.[0] ? { ...payload, ...rows[0].payload, code: normalized } : payload;
   }
 
+  async function updatePromoCode(code, nextCode, data) {
+    const normalized = String(code || "").trim().toUpperCase();
+    const nextNormalized = String(nextCode || "").trim().toUpperCase();
+    if (!/^[A-Z0-9_-]{3,32}$/.test(normalized) || !/^[A-Z0-9_-]{3,32}$/.test(nextNormalized)) {
+      throw new Error("invalid_promo_code");
+    }
+    const result = await request("rpc/admin_update_promo_code", {
+      method: "POST",
+      body: JSON.stringify({
+        p_code: normalized,
+        p_new_code: nextNormalized,
+        p_payload: data,
+        p_status: data.active === false ? "inactive" : "active",
+        p_expires_at: iso(data.expiresAt),
+        p_now: new Date().toISOString(),
+      }),
+    });
+    if (result?.error) {
+      if (result.error === "code_exists") throw new Error("promo_code_exists");
+      if (result.error === "promo_not_found") throw new Error("promo_not_found");
+      if (result.error === "max_uses_below_used_count") throw new Error("max_uses_below_used_count");
+      throw new Error("promo_update_failed");
+    }
+    return result?.promo || null;
+  }
+
   async function deletePromoCode(code) {
     const normalized = String(code || "").trim().toUpperCase();
     if (!/^[A-Z0-9_-]{3,32}$/.test(normalized)) throw new Error("invalid_promo_code");
-    await request("promo_codes?id=eq." + encodeURIComponent(normalized), {
-      method: "DELETE",
-      headers: { Prefer: "return=minimal" },
+    const result = await request("rpc/admin_delete_promo_code", {
+      method: "POST",
+      body: JSON.stringify({ p_code: normalized }),
     });
+    if (result?.error === "promo_was_used") return false;
+    if (result?.error === "promo_not_found") return false;
+    if (result?.ok !== true) throw new Error("promo_delete_failed");
     return true;
   }
 
@@ -758,7 +787,7 @@ export function createSupabaseCommerceReadAdapter({ projectUrl, secretKey, fetch
     }).filter((row) => row.kind !== "tracking" && (!siteId || (row.siteId || "rusty-lub-online") === siteId));
   }
 
-  return { listUserOrders, listOverviewOrders, listOverviewEntitlements, listOverviewWipes, getVipEntitlement, getCmsSite, listCmsSites, findCmsSiteByDomain, saveCmsSite, listCmsPages, getCmsPage, saveCmsPage, deleteCmsPage, listCmsPageVersions, createCmsPageVersion, getCmsPageVersion, deleteCmsPageVersions, deleteCmsPageVersion, getCmsPrivateData, saveCmsPrivateData, listCmsApiKeys, createCmsApiKey, revokeCmsApiKey, findCmsApiKeyByHash, getSiteContent, saveSiteContent, getPromoCode, listPromoCodes, savePromoCode, deletePromoCode, recordAdminAudit, listAdminAudit, getPrivateAccess, upsertPrivateAccess, listPrivateAccess, isIpBlocked, setIpBlocked, getUserPrivateSecurity, saveUserPrivateSecurity, purgeExpiredPrivateAccess, createF7Report, listF7Reports, updateF7Report, recordPunishment, listPunishments };
+  return { listUserOrders, listOverviewOrders, listOverviewEntitlements, listOverviewWipes, getVipEntitlement, getCmsSite, listCmsSites, findCmsSiteByDomain, saveCmsSite, listCmsPages, getCmsPage, saveCmsPage, deleteCmsPage, listCmsPageVersions, createCmsPageVersion, getCmsPageVersion, deleteCmsPageVersions, deleteCmsPageVersion, getCmsPrivateData, saveCmsPrivateData, listCmsApiKeys, createCmsApiKey, revokeCmsApiKey, findCmsApiKeyByHash, getSiteContent, saveSiteContent, getPromoCode, listPromoCodes, savePromoCode, updatePromoCode, deletePromoCode, recordAdminAudit, listAdminAudit, getPrivateAccess, upsertPrivateAccess, listPrivateAccess, isIpBlocked, setIpBlocked, getUserPrivateSecurity, saveUserPrivateSecurity, purgeExpiredPrivateAccess, createF7Report, listF7Reports, updateF7Report, recordPunishment, listPunishments };
 }
 
 export const supabaseCommerceReadInternals = { iso, validSteamId64 };
