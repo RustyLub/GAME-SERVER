@@ -11,7 +11,7 @@ export function useAdminAutoRefresh(refresh: () => unknown, enabled = true, inte
     if (!enabled) return
     let active = true
     const run = () => {
-      if (!active || document.visibilityState !== 'visible' || runningRef.current) return
+      if (!active || runningRef.current) return
       runningRef.current = true
       void Promise.resolve(refreshRef.current()).catch(() => {}).finally(() => { runningRef.current = false })
     }
