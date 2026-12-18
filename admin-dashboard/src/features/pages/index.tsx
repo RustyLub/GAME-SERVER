@@ -96,7 +96,13 @@ export function PagesPage() {
 
   useEffect(() => { setPages([]); setSelectedId(''); setDraft(null); void loadPages() }, [loadPages, activeSiteId])
   useAdminAutoRefresh(loadPages)
+  useAdminAutoRefresh(loadVersions,historyModal)
   useEffect(() => { void loadSelected(); void loadVersions() }, [loadSelected, loadVersions])
+  useEffect(() => {
+    const serverPage = pages.find(page => page.id === selectedId)
+    if (!serverPage || !draft || serverPage.updatedAt === draft.updatedAt) return
+    void loadSelected()
+  }, [pages, selectedId, draft?.updatedAt, loadSelected])
 
   async function createPage(event: FormEvent) {
     event.preventDefault(); setSaving(true); setError('')
