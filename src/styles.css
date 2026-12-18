@@ -2435,3 +2435,9 @@ body.is-text-editing main :hover { outline: 1px dashed #c6402e; outline-offset: 
   .rl-support-window { position: fixed; right: 10px; bottom: 80px; width: calc(100vw - 20px); height: min(620px, calc(100dvh - 100px)); }
 }
 @media (prefers-reduced-motion: reduce) { .rl-support-window { animation: none; } .rl-support-launcher { transition: none; } }
+
+
+@media (prefers-reduced-motion: reduce) {
+  .notifications-popover { animation: none; }
+  .notifications-trigger, .notification-item { transition: none; }
+}
