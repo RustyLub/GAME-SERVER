@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { apiFetch } from '@/lib/api'
 import { sanitizeInputValue } from '@/lib/input-validation'
 import { toast } from 'sonner'
+import { useAdminAutoRefresh } from '@/hooks/use-admin-auto-refresh'
 
 type BanRow = { index: number; steamId64: string; nickname: string; reason: string; expiresAt: string | null; permanent: boolean }
 type Punishment = { id: string; at: string | null; kind: 'ban'|'kick'|'mute'|'unban'|'unmute'; steamId64: string; nickname: string; reason: string; durationSeconds: number; permanent: boolean; administrator: string; status: 'active'|'expired'|'removed' }
@@ -54,6 +55,7 @@ export function RustModerationPanel({ canMuteTemporary = false }: { canMuteTempo
     finally { setLoading(false) }
   }, [tab, loadBans, loadHistory, loadReports])
   useEffect(() => { void load() }, [load])
+  useAdminAutoRefresh(load,tab!=='reports')
   useEffect(() => {
     if (tab !== 'reports') return
     const timer = window.setInterval(() => { void loadReports().catch(() => {}) }, 8000)
