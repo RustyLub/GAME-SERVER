@@ -166,10 +166,11 @@ export function PromosPage() {
 
 export function ContentPage() {
   const [json,setJson] = useState('')
+  const savedJson = useRef('')
   const [updatedAt,setUpdatedAt] = useState<string|null>(null)
   const [error,setError] = useState('')
   const [busy,setBusy] = useState(false)
-  const load=useCallback(async()=>{setError('');try{const r=await apiFetch<{content:unknown;updatedAt:string|null}>('/cms/content');setJson(JSON.stringify(r.content,null,2));setUpdatedAt(r.updatedAt)}catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить контент')}},[])
+  const load=useCallback(async()=>{setError('');try{const r=await apiFetch<{content:unknown;updatedAt:string|null}>('/cms/content');const next=JSON.stringify(r.content,null,2);savedJson.current=next;setJson(next);setUpdatedAt(r.updatedAt)}catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить контент')}},[])
   useEffect(()=>{void load()},[load])
   async function save(){let content:unknown;try{content=JSON.parse(json)}catch{setError('Некорректный JSON. Исправьте формат перед сохранением.');return}
     setBusy(true);setError('');try{await apiFetch('/cms/content',{method:'PUT',body:content});await load()}catch(e){setError(e instanceof Error?e.message:'Не удалось сохранить контент')}finally{setBusy(false)}}
@@ -217,6 +218,8 @@ export function VipPage() {
   const [revokeReason,setRevokeReason]=useState('')
   const load=useCallback(async(next:string|null=null,append=false)=>{setError('');try{const params=new URLSearchParams();if(next)params.set('cursor',next);const token=await auth.currentUser?.getIdToken();if(!token)throw new Error('unauthorized');const url=new URL(apiBase+'/admin/users');params.forEach((value,key)=>url.searchParams.set(key,value));const response=await fetch(url,{headers:{Authorization:'Bearer '+token,'X-Site-Id':new URLSearchParams(window.location.search).get('siteId')||'rusty-lub-online'},cache:'no-store'});const data=await response.json().catch(()=>({}));if(!response.ok)throw new ApiError(response.status===403?'Доступ к VIP-разделу есть только у владельца.':data.error||'Не удалось загрузить игроков',response.status);setRows(old=>append?[...old,...(data?.users||[])]:data?.users||[]);setCursor(data?.nextCursor||null)}catch(e){setError(e instanceof Error?e.message:'Ошибка загрузки')}},[])
   useEffect(()=>{void load()},[load])
+  useAdminAutoRefresh(load)
+  useEffect(()=>{const steamId64=profile?.user.steamId64;if(!steamId64)return;const timer=window.setInterval(()=>{void apiFetch<VipProfile>('/cms/users/steam_'+encodeURIComponent(steamId64)).then(setProfile).catch(()=>{})},30000);return()=>window.clearInterval(timer)},[profile?.user.steamId64])
   async function openProfile(row:VipUser) {
     setProfileLoading(true);setError('')
     try { setProfile(await apiFetch<VipProfile>('/cms/users/steam_'+encodeURIComponent(row.steamId64))) }
