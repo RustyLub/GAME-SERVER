@@ -2423,6 +2423,7 @@ body.is-text-editing main :hover { outline: 1px dashed #c6402e; outline-offset: 
 .rl-support-message time { display: block; margin-top: 5px; color: #a69b90; font-size: 10px; text-align: right; }
 .rl-support-closed { padding: 9px 11px; border: 1px solid #5b4530; border-radius: 8px; background: #2a2118; color: #d8b98c; font-size: 12px; line-height: 1.4; }
 .rl-support-error { margin: 0; padding: 7px 14px; background: #351513; color: #ffaaa1; font-size: 12px; }
+.rl-support-retry { align-self: center; margin: 0 12px 8px; padding: 5px 10px; border: 1px solid #6f211d; border-radius: 7px; background: #241513; color: #f0a39b; font-size: 12px; }
 .rl-support-compose { display: flex; align-items: flex-end; gap: 8px; padding: 12px; border-top: 1px solid #302b27; background: #171513; }
 .rl-support-compose textarea { flex: 1; min-width: 0; min-height: 42px; max-height: 110px; resize: vertical; padding: 10px 11px; border: 1px solid #403832; border-radius: 9px; outline: none; background: #0e0d0c; color: #f0ece6; font: inherit; font-size: 13px; }
 .rl-support-compose textarea:focus { border-color: #a93831; box-shadow: 0 0 0 2px rgb(198 13 11 / .13); }
