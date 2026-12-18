@@ -17,7 +17,7 @@ const OTHER_ADMIN = "76561198000000003";
 const MODERATOR = "76561198000000004";
 const ENV_OWNER = "76561198000000005";
 
-async function setup({ extraOwnerIds = [], f7ServerToken = "", listRecentAccess = () => [], supabaseAuth = null, supabaseAdminOverviewRead = null, supabaseCommerceRead = null, supabaseCmsRead = null, supabaseRustStatsSessionRead = null, supabaseRustStatsSessionWrite = null, supabaseNotifications = null, supabaseSupportChats = null } = {}) {
+async function setup({ extraOwnerIds = [], f7ServerToken = "", listRecentAccess = () => [], supabaseAuth = null, supabaseAdminOverviewRead = null, supabaseCommerceRead = null, supabaseCmsRead = null, supabaseRustStatsSessionRead = null, supabaseRustStatsSessionWrite = null, supabaseNotifications = null, supabaseSupportChats = null, supabaseAdminOrders = null } = {}) {
   const db = createFakeDb();
   const calls = { updateUser: [], revoke: [], rcon: [], rconWeb: [] };
   const auth = {
@@ -51,7 +51,7 @@ async function setup({ extraOwnerIds = [], f7ServerToken = "", listRecentAccess 
     next();
   });
   registerAdminRoutes({
-    app, db, auth, supabaseAuth, supabaseNotifications, supabaseSupportChats, supabaseAdminOverviewRead, supabaseCommerceRead, supabaseCmsRead, supabaseRustStatsSessionRead, supabaseRustStatsSessionWrite, FieldValue, Timestamp,
+    app, db, auth, supabaseAuth, supabaseNotifications, supabaseSupportChats, supabaseAdminOrders, supabaseAdminOverviewRead, supabaseCommerceRead, supabaseCmsRead, supabaseRustStatsSessionRead, supabaseRustStatsSessionWrite, FieldValue, Timestamp,
     authenticatedSteamUid: async (req) => { const uid = req.headers["x-uid"]; if (!uid) throw new Error("unauthorized"); return String(uid); },
     requestFrontendOrigin: () => "https://rusty-lub.online",
     ownerIds: new Set([OWNER, ...extraOwnerIds]),
@@ -1551,5 +1551,46 @@ test("broadcasts only newly added CMS news items", async () => {
     assert.equal((await t.call(ADMIN, "PUT", "/cms/content", { news: [first, second] })).status, 200);
     assert.equal(announcements.length, 2);
     assert.equal(announcements[1].dedupeKey, "site-news:news-2");
+  } finally { await t.close(); }
+});
+
+
+test("passes the exact newly created public order reply ID to notifications", async () => {
+  const calls = [];
+  const supabaseAdminOrders = {
+    addMessage: async (args) => {
+      assert.equal(args.orderId, "order-1");
+      assert.equal(args.type, "public");
+      return { ok: true, messageId: "exact-message-id" };
+    },
+  };
+  const supabaseNotifications = {
+    notifyPublicOrderReply: async (...args) => { calls.push(args); return { ok: true }; },
+  };
+  const t = await setup({ supabaseAdminOrders, supabaseNotifications });
+  try {
+    const response = await t.call(ADMIN, "POST", "/cms/orders/order-1/reply", {
+      type: "public", message: "Ответ по заказу.",
+    }, undefined, "admin");
+    assert.equal(response.status, 201);
+    assert.deepEqual(calls, [["order-1", "exact-message-id"]]);
+  } finally { await t.close(); }
+});
+
+test("internal order notes never create customer notifications", async () => {
+  const calls = [];
+  const supabaseAdminOrders = {
+    addMessage: async () => ({ ok: true, messageId: "internal-message-id" }),
+  };
+  const supabaseNotifications = {
+    notifyPublicOrderReply: async (...args) => { calls.push(args); return { ok: true }; },
+  };
+  const t = await setup({ supabaseAdminOrders, supabaseNotifications });
+  try {
+    const response = await t.call(ADMIN, "POST", "/cms/orders/order-1/reply", {
+      type: "internal", message: "Внутренняя заметка.",
+    }, undefined, "admin");
+    assert.equal(response.status, 201);
+    assert.deepEqual(calls, []);
   } finally { await t.close(); }
 });
