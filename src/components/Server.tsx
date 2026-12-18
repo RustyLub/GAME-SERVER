@@ -146,21 +146,31 @@ export function ServerShowcase({ server, lang }: { server: Server; lang: Lang })
   const activeServer = configuredServer(server, config);
   const mapUrl = RUSTMAPS_URL;
   return <>
-    <section className="showcase">
+    <section className="showcase showcase-premium">
       <div className="showcase-info">
+        <p className="eyebrow">{en ? "RUSTY.LUB · EUROPE" : "RUSTY.LUB · ЕВРОПА"}</p>
         <h1>{activeServer.name}</h1>
         <p className="showcase-lead">{en ? "European vanilla x1, no gameplay plugins." : "Европейский Vanilla x1 без игровых плагинов."}</p>
-        <OnlineCount id={activeServer.battlemetricsId} lang={lang} />
-        {hasStatus && activeServer.statusAvailable && <ServerStatus language={lang} />}
-        <NextWipe lang={lang} />
-        <WipeCountdown lang={lang} />
+        <div className="showcase-live">
+          <OnlineCount id={activeServer.battlemetricsId} lang={lang} />
+          {hasStatus && activeServer.statusAvailable && <ServerStatus language={lang} />}
+        </div>
+        <div className="showcase-wipe">
+          <div><span>{en ? "NEXT WIPE" : "СЛЕДУЮЩИЙ ВАЙП"}</span><NextWipe lang={lang} /></div>
+          <WipeCountdown lang={lang} />
+        </div>
         <ConnectBox server={activeServer} lang={lang} />
         <BattleMetricsLinks lang={lang} />
       </div>
-      <figure className="showcase-map">
-        <a href={mapUrl} target="_blank" rel="noreferrer"><img src={RUSTMAPS_EMBED_IMAGE} width="1200" height="1200" alt={en ? "Current server map" : "Текущая карта сервера"} /></a>
-        <figcaption><a href={mapUrl} target="_blank" rel="noreferrer">{en ? "Open the full map on RustMaps" : "Открыть полную карту на RustMaps"}</a></figcaption>
-      </figure>
+      <aside className="showcase-aside">
+        <figure className="showcase-map">
+          <a href={mapUrl} target="_blank" rel="noreferrer"><img src={RUSTMAPS_EMBED_IMAGE} width="1200" height="1200" alt={en ? "Current server map" : "Текущая карта сервера"} /></a>
+          <figcaption><a href={mapUrl} target="_blank" rel="noreferrer">{en ? "Open the full map on RustMaps" : "Открыть полную карту на RustMaps"}</a></figcaption>
+        </figure>
+        <div className="showcase-aside-facts">
+          <ServerFacts server={activeServer} lang={lang} />
+        </div>
+      </aside>
     </section>
     <section className="content-section">
       <h2>{en ? "What the server is like" : "Что за сервер"}</h2>
@@ -248,26 +258,35 @@ export function Home({ lang }: { lang: Lang }) {
   const title = (en ? edited?.titleEn : edited?.titleRu) || (en ? "Welcome to Rusty.Lub" : "Добро пожаловать на Rusty.Lub");
   const edtag = en ? edited?.taglineEn : edited?.taglineRu;
   return <>
-    <section className="hero">
-      <h1>{title}</h1>
-      <p>{edtag || (en ? "Classic Vanilla with no gameplay-altering plugins. X1 rates, teams of up to 12, alliances allowed." : "Классический Vanilla без плагинов и упрощений. Рейты X1, команды до 12 игроков, союзы разрешены.")}</p>
-      <div className="hero-actions">
-        <a className="btn btn-red" href={"steam://connect/" + server.address}>{en ? "Play" : "Играть"}</a>
-        <a className="btn btn-ghost" href={config?.contacts?.discord || "https://discord.gg/rustylub"} target="_blank" rel="noreferrer">{en ? "Join Discord" : "Зайти в Discord"}</a>
+    <section className="hero hero-premium">
+      <div className="hero-copy">
+        <p className="eyebrow">RUSTY.LUB · OFFICIAL SERVER</p>
+        <h1>{title}</h1>
+        <p>{edtag || (en ? "Classic Vanilla with no gameplay-altering plugins. X1 rates, teams of up to 12, alliances allowed." : "Классический Vanilla без плагинов и упрощений. Рейты X1, команды до 12 игроков, союзы разрешены.")}</p>
+        <div className="hero-actions">
+          <a className="btn btn-red" href={"steam://connect/" + server.address}>{en ? "Play" : "Играть"}</a>
+          <a className="btn btn-ghost" href={config?.contacts?.discord || "https://discord.gg/rustylub"} target="_blank" rel="noreferrer">{en ? "Join Discord" : "Зайти в Discord"}</a>
+        </div>
       </div>
+      <aside className="hero-server-rail">
+        <div className="hero-server-rail-head"><span>{en ? "LIVE SERVER" : "СЕРВЕР СЕЙЧАС"}</span><strong>{server.name}</strong></div>
+        <OnlineCount id={server.battlemetricsId} lang={lang} />
+        {hasStatus && server.statusAvailable && <ServerStatus language={lang} />}
+        <div className="hero-rail-wipe"><span>{en ? "NEXT WIPE" : "СЛЕДУЮЩИЙ ВАЙП"}</span><NextWipe lang={lang} /><WipeCountdown lang={lang} /></div>
+        <ConnectBox server={server} lang={lang} />
+      </aside>
     </section>
     <NewsSection lang={lang} />
-    <section className="content-section">
+    <section className="content-section home-overview-section">
       <ServerOverview server={server} lang={lang} />
     </section>
-    <section className="content-section">
-      <h2>{en ? "Three rules" : "Три правила"}</h2>
+    <section className="content-section home-rules-section">
+      <div className="home-section-heading"><p className="eyebrow">{en ? "THE BASICS" : "ОСНОВНОЕ"}</p><h2>{en ? "Three simple principles" : "Три простых правила"}</h2><a className="text-link" href={prefix + "/rules"}>{en ? "All rules" : "Все правила"}</a></div>
       <div className="rules-grid">
         <div><h3>{en ? "No cheats" : "Без читов"}</h3><p>{en ? "Cheats and third-party software that give an unfair advantage are prohibited." : "Читы и сторонние программы, дающие нечестное преимущество, запрещены."}</p></div>
         <div><h3>{en ? "No harassment" : "Без травли"}</h3><p>{en ? "No harassment, threats or targeted abuse." : "Нельзя травить, угрожать и целенаправленно оскорблять игроков."}</p></div>
         <div><h3>{en ? "Teams up to 12" : "Команда до 12"}</h3><p>{en ? "Clans and alliances are allowed, one team holds up to 12 players." : "Кланы и альянсы разрешены, в одной команде не больше 12 человек."}</p></div>
       </div>
-      <a className="text-link" href={prefix + "/rules"}>{en ? "All community rules" : "Все правила"}</a>
     </section>
   </>;
 }
