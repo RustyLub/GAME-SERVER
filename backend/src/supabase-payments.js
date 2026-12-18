@@ -101,7 +101,23 @@ export function createSupabasePaymentsAdapter({ projectUrl, secretKey, fetchImpl
     });
   }
 
-  async function finalizeVipOrder({ userId, orderId, providerTransactionId, providerStatus, redirectUrl, paymentMethod }) {
+  async function reserveFreeVipOrder({ userId, steamId64, displayName, orderId = randomUUID(), idempotencyKey, requestHash, promoCode, listAmount, expiresAt, termsVersion }) {
+    if (!/^[0-9a-f-]{36}$/i.test(userId || "")) throw new Error("invalid_supabase_user_id");
+    return rpc("reserve_free_vip_order", {
+      p_user_id: userId, p_steam_id64: steamId64, p_display_name: displayName || "Rusty.Lub Player",
+      p_order_id: orderId, p_idempotency_key: idempotencyKey, p_request_hash: requestHash,
+      p_promo_code: promoCode, p_list_amount: listAmount, p_expires_at: iso(expiresAt),
+      p_terms_version: termsVersion, p_now: now().toISOString(),
+    });
+  }
+
+  async function completeFreeVipOrder({ userId, orderId, durationMs }) {
+    return rpc("complete_free_vip_order", {
+      p_user_id: userId, p_order_id: orderId, p_duration_ms: durationMs, p_now: now().toISOString(),
+    });
+  }
+
+  async function finalizeVipOrder({ userId, orderId, providerTransactionId, providerStatus, redirectUrl, paymentMethod })
     return rpc("finalize_vip_order", {
       p_user_id: userId, p_order_id: orderId, p_provider_transaction_id: providerTransactionId,
       p_provider_status: providerStatus || "PENDING", p_redirect_url: redirectUrl,
@@ -219,5 +235,5 @@ export function createSupabasePaymentsAdapter({ projectUrl, secretKey, fetchImpl
     return items[0] || null;
   }
 
-  return { getPromoCode, reserveVipOrder, finalizeVipOrder, failVipOrder, expireStaleVipOrders, getOrder, applyVipPaymentEvent, listUserOrders, createOwnerTestOrder, updateOwnerTestOrder, deleteOwnerTestOrder, getVipEntitlement, getAdminVipStatus, adminGrantVip, adminRevokeVip };
+  return { getPromoCode, reserveVipOrder, reserveFreeVipOrder, completeFreeVipOrder, finalizeVipOrder, failVipOrder, expireStaleVipOrders, getOrder, applyVipPaymentEvent, listUserOrders, createOwnerTestOrder, updateOwnerTestOrder, deleteOwnerTestOrder, getVipEntitlement, getAdminVipStatus, adminGrantVip, adminRevokeVip };
 }
