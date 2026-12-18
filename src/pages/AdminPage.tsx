@@ -3,10 +3,11 @@ import { auth, onAuthStateChanged, type User } from "../lib/auth";
 import { ApiError, authedFetch } from "../lib/api";
 import AdminUsersPanel from "../components/AdminUsersPanel";
 import AdminOrdersPanel from "../components/AdminOrdersPanel";
+import AdminSupportChats from "../components/AdminSupportChats";
 import type { NewsItem, SiteContent } from "../lib/siteContent";
 import { sanitizeInputValue, type InputProfile } from "../lib/inputValidation";
 
-type Me = { role: "owner" | "admin"; steamId64: string; publicId: string | null };
+type Me = { role: "owner" | "admin" | "moderator"; steamId64: string; publicId: string | null };
 type Row = {
   uid: string; publicId: string | null; steamId64: string; displayName: string | null; avatarUrl: string | null; profileUrl: string;
   role: "owner" | "admin" | "user"; discord: string | null; multiAccount: number; createdAt: string | null; lastIp: string | null; lastIpAt: string | null;
@@ -15,7 +16,7 @@ type Row = {
 type Detail = { user: Row; ips: { ip: string; firstAt: string; lastAt: string; count: number }[]; orders: { id: string; amount: number; status: string; promoCode: string | null; createdAt: string | null }[] };
 type Promo = { code: string; type: "percent" | "fixed_price"; value: number; maxUses: number; usedCount: number; active: boolean; expiresAt: string | null; note: string };
 type Overview = { recentUsers: { uid: string; name: string | null; steamId64: string | null; at: string | null }[]; recentOrders: { id: string; amount: number | null; status: string; promoCode: string | null; at: string | null }[]; counts: Record<string, number>; newsCount: number; status: Record<string, boolean | number> };
-type Tab = "overview" | "users" | "vip" | "orders" | "promos" | "content" | "audit";
+type Tab = "overview" | "users" | "vip" | "orders" | "messages" | "promos" | "content" | "audit";
 
 const errors: Record<string, string> = {
   unauthorized: "Сессия истекла. Войдите через Steam заново.", forbidden: "Нет доступа к панели.", owner_only: "Это действие доступно только владельцу.",
@@ -264,12 +265,12 @@ export default function AdminPage({ language = "ru", api }: { language?: "ru" | 
   if (state === "denied") return <section className="admin-page"><h1>Нет доступа</h1><p>У этого аккаунта нет прав администратора.</p></section>;
   if (state === "error" || !me) return <section className="admin-page"><h1>Панель недоступна</h1><p>Не удалось связаться с сервером. Обновите страницу через минуту.</p></section>;
 
-  const tabs: [Tab, string][] = [["overview", "Обзор"], ["users", "Участники"], ...(me.role === "owner" ? [["vip", "VIP"], ["orders", "Заказы"]] as [Tab, string][] : []), ["promos", "Промокоды"], ["content", "Контент сайта"], ...(me.role === "owner" ? [["audit", "Журнал"] as [Tab, string]] : [])];
+  const tabs: [Tab, string][] = [["overview", "Обзор"], ["users", "Участники"], ...(me.role === "owner" ? [["vip", "VIP"], ["orders", "Заказы"]] as [Tab, string][] : []), ["messages", "Сообщения"], ["promos", "Промокоды"], ["content", "Контент сайта"], ...(me.role === "owner" ? [["audit", "Журнал"] as [Tab, string]] : [])];
   return <section className="admin-page">
     <header className="admin-head"><h2>Админ-панель</h2><p>{me.role === "owner" ? "Владелец" : "Администратор"}</p></header>
     <nav className="admin-tabs" aria-label="Разделы панели">{tabs.map(([key, label]) => <button key={key} type="button" className={tab === key ? "is-active" : ""} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}</nav>
     <div className="admin-body">
-      {tab === "overview" && <Overview />}{tab === "users" && <Users me={me} />}{tab === "vip" && me.role === "owner" && <AdminUsersPanel user={user} apiBase={api} language={language} />}{tab === "orders" && me.role === "owner" && <AdminOrdersPanel user={user} apiBase={api} language={language} />}{tab === "promos" && <Promos />}{tab === "content" && <Content />}{tab === "audit" && <Audit />}
+      {tab === "overview" && <Overview />}{tab === "users" && <Users me={me} />}{tab === "vip" && me.role === "owner" && <AdminUsersPanel user={user} apiBase={api} language={language} />}{tab === "orders" && me.role === "owner" && <AdminOrdersPanel user={user} apiBase={api} language={language} />}{tab === "messages" && <AdminSupportChats role={me.role} />}{tab === "promos" && <Promos />}{tab === "content" && <Content />}{tab === "audit" && <Audit />}
     </div>
   </section>;
 }
