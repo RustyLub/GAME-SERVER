@@ -93,6 +93,10 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   const [supportFeedback, setSupportFeedback] = useState("");
   const [supportError, setSupportError] = useState("");
   const [supportLinkHandled, setSupportLinkHandled] = useState(false);
+  const [supportChatId, setSupportChatId] = useState("");
+  const [supportChatMessages, setSupportChatMessages] = useState<{id:string;sender_role:string;message:string;created_at:string}[]>([]);
+  const [supportChatLoading, setSupportChatLoading] = useState(false);
+
   const [vipConfig, setVipConfig] = useState<VipConfig | null>(null);
   const vipDurationDays = vipConfig?.durationDays ?? (vipSaleActive ? 14 : 10);
   const [vipEntitlement, setVipEntitlement] = useState<VipEntitlement | null>(null);
@@ -654,6 +658,49 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   }
 
 
+  async function loadOrderSupportChat(orderId: string) {
+    if (!user || !orderId) return;
+    setSupportChatLoading(true);
+    try {
+      const token = await user.getIdToken();
+      const listResponse = await fetch(apiBase + "/me/support/chats?type=order", { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
+      if (!listResponse.ok) throw new Error("support_chats_unavailable");
+      const listData = await listResponse.json().catch(() => ({}));
+      const existing = (Array.isArray(listData.conversations) ? listData.conversations : []).find((item: {order_id?:string}) => item.order_id === orderId);
+      if (!existing) { setSupportChatId(""); setSupportChatMessages([]); return; }
+      const detailResponse = await fetch(apiBase + "/me/support/chats/" + encodeURIComponent(existing.id), { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
+      if (!detailResponse.ok) throw new Error("support_chat_unavailable");
+      const detail = await detailResponse.json().catch(() => ({}));
+      setSupportChatId(existing.id);
+      setSupportChatMessages(Array.isArray(detail.messages) ? detail.messages : []);
+    } catch (error) {
+      setSupportError(error instanceof Error ? error.message : "support_chat_unavailable");
+    } finally { setSupportChatLoading(false); }
+  }
+
+  async function sendOrderChatMessage(event: { preventDefault: () => void }, orderId: string) {
+    event.preventDefault();
+    if (!user || supportMessage.trim().length < 1) return;
+    setSupportBusy(true); setSupportError(""); setSupportFeedback("");
+    try {
+      const token = await user.getIdToken();
+      const url = supportChatId
+        ? apiBase + "/me/support/chats/" + encodeURIComponent(supportChatId) + "/messages"
+        : apiBase + "/me/orders/" + encodeURIComponent(orderId) + "/support-chat";
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        body: JSON.stringify(supportChatId ? { message: supportMessage.trim() } : { subject: supportSubject.trim() || "Обращение по заказу", message: supportMessage.trim() }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "support_message_failed");
+      if (data.conversationId) setSupportChatId(data.conversationId);
+      setSupportMessage(""); setSupportFeedback(t("Сообщение отправлено.", "Message sent."));
+      await loadOrderSupportChat(orderId);
+    } catch (error) { setSupportError(error instanceof Error ? error.message : "support_message_failed"); }
+    finally { setSupportBusy(false); }
+  }
+
   async function submitOrderSupport(event: { preventDefault: () => void }, orderId = supportOrderId) {
     event.preventDefault();
     if (!user || !orderId || supportSubject.trim().length < 3 || supportMessage.trim().length < 10) return;
@@ -757,16 +804,16 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
           {order.createdAt?.toDate && <div><span>{t("Дата оформления", "Created")}</span><strong>{order.createdAt.toDate().toLocaleString(en ? "en-GB" : "ru-RU")}</strong></div>}
         </div>
         {order.vipDeliveryError && <p className="form-message form-error">{order.vipDeliveryError}</p>}
-        {order.customerReplies?.length ? <section className="account-order-detail-replies"><h2>{t("Переписка по заказу", "Order conversation")}</h2>{order.customerReplies.map((reply, index) => <div className="account-order-reply" key={index}><b>{reply.role === "customer" ? t("Ваше обращение", "Your request") : t("Ответ Rusty.Lub", "Rusty.Lub reply")}</b><span>{reply.message}</span>{reply.createdAt?.toDate && <time>{reply.createdAt.toDate().toLocaleString(en ? "en-GB" : "ru-RU")}</time>}</div>)}</section> : null}
         {order.product !== "discord_boosts_month1" && <section className="account-order-detail-support">
-          <h2>{t("Нужна помощь с заказом?", "Need help with this order?")}</h2>
-          <form onSubmit={(event) => void submitOrderSupport(event, order.id)}>
-            <input type="hidden" value={order.id} />
-            <label>{t("Тема обращения", "Subject")}<input value={supportSubject} onChange={(event) => setSupportSubject(event.target.value.slice(0, 100))} maxLength={100} minLength={3} required placeholder={t("Например: VIP не поступил", "For example: VIP hasn't arrived")} /></label>
-            <label>{t("Описание проблемы", "Describe the issue")}<textarea value={supportMessage} onChange={(event) => setSupportMessage(event.target.value.slice(0, 1800))} rows={4} maxLength={1800} minLength={10} required placeholder={t("Опиши, что произошло…", "Describe what happened…")} /></label>
+          <h2>{t("Чат по заказу", "Order chat")}</h2>
+          {supportChatLoading && <p>{t("Загружаем переписку…", "Loading conversation…")}</p>}
+          <div className="account-order-detail-replies">{supportChatMessages.map((item) => <div className="account-order-reply" key={item.id}><b>{item.sender_role === "customer" ? t("Вы", "You") : item.sender_role === "owner" ? t("Владелец", "Owner") : t("Администратор", "Administrator")}</b><span>{item.message}</span><time>{new Date(item.created_at).toLocaleString(en ? "en-GB" : "ru-RU")}</time></div>)}</div>
+          <form onSubmit={(event) => void sendOrderChatMessage(event, order.id)}>
+            {!supportChatId && <label>{t("Тема обращения", "Subject")}<input value={supportSubject} onChange={(event) => setSupportSubject(event.target.value.slice(0, 120))} maxLength={120} placeholder={t("Например: VIP не поступил", "For example: VIP hasn't arrived")} /></label>}
+            <label>{t("Сообщение", "Message")}<textarea value={supportMessage} onChange={(event) => setSupportMessage(event.target.value.slice(0, 2000))} rows={4} maxLength={2000} required placeholder={t("Напиши сообщение…", "Write a message…")} /></label>
             {supportError && <p className="form-message form-error" role="alert">{supportError}</p>}
             {supportFeedback && <p className="account-message" role="status">{supportFeedback}</p>}
-            <button className="btn btn-red" type="submit" disabled={supportBusy || supportSubject.trim().length < 3 || supportMessage.trim().length < 10}>{supportBusy ? t("ОТПРАВЛЯЕМ…", "SENDING…") : t("ОТПРАВИТЬ ОБРАЩЕНИЕ", "SEND REQUEST")}</button>
+            <button className="btn btn-red" type="submit" disabled={supportBusy || !supportMessage.trim()}>{supportBusy ? t("ОТПРАВЛЯЕМ…", "SENDING…") : t("ОТПРАВИТЬ", "SEND")}</button>
           </form>
         </section>}
       </>}
