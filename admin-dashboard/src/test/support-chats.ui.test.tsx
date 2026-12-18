@@ -82,7 +82,7 @@ describe('admin private support inbox', () => {
 
   it('does not let an older status-filter response overwrite the current inbox list', async () => {
     const user = userEvent.setup()
-    const oldList = deferred<{ conversations: typeof chatA[] }>()
+    const oldList = deferred<{ conversations: Array<typeof chatA> }>()
     api.mockImplementation(async (path: string) => {
       if (path === '/cms/support/chats?type=user&status=all') return oldList.promise as never
       if (path === '/cms/support/chats?type=user&status=open') return { conversations: [chatB] } as never
