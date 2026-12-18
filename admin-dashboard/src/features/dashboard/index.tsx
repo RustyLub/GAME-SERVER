@@ -8,6 +8,7 @@ import { useAdminAutoRefresh } from '@/hooks/use-admin-auto-refresh'
 type Overview = {
   siteId: string
   counts: Record<string, number>
+  newsCount?: number
   recentActivity: { id: string; at: string | null; action: string; target: string; role: string }[]
   recentUsers?: { uid: string; name: string | null; steamId64: string; at: string | null }[]
   recentOrders?: { id: string; amount: number | null; status: string; promoCode: string | null; at: string | null }[]
@@ -174,7 +175,21 @@ export function Dashboard() {
 
     <div className="row row-cards mb-3">
       <div className="col-12 col-xl-4"><div className="card h-100"><div className="card-header"><h3 className="card-title">Активные промокоды</h3><button className="btn btn-sm btn-outline-primary ms-auto" onClick={() => go('/promos')}>Все промокоды <IconArrowUpRight size={16}/></button></div><div className="table-responsive"><table className="table table-vcenter card-table"><thead><tr><th>Код</th><th>Использовано</th><th>Прогресс</th></tr></thead><tbody>{data?.activePromos?.map(item => <tr key={item.code}><td><code>{item.code}</code></td><td>{item.usedCount} / {item.maxUses || '∞'}</td><td><div className="progress progress-sm"><div className="progress-bar bg-primary" style={{ width: (item.maxUses ? Math.min(100, item.usedCount / item.maxUses * 100) : 0) + '%' }}/></div></td></tr>)}{!data?.activePromos?.length && <tr><td colSpan={3} className="text-center text-secondary py-4">Активных промокодов нет.</td></tr>}</tbody></table></div></div></div>
-      <div className="col-12 col-xl-4"><div className="card h-100"><div className="card-header"><h3 className="card-title">Активность CMS</h3></div><div className="card-body"><div className="d-flex justify-content-between mb-2"><span>Страницы</span><strong>{data?.counts.pages ?? '—'}</strong></div><div className="d-flex justify-content-between mb-2"><span>Опубликовано</span><strong>{data?.counts.publishedPages ?? '—'}</strong></div><div className="d-flex justify-content-between mb-2"><span>Черновики</span><strong>{data?.counts.drafts ?? '—'}</strong></div><div className="d-flex justify-content-between mb-2"><span>Пользователи</span><strong>{data?.counts.users ?? '—'}</strong></div><div className="d-flex justify-content-between"><span>Вайпов в истории</span><strong>{data?.counts.wipes ?? '—'}</strong></div></div></div></div>
+      <div className="col-12 col-xl-4"><div className="card h-100"><div className="card-header"><h3 className="card-title">Активность сайта и CMS</h3></div><div className="card-body">
+        <div className="d-flex justify-content-between mb-2"><span>Страницы</span><strong>{data?.counts.pages ?? '—'}</strong></div>
+        <div className="d-flex justify-content-between mb-2"><span>Опубликовано</span><strong>{data?.counts.publishedPages ?? '—'}</strong></div>
+        <div className="d-flex justify-content-between mb-2"><span>Черновики</span><strong>{data?.counts.drafts ?? '—'}</strong></div>
+        <div className="d-flex justify-content-between mb-2"><span>Новости</span><strong>{data?.newsCount ?? '—'}</strong></div>
+        <div className="d-flex justify-content-between mb-2"><span>Пользователи</span><strong>{data?.counts.users ?? '—'}</strong></div>
+        <div className="d-flex justify-content-between mb-2"><span>Активные пользователи</span><strong>{data?.counts.activeUsers ?? '—'}</strong></div>
+        <div className="d-flex justify-content-between mb-2"><span>Заблокировано</span><strong>{data?.counts.banned ?? '—'}</strong></div>
+        <div className="d-flex justify-content-between mb-2"><span>Активный VIP</span><strong>{data?.counts.activeVip ?? '—'}</strong></div>
+        <div className="d-flex justify-content-between mb-2"><span>Заказы</span><strong>{data?.counts.orders ?? '—'}</strong></div>
+        <div className="d-flex justify-content-between mb-2"><span>Оплачено</span><strong>{data?.counts.paid ?? '—'}</strong></div>
+        <div className="d-flex justify-content-between mb-2"><span>Промокоды</span><strong>{data?.counts.promos ?? '—'}</strong></div>
+        <div className="d-flex justify-content-between mb-2"><span>Вайпов в истории</span><strong>{data?.counts.wipes ?? '—'}</strong></div>
+        <div className="d-flex justify-content-between"><span>События за 24 часа</span><strong>{data?.counts.events24h ?? '—'}</strong></div>
+      </div></div></div>
       <div className="col-12 col-xl-4"><div className="card h-100"><div className="card-header"><h3 className="card-title">Сообщество и обращения</h3></div><div className="card-body">
         <div className="d-flex justify-content-between mb-2"><span>Открытые обращения</span><strong>{openSupportCount === null ? '—' : openSupportCount}</strong></div>
         <div className="d-flex justify-content-between mb-2"><span>Обращения по заказам</span><strong>{openOrderSupportCount === null ? '—' : openOrderSupportCount}</strong></div>
