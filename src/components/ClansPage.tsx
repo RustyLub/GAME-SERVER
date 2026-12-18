@@ -180,6 +180,22 @@ export default function ClansPage({ language = "ru" }: Props) {
     finally { setBusy(false); }
   }
 
+  async function leaveClan() {
+    if (!overview.clan) return;
+    if (!window.confirm(t(
+      "Покинуть клан? Для повторного вступления понадобится приглашение или одобрение заявки.",
+      "Leave this clan? You will need an invitation or an approved request to rejoin."
+    ))) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await request("/clans/" + overview.clan.id + "/leave", { method: "DELETE" });
+      setNotice(t("Ты покинул клан.", "You left the clan."));
+      setActiveTab("list");
+      await load();
+    } catch (e) { setError(errorText(e, en)); }
+    finally { setBusy(false); }
+  }
+
   async function reviewJoinRequest(joinRequest: ClanJoinRequest, action: "accept" | "reject") {
     if (!overview.clan) return;
     setBusy(true); setError(""); setNotice("");
@@ -269,6 +285,13 @@ export default function ClansPage({ language = "ru" }: Props) {
         </div>
         {role === "owner" && <button className="btn" type="button" onClick={() => setEditing(!editing)}>{editing ? t("Отмена", "Cancel") : t("Настройки клана", "Clan settings")}</button>}
       </div>
+
+      {role === "owner"
+        ? <p className="clan-muted">{t("Чтобы покинуть клан, сначала передай владение другому участнику.", "To leave the clan, transfer ownership to another member first.")}</p>
+        : <div className="clan-panel">
+            <p>{t("Больше не хочешь состоять в этом клане?", "No longer want to be part of this clan?")}</p>
+            <button type="button" className="btn btn-danger" disabled={busy} onClick={() => void leaveClan()}>{t("Покинуть клан", "Leave clan")}</button>
+          </div>}
 
       {editing && <form className="clan-panel clan-form" onSubmit={submit}>
         <h2>{t("Настройки клана", "Clan settings")}</h2>
@@ -364,6 +387,7 @@ function errorText(error: unknown, en: boolean) {
     clan_invite_invalid: ["Приглашение недействительно, истекло или исчерпало лимит.", "This invitation is invalid, expired or has reached its use limit."],
     clan_permission_denied: ["Недостаточно прав для этого действия.", "You do not have permission to do that."],
     clan_owner_required: ["Это действие доступно только владельцу.", "Only the clan owner can do that."],
+    clan_owner_transfer_required: ["Перед выходом передай владение кланом другому участнику.", "Transfer clan ownership to another member before leaving."],
     clan_deputy_limit_reached: ["В клане уже назначены три заместителя.", "The clan already has three deputies."],
     clan_input_invalid: ["Проверь название, тег и описание клана.", "Check the clan name, tag and description."],
     clan_invite_options_invalid: ["Проверь срок действия и лимит использований ссылки.", "Check the invitation expiry and use limit."],
