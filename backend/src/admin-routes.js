@@ -1419,7 +1419,7 @@ export function registerAdminRoutes({
       if (!supabaseAdminOrders) return res.status(503).json({ error: "supabase_admin_orders_unavailable" });
       const detail = await supabaseAdminOrders.getOrderDetail(req.params.orderId);
       if (!detail) return res.status(404).json({ error: "order_not_found" });
-      return res.json({ ...detail, permissions: { canReply: true, canManage: context.role !== "moderator", role: context.role } });
+      return res.json({ ...detail, permissions: { canReply: context.role !== "moderator", canManage: context.role !== "moderator", role: context.role } });
     }
     const orderRef = db.collection("orders").doc(req.params.orderId);
     const snapshot = await orderRef.get();
@@ -1466,7 +1466,7 @@ export function registerAdminRoutes({
           lastDeliveryAt: orderTime(entitlementData.updatedAt),
         } : null,
       },
-      messages, technicalLogs, permissions: { canReply: true, canManage: context.role !== "moderator", role: context.role },
+      messages, technicalLogs, permissions: { canReply: context.role !== "moderator", canManage: context.role !== "moderator", role: context.role },
     });
   }));
   app.post("/cms/orders/:orderId/reply", guard("admin", async (req, res, context) => {
