@@ -117,7 +117,7 @@ export function createSupabasePaymentsAdapter({ projectUrl, secretKey, fetchImpl
     });
   }
 
-  async function finalizeVipOrder({ userId, orderId, providerTransactionId, providerStatus, redirectUrl, paymentMethod })
+  async function finalizeVipOrder({ userId, orderId, providerTransactionId, providerStatus, redirectUrl, paymentMethod }) {
     return rpc("finalize_vip_order", {
       p_user_id: userId, p_order_id: orderId, p_provider_transaction_id: providerTransactionId,
       p_provider_status: providerStatus || "PENDING", p_redirect_url: redirectUrl,
