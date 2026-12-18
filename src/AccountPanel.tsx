@@ -10,7 +10,7 @@ type ProfileViewEntry = { id: string; viewedAt: string; viewerPublicId: string |
 type OrderRow = {
   id: string; status?: string; amount?: number; currency?: string; product?: string; boostAmount?: number; boostStatus?: string; boostProgress?: number | null;
   vipStatus?: string; vipDeliveryError?: string; vipExpiresAt?: { toDate?: () => Date } | null;
-  customerReplies?: { message: string; createdAt?: { toDate?: () => Date } | null }[];
+  customerReplies?: { message: string; role?: string; type?: string; createdAt?: { toDate?: () => Date } | null }[];
   createdAt?: { toDate?: () => Date };
   vipPeriodStartsAt?: { toDate?: () => Date };
   vipPeriodEndsAt?: { toDate?: () => Date };
@@ -38,7 +38,7 @@ function normalizeOrderRow(value: Record<string, unknown>): OrderRow {
     vipPeriodStartsAt: timestampLike(value.vipPeriodStartsAt) || undefined,
     vipPeriodEndsAt: timestampLike(value.vipPeriodEndsAt) || undefined,
     customerReplies: replies.filter((item): item is Record<string, unknown> => !!item && typeof item === "object")
-      .map((item) => ({ message: String(item.message || ""), createdAt: timestampLike(item.createdAt) })),
+      .map((item) => ({ message: String(item.message || ""), role: String(item.role || ""), type: String(item.type || ""), createdAt: timestampLike(item.createdAt) })),
   } as OrderRow;
 }
 
@@ -85,6 +85,13 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<SteamProfile>({});
   const [orders, setOrders] = useState<OrderRow[]>([]);
+  const [supportOrderId, setSupportOrderId] = useState("");
+  const [supportSubject, setSupportSubject] = useState("");
+  const [supportMessage, setSupportMessage] = useState("");
+  const [supportBusy, setSupportBusy] = useState(false);
+  const [supportFeedback, setSupportFeedback] = useState("");
+  const [supportError, setSupportError] = useState("");
+  const [supportLinkHandled, setSupportLinkHandled] = useState(false);
   const [vipConfig, setVipConfig] = useState<VipConfig | null>(null);
   const vipDurationDays = vipConfig?.durationDays ?? (vipSaleActive ? 14 : 10);
   const [vipEntitlement, setVipEntitlement] = useState<VipEntitlement | null>(null);
@@ -213,6 +220,22 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
       window.history.replaceState({}, document.title, window.location.pathname + (params.toString() ? "?" + params.toString() : "") + window.location.hash);
     }
   }, []);
+
+  useEffect(() => {
+    if (supportLinkHandled || !orders.length || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const requestedOrderId = params.get("orderId") || "";
+    if (requestedOrderId && orders.some((order) => order.id === requestedOrderId)) {
+      setSupportOrderId(requestedOrderId);
+      const target = params.get("support") === "1" ? "order-support" : "order-" + requestedOrderId;
+      window.setTimeout(() => document.getElementById(target)?.scrollIntoView({ behavior: "smooth", block: "center" }), 120);
+    }
+    if (params.has("support")) {
+      params.delete("support");
+      window.history.replaceState({}, document.title, window.location.pathname + (params.toString() ? "?" + params.toString() : "") + window.location.hash);
+    }
+    setSupportLinkHandled(true);
+  }, [orders, supportLinkHandled]);
 
   useEffect(() => {
     if (!user) {
@@ -612,6 +635,34 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   }
 
 
+  async function submitOrderSupport(event: { preventDefault: () => void }) {
+    event.preventDefault();
+    if (!user || !supportOrderId || supportSubject.trim().length < 3 || supportMessage.trim().length < 10) return;
+    setSupportBusy(true); setSupportError(""); setSupportFeedback("");
+    try {
+      const token = await user.getIdToken();
+      const response = await fetch(apiBase + "/me/orders/" + encodeURIComponent(supportOrderId) + "/support", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        body: JSON.stringify({ subject: supportSubject.trim(), message: supportMessage.trim() }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const errors: Record<string, string> = {
+          support_message_required: t("Заполни тему и опиши проблему подробнее.", "Add a subject and describe the issue in more detail."),
+          unsupported_order_product: t("Для этого товара обращение недоступно.", "Support requests are not available for this product."),
+        };
+        throw new Error(errors[payload.error] || t("Не удалось отправить обращение. Попробуй позже.", "Could not send the request. Please try again later."));
+      }
+      setSupportSubject(""); setSupportMessage("");
+      setSupportFeedback(t("Обращение отправлено. Оно прикреплено к заказу — ответ появится здесь же.", "Your request has been sent and attached to the order. The reply will appear here."));
+      const refreshed = await fetchAccountOrders(user, 30);
+      setOrders(refreshed);
+    } catch (cause) {
+      setSupportError(cause instanceof Error ? cause.message : t("Не удалось отправить обращение.", "Could not send the request."));
+    } finally { setSupportBusy(false); }
+  }
+
   async function logout() {
     if (!auth) return;
     setBusy(true);
@@ -703,7 +754,29 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     ordersPanel={(<section className="account-orders-panel">
         {profile.cmsAccess && <section className="account-admin-entry"><div><small>{t("УПРАВЛЕНИЕ ПРОЕКТОМ", "PROJECT ADMINISTRATION")}</small><h2>{t("Администрирование Rusty.Lub", "Rusty.Lub administration")}</h2><p>{t("Доступ к панели управления сайтом.", "Access the website control panel.")}</p></div><a className="btn btn-red" href="/admin-v2">{t("Войти в админ-панель", "Open admin panel")}</a></section>}
         <section className="account-vip"><small>{t("RUSTY.LUB STORE", "RUSTY.LUB STORE")}</small><h2>VIP QUEUE PASS · {vipDurationDays} {t("ДНЕЙ", "DAYS")}</h2><p>{t("Штатное право пропуска очереди Rust. Без предметов, повышенных рейтов и игровых плагинов. Свободный слот не гарантируется.", "Native Rust queue-skip permission. No items, boosted rates or game plugins. A free slot is not guaranteed.")}</p>{vipEntitlement?.permanent ? <p className="vip-entitlement-status">{t("ПОСТОЯННЫЙ VIP", "PERMANENT VIP")}</p> : vipEntitlement?.status === "active" && vipEntitlement.expiresAt ? <p className="vip-entitlement-status">{t("АКТИВЕН ДО", "ACTIVE UNTIL")} {new Date(vipEntitlement.expiresAt).toLocaleString(en ? "en-GB" : "ru-RU")}. {t(`Продление добавит следующие ${vipDurationDays} дней после окончания текущего срока.`, `Renewal adds the next ${vipDurationDays} days after the current period ends.`)}</p> : vipEntitlement && !["expired", "revoked"].includes(vipEntitlement.status) ? <p className="vip-entitlement-status">{t("СТАТУС ПРОПУСКА", "PASS STATUS")}: {statusLabel(vipEntitlement.status, en)}</p> : null}{vipConfig?.enabled ? (!vipEntitlement?.permanent && <><label className="store-terms-acceptance"><input type="checkbox" checked={vipTermsAccepted} onChange={(event) => setVipTermsAccepted(event.target.checked)} /><span>{t("Принимаю", "I accept")} <a href="/terms#store" target="_blank" rel="noreferrer">{t("условия покупки VIP Queue Pass", "the VIP Queue Pass purchase terms")}</a>.</span></label><button className="btn btn-red" type="button" onClick={purchaseVip} disabled={busy || !vipTermsAccepted}>{vipEntitlement?.status === "active" ? t("ПРОДЛИТЬ НА СЛЕДУЮЩИЙ ПЕРИОД", "RENEW FOR NEXT PERIOD") : t("КУПИТЬ ЗА", "BUY FOR")} {vipConfig.price} {vipConfig.currency}</button></>) : <p className="account-disclaimer">{t("Покупка пока недоступна.", "Checkout is not available yet.")}</p>}</section>
-        <section className="account-orders"><small>{t("ИСТОРИЯ ЗАКАЗОВ", "ORDER HISTORY")}</small>{orders.length ? orders.map((order) => <div className="account-order" key={order.id}><span>#{order.id.slice(0, 10)}{order.product === "discord_boosts_month1" ? " · Discord Boosts" : ""}</span><b>{order.product === "discord_boosts_month1" ? (order.boostAmount || "—") + " " + t("бустов", "boosts") + " · " + (order.amount ?? "—") + " ₽" : order.amount != null ? order.amount + " " + (order.currency || "RUB") : "—"}</b><em>{statusLabel(order.product === "discord_boosts_month1" ? (order.boostStatus || order.status) : order.status, en)}</em>{order.customerReplies?.map((reply, index) => <div className="account-order-reply" key={index}><b>{t("Ответ Rusty.Lub", "Reply from Rusty.Lub")}</b><span>{reply.message}</span>{reply.createdAt?.toDate && <time>{reply.createdAt.toDate().toLocaleString(en ? "en-GB" : "ru-RU")}</time>}</div>)}{order.product !== "discord_boosts_month1" && order.vipStatus && <time>{t("Выдача VIP", "VIP delivery")}: {statusLabel(order.vipStatus, en)}</time>}{order.product === "discord_boosts_month1" && order.boostProgress != null && <time>{t("Прогресс", "Progress")}: {order.boostProgress}</time>}{order.vipPeriodStartsAt?.toDate && order.vipPeriodEndsAt?.toDate && <time>{t("Период", "Period")}: {order.vipPeriodStartsAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")} — {order.vipPeriodEndsAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")}</time>}{order.createdAt?.toDate && <time>{order.createdAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")}</time>}</div>) : <p>{t("Заказов пока нет.", "No orders yet.")}</p>}</section>
+        <section className="account-orders"><small>{t("ИСТОРИЯ ЗАКАЗОВ", "ORDER HISTORY")}</small>{orders.length ? orders.map((order) => <div className="account-order" id={"order-" + order.id} key={order.id}><span>#{order.id.slice(0, 10)}{order.product === "discord_boosts_month1" ? " · Discord Boosts" : ""}</span><b>{order.product === "discord_boosts_month1" ? (order.boostAmount || "—") + " " + t("бустов", "boosts") + " · " + (order.amount ?? "—") + " ₽" : order.amount != null ? order.amount + " " + (order.currency || "RUB") : "—"}</b><em>{statusLabel(order.product === "discord_boosts_month1" ? (order.boostStatus || order.status) : order.status, en)}</em>{order.customerReplies?.map((reply, index) => <div className="account-order-reply" key={index}><b>{reply.role === "customer" ? t("Ваше обращение", "Your request") : t("Ответ Rusty.Lub", "Reply from Rusty.Lub")}</b><span>{reply.message}</span>{reply.createdAt?.toDate && <time>{reply.createdAt.toDate().toLocaleString(en ? "en-GB" : "ru-RU")}</time>}</div>)}{order.product !== "discord_boosts_month1" && order.vipStatus && <time>{t("Выдача VIP", "VIP delivery")}: {statusLabel(order.vipStatus, en)}</time>}{order.product === "discord_boosts_month1" && order.boostProgress != null && <time>{t("Прогресс", "Progress")}: {order.boostProgress}</time>}{order.vipPeriodStartsAt?.toDate && order.vipPeriodEndsAt?.toDate && <time>{t("Период", "Period")}: {order.vipPeriodStartsAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")} — {order.vipPeriodEndsAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")}</time>}{order.createdAt?.toDate && <time>{order.createdAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")}</time>}<a className="account-order-open" href={"/account?orderId=" + encodeURIComponent(order.id) + "#order-" + encodeURIComponent(order.id)}>{t("Открыть заказ", "Open order")}</a></div>) : <p>{t("Заказов пока нет.", "No orders yet.")}</p>}</section>
+        {orders.some((order) => order.product !== "discord_boosts_month1") && <section className="account-order-support" id="order-support">
+          <small>{t("ПОДДЕРЖКА ПО ЗАКАЗУ", "ORDER SUPPORT")}</small>
+          <h3>{t("Не поступил VIP?", "VIP hasn't arrived?")}</h3>
+          <p>{t("Выбери заказ из истории и опиши проблему. Обращение попадёт прямо в карточку заказа, а ответ команды появится здесь.", "Choose an order and describe the issue. Your request will be attached to the order, and the team's reply will appear here.")}</p>
+          <form onSubmit={submitOrderSupport}>
+            <label>{t("Номер заказа", "Order number")}
+              <select value={supportOrderId} onChange={(event) => setSupportOrderId(event.target.value)} required>
+                <option value="">{t("Выбери заказ", "Select an order")}</option>
+                {orders.filter((order) => order.product !== "discord_boosts_month1").map((order) => <option key={order.id} value={order.id}>#{order.id.slice(0, 10)} · {order.createdAt?.toDate ? order.createdAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU") : t("дата не указана", "date unavailable")}</option>)}
+              </select>
+            </label>
+            <label>{t("Тема обращения", "Subject")}
+              <input value={supportSubject} onChange={(event) => setSupportSubject(event.target.value.slice(0, 100))} maxLength={100} minLength={3} required placeholder={t("Например: VIP не поступил", "For example: VIP hasn't arrived")} />
+            </label>
+            <label>{t("Описание проблемы", "Describe the issue")}
+              <textarea value={supportMessage} onChange={(event) => setSupportMessage(event.target.value.slice(0, 1800))} rows={4} maxLength={1800} minLength={10} required placeholder={t("Укажи, что произошло и когда ты заметил проблему…", "Explain what happened and when you noticed the issue…")} />
+            </label>
+            {supportError && <p className="form-message form-error" role="alert">{supportError}</p>}
+            {supportFeedback && <p className="account-message" role="status">{supportFeedback}</p>}
+            <button className="btn btn-red" type="submit" disabled={supportBusy || !supportOrderId || supportSubject.trim().length < 3 || supportMessage.trim().length < 10}>{supportBusy ? t("ОТПРАВЛЯЕМ…", "SENDING…") : t("ОТПРАВИТЬ ОБРАЩЕНИЕ", "SEND REQUEST")}</button>
+          </form>
+        </section>}
         <section className="account-public-stats">
           <small>{t("ПУБЛИЧНЫЙ РЕЙТИНГ", "PUBLIC LEADERBOARD")}</small>
           {publicStatsConsent === null && <p className="account-disclaimer">{t("Загружаем настройку публикации…", "Loading publication setting…")}</p>}
