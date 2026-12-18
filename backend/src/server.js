@@ -1433,8 +1433,11 @@ app.post("/admin/orders/test-vip", async (req, res) => {
   let adminUid;
   try { adminUid = await authenticatedSteamUid(req); } catch { return res.status(401).json({ error: "unauthorized" }); }
   if (!isOwnerUid(adminUid)) return res.sendStatus(403);
+  let vipPersonaName = "Steam Player";
   const steamId64 = String(req.body?.steamId64 || "");
+  const duration = ["10d", "14d"].includes(req.body?.duration) ? req.body.duration : "";
   const reason = typeof req.body?.reason === "string" ? req.body.reason.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 300) : "";
+  if (!duration) return res.status(400).json({ error: "invalid_duration" });
   if (reason.length < 3) return res.status(400).json({ error: "reason_required" });
   if (!/^\d{17}$/.test(steamId64) ||
       BigInt(steamId64) < 76561197960265728n ||
@@ -1442,6 +1445,16 @@ app.post("/admin/orders/test-vip", async (req, res) => {
     return res.status(400).json({ error: "invalid_steam_id" });
   }
   try {
+    const isSupabaseSession = Boolean(req.supabaseIdentity);
+    if (isSupabaseSession && (!supabasePayments || !supabaseCarbonVipBridge)) {
+      return res.status(503).json({ error: "test_order_unavailable" });
+    }
+    const carbonOnline = isSupabaseSession
+      ? await supabaseCarbonVipBridge.isOnline()
+      : await carbonVipBridge.isOnline();
+    if (CARBON_SYNC_SECRET.length < 32 || !carbonOnline) {
+      return res.status(503).json({ error: "carbon_bridge_offline" });
+    }
     if (req.supabaseIdentity && supabasePayments) {
       const grantId = crypto.randomUUID();
       const grant = await supabasePayments.adminGrantVip({
@@ -1465,7 +1478,7 @@ app.post("/admin/orders/test-vip", async (req, res) => {
       recordUserEvent({ steamId64, personaName: vipPersonaName, status: "success", action: "vip_grant",
         message: grant.permanent ? "Выдан постоянный VIP." : "Выдача VIP поставлена в очередь.",
         details: { duration, expiresAt: grant.expiresAt, reason } });
-      return res.status(202).json({ ok: true, steamId64, status: "grant_pending", duration, permanent: grant.permanent, expiresAt: grant.expiresAt });
+      return res.status(202).json({ ok: true, orderId: grantId, steamId64, status: "paid", vipStatus: "grant_pending", duration, permanent: grant.permanent, expiresAt: grant.expiresAt, isTest: true });
     }
     const uid = "steam_" + steamId64;
     const profileSnapshot = await db.collection("users").doc(uid).get();
