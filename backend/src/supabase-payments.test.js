@@ -6,6 +6,19 @@ const makeAdapter = (fetchImpl) => createSupabasePaymentsAdapter({
   projectUrl: "https://project.supabase.co", secretKey: "placeholder",
   now: () => new Date("2026-12-17T12:00:00.000Z"), fetchImpl,
 });
+test("resolves legacy-authenticated Steam accounts to the single Supabase commerce identity", async () => {
+  let requestedUrl = "";
+  const adapter = makeAdapter(async (url) => {
+    requestedUrl = String(url);
+    return json([{ id: "11111111-1111-4111-8111-111111111111", steam_id64: "76561199180387602", display_name: "Player", disabled_at: null }]);
+  });
+  const user = await adapter.getAppUserBySteamId64("76561199180387602");
+  assert.match(requestedUrl, /app_users\?/);
+  assert.equal(user.id, "11111111-1111-4111-8111-111111111111");
+  assert.equal(user.steamId64, "76561199180387602");
+  assert.equal(user.displayName, "Player");
+});
+
 test("reserves VIP checkout atomically through PostgreSQL and binds identity", async () => {
   let call;
   const adapter = makeAdapter(async (url, options) => { call = { url: String(url), options }; return json({ existing: false, orderId: "4fa85f64-5717-4562-b3fc-2c963f66afa6", amount: 350 }); });
