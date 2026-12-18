@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
@@ -42,4 +43,18 @@ test("rejects an insecure or path-qualified backend URL", () => {
 test("rejects an invalid Firebase project ID override", () => {
   const result = run({ VITE_FIREBASE_PROJECT_ID: "invalid project id" });
   assert.notEqual(result.status, 0);
+});
+
+test("support chat composer overrides the global light form theme", () => {
+  const css = readFileSync(new URL("../src/redesign.css", import.meta.url), "utf8");
+  const lightRule = css.lastIndexOf("input,textarea,select");
+  const widgetOverride = css.indexOf(".rl-support-widget .rl-support-compose textarea", lightRule);
+  assert.ok(widgetOverride > lightRule, "support composer override must follow the global form rule");
+  const textareaRule = css.slice(widgetOverride, css.indexOf("}", widgetOverride));
+  assert.match(textareaRule, /background:#0e0d0c !important/);
+  assert.match(textareaRule, /color:#f0ece6 !important/);
+  const placeholderStart = css.indexOf(".rl-support-widget .rl-support-compose textarea::placeholder", widgetOverride);
+  assert.ok(placeholderStart > widgetOverride, "support placeholder override must exist");
+  const placeholderRule = css.slice(placeholderStart, css.indexOf("}", placeholderStart));
+  assert.match(placeholderRule, /color:#817970 !important/);
 });
