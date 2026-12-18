@@ -2701,3 +2701,159 @@ main > .content-section.page-section:not(:has(.page-account)) .rules-grid p { co
   .home-overview-layout .server-overview-toolbar { grid-template-columns:1fr; }
   .home-overview-layout .server-overview-map { max-width:100%; }
 }
+
+
+/* Public-page audit pass: readable type, consistent controls and wider page layouts.
+   Deliberately excludes account/profile surfaces. */
+main > .content-section.page-section:not(:has(.page-account)) {
+  color-scheme:light;
+  color:#263244;
+}
+main > .content-section.page-section:not(:has(.page-account)) > .page-heading,
+main > .content-section.page-section:not(:has(.page-account)) > .page-columns,
+main > .content-section.page-section:not(:has(.page-account)) > .server-list,
+main > .content-section.page-section:not(:has(.page-account)) > .upcoming-wipes,
+main > .content-section.page-section:not(:has(.page-account)) > .faq-section,
+main > .content-section.page-section:not(:has(.page-account)) > .rules-grid,
+main > .content-section.page-section:not(:has(.page-account)) > .contact-details,
+main > .content-section.page-section:not(:has(.page-account)) > .page-lead {
+  max-width:1440px;
+}
+main > .content-section.page-section:not(:has(.page-account)) .page-lead {
+  color:#4b596c;
+  font-size:15px;
+  line-height:1.6;
+}
+main > .content-section.page-section:not(:has(.page-account)) .server-card p,
+main > .content-section.page-section:not(:has(.page-account)) .page-panel p,
+main > .content-section.page-section:not(:has(.page-account)) .faq-section details p,
+main > .content-section.page-section:not(:has(.page-account)) .faq-section details li,
+main > .content-section.page-section:not(:has(.page-account)) .rules-grid p {
+  color:#465366;
+  font-size:14px;
+  line-height:1.65;
+}
+main > .content-section.page-section:not(:has(.page-account)) input,
+main > .content-section.page-section:not(:has(.page-account)) select,
+main > .content-section.page-section:not(:has(.page-account)) textarea {
+  color-scheme:light;
+  color:#263244;
+  background:#fff;
+  border-color:#cbd5e1 !important;
+  font-size:14px;
+}
+main > .content-section.page-section:not(:has(.page-account)) input::placeholder,
+main > .content-section.page-section:not(:has(.page-account)) textarea::placeholder {
+  color:#778497;
+  opacity:1;
+}
+main > .content-section.page-section:not(:has(.page-account)) .faq-section summary {
+  font-size:15px;
+  line-height:1.5;
+}
+main > .content-section.page-section:not(:has(.page-account)) .faq-section details {
+  padding:16px 19px;
+}
+main > .content-section.page-section:not(:has(.page-account)) .btn {
+  min-height:38px;
+  font-size:13px;
+}
+.clans-page {
+  width:min(100% - 36px,1440px);
+  max-width:1440px;
+  color:#263244;
+  color-scheme:light;
+}
+.clans-page .page-heading .page-lead { color:#4b596c; font-size:15px; }
+.clans-page .clan-tabs button {
+  min-height:40px;
+  padding:8px 13px;
+  font-size:13px;
+}
+.clans-page .clan-identity p { color:#465366; font-size:14px; }
+.clans-page .clan-identity small { color:#5f6d80; font-size:12px; }
+.clans-page .clan-section-title h2 { font-size:19px; }
+.clans-page .clan-member-info strong { color:#26364b; font-size:14px; }
+.clans-page .clan-member-info small { color:#596a80; font-size:12px; line-height:1.45; }
+.clans-page .clan-role-pill { font-size:11px; }
+.clans-page .clan-member-actions { gap:7px; }
+.clans-page .clan-member-actions .btn {
+  min-height:34px;
+  padding:7px 10px;
+  font-size:12px;
+}
+.clans-page .clan-invite-form label,
+.clans-page .clan-form label { color:#46566b; font-size:13px; }
+.clans-page .clan-invite-form input,
+.clans-page .clan-invite-form select,
+.clans-page .clan-form input,
+.clans-page .clan-form textarea {
+  min-height:40px;
+  color:#263244;
+  background:#fff;
+  border-color:#cbd5e1;
+  font-size:14px;
+}
+.clans-page .clan-form p,
+.clans-page .clan-muted { color:#536276; font-size:13px; line-height:1.6; }
+.clans-page .clan-form label small { color:#637187; font-size:12px; }
+.clans-page .clan-directory-card { color:#263244; }
+.clans-page .clan-directory-info p,
+.clans-page .clan-directory-info small { color:#536276; font-size:13px; }
+.clans-page .clan-directory-status { font-size:12px; }
+.clans-page .clan-directory-action .btn,
+.clans-page .clan-directory-refresh { min-height:36px; font-size:12px; }
+.page-store .store-product-description { color:#465366; font-size:14px; line-height:1.6; }
+.page-store .store-product-period { font-size:12px; }
+.page-store .store-product-link-action .btn { min-height:40px; font-size:13px; }
+.page-store-detail .store-detail-card p,
+.page-store-detail .store-detail-card li { color:#465366; font-size:14px; line-height:1.65; }
+.page-store-detail .store-detail-card input,
+.page-store-detail .store-detail-card select { min-height:40px; font-size:14px; }
+.page-store-detail .store-checkout-copy,
+.page-store-detail .store-checkout-status { color:#536276; font-size:13px; line-height:1.55; }
+main > .content-section.page-section:not(:has(.page-account)) .leaderboard-page .stats-table th,
+main > .content-section.page-section:not(:has(.page-account)) .leaderboard-page .stats-table td {
+  font-size:14px;
+}
+main > .content-section.page-section:not(:has(.page-account)) .leaderboard-page .stats-table th {
+  color:#536276;
+}
+main > .content-section.page-section:not(:has(.page-account)) .leaderboard-page .stats-archive {
+  color:#465366;
+  font-size:14px;
+}
+.giveaways-page {
+  color:#263244;
+  color-scheme:light;
+}
+.giveaways-page .giveaways-heading h1 {
+  font-size:clamp(38px,4.5vw,56px);
+  line-height:1.04;
+}
+.giveaways-page .giveaways-heading p { color:#4b596c; font-size:16px; }
+.giveaways-page .giveaways-list-heading { color:#536276; font-size:12px; }
+.giveaways-page .giveaway-feature-top h2 { font-size:clamp(30px,3.4vw,44px); }
+.giveaways-page .giveaway-feature-top p { color:#4b596c; font-size:16px; line-height:1.6; }
+.giveaways-page .giveaway-date-block span,
+.giveaways-page .giveaway-date-block b { font-size:12px; }
+.giveaways-page .giveaway-subheading h3,
+.giveaways-page .giveaway-entry h3 { font-size:22px; }
+.giveaways-page .giveaway-prize-row strong { font-size:16px; }
+.giveaways-page .giveaway-prize-row em { font-size:12px; }
+.giveaways-page .giveaway-entry,
+.giveaways-page .giveaway-entry li,
+.giveaways-page .giveaway-connect { color:#465366; font-size:14px; line-height:1.6; }
+.giveaways-page .giveaway-connect code { color:#263244; font-size:13px; }
+.giveaways-page .giveaway-connect button { color:#263244; font-size:13px; }
+.giveaways-page .giveaway-action { min-height:44px; font-size:13px; }
+@media (max-width:760px) {
+  .clans-page { width:calc(100% - 24px); }
+  .clans-page .clan-columns { grid-template-columns:minmax(0,1fr); }
+  .clans-page .clan-member-actions { justify-content:flex-start; }
+}
+@media (max-width:480px) {
+  .clans-page .clan-panel { padding:13px; }
+  .clans-page .clan-member-actions .btn { min-height:36px; font-size:12px; }
+  .giveaways-page .giveaways-heading h1 { font-size:34px; }
+}
