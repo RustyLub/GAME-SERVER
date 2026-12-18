@@ -3832,6 +3832,10 @@ app.post("/payments/platega/callback", async (req, res) => {
       });
       if (!result?.ok) return res.status(result?.error === "order_not_found" ? 404 : 409).json({ error: result?.error || "payment_order_rejected" });
       if (result.duplicate !== true && verified.status === "CONFIRMED") {
+        if (supabaseNotifications) {
+          try { await supabaseNotifications.notifyOrderPaid(supabaseOrder.id); }
+          catch (notificationError) { console.warn("Payment notification failed:", notificationError?.message || "unknown error"); }
+        }
         try {
           await sendVipDiscordLog({
             action: "VIP куплен", steamId64: supabaseOrder.steamId64, displayName: supabaseOrder.displayName,
