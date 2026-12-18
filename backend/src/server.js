@@ -3264,6 +3264,50 @@ app.get("/me/orders", async (req, res) => {
   }
 });
 
+app.post("/me/orders/:orderId/support", async (req, res) => {
+  if (!requestFrontendOrigin(req)) return res.sendStatus(403);
+  const orderId = String(req.params.orderId || "");
+  if (!/^[0-9a-f-]{36}$/i.test(orderId)) return res.status(400).json({ error: "invalid_order_id" });
+  const subject = typeof req.body?.subject === "string"
+    ? req.body.subject.replace(/[\\u0000-\\u001f\\u007f]/g, " ").trim().slice(0, 100) : "";
+  const description = typeof req.body?.message === "string"
+    ? req.body.message.replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/g, "").trim().slice(0, 1800) : "";
+  if (subject.length < 3 || description.length < 10) {
+    return res.status(400).json({ error: "support_message_required" });
+  }
+  try {
+    const uid = await authenticatedSteamUid(req);
+    const message = subject + "\\n\\n" + description;
+    if (req.supabaseIdentity && supabasePayments) {
+      const order = await supabasePayments.getOrder(orderId);
+      if (!order || order.userId !== req.supabaseIdentity.id) return res.sendStatus(404);
+      if (!String(order.product || "").startsWith("vip_queue_pass")) return res.status(400).json({ error: "unsupported_order_product" });
+      if (!supabaseAdminOrders) return res.status(503).json({ error: "order_support_unavailable" });
+      const result = await supabaseAdminOrders.addMessage({
+        orderId, authorUid: req.supabaseIdentity.id, role: "customer", type: "public", message,
+      });
+      if (!result?.ok) return res.status(result?.error === "order_not_found" ? 404 : 503).json({ error: result?.error || "support_request_failed" });
+      return res.status(201).json({ ok: true, orderId });
+    }
+    const orderRef = db.collection("orders").doc(orderId);
+    const snapshot = await orderRef.get();
+    if (!snapshot.exists || snapshot.data()?.userId !== uid) return res.sendStatus(404);
+    const order = snapshot.data() || {};
+    if (!String(order.product || "").startsWith("vip_queue_pass")) return res.status(400).json({ error: "unsupported_order_product" });
+    const createdAt = new Date();
+    const item = { type: "public", message, author: uid, role: "customer", createdAt };
+    await orderRef.collection("adminMessages").add(item);
+    const replies = Array.isArray(order.customerReplies) ? order.customerReplies : [];
+    await orderRef.update({
+      customerReplies: [...replies.slice(-49), item],
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    return res.status(201).json({ ok: true, orderId });
+  } catch (error) {
+    return res.status(error?.message === "unauthorized" ? 401 : 503).json({ error: "support_request_failed" });
+  }
+});
+
 app.get("/vip/me", async (req, res) => {
   if (!requestFrontendOrigin(req)) return res.sendStatus(403);
   try {
