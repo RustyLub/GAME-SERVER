@@ -55,7 +55,8 @@ export function createSupabaseNotificationsAdapter({ projectUrl, secretKey, fetc
     });
   }
 
-  async function notifyPublicOrderReply(orderId) {
+  async function notifyPublicOrderReply(orderId, messageId) {
+    if (!messageId) return { ok: false, error: "message_id_required" };
     const orders = await request("orders?" + new URLSearchParams({ select: "id,user_id", id: "eq." + orderId, limit: "1" }));
     const order = orders?.[0];
     if (!order?.user_id) return { ok: false, error: "order_not_found" };
@@ -63,11 +64,10 @@ export function createSupabaseNotificationsAdapter({ projectUrl, secretKey, fetc
     const publicId = users?.[0]?.public_id;
     if (!publicId) return { ok: false, error: "profile_not_found" };
     const messages = await request("admin_messages?" + new URLSearchParams({
-      select: "message_id", order_id: "eq." + orderId, "payload->>type": "eq.public",
-      order: "created_at.desc", limit: "1",
+      select: "message_id", order_id: "eq." + orderId, message_id: "eq." + messageId,
+      "payload->>type": "eq.public", limit: "1",
     }));
-    const messageId = messages?.[0]?.message_id;
-    if (!messageId) return { ok: false, error: "public_reply_not_found" };
+    if (!messages?.[0]?.message_id) return { ok: false, error: "public_reply_not_found" };
     return create({
       userId: order.user_id, category: "support",
       titleRu: "Ответ по заказу", bodyRu: "Администратор ответил на ваше обращение.",
