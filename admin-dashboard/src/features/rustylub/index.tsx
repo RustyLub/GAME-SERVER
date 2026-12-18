@@ -172,6 +172,7 @@ export function ContentPage() {
   const [busy,setBusy] = useState(false)
   const load=useCallback(async()=>{setError('');try{const r=await apiFetch<{content:unknown;updatedAt:string|null}>('/cms/content');const next=JSON.stringify(r.content,null,2);savedJson.current=next;setJson(next);setUpdatedAt(r.updatedAt)}catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить контент')}},[])
   useEffect(()=>{void load()},[load])
+  useAdminAutoRefresh(load,!busy&&json===savedJson.current)
   async function save(){let content:unknown;try{content=JSON.parse(json)}catch{setError('Некорректный JSON. Исправьте формат перед сохранением.');return}
     setBusy(true);setError('');try{await apiFetch('/cms/content',{method:'PUT',body:content});await load()}catch(e){setError(e instanceof Error?e.message:'Не удалось сохранить контент')}finally{setBusy(false)}}
   return <PageFrame title='Контент сайта' description='Редактирование siteContent/main. Сервер очищает и проверяет данные перед записью.' refresh={()=>void load()}>
