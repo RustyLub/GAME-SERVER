@@ -744,6 +744,8 @@ td,th { border-color:#e4eaf1; }
 .public-player-profile-page { background:#f3f6fa; }
 .public-player-profile-page > .page-heading { max-width:1200px; margin-inline:auto; }
 .page-account { max-width:1280px; margin:0 auto; color:#26364b; }
+.page-section:has(.page-account) > .page-heading h1,
+.page-section:has(.page-account) > .page-heading p { color:#26364b !important; }
 .rustoria-page { background:transparent; color:#26364b; }
 .rustoria-profile-shell {
   width:min(1280px,100%);
