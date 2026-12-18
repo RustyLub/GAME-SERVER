@@ -16,7 +16,7 @@ const normalizeSteamId64 = (value) => {
 
 // Admin panel API. Every route needs a verified Steam session of an owner or admin.
 export function registerAdminRoutes({
-  app, db, auth, supabaseAuth = null, supabaseAdminOrders = null, supabaseSupportChats = null, supabaseCommerceRead = null, supabaseAdminOverviewRead = null, supabaseCmsRead = null, supabaseCommerceEnabled = false, supabaseRustStats = null, supabaseRustStatsRead = null, supabaseRustStatsSessionRead = null, supabaseRustStatsSessionWrite = null, supabaseUserActivityLog = null, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
+  app, db, auth, supabaseAuth = null, supabaseNotifications = null, supabaseAdminOrders = null, supabaseSupportChats = null, supabaseCommerceRead = null, supabaseAdminOverviewRead = null, supabaseCmsRead = null, supabaseCommerceEnabled = false, supabaseRustStats = null, supabaseRustStatsRead = null, supabaseRustStatsSessionRead = null, supabaseRustStatsSessionWrite = null, supabaseUserActivityLog = null, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
   ownerIds, setBlockedIpCache = () => {}, onBanChanged = () => {}, sendRconCommand, sendWebRconCommand, webRconEventStream, muteCommandTemplate = "mute {steamId64}", unmuteCommandTemplate = "unmute {steamId64}", f7ServerToken = "", status, ensurePublicId, listRecentAccess = () => [],
   recordUserEvent = () => {}, getUserActivityPlayers = () => [], getUserActivityLogs = () => [],
   getUserDirectoryUsers = () => [], upsertUserDirectory = () => null,
@@ -1449,6 +1449,10 @@ export function registerAdminRoutes({
       if (!supabaseAdminOrders) return res.status(503).json({ error: "supabase_admin_orders_unavailable" });
       const result = await supabaseAdminOrders.addMessage({ orderId: req.params.orderId, authorUid: context.uid, role: context.role, type, message });
       if (!result?.ok) return res.status(result?.error === "order_not_found" ? 404 : 409).json({ error: result?.error || "order_message_failed" });
+      if (type === "public" && supabaseNotifications) {
+        try { await supabaseNotifications.notifyPublicOrderReply(req.params.orderId); }
+        catch (error) { console.warn("Order reply notification failed:", error?.message || "unknown error"); }
+      }
       return res.status(201).json({ ok: true, type });
     }
     const orderRef = db.collection("orders").doc(req.params.orderId);
