@@ -20,6 +20,7 @@ type Overview = {
   privateMetrics?: { live: { total: number; steam: number; guests: number }; popularPages: { path: string; views: number }[]; newIpMatches: number; anomalies1h: number }
 }
 type PromoDraft = { code: string; type: 'percent' | 'fixed_price'; value: string; maxUses: string }
+type SupportSummary = { id: string; subject: string; status: string; last_message_at: string | null; order_id: string | null; customer?: { display_name: string | null; steam_id64: string | null } | null }
 type PublicPlayerStat = { displayName: string; kills: number | null; deaths: number | null; kd: number | null; playtimeSeconds: number | null; resourcesGathered: number | null; pvpKills: number | null }
 const date = (value: string | null | undefined) => value ? new Date(value).toLocaleString('ru-RU') : '—'
 const countdown = (value: string | null | undefined) => { if (!value) return 'Нет даты'; const ms = new Date(value).getTime() - Date.now(); if (!Number.isFinite(ms)) return 'Нет даты'; if (ms <= 0) return 'Ожидается'; const days = Math.floor(ms / 86400000); const hours = Math.floor((ms % 86400000) / 3600000); const minutes = Math.floor((ms % 3600000) / 60000); return days + ' дн. ' + hours + ' ч. ' + minutes + ' мин.' }
@@ -35,6 +36,8 @@ export function Dashboard() {
   const [error, setError] = useState('')
   const [openSupportCount, setOpenSupportCount] = useState<number | null>(null)
   const [openOrderSupportCount, setOpenOrderSupportCount] = useState<number | null>(null)
+  const [recentSupport, setRecentSupport] = useState<SupportSummary[]>([])
+  const [recentOrderSupport, setRecentOrderSupport] = useState<SupportSummary[]>([])
   const [newF7Count, setNewF7Count] = useState<number | null>(null)
   const [clanCount, setClanCount] = useState<number | null>(null)
   const [clanMemberCount, setClanMemberCount] = useState<number | null>(null)
@@ -50,11 +53,9 @@ export function Dashboard() {
   const load = useCallback(async () => {
     setLoading(true); setError('')
     try {
-      const [overview, me, support, orderSupport, reports] = await Promise.all([
+      const [overview, me, reports] = await Promise.all([
         apiFetch<Overview>('/cms/overview'),
         apiFetch<{ role: string }>('/cms/me'),
-        apiFetch<{ conversations: { id: string }[] }>('/cms/support/chats?type=user&status=open').catch(() => null),
-        apiFetch<{ conversations: { id: string }[] }>('/cms/support/chats?type=order&status=open').catch(() => null),
         apiFetch<{ newCount: number }>('/cms/rust/f7-reports').catch(() => null),
       ])
       const clans = me.role === 'owner' || me.role === 'admin'
@@ -67,8 +68,6 @@ export function Dashboard() {
           ])
         : null
       setData(overview); setRole(me.role)
-      setOpenSupportCount(support?.conversations?.length ?? null)
-      setOpenOrderSupportCount(orderSupport?.conversations?.length ?? null)
       setNewF7Count(reports?.newCount ?? null)
       setClanCount(clans?.clans?.length ?? null)
       setClanMemberCount(clans?.clans?.reduce((total, clan) => total + (Number(clan.memberCount) || 0), 0) ?? null)
@@ -78,6 +77,18 @@ export function Dashboard() {
 
   useEffect(() => { void load() }, [load])
   useAdminAutoRefresh(load)
+  const loadSupport = useCallback(async () => {
+    const [support, orderSupport] = await Promise.all([
+      apiFetch<{ conversations: SupportSummary[] }>('/cms/support/chats?type=user&status=open').catch(() => null),
+      apiFetch<{ conversations: SupportSummary[] }>('/cms/support/chats?type=order&status=open').catch(() => null),
+    ])
+    setOpenSupportCount(support?.conversations?.length ?? null)
+    setOpenOrderSupportCount(orderSupport?.conversations?.length ?? null)
+    setRecentSupport((support?.conversations || []).slice(0, 3))
+    setRecentOrderSupport((orderSupport?.conversations || []).slice(0, 3))
+  }, [activeSiteId])
+  useEffect(() => { void loadSupport() }, [loadSupport])
+  useAdminAutoRefresh(loadSupport,true,5000)
 
   const chart = useMemo(() => (data?.finance?.chart || []).slice(-period), [data, period])
   const maxRevenue = Math.max(1, ...chart.map(point => point.revenue))
@@ -169,6 +180,10 @@ export function Dashboard() {
         <div className="d-flex justify-content-between mb-2"><span>Обращения по заказам</span><strong>{openOrderSupportCount === null ? '—' : openOrderSupportCount}</strong></div>
         <div className="d-flex justify-content-between mb-2"><span>Новые F7-репорты</span><strong>{newF7Count === null ? '—' : newF7Count}</strong></div>
         {privileged && <><hr/><div className="d-flex justify-content-between mb-2"><span>Кланы</span><strong>{clanCount === null ? '—' : clanCount}</strong></div><div className="d-flex justify-content-between"><span>Участники кланов</span><strong>{clanMemberCount === null ? '—' : clanMemberCount}</strong></div></>}
+        {(recentSupport.length > 0 || recentOrderSupport.length > 0) && <div className="mt-3 border-top pt-3">
+          {recentSupport.length > 0 && <><div className="d-flex justify-content-between align-items-center mb-2"><strong className="small">Новые чаты пользователей</strong><button className="btn btn-sm btn-link p-0" onClick={() => go('/support-users')}>Все</button></div>{recentSupport.map(chat => <button type="button" className="d-block w-100 text-start border-0 border-bottom bg-transparent py-2" key={chat.id} onClick={() => go('/support-users')}><span className="d-block fw-semibold text-truncate">{chat.subject || 'Без темы'}</span><span className="d-block small text-secondary text-truncate">{chat.customer?.display_name || chat.customer?.steam_id64 || 'Игрок'} · {date(chat.last_message_at)}</span></button>)}</>}
+          {recentOrderSupport.length > 0 && <><div className="d-flex justify-content-between align-items-center mt-3 mb-2"><strong className="small">Чаты по заказам</strong><button className="btn btn-sm btn-link p-0" onClick={() => go('/support-orders')}>Все</button></div>{recentOrderSupport.map(chat => <button type="button" className="d-block w-100 text-start border-0 border-bottom bg-transparent py-2" key={chat.id} onClick={() => go('/support-orders')}><span className="d-block fw-semibold text-truncate">{chat.subject || 'Заказ'}</span><span className="d-block small text-secondary text-truncate">{chat.customer?.display_name || chat.customer?.steam_id64 || 'Игрок'} · {date(chat.last_message_at)}</span></button>)}</>}
+        </div>}
       </div></div></div>
     </div>
 
