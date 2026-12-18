@@ -96,7 +96,7 @@ export function HomePage() {
  return <Home lang="ru" />;
 }
 export function ServersPage() {
- return <section className="content-section page-section">
+ return <section className="content-section page-section page-servers">
   <PageTitle title={"Серверы"} subtitle="Один европейский сервер. Нажми «Играть», чтобы подключиться через Steam." />
   <ServerList lang="ru" />
   <ServerOverview server={SITE_CONFIG.server} lang="ru" />
@@ -106,7 +106,7 @@ export function ServersPage() {
 export function CommunityPage() {
  const config = usePublicSiteConfig();
  const contacts = config?.contacts;
- return <section className="content-section page-section">
+ return <section className="content-section page-section page-community">
   <PageTitle title={"Официальные площадки"} subtitle="Все официальные каналы, контакты и инструменты Rusty.Lub в одном месте." />
   <div className="page-columns">
    <article className="server-card"><h2>Сообщества</h2>
@@ -131,7 +131,7 @@ export function ServerDetailsPage({ slug = SITE_CONFIG.server.slug }: { slug?: s
 }
 export function WipesPage() {
  const config = usePublicSiteConfig();
- return <section className="content-section page-section">
+ return <section className="content-section page-section page-wipes">
   <PageTitle title={"Расписание вайпов"} subtitle="Два вайпа в месяц на Rusty.Lub EU Medium." />
   <div className="page-columns">
    <div className="server-card">
@@ -146,7 +146,7 @@ export function WipesPage() {
  </section>;
 }
 export function RulesPage() {
- return <section className="content-section page-section">
+ return <section className="content-section page-section page-rules">
   <PageTitle title={"Правила сервера"} subtitle="Правила Rusty.Lub EU Medium. Играя на сервере, вы соглашаетесь соблюдать эти требования." />
   <div className="faq-section">
    <details open><summary>1. Запрещено намеренное использование багов</summary>
@@ -203,7 +203,7 @@ export function RulesPage() {
 }
 export function SupportPage() {
  const vipSaleActive = Date.now() < Date.parse(VIP_SALE_END_AT);
- return <section className="content-section page-section"><PageTitle title={"Поддержка"} subtitle="Ответы на частые вопросы и контакты сообщества." /><div className="faq-section"><details open><summary>Как подключиться к серверу?</summary><p>Открой консоль Rust клавишей F1 и введи <code>{"client.connect " + SITE_CONFIG.server.address}</code>. Также можно подключиться через Steam по адресу сервера.</p></details><details><summary>Какие рейты и размер команды?</summary><p>Классические рейты {SITE_CONFIG.server.rates}, без игровых плагинов. Лимит одной команды — {SITE_CONFIG.server.teamLimit} игроков. Кланы и альянсы разрешены. Сервер рассчитан на {SITE_CONFIG.server.maxPlayers} игроков.</p></details><details><summary>Когда проходит вайп?</summary><p>Вайпы проходят дважды в месяц: в первый четверг месяца — Global wipe со сбросом чертежей вместе с обновлением игры, в третий четверг — Map wipe без сброса чертежей. Плановое время — 22:00 МСК. Переносы публикуются в Discord.</p></details><details><summary>Как связаться с администрацией?</summary><p>Напиши в официальном Discord или на почту contact.rustylub@gmail.com.</p></details><details><summary>Где посмотреть карту?</summary><p>На странице сервера или на главной: там ссылка на полную карту RustMaps.</p></details><details><summary>Как обжаловать наказание?</summary><p>Напиши в Discord или на почту, укажи SteamID64 и примерное время наказания.</p></details><details><summary>Есть ли донат?</summary><p>Предметы и ресурсы за деньги не продаются. В магазине только пропуск очереди на {vipSaleActive ? 14 : 10} дней за {vipSaleActive ? 150 : 180} ₽.</p></details></div><div className="contact-details"><a href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">Discord</a><a href="mailto:contact.rustylub@gmail.com">contact.rustylub@gmail.com</a></div></section>;
+ return <section className="content-section page-section page-support"><PageTitle title={"Поддержка"} subtitle="Ответы на частые вопросы и контакты сообщества." /><div className="faq-section"><details open><summary>Как подключиться к серверу?</summary><p>Открой консоль Rust клавишей F1 и введи <code>{"client.connect " + SITE_CONFIG.server.address}</code>. Также можно подключиться через Steam по адресу сервера.</p></details><details><summary>Какие рейты и размер команды?</summary><p>Классические рейты {SITE_CONFIG.server.rates}, без игровых плагинов. Лимит одной команды — {SITE_CONFIG.server.teamLimit} игроков. Кланы и альянсы разрешены. Сервер рассчитан на {SITE_CONFIG.server.maxPlayers} игроков.</p></details><details><summary>Когда проходит вайп?</summary><p>Вайпы проходят дважды в месяц: в первый четверг месяца — Global wipe со сбросом чертежей вместе с обновлением игры, в третий четверг — Map wipe без сброса чертежей. Плановое время — 22:00 МСК. Переносы публикуются в Discord.</p></details><details><summary>Как связаться с администрацией?</summary><p>Напиши в официальном Discord или на почту contact.rustylub@gmail.com.</p></details><details><summary>Где посмотреть карту?</summary><p>На странице сервера или на главной: там ссылка на полную карту RustMaps.</p></details><details><summary>Как обжаловать наказание?</summary><p>Напиши в Discord или на почту, укажи SteamID64 и примерное время наказания.</p></details><details><summary>Есть ли донат?</summary><p>Предметы и ресурсы за деньги не продаются. В магазине только пропуск очереди на {vipSaleActive ? 14 : 10} дней за {vipSaleActive ? 150 : 180} ₽.</p></details></div><div className="contact-details"><a href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">Discord</a><a href="mailto:contact.rustylub@gmail.com">contact.rustylub@gmail.com</a></div></section>;
 }
 export function PrivacyPage() {
  return <section className="content-section page-section">
@@ -243,7 +243,7 @@ export function LeaderboardsPage() {
 export function StorePage() {
  const vipSaleActive = Date.now() < Date.parse(VIP_SALE_END_AT);
  const vipDurationDays = vipSaleActive ? 14 : 10;
- return <section className="content-section page-section">
+ return <section className="content-section page-section page-store">
   <PageTitle title={"Магазин"} subtitle="Услуги Rusty.Lub и сообщества." />
   <div className="store-layout">
    <a className="server-card store-product-card store-product-link store-vip-product" href="/store/vip">
@@ -281,7 +281,7 @@ export function StorePage() {
 export function StoreVipPage() {
  const vipSaleActive = Date.now() < Date.parse(VIP_SALE_END_AT);
  const vipDurationDays = vipSaleActive ? 14 : 10;
- return <section className="content-section page-section">
+ return <section className="content-section page-section page-store-detail">
   <PageTitle title={"Оформление VIP Queue Pass"} subtitle="Приоритетный вход в очередь сервера Rusty.Lub." />
   <div className="store-detail-layout">
    <a className="text-link store-back-link" href="/store">← Назад в магазин</a>
