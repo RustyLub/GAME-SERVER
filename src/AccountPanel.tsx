@@ -240,6 +240,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   useEffect(() => {
     if (!user) {
       setProfile({}); setOrders([]); setVipEntitlement(null); setPublicStatsConsent(null);
+      setSupportLinkHandled(false); setSupportOrderId("");
       setPublicStatsCategories([]); setPublicStatsCategoriesDirty(false);
       return;
     }
