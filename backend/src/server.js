@@ -1359,6 +1359,7 @@ app.get("/auth/steam/profile", async (req, res) => {
     }
     const bearerToken = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || "")?.[1] || "";
     const tokenClaims = bearerToken ? await verifyFirebaseIdToken(auth, bearerToken) : {};
+    if (!isVipCheckoutEnabled()) return res.status(503).json({ error: "vip_checkout_not_configured" });
     const steamId64 = uid.slice("steam_".length);
     const authProfile = await auth.getUser(uid).catch(() => null);
     const tokenPersonaName = authProfile?.displayName || (typeof tokenClaims.name === "string" && tokenClaims.name.trim() ? tokenClaims.name.trim() : "Игрок " + uid.slice(-4));
@@ -3110,7 +3111,23 @@ app.post("/discord-boosts/orders", async (req, res) => {
       if (reservation.error) return res.status(reservation.error === "supabase_user_not_found" ? 401 : 409).json({ error: reservation.error });
       if (reservation.existing) {
         if (reservation.redirectUrl) return res.status(200).json({ orderId: reservation.orderId, redirectUrl: reservation.redirectUrl });
+        if (Number(reservation.amount) === 0 && reservation.status === "paid") {
+          return res.status(200).json({ orderId: reservation.orderId, free: true, amount: 0, currency: "RUB" });
+        }
         return res.status(409).json({ error: "order_creation_in_progress" });
+      }
+      if (amount === 0) {
+        try {
+          const completed = await supabasePayments.completeFreeVipOrder({
+            userId, orderId: reservation.orderId, durationMs: getVipDurationDays() * 24 * 60 * 60 * 1000,
+          });
+          if (completed !== true) throw new Error("free_vip_order_completion_failed");
+          return res.status(201).json({ orderId: reservation.orderId, free: true, amount: 0, currency: "RUB" });
+        } catch (error) {
+          await supabasePayments.failVipOrder({ userId, orderId: reservation.orderId }).catch(() => null);
+          console.error("Free promo VIP order completion failed:", error?.message || "unknown error");
+          return res.status(502).json({ error: "free_order_creation_failed" });
+        }
       }
       try {
         const createRequest = buildPlategaCreateRequest({
@@ -3581,7 +3598,6 @@ app.post("/payments/orders", async (req, res) => {
   const frontendOrigin = requestFrontendOrigin(req);
   if (!frontendOrigin) return res.sendStatus(403);
   if (!req.is("application/json")) return res.sendStatus(415);
-  if (!isVipCheckoutEnabled()) return res.status(503).json({ error: "vip_checkout_not_configured" });
   if (!await carbonVipBridge.isOnline()) return res.status(503).json({ error: "carbon_bridge_offline" });
   try {
     const uid = await authenticatedSteamUid(req);
@@ -3603,15 +3619,19 @@ app.post("/payments/orders", async (req, res) => {
       }
       const basePrice = getVipPriceRub();
       const amount = promo ? promoPrice(basePrice, promo) : basePrice;
+      if (amount > 0 && !isVipCheckoutEnabled()) return res.status(503).json({ error: "vip_checkout_not_configured" });
       const orderId = crypto.randomUUID();
-      const reservation = await supabasePayments.reserveVipOrder({
+      const reservationArgs = {
         userId, steamId64, displayName, orderId,
         idempotencyKey: sha256(userId + ":" + requestId),
         requestHash: sha256(JSON.stringify({ userId, requestId, product: "vip_queue_pass_10d", promoCode, termsVersion: VIP_TERMS_VERSION })),
-        promoCode, listAmount: VIP_PRICE_RUB, amount,
+        promoCode, listAmount: VIP_PRICE_RUB,
         expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
         termsVersion: VIP_TERMS_VERSION,
-      });
+      };
+      const reservation = amount === 0
+        ? await supabasePayments.reserveFreeVipOrder(reservationArgs)
+        : await supabasePayments.reserveVipOrder({ ...reservationArgs, amount });
       if (reservation.error) {
         const status = reservation.error === "promo_not_found" || reservation.error.startsWith("promo_") ? 400 : 409;
         return res.status(status).json({ error: reservation.error });
