@@ -64,8 +64,8 @@ export function Dashboard() {
         : null
       const stats = me.role === 'owner'
         ? await Promise.all([
-            apiFetch<{ players: PublicPlayerStat[] }>('/public/player-stats?scope=current&sort=kills&limit=5').catch(() => null),
-            apiFetch<{ players: PublicPlayerStat[] }>('/public/player-stats?scope=alltime&sort=kills&limit=5').catch(() => null),
+            apiFetch<{ players: PublicPlayerStat[] }>('/public/player-stats?scope=current&sort=kills&limit=10').catch(() => null),
+            apiFetch<{ players: PublicPlayerStat[] }>('/public/player-stats?scope=alltime&sort=kills&limit=10').catch(() => null),
           ])
         : null
       setData(overview); setRole(me.role)
@@ -220,9 +220,13 @@ export function Dashboard() {
     {role === 'owner' && <div className="row row-cards mb-3"><div className="col-12"><div className="card">
       <div className="card-header"><h3 className="card-title">Статистика игроков</h3><span className="text-secondary small ms-auto">Текущий вайп и всё время · с учётом согласия игроков</span></div>
       <div className="card-body"><div className="row g-4">
-        <div className="col-12 col-xl-6"><h4>Текущий вайп · убийства</h4>{playerStats?.current.map((player,index)=><div className="d-flex justify-content-between align-items-center border-bottom py-2 gap-3" key={'current-'+index}><span className="text-truncate">{index+1}. {player.displayName==='__anonymous__'?'Анонимный игрок':player.displayName}</span><strong>{player.kills ?? '—'}</strong></div>)}{!playerStats?.current.length&&<div className="text-secondary small">Нет опубликованных данных по текущему вайпу.</div>}</div>
-        <div className="col-12 col-xl-6"><h4>За всё время · убийства</h4>{playerStats?.alltime.map((player,index)=><div className="d-flex justify-content-between align-items-center border-bottom py-2 gap-3" key={'alltime-'+index}><span className="text-truncate">{index+1}. {player.displayName==='__anonymous__'?'Анонимный игрок':player.displayName}</span><strong>{player.kills ?? '—'}</strong></div>)}{!playerStats?.alltime.length&&<div className="text-secondary small">Нет опубликованных данных за всё время.</div>}</div>
-      </div></div></div></div></div>}
+        {([['Текущий вайп',playerStats?.current||[],'current'],['За всё время',playerStats?.alltime||[],'alltime']] as [string,PublicPlayerStat[],string][]).map(([heading,players,scope])=><div className="col-12 col-xl-6" key={scope}>
+          <h4>{heading}</h4><div className="table-responsive"><table className="table table-sm table-vcenter"><thead><tr><th>Игрок</th><th>K</th><th>D</th><th>K/D</th><th>Часы</th><th>Ресурсы</th><th>PvP</th></tr></thead><tbody>
+            {players.map((player,index)=><tr key={scope+'-'+index}><td className="text-truncate" style={{maxWidth:150}}>{index+1}. {player.displayName==='__anonymous__'?'Анонимный игрок':player.displayName}</td><td>{player.kills??'—'}</td><td>{player.deaths??'—'}</td><td>{player.kd??'—'}</td><td>{player.playtimeSeconds==null?'—':Math.floor(player.playtimeSeconds/3600)}</td><td>{player.resourcesGathered==null?'—':player.resourcesGathered.toLocaleString('ru-RU')}</td><td>{player.pvpKills??'—'}</td></tr>)}
+            {!players.length&&<tr><td colSpan={7} className="text-secondary small">Нет опубликованных данных.</td></tr>}
+          </tbody></table></div>
+        </div>)}
+      </div></div></div></div></div>
 
     {privileged && <div className="row row-cards mb-3"><div className="col-12"><div className="card border-danger"><div className="card-header"><h3 className="card-title"><IconShieldCheck size={19} className="me-2"/>Посетители, IP и антифрод</h3><span className="badge bg-danger-lt ms-auto">Только owner / admin</span></div><div className="card-body"><div className="row g-3 mb-3">
       <div className="col-6 col-lg-3"><div className="subheader">Сейчас на сайте</div><div className="h1 mb-0">{privateMetrics?.live.total ?? '—'}</div><div className="text-secondary small">за последние 5 минут</div></div>
