@@ -1,5 +1,5 @@
 import {
-  Activity, CalendarClock, ClipboardList, Crown, FileText, LayoutDashboard, MessageSquare, Server, Settings, ShieldCheck, ShoppingCart, TicketPercent, Users,
+  Activity, Bell, CalendarClock, ClipboardList, Crown, FileText, LayoutDashboard, MessageSquare, Server, Settings, ShieldCheck, ShoppingCart, TicketPercent, Users,
 } from 'lucide-react'
 import { type SidebarData } from '../types'
 
@@ -19,6 +19,7 @@ export const sidebarData: SidebarData = {
       { title: 'История вайпов', url: '/wipes', icon: CalendarClock },
       { title: 'Промокоды', url: '/promos', icon: TicketPercent },
       { title: 'Контент сайта', url: '/content', icon: FileText },
+      { title: 'Уведомления сайта', url: '/notifications', icon: Bell },
       { title: 'Журнал действий', url: '/audit', icon: ClipboardList },
       { title: 'Мониторинг и IP-логи', url: '/private-logs', icon: Activity },
       { title: 'Настройки сайта', url: '/settings', icon: Settings },
