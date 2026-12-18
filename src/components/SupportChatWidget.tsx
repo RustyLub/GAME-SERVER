@@ -77,8 +77,8 @@ export function SupportChatWidget({ language = "ru" }: { language?: "ru" | "en" 
       const list = await request<{ conversations: Conversation[] }>("/me/support/chats?type=user");
       if (!isCurrent()) return;
       const latest = list.conversations?.[0] || null;
-      setConversation(latest);
       if (!latest) {
+        setConversation(null);
         setMessages([]);
         setError("");
         setLoadedUserId(user.uid);
