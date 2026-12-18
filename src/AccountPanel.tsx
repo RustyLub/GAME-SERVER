@@ -249,7 +249,6 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     const params = new URLSearchParams(window.location.search);
     const requestedOrderId = params.get("orderId") || "";
     if (requestedOrderId && orders.some((order) => order.id === requestedOrderId)) {
-      setSupportOrderId(requestedOrderId);
       const target = params.get("support") === "1" ? "order-support" : "order-" + requestedOrderId;
       window.setTimeout(() => document.getElementById(target)?.scrollIntoView({ behavior: "smooth", block: "center" }), 120);
     }
@@ -335,7 +334,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   useEffect(() => {
     if (!user) {
       setProfile({}); setOrders([]); setVipEntitlement(null); setPublicStatsConsent(null);
-      setSupportLinkHandled(false); setSupportOrderId("");
+      setSupportLinkHandled(false);
       setPublicStatsCategories([]); setPublicStatsCategoriesDirty(false);
       return;
     }
