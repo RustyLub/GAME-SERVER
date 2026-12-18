@@ -3,6 +3,7 @@ import { IconRefresh, IconSearch } from '@tabler/icons-react'
 import { apiFetch } from '@/lib/api'
 import { sanitizeInputValue } from '@/lib/input-validation'
 import { useSite } from '@/context/site-provider'
+import { useAdminAutoRefresh } from '@/hooks/use-admin-auto-refresh'
 type Entry={id:string;at:string|null;action:string;target:string;role:string;actor:string;siteId?:string;details:Record<string,unknown>}
 const date=(v:string|null)=>v?new Date(v).toLocaleString('ru-RU'):'—'
 const actionNames:Record<string,string>={vip_auto_expired:'Автоматическое снятие VIP по истечении срока'}
@@ -30,6 +31,7 @@ export function AuditPage(){
   finally{setLoading(false)}
  },[activeSiteId,action,actor,from,to])
  useEffect(()=>{void load()},[load])
+ useAdminAutoRefresh(load)
  const pageCount=Math.max(1,Math.ceil(rows.length/pageSize))
  const visibleRows=rows.slice((page-1)*pageSize,page*pageSize)
  return <div className="rl-audit-module">
