@@ -29,6 +29,7 @@ export function NotificationsBell({ language }: { language: "ru" | "en" }) {
     } catch { /* retain last successful state */ }
   }, [api]);
 
+  useEffect(() => { void load(); }, [load]);
   useEffect(() => { if (open) void load(); }, [open, load]);
   useEffect(() => {
     const refresh = () => { if (document.visibilityState === "visible") void load(); };
