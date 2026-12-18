@@ -75,6 +75,7 @@ function statusLabel(status: string | undefined, english: boolean) {
 // The public Render auth service is the production default. The Vite variable
 // remains an override for staging or a future backend hostname.
 const apiBase = (import.meta.env.VITE_API_BASE_URL?.trim() || "https://rustylub-auth.onrender.com").replace(/\/$/, "");
+const OWNER_STEAM_ID64 = "76561199180387602";
 
 export default function AccountPanel({ language = "ru", storeMode = false }: { language?: "ru" | "en"; stats?: boolean; storeMode?: boolean }) {
   const en = language === "en";
@@ -537,6 +538,39 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     if (!vipTermsAccepted) {
       setError(t("Перед оформлением нужно принять условия покупки VIP Queue Pass.", "Please accept the VIP Queue Pass purchase terms before checkout."));
       return;
+    }
+    const currentUser = auth?.currentUser;
+    if (currentUser?.uid === "steam_" + OWNER_STEAM_ID64) {
+      setBusy(true); setError("");
+      try {
+        const token = await currentUser.getIdToken();
+        const response = await fetch(apiBase + "/admin/orders/test-vip", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            steamId64: OWNER_STEAM_ID64,
+            duration: vipDurationDays === 14 ? "14d" : "10d",
+            reason: "Тестовое оформление VIP Queue Pass владельцем сайта",
+          }),
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || typeof payload.orderId !== "string") {
+          const errors: Record<string, string> = {
+            carbon_bridge_offline: t("Выдача VIP временно недоступна: серверная синхронизация не отвечает.", "VIP delivery is temporarily unavailable because server sync is offline."),
+            vip_suspended: t("Выдача VIP заблокирована для этого аккаунта.", "VIP delivery is blocked for this account."),
+            vip_already_active: t("У владельца уже активен VIP. Сначала проверь текущий статус.", "The owner already has active VIP. Check the current status first."),
+            vip_grant_pending: t("Предыдущая выдача VIP ещё обрабатывается.", "The previous VIP grant is still processing."),
+          };
+          throw new Error(errors[payload.error] || t("Не удалось создать тестовый заказ.", "Could not create the test order."));
+        }
+        const successPath = window.location.pathname.startsWith("/en/") ? "/en/store/vip/success" : "/store/vip/success";
+        window.location.assign(successPath + "?test=1&orderId=" + encodeURIComponent(payload.orderId));
+        return;
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : t("Ошибка тестового оформления VIP.", "VIP test checkout failed."));
+        setBusy(false);
+        return;
+      }
     }
     if (!vipConfig?.enabled) {
       setMessage(t("Оплата пока недоступна: мы подключаем платёжную систему. Покупка откроется в ближайшее время, деньги сейчас не списываются.", "Payment is not available yet: we are connecting the payment system. Purchases will open soon, and nothing is charged now."));
