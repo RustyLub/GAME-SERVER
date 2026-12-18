@@ -9,6 +9,8 @@ type Overview = {
   siteId: string
   counts: Record<string, number>
   recentActivity: { id: string; at: string | null; action: string; target: string; role: string }[]
+  recentUsers?: { uid: string; name: string | null; steamId64: string; at: string | null }[]
+  recentOrders?: { id: string; amount: number | null; status: string; promoCode: string | null; at: string | null }[]
   finance?: { today: { revenue: number; orders: number }; days7: { revenue: number; orders: number }; days30: { revenue: number; orders: number }; averageCheck: number; paidOrders: number; topProducts: { name: string; count: number }[]; chart: { date: string; revenue: number; orders: number }[] }
   deliveryQueue?: { id: string; product: string; status: string; error: string | null; amount: number | null }[]
   rust?: { available: boolean; online: number | null; players: unknown; slots: number | null; fps: number | null; status: string | null; lastWipeAt: string | null; nextWipeAt: string | null }
@@ -167,6 +169,21 @@ export function Dashboard() {
         <div className="d-flex justify-content-between mb-2"><span>Обращения по заказам</span><strong>{openOrderSupportCount === null ? '—' : openOrderSupportCount}</strong></div>
         <div className="d-flex justify-content-between mb-2"><span>Новые F7-репорты</span><strong>{newF7Count === null ? '—' : newF7Count}</strong></div>
         {privileged && <><hr/><div className="d-flex justify-content-between mb-2"><span>Кланы</span><strong>{clanCount === null ? '—' : clanCount}</strong></div><div className="d-flex justify-content-between"><span>Участники кланов</span><strong>{clanMemberCount === null ? '—' : clanMemberCount}</strong></div></>}
+      </div></div></div>
+    </div>
+
+    <div className="row row-cards mb-3">
+      <div className="col-12 col-xl-4"><div className="card h-100"><div className="card-header"><h3 className="card-title">Новые пользователи</h3><button className="btn btn-sm btn-outline-primary ms-auto" onClick={() => go('/users')}>Все игроки <IconArrowUpRight size={16}/></button></div><div className="list-group list-group-flush">
+        {(data?.recentUsers || []).map(user => <div className="list-group-item" key={user.uid}><div className="fw-semibold">{user.name || 'Без имени'}</div><div className="small text-secondary font-monospace">{user.steamId64}</div><div className="small text-secondary">{date(user.at)}</div></div>)}
+        {!data?.recentUsers?.length && <div className="p-3 text-center text-secondary">Новых пользователей пока нет.</div>}
+      </div></div></div>
+      <div className="col-12 col-xl-4"><div className="card h-100"><div className="card-header"><h3 className="card-title">Последние заказы</h3><button className="btn btn-sm btn-outline-primary ms-auto" onClick={() => go('/orders')}>Все заказы <IconArrowUpRight size={16}/></button></div><div className="list-group list-group-flush">
+        {(data?.recentOrders || []).map(order => <div className="list-group-item" key={order.id}><div className="d-flex justify-content-between gap-2"><span className="font-monospace small">#{order.id.slice(0,10)}</span><strong>{order.amount === null ? '—' : money(order.amount)}</strong></div><div className="d-flex justify-content-between gap-2 small"><span>{order.status || 'Без статуса'}</span><span className="text-secondary">{date(order.at)}</span></div>{order.promoCode && <div className="small text-secondary">Промокод: {order.promoCode}</div>}</div>)}
+        {!data?.recentOrders?.length && <div className="p-3 text-center text-secondary">Заказов пока нет.</div>}
+      </div></div></div>
+      <div className="col-12 col-xl-4"><div className="card h-100"><div className="card-header"><h3 className="card-title">Последние действия</h3><button className="btn btn-sm btn-outline-primary ms-auto" onClick={() => go('/audit')}>Журнал <IconArrowUpRight size={16}/></button></div><div className="list-group list-group-flush">
+        {(data?.recentActivity || []).map(item => <div className="list-group-item" key={item.id}><div className="fw-semibold">{item.action}</div><div className="small text-secondary text-break">{item.target}</div><div className="d-flex justify-content-between gap-2 small text-secondary"><span>{item.role}</span><span>{date(item.at)}</span></div></div>)}
+        {!data?.recentActivity?.length && <div className="p-3 text-center text-secondary">Записей пока нет.</div>}
       </div></div></div>
     </div>
 
