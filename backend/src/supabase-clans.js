@@ -253,6 +253,27 @@ export function createSupabaseClansAdapter({ projectUrl, secretKey, fetchImpl = 
     return getClan(clanId);
   }
 
+  async function leaveClan(userId, clanId) {
+    const membership = await getMembership(userId);
+    if (!membership || membership.clan_id !== clanId) throw new Error("clan_member_not_found");
+    const rows = await request("clan_members?" + new URLSearchParams({
+      select: "clan_id,user_id",
+      clan_id: "eq." + clanId,
+      user_id: "eq." + userId,
+      role: "neq.owner",
+    }), {
+      method: "DELETE",
+      headers: { Prefer: "return=representation" },
+    });
+    if (!rows.length) {
+      const current = await getMembership(userId);
+      if (current?.clan_id === clanId && current.role === "owner") {
+        throw new Error("clan_owner_transfer_required");
+      }
+      throw new Error("clan_member_not_found");
+    }
+  }
+
   async function changeMemberRole(userId, clanId, targetUserId, role) {
     if (!UUID.test(targetUserId) || !["deputy", "member"].includes(role)) throw new Error("clan_role_invalid");
     await rpc("clan_set_member_role", {
@@ -343,7 +364,7 @@ export function createSupabaseClansAdapter({ projectUrl, secretKey, fetchImpl = 
   return {
     getMembership, getClan, getMembers, getOverview, listClans, getJoinRequests, createJoinRequest,
     reviewJoinRequest, cancelJoinRequest, createClan, updateClan, createInvite,
-    acceptInvite, changeMemberRole, removeMember, transferOwnership, listInvites, revokeInvite,
+    acceptInvite, leaveClan, changeMemberRole, removeMember, transferOwnership, listInvites, revokeInvite,
     uploadLogo, logoUrl,
   };
 }
@@ -364,7 +385,7 @@ export function registerClansRoutes({ app, adapter, authenticatedSteamUid, reque
   const fail = (res, error) => {
     const code = error?.message || "clans_request_failed";
     const status = code === "clan_permission_denied" || code === "clan_owner_required" ? 403
-      : code === "clan_already_member" || code === "clan_deputy_limit_reached" || code === "clan_request_pending" ? 409
+      : code === "clan_already_member" || code === "clan_deputy_limit_reached" || code === "clan_request_pending" || code === "clan_owner_transfer_required" ? 409
       : code === "clan_not_found" || code === "clan_member_not_found" || code === "clan_invite_not_found" || code === "clan_request_not_found" ? 404
       : code === "clan_service_unavailable" ? 503
       : code === "clan_input_invalid" || code === "clan_role_invalid" || code === "clan_invite_options_invalid" || code === "clan_logo_invalid" || code === "clan_request_message_invalid" || code === "clan_request_action_invalid" ? 400
@@ -452,6 +473,12 @@ export function registerClansRoutes({ app, adapter, authenticatedSteamUid, reque
   app.post("/clans/join/:token", withUser(async (req, res, userId) => {
     const clan = await adapter.acceptInvite(userId, req.params.token);
     return res.json({ clan: { ...clan, logoUrl: adapter.logoUrl(clan.logo_path) } });
+  }));
+
+  app.delete("/clans/:id/leave", withUser(async (req, res, userId) => {
+    if (!clanId(req.params.id)) return res.status(404).json({ error: "clan_not_found" });
+    await adapter.leaveClan(userId, req.params.id);
+    return res.sendStatus(204);
   }));
 
   app.patch("/clans/:id/members/:userId", withUser(async (req, res, userId) => {
