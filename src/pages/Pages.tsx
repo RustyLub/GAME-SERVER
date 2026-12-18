@@ -258,7 +258,7 @@ export function StorePage() {
      <p className="store-product-description">Приоритетный вход в очередь Rusty.Lub, когда сервер заполнен. {vipDurationDays} дней доступа без автопродления.</p>
     </div>
     <div className="store-product-link-action">
-     <span className="store-price-current">{vipSaleActive ? VIP_SALE_PRICE_RUB : VIP_PRICE_RUB}<small> ₽</small></span>
+     <span className="store-price-row store-product-link-prices">{vipSaleActive && <span className="store-price-old"><s>{VIP_PRICE_RUB}<small> ₽</small></s></span>}<span className="store-price-current">{vipSaleActive ? VIP_SALE_PRICE_RUB : VIP_PRICE_RUB}<small> ₽</small></span></span>
      <span className="btn btn-red">Купить</span>
     </div>
    </a>
