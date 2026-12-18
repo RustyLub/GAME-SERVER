@@ -1461,9 +1461,16 @@ app.post("/admin/orders/test-vip", async (req, res) => {
         userId: req.supabaseIdentity.id, orderId: grantId, steamId64,
         displayName: vipPersonaName, reason, duration,
       });
-      const grant = await supabasePayments.adminGrantVip({
-        steamId64, actorUid: adminUid, grantId, duration, reason, durationMs: getVipDurationMs(),
-      });
+      let grant;
+      try {
+        grant = await supabasePayments.adminGrantVip({
+          steamId64, actorUid: adminUid, grantId, duration, reason, durationMs: getVipDurationMs(),
+        });
+      } catch (error) {
+        await supabasePayments.deleteOwnerTestOrder(grantId).catch((cleanupError) =>
+          console.error("Could not remove interrupted owner test order:", cleanupError?.message || "unknown error"));
+        throw error;
+      }
       if (grant.error) {
         await supabasePayments.deleteOwnerTestOrder(grantId).catch((error) =>
           console.error("Could not remove rejected owner test order:", error?.message || "unknown error"));
