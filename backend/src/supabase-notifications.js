@@ -46,12 +46,18 @@ export function createSupabaseNotificationsAdapter({ projectUrl, secretKey, fetc
     const users = await request("app_users?" + new URLSearchParams({ select: "public_id", id: "eq." + order.user_id, limit: "1" }));
     const publicId = users?.[0]?.public_id;
     if (!publicId) return { ok: false, error: "profile_not_found" };
+    const messages = await request("admin_messages?" + new URLSearchParams({
+      select: "message_id", order_id: "eq." + orderId, "payload->>type": "eq.public",
+      order: "created_at.desc", limit: "1",
+    }));
+    const messageId = messages?.[0]?.message_id;
+    if (!messageId) return { ok: false, error: "public_reply_not_found" };
     return create({
       userId: order.user_id, category: "support",
       titleRu: "Ответ по заказу", bodyRu: "Администратор ответил на ваше обращение.",
       titleEn: "Order support reply", bodyEn: "An administrator replied to your request.",
       href: "/profile/" + encodeURIComponent(publicId) + "?orderId=" + encodeURIComponent(orderId),
-      dedupeKey: "order-public-reply:" + orderId + ":" + now().getTime(),
+      dedupeKey: "order-public-reply:" + orderId + ":" + messageId,
     });
   }
 
