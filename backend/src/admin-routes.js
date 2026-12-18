@@ -30,6 +30,16 @@ export function registerAdminRoutes({
     publicConfigCache.delete(id);
     stateStore.invalidate(id + ":/public/site-config");
   };
+  const notifyPublishedPage = async (pageId, slug, title) => {
+    if (!supabaseNotifications) return;
+    try {
+      await supabaseNotifications.createAnnouncement({
+        category: "update", titleRu: "Новый раздел сайта", bodyRu: title + " — теперь доступен на сайте.",
+        titleEn: "New site section", bodyEn: title + " is now available on the site.",
+        href: "/" + encodeURIComponent(slug), dedupeKey: "cms-page-published:" + pageId,
+      });
+    } catch (error) { console.warn("Published page notification failed:", error?.message || "unknown error"); }
+  };
   const attachStateCache = (req, res, siteId) => {
     const key = String(siteId || "rusty-lub-online") + ":" + String(req.originalUrl || req.url);
     const sendJson = res.json.bind(res);
@@ -1794,6 +1804,7 @@ export function registerAdminRoutes({
     });
     invalidatePublicConfig(siteId);
     await auditSite(context, siteId, "page_create", ref.id, { slug, title });
+    if (pageStatus === "published") await notifyPublishedPage(ref.id, slug, title);
     return res.status(201).json({ page: pageRow(await ref.get()) });
   }));
 
@@ -1844,6 +1855,9 @@ export function registerAdminRoutes({
     await auditSite(context, siteId, "page_update", page.snapshot.id, {
       fields: Object.keys(update).filter((key) => !["updatedAt", "updatedBy"].includes(key)),
     });
+    if (page.snapshot.data()?.status !== "published" && update.status === "published") {
+      await notifyPublishedPage(page.snapshot.id, update.slug || page.snapshot.data()?.slug, update.title || page.snapshot.data()?.title || "New page");
+    }
     return res.json({ page: pageRow(await page.ref.get()) });
   }));
 
