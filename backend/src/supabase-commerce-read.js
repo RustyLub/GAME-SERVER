@@ -436,6 +436,7 @@ export function createSupabaseCommerceReadAdapter({ projectUrl, secretKey, fetch
       if (result.error === "code_exists") throw new Error("promo_code_exists");
       if (result.error === "promo_not_found") throw new Error("promo_not_found");
       if (result.error === "max_uses_below_used_count") throw new Error("max_uses_below_used_count");
+      if (result.error === "promo_was_used") throw new Error("promo_was_used");
       throw new Error("promo_update_failed");
     }
     return result?.promo || null;
