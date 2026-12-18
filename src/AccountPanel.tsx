@@ -260,6 +260,30 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   }, [orders, supportLinkHandled]);
 
   useEffect(() => {
+    if (!user || typeof window === "undefined") return;
+    const orderId = new URLSearchParams(window.location.search).get("orderId") || "";
+    if (!orderId) return;
+    let active = true;
+    const refresh = async () => {
+      try {
+        const token = await user.getIdToken();
+        const list = await fetch(apiBase + "/me/support/chats?type=order", { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
+        if (!list.ok) return;
+        const data = await list.json().catch(() => ({}));
+        const chat = (Array.isArray(data.conversations) ? data.conversations : []).find((item: {order_id?:string}) => item.order_id === orderId);
+        if (!chat) { if (active) { setSupportChatId(""); setSupportChatMessages([]); } return; }
+        const detail = await fetch(apiBase + "/me/support/chats/" + encodeURIComponent(chat.id), { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
+        if (!detail.ok) return;
+        const body = await detail.json().catch(() => ({}));
+        if (active) { setSupportChatId(chat.id); setSupportChatMessages(Array.isArray(body.messages) ? body.messages : []); }
+      } catch {}
+    };
+    void refresh();
+    const timer = window.setInterval(() => { void refresh(); }, 5000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [user]);
+
+  useEffect(() => {
     if (!user) {
       setProfile({}); setOrders([]); setVipEntitlement(null); setPublicStatsConsent(null);
       setSupportLinkHandled(false); setSupportOrderId("");
