@@ -610,7 +610,7 @@ test("CMS sites, pages, content, settings and API keys follow the admin session 
   }
 });
 
-test("promo codes use PostgreSQL for Supabase sessions and keep Firestore for legacy sessions", async () => {
+test("promo codes use the shared PostgreSQL store for both Supabase and legacy admin sessions", async () => {
   const adapter = {
     getCmsSite: async (siteId) => siteId === "rusty-lub-online" ? { id: siteId, status: "active" } : null,
     promoCodes: new Map(),
@@ -632,8 +632,8 @@ test("promo codes use PostgreSQL for Supabase sessions and keep Firestore for le
       code: "LEGACY1", type: "percent", value: 10, maxUses: 5,
     });
     assert.equal(legacy.status, 201);
-    assert.equal((await t.db.collection("promoCodes").doc("LEGACY1").get()).exists, true);
-    assert.equal(adapter.promoCodes.has("LEGACY1"), false);
+    assert.equal((await t.db.collection("promoCodes").doc("LEGACY1").get()).exists, false);
+    assert.equal(adapter.promoCodes.has("LEGACY1"), true);
 
     const created = await t.call(ADMIN, "POST", "/cms/promos", {
       code: "PG10", type: "percent", value: 10, maxUses: 5,
