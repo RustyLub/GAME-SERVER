@@ -40,6 +40,7 @@ import { createSupabaseRustStatsReadAdapter } from "./supabase-rust-stats-read.j
 import { createSupabaseCommerceReadAdapter } from "./supabase-commerce-read.js";
 import { createSupabaseRateLimiter } from "./supabase-rate-limit.js";
 import { createSupabaseClansAdapter, registerClansRoutes } from "./supabase-clans.js";
+import { createSupabaseNotificationsAdapter } from "./supabase-notifications.js";
 
 function requiredEnv(name) {
   const value = process.env[name]?.trim();
@@ -206,6 +207,9 @@ const supabaseAdminOverviewRead = supabaseAdminData ||
     : null);
 const supabaseAdminOrders = SUPABASE_URL && SUPABASE_SECRET_KEY
   ? createSupabaseAdminOrdersAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
+  : null;
+const supabaseNotifications = SUPABASE_URL && SUPABASE_SECRET_KEY
+  ? createSupabaseNotificationsAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
   : null;
 const supabaseSupportChats = SUPABASE_URL && SUPABASE_SECRET_KEY
   ? createSupabaseSupportChatsAdapter({ projectUrl: SUPABASE_URL, secretKey: SUPABASE_SECRET_KEY })
@@ -726,6 +730,40 @@ async function authenticatedSteamUid(req, allowFormToken = false) {
   } catch (error) {
     throw new Error(error?.message === "banned" ? "banned" : "unauthorized");
   }
+}
+
+if (supabaseNotifications) {
+  app.get("/me/notifications", async (req, res) => {
+    if (!requestFrontendOrigin(req)) return res.sendStatus(403);
+    try {
+      await authenticatedSteamUid(req);
+      if (!req.supabaseIdentity) return res.status(401).json({ error: "supabase_auth_required" });
+      const result = await supabaseNotifications.listForUser(req.supabaseIdentity.id, req.query.limit);
+      res.setHeader("Cache-Control", "private, no-store");
+      return res.status(200).json(result);
+    } catch { return res.status(503).json({ error: "notifications_unavailable" }); }
+  });
+
+  app.post("/me/notifications/:notificationId/read", async (req, res) => {
+    if (!requestFrontendOrigin(req)) return res.sendStatus(403);
+    if (!/^[0-9a-f-]{36}$/i.test(String(req.params.notificationId || ""))) return res.status(400).json({ error: "invalid_notification_id" });
+    try {
+      await authenticatedSteamUid(req);
+      if (!req.supabaseIdentity) return res.status(401).json({ error: "supabase_auth_required" });
+      const marked = await supabaseNotifications.markRead(req.supabaseIdentity.id, req.params.notificationId);
+      return marked ? res.status(200).json({ ok: true }) : res.sendStatus(404);
+    } catch { return res.status(503).json({ error: "notifications_unavailable" }); }
+  });
+
+  app.post("/me/notifications/read-all", async (req, res) => {
+    if (!requestFrontendOrigin(req)) return res.sendStatus(403);
+    try {
+      await authenticatedSteamUid(req);
+      if (!req.supabaseIdentity) return res.status(401).json({ error: "supabase_auth_required" });
+      const count = await supabaseNotifications.markAllRead(req.supabaseIdentity.id);
+      return res.status(200).json({ ok: true, count });
+    } catch { return res.status(503).json({ error: "notifications_unavailable" }); }
+  });
 }
 
 if (supabaseClans) registerClansRoutes({ app, adapter: supabaseClans, authenticatedSteamUid, requestFrontendOrigin });
@@ -4050,7 +4088,7 @@ app.post("/internal/vip/reconcile", async (req, res) => {
 });
 
 registerAdminRoutes({
-  app, db, auth, supabaseAuth, supabaseAdminOrders, supabaseSupportChats, supabaseCommerceRead: supabaseAdminData, supabaseAdminOverviewRead, supabaseCmsRead: supabaseAdminOverviewRead, supabaseCommerceEnabled: process.env.SUPABASE_COMMERCE_READ_ENABLED === "true", supabaseRustStats, supabaseRustStatsRead, supabaseRustStatsSessionRead, supabaseRustStatsSessionWrite, supabaseUserActivityLog, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
+  app, db, auth, supabaseAuth, supabaseNotifications, supabaseAdminOrders, supabaseSupportChats, supabaseCommerceRead: supabaseAdminData, supabaseAdminOverviewRead, supabaseCmsRead: supabaseAdminOverviewRead, supabaseCommerceEnabled: process.env.SUPABASE_COMMERCE_READ_ENABLED === "true", supabaseRustStats, supabaseRustStatsRead, supabaseRustStatsSessionRead, supabaseRustStatsSessionWrite, supabaseUserActivityLog, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
   ownerIds: CMS_OWNER_IDS, setBlockedIpCache: privateAccess.setBlockedIpCache, listRecentAccess: privateAccess.listRecent, onBanChanged: forgetBanCache, sendRconCommand, sendWebRconCommand, webRconEventStream, f7ServerToken: RUST_F7_SERVER_TOKEN,
   muteCommandTemplate: RCON_MUTE_COMMAND_TEMPLATE, unmuteCommandTemplate: RCON_UNMUTE_COMMAND_TEMPLATE,
   ensurePublicId: (uid) => ensurePublicId(db, FieldValue, uid),
