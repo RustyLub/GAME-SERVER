@@ -3272,9 +3272,7 @@ app.get("/promo/check", async (req, res) => {
   try {
     const promo = supabasePayments
       ? await supabasePayments.getPromoCode(code)
-      : supabaseCommerceRead
-        ? await supabaseCommerceRead.getPromoCode(code)
-        : await db.collection("promoCodes").doc(code).get().then((snapshot) => snapshot.exists ? snapshot.data() : null);
+      : await db.collection("promoCodes").doc(code).get().then((snapshot) => snapshot.exists ? snapshot.data() : null);
     const problem = promoProblem(promo);
     if (problem) {
       if (activitySteamId64) recordUserEvent({ steamId64: activitySteamId64, status: "error", action: "promo_apply", message: "Промокод не применён.", details: problem });
@@ -3584,10 +3582,12 @@ app.post("/payments/orders", async (req, res) => {
   if (!await carbonVipBridge.isOnline()) return res.status(503).json({ error: "carbon_bridge_offline" });
   try {
     const uid = await authenticatedSteamUid(req);
-    if (req.supabaseIdentity && supabasePayments) {
-      const userId = req.supabaseIdentity.id;
-      const steamId64 = req.supabaseIdentity.steamId64;
-      const displayName = String(req.supabaseIdentity.displayName || req.supabaseAppUser?.display_name || "Rusty.Lub Player").slice(0, 64);
+    if (supabasePayments) {
+      const steamId64 = req.supabaseIdentity?.steamId64 || uid.slice("steam_".length);
+      const supabaseUser = req.supabaseIdentity || await supabasePayments.getAppUserBySteamId64(steamId64);
+      if (!supabaseUser) return res.status(409).json({ error: "supabase_account_required" });
+      const userId = supabaseUser.id;
+      const displayName = String(supabaseUser.displayName || req.supabaseAppUser?.display_name || "Rusty.Lub Player").slice(0, 64);
       const rawPromo = typeof req.body?.promoCode === "string" ? req.body.promoCode.trim() : "";
       const promoCode = rawPromo ? normalizePromoCode(rawPromo) : "";
       if (rawPromo && !promoCode) return res.status(400).json({ error: "promo_not_found" });
