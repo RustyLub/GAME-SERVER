@@ -30,6 +30,7 @@ export function Dashboard() {
   const [role, setRole] = useState('moderator')
   const [error, setError] = useState('')
   const [openSupportCount, setOpenSupportCount] = useState<number | null>(null)
+  const [openOrderSupportCount, setOpenOrderSupportCount] = useState<number | null>(null)
   const [loading, setLoading] = useState(false)
   const [actionBusy, setActionBusy] = useState('')
   const [period, setPeriod] = useState<7 | 30>(7)
@@ -41,12 +42,13 @@ export function Dashboard() {
   const load = useCallback(async () => {
     setLoading(true); setError('')
     try {
-      const [overview, me, support] = await Promise.all([
+      const [overview, me, support, orderSupport] = await Promise.all([
         apiFetch<Overview>('/cms/overview'),
         apiFetch<{ role: string }>('/cms/me'),
         apiFetch<{ conversations: { id: string }[] }>('/cms/support/chats?type=user&status=open').catch(() => null),
+        apiFetch<{ conversations: { id: string }[] }>('/cms/support/chats?type=order&status=open').catch(() => null),
       ])
-      setData(overview); setRole(me.role); setOpenSupportCount(support?.conversations?.length ?? null)
+      setData(overview); setRole(me.role); setOpenSupportCount(support?.conversations?.length ?? null); setOpenOrderSupportCount(orderSupport?.conversations?.length ?? null)
     } catch (e) { setError(errorText(e)) } finally { setLoading(false) }
   }, [activeSiteId])
 
@@ -108,7 +110,8 @@ export function Dashboard() {
         <button className="btn btn-primary" disabled={!privileged} onClick={() => go('/content')}><IconFilePlus size={18}/> Создать страницу</button>
         <button className="btn btn-outline-primary" disabled={!privileged} onClick={() => setPromoOpen(true)}><IconGift size={18}/> Создать промокод</button>
         <button className="btn btn-outline-primary" onClick={() => go('/support-users')}><IconMessageCircle size={18}/> Чаты пользователей {openSupportCount !== null && <span className="badge bg-danger-lt ms-1">{openSupportCount}</span>}</button>
-        <button className="btn btn-outline-primary" disabled={role !== 'owner'} onClick={() => go('/orders')}><IconShoppingCart size={18}/> Ручная выдача / Заказ</button>
+        <button className="btn btn-outline-primary" onClick={() => go('/support-orders')}><IconMessageCircle size={18}/> Чаты заказов {openOrderSupportCount !== null && <span className="badge bg-danger-lt ms-1">{openOrderSupportCount}</span>}</button>
+        <button className="btn btn-outline-primary" onClick={() => go('/orders')}><IconShoppingCart size={18}/> Заказы</button>
         <button className={'btn ' + (data?.maintenanceMode ? 'btn-warning' : 'btn-outline-secondary')} disabled={!privileged || !!actionBusy} onClick={() => void toggleMaintenance()}><IconSettings size={18}/> Техработы: {data?.maintenanceMode ? 'Включены' : 'Выключены'}</button>
         <button className="btn btn-outline-secondary" disabled={!privileged || !!actionBusy} onClick={() => void exportBackup()}><IconCloudDownload size={18}/> Скачать бэкап</button>
       </div></div></div></div>
@@ -132,7 +135,7 @@ export function Dashboard() {
     </div>
 
     <div className="row row-cards mb-3">
-      <div className="col-12 col-xl-7"><div className="card h-100"><div className="card-header"><h3 className="card-title">Очередь выдачи VIP</h3><span className="ms-auto badge bg-warning-lt">{data?.deliveryQueue?.length || 0} задач</span></div><div className="table-responsive"><table className="table table-vcenter card-table"><thead><tr><th>Заказ</th><th>Товар</th><th>Статус</th><th className="text-end">Действие</th></tr></thead><tbody>{data?.deliveryQueue?.map(item => <tr key={item.id}><td className="text-secondary">{item.id.slice(0, 10)}</td><td>{item.product}</td><td><span className={'badge ' + (item.status === 'error' || item.error ? 'bg-danger-lt' : 'bg-warning-lt')}>{item.error ? 'Ошибка выдачи' : 'Ожидает выдачи'}</span></td><td className="text-end"><button className="btn btn-sm btn-outline-primary" disabled={!!actionBusy} onClick={() => void retry(item.id)}>{actionBusy === 'retry:' + item.id ? 'Повтор…' : 'Повторить выдачу'}</button></td></tr>)}{!data?.deliveryQueue?.length && <tr><td colSpan={4} className="text-center text-secondary py-4">Очередь выдачи пуста.</td></tr>}</tbody></table></div></div></div>
+      <div className="col-12 col-xl-7"><div className="card h-100"><div className="card-header"><h3 className="card-title">Очередь выдачи VIP</h3><span className="ms-auto badge bg-warning-lt">{data?.deliveryQueue?.length || 0} задач</span></div><div className="table-responsive"><table className="table table-vcenter card-table"><thead><tr><th>Заказ</th><th>Товар</th><th>Статус</th><th className="text-end">Действие</th></tr></thead><tbody>{data?.deliveryQueue?.map(item => <tr key={item.id}><td className="text-secondary">{item.id.slice(0, 10)}</td><td>{item.product}</td><td><span className={'badge ' + (item.status === 'error' || item.error ? 'bg-danger-lt' : 'bg-warning-lt')}>{item.error ? 'Ошибка выдачи' : 'Ожидает выдачи'}</span></td><td className="text-end"><button className="btn btn-sm btn-outline-primary" disabled={!privileged || !!actionBusy} onClick={() => void retry(item.id)}>{actionBusy === 'retry:' + item.id ? 'Повтор…' : 'Повторить выдачу'}</button></td></tr>)}{!data?.deliveryQueue?.length && <tr><td colSpan={4} className="text-center text-secondary py-4">Очередь выдачи пуста.</td></tr>}</tbody></table></div></div></div>
       <div className="col-12 col-xl-5"><div className="card h-100"><div className="card-header"><h3 className="card-title">Игровой сервер Rust</h3><IconServer className="ms-auto text-secondary"/></div><div className="card-body"><div className="d-flex justify-content-between mb-2"><span className="text-secondary">Игроки онлайн</span><strong>{data?.rust?.online ?? '—'} / {data?.rust?.slots ?? '—'}</strong></div><div className="d-flex justify-content-between mb-2"><span className="text-secondary">FPS</span><strong>{data?.rust?.fps ?? '—'}</strong></div><div className="d-flex justify-content-between mb-2"><span className="text-secondary">Статус</span><strong>{data?.rust?.status || 'Нет данных'}</strong></div><hr/><div className="small text-secondary">Последний вайп: {date(data?.rust?.lastWipeAt)}</div><div className="small text-secondary mt-1">Следующий вайп: {date(data?.rust?.nextWipeAt)}</div><div className="small mt-1">До вайпа: <strong>{countdown(data?.rust?.nextWipeAt)}</strong></div></div></div></div>
     </div>
 
