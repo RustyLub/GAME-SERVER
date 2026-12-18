@@ -226,7 +226,7 @@ export function Dashboard() {
             {!players.length&&<tr><td colSpan={7} className="text-secondary small">Нет опубликованных данных.</td></tr>}
           </tbody></table></div>
         </div>)}
-      </div></div></div></div></div>
+      </div></div></div></div></div>}
 
     {privileged && <div className="row row-cards mb-3"><div className="col-12"><div className="card border-danger"><div className="card-header"><h3 className="card-title"><IconShieldCheck size={19} className="me-2"/>Посетители, IP и антифрод</h3><span className="badge bg-danger-lt ms-auto">Только owner / admin</span></div><div className="card-body"><div className="row g-3 mb-3">
       <div className="col-6 col-lg-3"><div className="subheader">Сейчас на сайте</div><div className="h1 mb-0">{privateMetrics?.live.total ?? '—'}</div><div className="text-secondary small">за последние 5 минут</div></div>
