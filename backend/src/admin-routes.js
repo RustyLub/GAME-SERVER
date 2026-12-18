@@ -1476,7 +1476,7 @@ export function registerAdminRoutes({
       const result = await supabaseAdminOrders.addMessage({ orderId: req.params.orderId, authorUid: context.uid, role: context.role, type, message });
       if (!result?.ok) return res.status(result?.error === "order_not_found" ? 404 : 409).json({ error: result?.error || "order_message_failed" });
       if (type === "public" && supabaseNotifications) {
-        try { await supabaseNotifications.notifyPublicOrderReply(req.params.orderId); }
+        try { await supabaseNotifications.notifyPublicOrderReply(req.params.orderId, result.messageId); }
         catch (error) { console.warn("Order reply notification failed:", error?.message || "unknown error"); }
       }
       return res.status(201).json({ ok: true, type });
