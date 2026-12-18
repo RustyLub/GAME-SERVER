@@ -1353,7 +1353,8 @@ export function registerAdminRoutes({
     if (!req.supabaseIdentity || !supabaseSupportChats) return res.status(503).json({ error: "support_chats_unavailable" });
     const type = ["order", "user"].includes(String(req.query.type || "")) ? String(req.query.type) : "user";
     const status = String(req.query.status || "all");
-    const conversations = await supabaseSupportChats.listAdminConversations(type, status);
+    const limit = Math.max(1, Math.min(200, Number.parseInt(String(req.query.limit || "200"), 10) || 200));
+    const conversations = await supabaseSupportChats.listAdminConversations(type, status, limit);
     return res.json({ conversations });
   }));
   app.get("/cms/support/chats/:conversationId", guard("moderator", async (req, res, context) => {
