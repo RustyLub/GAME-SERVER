@@ -2650,6 +2650,31 @@ export function registerAdminRoutes({
     return res.json({ ok: true });
   }));
 
+  // --- Public site announcements ----------------------------------------
+  app.get("/cms/notifications/announcements", guard("admin", async (_req, res) => {
+    if (!supabaseNotifications) return res.status(503).json({ error: "notifications_unavailable" });
+    const announcements = await supabaseNotifications.listAnnouncements(100);
+    return res.json({ announcements });
+  }));
+  app.post("/cms/notifications/announcements", guard("admin", async (req, res) => {
+    if (!supabaseNotifications) return res.status(503).json({ error: "notifications_unavailable" });
+    const category = String(req.body?.category || "update");
+    const titleRu = cleanText(req.body?.titleRu, 120);
+    const bodyRu = cleanText(req.body?.bodyRu, 500);
+    const titleEn = cleanText(req.body?.titleEn, 120);
+    const bodyEn = cleanText(req.body?.bodyEn, 500);
+    const href = cleanText(req.body?.href, 500);
+    if (!["support", "order", "vip", "news", "update", "clan", "system"].includes(category) ||
+        !titleRu || !titleEn || !href.startsWith("/") || href.startsWith("//")) {
+      return res.status(400).json({ error: "invalid_announcement" });
+    }
+    await supabaseNotifications.createAnnouncement({
+      category, titleRu, bodyRu, titleEn, bodyEn, href,
+      dedupeKey: "admin-announcement:" + crypto.randomUUID(),
+    });
+    return res.status(201).json({ ok: true });
+  }));
+
   // --- Site content ------------------------------------------------------
   app.get("/cms/content", guard("admin", async (req, res, context) => {
     if (context.isSupabase && !cmsRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
