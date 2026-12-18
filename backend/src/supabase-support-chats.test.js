@@ -110,3 +110,25 @@ test("limits admin support previews and includes customer summary", async () => 
   assert.equal(query.get("status"), "eq.open");
   assert.equal(rows[0].customer.display_name, "Player");
 });
+
+test("user conversation reads are scoped to the authenticated user and chat type", async () => {
+  const calls = [];
+  const adapter = createSupabaseSupportChatsAdapter({
+    projectUrl: "https://example.supabase.co",
+    secretKey: "test-service-key",
+    fetchImpl: async (url, options) => {
+      calls.push({ url: String(url), options });
+      return response([]);
+    },
+  });
+
+  await adapter.listUserConversations("user-a", "user");
+  await adapter.getConversation("conversation-a", "user-a");
+
+  const listQuery = new URL(calls[0].url).searchParams;
+  const detailQuery = new URL(calls[1].url).searchParams;
+  assert.equal(listQuery.get("user_id"), "eq.user-a");
+  assert.equal(listQuery.get("conversation_type"), "eq.user");
+  assert.equal(detailQuery.get("id"), "eq.conversation-a");
+  assert.equal(detailQuery.get("user_id"), "eq.user-a");
+});
