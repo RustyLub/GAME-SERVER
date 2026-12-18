@@ -63,3 +63,23 @@ test("creates a deduplicated personal notification after payment confirmation", 
   assert.equal(row.user_id, USER_ID);
   assert.match(row.href, /orderId=order-1/);
 });
+
+
+test("links a public support reply to the matching chat and stores its preview", async () => {
+  const calls = [];
+  const adapter = makeAdapter(async (url, options) => {
+    calls.push({ url: String(url), options });
+    if (String(url).includes("/support_conversations?")) return json([{ id: "chat-1", user_id: USER_ID, subject: "Вопрос" }]);
+    if (String(url).includes("/app_users?")) return json([{ public_id: "RL-123456" }]);
+    if (String(url).includes("/support_messages?")) return json([{ message: "Проверили, всё исправили." }]);
+    return new Response(null, { status: 201 });
+  });
+  const result = await adapter.notifySupportReply("chat-1", "message-1");
+  assert.equal(result.ok, true);
+  const insert = calls.find((call) => call.options.method === "POST");
+  const row = JSON.parse(insert.options.body)[0];
+  assert.equal(row.category, "support");
+  assert.equal(row.body_ru, "Проверили, всё исправили.");
+  assert.equal(row.dedupe_key, "support-reply:chat-1:message-1");
+  assert.match(row.href, /supportChatId=chat-1/);
+});
