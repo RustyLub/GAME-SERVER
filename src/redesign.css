@@ -2628,3 +2628,76 @@ main > .content-section.page-section:not(:has(.page-account)) .rules-grid p { co
     border-top:1px solid #d8dfe8;
   }
 }
+
+
+/* Home composition: place the live server panel beside the map and server details. */
+.hero-premium {
+  display:block;
+  min-height:0;
+  padding:clamp(28px,3vw,44px) clamp(20px,3.2vw,52px);
+}
+.hero-premium .hero-copy {
+  max-width:900px;
+}
+.hero-premium h1 {
+  max-width:760px;
+  font-size:clamp(2.15rem,3.5vw,3.6rem);
+}
+.home-overview-section {
+  padding:18px clamp(20px,3.2vw,52px) 30px;
+}
+.home-overview-layout {
+  display:grid;
+  grid-template-columns:minmax(0,1.7fr) minmax(330px,.85fr);
+  align-items:stretch;
+  gap:18px;
+  width:100%;
+  max-width:none;
+}
+.home-overview-layout > .server-overview {
+  width:100%;
+  min-width:0;
+  max-width:none;
+  margin:0;
+}
+.home-overview-layout > .hero-server-rail {
+  width:100%;
+  max-width:none;
+  min-width:0;
+  align-self:stretch;
+  justify-self:stretch;
+  justify-content:flex-start;
+  padding:clamp(18px,1.8vw,26px);
+  gap:15px;
+}
+.home-overview-layout > .hero-server-rail .hero-server-rail-head strong {
+  font-size:clamp(17px,1.35vw,21px);
+}
+.home-overview-layout > .hero-server-rail .hero-rail-wipe {
+  margin-top:2px;
+}
+.home-overview-layout > .hero-server-rail .connect {
+  margin-top:auto;
+}
+.home-overview-layout .server-overview-toolbar {
+  grid-template-columns:minmax(150px,220px) minmax(0,1fr);
+}
+.home-overview-layout .server-overview-map {
+  max-width:220px;
+}
+@media (max-width:1050px) {
+  .home-overview-layout {
+    grid-template-columns:minmax(0,1fr);
+  }
+  .home-overview-layout > .hero-server-rail {
+    max-width:none;
+  }
+}
+@media (max-width:620px) {
+  .hero-premium { padding:26px 16px; }
+  .home-overview-section { padding:14px 12px 22px; }
+  .home-overview-layout { gap:12px; }
+  .home-overview-layout > .hero-server-rail { padding:16px; }
+  .home-overview-layout .server-overview-toolbar { grid-template-columns:1fr; }
+  .home-overview-layout .server-overview-map { max-width:100%; }
+}
