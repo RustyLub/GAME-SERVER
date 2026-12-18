@@ -11,6 +11,14 @@ type Profile = {
   avatarUrl?: string;
   discordUsername?: string;
 };
+type ClanProfileMember = {
+  userId: string;
+  role: string;
+  displayName: string;
+  avatarUrl?: string | null;
+  steamId64?: string | null;
+  publicId?: string | null;
+};
 type Props = {
   user?: User;
   viewerUser?: User;
@@ -23,7 +31,7 @@ type Props = {
   onLinkDiscord?: () => void;
   onUnlinkDiscord?: () => void;
   discordLinked: boolean;
-  clan?: { name: string; tag: string; role: string; logoUrl?: string | null } | null;
+  clan?: { name: string; tag: string; role: string; logoUrl?: string | null; members: ClanProfileMember[] } | null;
   vipActive?: boolean;
   vipPermanent?: boolean;
   vipExpiresAt?: string | null;
@@ -134,14 +142,42 @@ export default function RustoriaProfile({
         <div className="rustoria-section-head">
           <div><small>{t("СОСТАВ КОМАНДЫ", "TEAM ROSTER")}</small><h2>{t("Команда", "Clan")}</h2></div>
         </div>
-        <div className="rustoria-hidden">
+        {clan ? <div className="clan-panel">
+          <div className="clan-hero">
+            <div className="clan-logo-wrap">
+              {clan.logoUrl
+                ? <img className="clan-logo" src={clan.logoUrl} alt={clan.name} />
+                : <div className="clan-logo clan-logo-empty">{clan.tag}</div>}
+            </div>
+            <div className="clan-identity">
+              <span className="clan-tag">[{clan.tag}]</span>
+              <h2>{clan.name}</h2>
+              <p>{clan.role === "owner" ? t("Владелец клана", "Clan owner") : clan.role === "deputy" ? t("Заместитель", "Deputy") : t("Участник", "Member")}</p>
+              <small>{t("Участников", "Members")}: {clan.members.length}</small>
+            </div>
+          </div>
+          <div className="clan-section-title"><h2>{t("Состав клана", "Clan members")}</h2><span>{clan.members.length}</span></div>
+          <div className="clan-members">
+            {clan.members.map((member) => <article className="clan-member" key={member.userId}>
+              {member.avatarUrl
+                ? <img src={member.avatarUrl} alt="" referrerPolicy="no-referrer" />
+                : <div className="clan-member-avatar">{member.displayName.slice(0, 1).toUpperCase()}</div>}
+              <div className="clan-member-info">
+                <strong>{member.displayName}</strong>
+                <small>
+                  {member.role === "owner" ? t("Владелец", "Owner") : member.role === "deputy" ? t("Заместитель", "Deputy") : t("Участник", "Member")}
+                  {member.steamId64 ? " · " + member.steamId64 : ""}
+                </small>
+              </div>
+              {member.role === "owner" && <span className="clan-role-pill">{t("Владелец", "Owner")}</span>}
+            </article>)}
+          </div>
+        </div> : <div className="rustoria-hidden">
           <div className="rustoria-lock">—</div>
           <h3>{t("Ты пока не состоишь в клане", "You are not in a clan yet")}</h3>
-          <p>{t(
-            "Участники и управление кланом появятся здесь после подключения системы кланов.",
-            "Clan members and management controls will appear here once the clan system is connected."
-          )}</p>
-        </div>
+          <p>{t("Состав команды появится здесь после вступления в клан.", "Your team roster will appear here after you join a clan.")}</p>
+          <a className="btn btn-primary" href={en ? "/en/clans" : "/clans"}>{t("Открыть кланы", "Browse clans")}</a>
+        </div>}
       </section>}
 
       {tab === "orders" && <section className="rustoria-content">{ordersPanel}</section>}
