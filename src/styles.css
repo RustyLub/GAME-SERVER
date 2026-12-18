@@ -2296,3 +2296,49 @@ body.is-text-editing main :hover { outline: 1px dashed #c6402e; outline-offset: 
 .rustoria-status-strip .rustoria-status-item strong,
 .rustoria-status-strip .rustoria-status-item span { display: block; min-width: 0; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }
 
+
+
+/* VIP order confirmation and order-linked customer support. */
+.vip-success-page { display: flex; justify-content: center; }
+.vip-success-card { width: min(100%, 780px); padding: clamp(24px, 4vw, 42px); border: 1px solid #383b43; border-radius: 12px; background: linear-gradient(145deg, #22252c, #17191e 72%); color: #f3f4f6; box-shadow: 0 22px 60px rgb(0 0 0 / 22%); }
+.vip-success-heading { display: flex; align-items: center; gap: 14px; margin-bottom: 28px; }
+.vip-success-mark { display: grid; width: 52px; height: 52px; flex: 0 0 52px; place-items: center; border: 1px solid rgb(102 177 126 / 42%); border-radius: 50%; background: rgb(62 133 86 / 15%); color: #83d59b; }
+.vip-success-mark svg { width: 27px; height: 27px; }
+.vip-success-heading .eyebrow { margin: 0 0 3px; color: #a7abb5; font-size: 11px; letter-spacing: .16em; }
+.vip-success-kicker { margin: 0; color: #fff; font: 800 13px var(--display); letter-spacing: .13em; }
+.vip-success-card h1 { margin: 0; color: #fff; font: 800 clamp(30px, 5vw, 44px) var(--display); line-height: 1.08; }
+.vip-success-lead { margin: 10px 0 25px; color: #b6bbc5; font-size: 17px; }
+.vip-success-promo { margin: 0 0 22px; padding: 18px 20px; border: 1px solid #49343a; border-left: 3px solid #c33b35; border-radius: 7px; background: linear-gradient(100deg, rgb(145 42 39 / 17%), rgb(255 255 255 / 2%)); }
+.vip-success-promo span { color: #e58b83; font-size: 10px; font-weight: 800; letter-spacing: .16em; }
+.vip-success-promo strong { display: block; margin-top: 6px; color: #f4f4f5; font-size: 17px; }
+.vip-success-promo p { margin: 6px 0 0; color: #b6bbc5; font-size: 14px; }
+.vip-success-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.vip-success-details > div { min-width: 0; padding: 13px 15px; border: 1px solid #353840; border-radius: 6px; background: #1b1d22; }
+.vip-success-details span { display: block; margin-bottom: 6px; color: #9298a4; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+.vip-success-details strong { color: #f2f3f5; font-size: 14px; }
+.vip-success-order-id { grid-column: 1 / -1; }
+.vip-success-order-id code { overflow-wrap: anywhere; color: #e1e4e9; font-size: 13px; }
+.vip-success-processing { margin: 18px 0 22px; color: #c1c5ce; font-size: 14px; line-height: 1.6; }
+.vip-success-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.vip-success-actions .btn { min-height: 46px; }
+.vip-success-test-note { margin: 18px 0 0; color: #858b96; font-size: 12px; }
+.account-order-open { grid-column: 1 / -1; width: fit-content; color: var(--accent, #c94b43); font-size: 13px; font-weight: 700; text-decoration: none; }
+.account-order-open:hover { text-decoration: underline; }
+.account-order-support { margin-top: 22px; padding: 22px; border: 1px solid var(--line); border-radius: 8px; background: var(--stone); }
+.account-order-support > small { color: var(--muted); font-size: 11px; letter-spacing: .13em; }
+.account-order-support h3 { margin: 8px 0; font: 800 23px var(--display); }
+.account-order-support > p { max-width: 680px; color: var(--muted); font-size: 14px; }
+.account-order-support form { display: grid; gap: 13px; max-width: 680px; }
+.account-order-support label { display: grid; gap: 6px; color: var(--silver); font-size: 13px; font-weight: 700; }
+.account-order-support input, .account-order-support select, .account-order-support textarea { width: 100%; min-height: 43px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 5px; background: var(--black); color: var(--silver); font: inherit; }
+.account-order-support textarea { min-height: 100px; resize: vertical; }
+.account-order-support .btn { width: fit-content; min-height: 44px; }
+@media (max-width: 620px) {
+ .vip-success-card { padding: 22px 17px; border-radius: 8px; }
+ .vip-success-details { grid-template-columns: minmax(0, 1fr); }
+ .vip-success-order-id { grid-column: auto; }
+ .vip-success-actions { display: grid; }
+ .vip-success-actions .btn { width: 100%; text-align: center; }
+ .account-order-support { padding: 18px 14px; }
+ .account-order-support .btn { width: 100%; }
+}
