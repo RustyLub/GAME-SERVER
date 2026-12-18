@@ -83,7 +83,7 @@ describe('private support chat widget', () => {
       call.method === 'POST' && call.url.endsWith('/me/support/chats/chat-a/messages')
     )).toBe(true))
     expect(calls.some(call =>
-      call.method === 'POST' && /\\/me\\/support\\/chats$/.test(new URL(call.url).pathname)
+      call.method === 'POST' && new URL(call.url).pathname === '/me/support/chats'
     )).toBe(false)
   })
 
