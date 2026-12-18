@@ -657,7 +657,7 @@ test("promo codes use the shared PostgreSQL store for both Supabase and legacy a
     assert.equal((await t.db.collection("promoCodes").doc("PG10").get()).exists, false);
 
     const listed = await t.call(ADMIN, "GET", "/cms/promos", undefined, "rusty-lub-online", "admin");
-    assert.deepEqual(listed.body.promos.map((row) => row.code), ["PG10"]);
+    assert.deepEqual(listed.body.promos.map((row) => row.code), ["LEGACY1", "PG10"]);
 
     const updated = await t.call(ADMIN, "PATCH", "/cms/promos/PG10", {
       code: "PG15", value: 15,
