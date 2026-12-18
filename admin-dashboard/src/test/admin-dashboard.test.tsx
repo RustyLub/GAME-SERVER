@@ -44,9 +44,9 @@ afterEach(() => cleanup())
 
 describe('Admin dashboard role navigation', () => {
   it.each([
-    ['owner', ['Мониторинг и IP-логи', 'История вайпов', 'VIP', 'Заказы']],
-    ['admin', ['Мониторинг и IP-логи', 'Промокоды']],
-    ['moderator', ['Дашборд и аналитика', 'Пользователи и RBAC']],
+    ['owner', ['Мониторинг и IP-логи', 'История вайпов', 'VIP', 'Заказы', 'Сервер Rust', 'Чаты заказов']],
+    ['admin', ['Мониторинг и IP-логи', 'Промокоды', 'Заказы', 'Сервер Rust', 'Чаты заказов']],
+    ['moderator', ['Дашборд и аналитика', 'Пользователи и RBAC', 'Заказы', 'Сервер Rust', 'Чаты пользователей', 'Чаты заказов']],
   ] as const)('shows only permitted navigation for %s', (role, visible) => {
     render(<AppSidebar role={role} />)
     for (const label of visible) expect(screen.getByText(label)).toBeInTheDocument()
@@ -54,11 +54,12 @@ describe('Admin dashboard role navigation', () => {
       expect(screen.queryByText('Мониторинг и IP-логи')).not.toBeInTheDocument()
       expect(screen.queryByText('Настройки сайта и SEO')).not.toBeInTheDocument()
       expect(screen.queryByText('История вайпов')).not.toBeInTheDocument()
+      expect(screen.queryByText('Промокоды')).not.toBeInTheDocument()
+      expect(screen.queryByText('VIP')).not.toBeInTheDocument()
     }
     if (role === 'admin') {
       expect(screen.queryByText('История вайпов')).not.toBeInTheDocument()
       expect(screen.queryByText('VIP')).not.toBeInTheDocument()
-      expect(screen.queryByText('Заказы')).not.toBeInTheDocument()
     }
   })
 
