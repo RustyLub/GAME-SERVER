@@ -482,3 +482,14 @@ td,th { border-color:#303740; }
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { scroll-behavior:auto !important; transition-duration:.01ms !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; }
 }
+
+/* Refine the home welcome heading: keep it prominent without dominating the hero. */
+.hero h1 {
+  max-width:760px;
+  font-size:clamp(2.5rem,4.2vw,4rem);
+  line-height:1.02;
+  letter-spacing:-.05em;
+}
+@media (max-width:760px) {
+  .hero h1 { font-size:clamp(2.25rem,8.5vw,3.35rem); }
+}
