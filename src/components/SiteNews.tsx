@@ -16,7 +16,7 @@ export function NewsSection({ lang }: { lang: Lang }) {
   const news = useSiteContent()?.news || [];
   const items = [...news].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
   if (!items.length) return null;
-  return <section className="content-section site-news">
+  return <section id="news" className="content-section site-news">
     <h2>{en ? "News" : "Новости"}</h2>
     <div className="site-news-list">
       {items.map((item) => <article key={item.id}>
