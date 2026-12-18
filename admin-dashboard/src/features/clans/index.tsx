@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { IconRefresh, IconSearch, IconUsers } from '@tabler/icons-react'
 import { apiFetch } from '@/lib/api'
 
-type ClanSummary = {
+type ClanBase = {
   id: string
   name: string
   tag: string
@@ -11,8 +11,8 @@ type ClanSummary = {
   created_at: string
   updated_at: string
   logoUrl: string | null
-  memberCount: number
 }
+type ClanSummary = ClanBase & { memberCount: number }
 type ClanMember = {
   userId: string
   role: 'owner' | 'deputy' | 'member'
@@ -22,7 +22,7 @@ type ClanMember = {
   steamId64: string | null
   publicId: string | null
 }
-type ClanDetail = { clan: ClanSummary; members: ClanMember[] }
+type ClanDetail = { clan: ClanBase; members: ClanMember[] }
 const date = (value: string | null | undefined) => value ? new Date(value).toLocaleString('ru-RU') : '—'
 const roleLabels: Record<ClanMember['role'], string> = { owner: 'Владелец', deputy: 'Заместитель', member: 'Участник' }
 
@@ -40,7 +40,6 @@ export function ClansAdminPage() {
     try {
       const result = await apiFetch<{ clans: ClanSummary[] }>('/clans')
       setRows(Array.isArray(result.clans) ? result.clans : [])
-      setSelected(current => current ? current : null)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Не удалось загрузить список кланов')
     } finally {
