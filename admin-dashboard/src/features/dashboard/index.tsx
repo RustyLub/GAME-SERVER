@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { IconArrowUpRight, IconChartLine, IconCloudDownload, IconCoin, IconFilePlus, IconGift, IconRefresh, IconServer, IconSettings, IconShieldCheck, IconShoppingCart } from '@tabler/icons-react'
+import { IconArrowUpRight, IconChartLine, IconCloudDownload, IconCoin, IconFilePlus, IconGift, IconMessageCircle, IconRefresh, IconServer, IconSettings, IconShieldCheck, IconShoppingCart } from '@tabler/icons-react'
 import { apiFetch } from '@/lib/api'
 import { sanitizeInputValue } from '@/lib/input-validation'
 import { useSite } from '@/context/site-provider'
@@ -29,6 +29,7 @@ export function Dashboard() {
   const [data, setData] = useState<Overview | null>(null)
   const [role, setRole] = useState('moderator')
   const [error, setError] = useState('')
+  const [openSupportCount, setOpenSupportCount] = useState<number | null>(null)
   const [loading, setLoading] = useState(false)
   const [actionBusy, setActionBusy] = useState('')
   const [period, setPeriod] = useState<7 | 30>(7)
@@ -40,11 +41,12 @@ export function Dashboard() {
   const load = useCallback(async () => {
     setLoading(true); setError('')
     try {
-      const [overview, me] = await Promise.all([
+      const [overview, me, support] = await Promise.all([
         apiFetch<Overview>('/cms/overview'),
         apiFetch<{ role: string }>('/cms/me'),
+        apiFetch<{ conversations: { id: string }[] }>('/cms/support/chats?type=user&status=open').catch(() => null),
       ])
-      setData(overview); setRole(me.role)
+      setData(overview); setRole(me.role); setOpenSupportCount(support?.conversations?.length ?? null)
     } catch (e) { setError(errorText(e)) } finally { setLoading(false) }
   }, [activeSiteId])
 
@@ -105,6 +107,7 @@ export function Dashboard() {
       <div className="col-12 col-xl-7"><div className="card h-100"><div className="card-header"><h3 className="card-title">Быстрые действия</h3></div><div className="card-body"><div className="d-flex flex-wrap gap-2">
         <button className="btn btn-primary" disabled={!privileged} onClick={() => go('/content')}><IconFilePlus size={18}/> Создать страницу</button>
         <button className="btn btn-outline-primary" disabled={!privileged} onClick={() => setPromoOpen(true)}><IconGift size={18}/> Создать промокод</button>
+        <button className="btn btn-outline-primary" onClick={() => go('/support-users')}><IconMessageCircle size={18}/> Чаты пользователей {openSupportCount !== null && <span className="badge bg-danger-lt ms-1">{openSupportCount}</span>}</button>
         <button className="btn btn-outline-primary" disabled={role !== 'owner'} onClick={() => go('/orders')}><IconShoppingCart size={18}/> Ручная выдача / Заказ</button>
         <button className={'btn ' + (data?.maintenanceMode ? 'btn-warning' : 'btn-outline-secondary')} disabled={!privileged || !!actionBusy} onClick={() => void toggleMaintenance()}><IconSettings size={18}/> Техработы: {data?.maintenanceMode ? 'Включены' : 'Выключены'}</button>
         <button className="btn btn-outline-secondary" disabled={!privileged || !!actionBusy} onClick={() => void exportBackup()}><IconCloudDownload size={18}/> Скачать бэкап</button>
