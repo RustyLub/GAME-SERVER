@@ -82,7 +82,7 @@ export function createSupabaseNotificationsAdapter({ projectUrl, secretKey, fetc
     const rows = await request("notifications?" + new URLSearchParams({
       select: "id,category,title_ru,body_ru,title_en,body_en,href,created_at",
       or: "(user_id.eq." + userId + ",user_id.is.null)",
-      order: "created_at.desc", limit: String(Math.max(1, Math.min(100, Number(limit) || 40))),
+      order: "created_at.desc", limit: String(Math.max(1, Math.min(1000, Number(limit) || 40))),
     }));
     const ids = (rows || []).map((row) => row.id);
     const reads = ids.length ? await request("notification_reads?" + new URLSearchParams({
@@ -108,7 +108,7 @@ export function createSupabaseNotificationsAdapter({ projectUrl, secretKey, fetc
   }
 
   async function markAllRead(userId) {
-    const { notifications } = await listForUser(userId, 100);
+    const { notifications } = await listForUser(userId, 1000);
     const unread = notifications.filter((item) => !item.read);
     if (!unread.length) return 0;
     await request("notification_reads?on_conflict=notification_id,user_id", {
