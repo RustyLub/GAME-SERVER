@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { IconRefresh, IconSearch, IconUsers } from '@tabler/icons-react'
 import { apiFetch } from '@/lib/api'
+import { useAdminAutoRefresh } from '@/hooks/use-admin-auto-refresh'
 
 type ClanBase = {
   id: string
@@ -48,6 +49,7 @@ export function ClansAdminPage() {
   }, [])
 
   useEffect(() => { void load() }, [load])
+  useAdminAutoRefresh(load)
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase()
