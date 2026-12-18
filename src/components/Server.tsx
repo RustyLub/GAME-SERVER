@@ -268,17 +268,19 @@ export function Home({ lang }: { lang: Lang }) {
           <a className="btn btn-ghost" href={config?.contacts?.discord || "https://discord.gg/rustylub"} target="_blank" rel="noreferrer">{en ? "Join Discord" : "Зайти в Discord"}</a>
         </div>
       </div>
-      <aside className="hero-server-rail">
-        <div className="hero-server-rail-head"><span>{en ? "LIVE SERVER" : "СЕРВЕР СЕЙЧАС"}</span><strong>{server.name}</strong></div>
-        <OnlineCount id={server.battlemetricsId} lang={lang} />
-        {hasStatus && server.statusAvailable && <ServerStatus language={lang} />}
-        <div className="hero-rail-wipe"><span>{en ? "NEXT WIPE" : "СЛЕДУЮЩИЙ ВАЙП"}</span><NextWipe lang={lang} /><WipeCountdown lang={lang} /></div>
-        <ConnectBox server={server} lang={lang} />
-      </aside>
     </section>
     <NewsSection lang={lang} />
     <section className="content-section home-overview-section">
-      <ServerOverview server={server} lang={lang} />
+      <div className="home-overview-layout">
+        <ServerOverview server={server} lang={lang} />
+        <aside className="hero-server-rail">
+          <div className="hero-server-rail-head"><span>{en ? "LIVE SERVER" : "СЕРВЕР СЕЙЧАС"}</span><strong>{server.name}</strong></div>
+          <OnlineCount id={server.battlemetricsId} lang={lang} />
+          {hasStatus && server.statusAvailable && <ServerStatus language={lang} />}
+          <div className="hero-rail-wipe"><span>{en ? "NEXT WIPE" : "СЛЕДУЮЩИЙ ВАЙП"}</span><NextWipe lang={lang} /><WipeCountdown lang={lang} /></div>
+          <ConnectBox server={server} lang={lang} />
+        </aside>
+      </div>
     </section>
     <section className="content-section home-rules-section">
       <div className="home-section-heading"><p className="eyebrow">{en ? "THE BASICS" : "ОСНОВНОЕ"}</p><h2>{en ? "Three simple principles" : "Три простых правила"}</h2><a className="text-link" href={prefix + "/rules"}>{en ? "All rules" : "Все правила"}</a></div>
