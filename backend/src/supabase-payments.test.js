@@ -20,6 +20,34 @@ test("reserves VIP checkout atomically through PostgreSQL and binds identity", a
   const body = JSON.parse(call.options.body); assert.equal(body.p_user_id, "11111111-1111-4111-8111-111111111111");
   assert.equal(body.p_promo_code, "WELCOME"); assert.equal(body.p_amount, 350);
 });
+test("reserves and completes zero-rouble VIP promo orders through dedicated RPCs", async () => {
+  const calls = [];
+  const adapter = makeAdapter(async (url, options) => {
+    calls.push({ url: String(url), options });
+    return calls.length === 1
+      ? json({ existing: false, orderId: "4fa85f64-5717-4562-b3fc-2c963f66afa6", amount: 0 })
+      : json(true);
+  });
+  const reservation = await adapter.reserveFreeVipOrder({
+    userId: "11111111-1111-4111-8111-111111111111", steamId64: "76561199180387602",
+    displayName: "Player", orderId: "4fa85f64-5717-4562-b3fc-2c963f66afa6",
+    idempotencyKey: "a".repeat(64), requestHash: "b".repeat(64), promoCode: "FREE",
+    listAmount: 500, expiresAt: "2026-12-17T13:00:00Z", termsVersion: "v1",
+  });
+  assert.equal(reservation.amount, 0);
+  assert.match(calls[0].url, /rpc\/reserve_free_vip_order$/);
+  const reserveBody = JSON.parse(calls[0].options.body);
+  assert.equal(reserveBody.p_promo_code, "FREE");
+  assert.equal(reserveBody.p_list_amount, 500);
+  assert.equal("p_amount" in reserveBody, false);
+  assert.equal(await adapter.completeFreeVipOrder({
+    userId: "11111111-1111-4111-8111-111111111111",
+    orderId: reservation.orderId, durationMs: 864000000,
+  }), true);
+  assert.match(calls[1].url, /rpc\/complete_free_vip_order$/);
+  assert.equal(JSON.parse(calls[1].options.body).p_duration_ms, 864000000);
+});
+
 test("finalizes and releases a failed order through dedicated RPCs", async () => {
   const calls = [];
   const adapter = makeAdapter(async (url, options) => { calls.push({ url: String(url), options }); return json(true); });
