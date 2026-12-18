@@ -1,8 +1,9 @@
+import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SupportChatWidget } from '../../../src/components/SupportChatWidget'
-import redesignCss from '../../../src/redesign.css?raw'
+const redesignCss = readFileSync(new URL('../../../src/redesign.css', import.meta.url), 'utf8')
 
 const authState = vi.hoisted(() => ({ listener: null as ((user: unknown) => void) | null }))
 vi.mock('../../../src/lib/auth', () => ({
