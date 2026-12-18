@@ -79,27 +79,38 @@ export function createSupabaseNotificationsAdapter({ projectUrl, secretKey, fetc
   }
 
   async function listForUser(userId, limit = 40) {
-    const rows = await request("notifications?" + new URLSearchParams({
-      select: "id,category,title_ru,body_ru,title_en,body_en,href,created_at",
-      or: "(user_id.eq." + userId + ",user_id.is.null)",
-      order: "created_at.desc", limit: String(Math.max(1, Math.min(1000, Number(limit) || 40))),
-    }));
-    const ids = (rows || []).map((row) => row.id);
+    const [rows, users] = await Promise.all([
+      request("notifications?" + new URLSearchParams({
+        select: "id,user_id,category,title_ru,body_ru,title_en,body_en,href,created_at",
+        or: "(user_id.eq." + userId + ",user_id.is.null)",
+        order: "created_at.desc", limit: String(Math.max(1, Math.min(1000, Number(limit) || 40))),
+      })),
+      request("app_users?" + new URLSearchParams({ select: "created_at", id: "eq." + userId, limit: "1" })),
+    ]);
+    const accountCreatedAt = Date.parse(users?.[0]?.created_at || "");
+    const visibleRows = (rows || []).filter((row) => row.user_id !== null ||
+      !Number.isFinite(accountCreatedAt) || Date.parse(row.created_at) >= accountCreatedAt);
+    const ids = visibleRows.map((row) => row.id);
     const reads = ids.length ? await request("notification_reads?" + new URLSearchParams({
       select: "notification_id,read_at", user_id: "eq." + userId,
       notification_id: "in.(" + ids.join(",") + ")",
     })) : [];
     const readIds = new Set((reads || []).map((row) => row.notification_id));
-    const notifications = (rows || []).map((row) => ({ id: row.id, category: row.category, titleRu: row.title_ru, bodyRu: row.body_ru, titleEn: row.title_en, bodyEn: row.body_en, href: row.href, createdAt: row.created_at, read: readIds.has(row.id) }));
+    const notifications = visibleRows.map((row) => ({ id: row.id, category: row.category, titleRu: row.title_ru, bodyRu: row.body_ru, titleEn: row.title_en, bodyEn: row.body_en, href: row.href, createdAt: row.created_at, read: readIds.has(row.id) }));
     return { notifications, unreadCount: notifications.filter((item) => !item.read).length };
   }
 
   async function markRead(userId, notificationId) {
-    const rows = await request("notifications?" + new URLSearchParams({
-      select: "id", id: "eq." + notificationId,
-      or: "(user_id.eq." + userId + ",user_id.is.null)", limit: "1",
-    }));
+    const [rows, users] = await Promise.all([
+      request("notifications?" + new URLSearchParams({
+        select: "id,user_id,created_at", id: "eq." + notificationId,
+        or: "(user_id.eq." + userId + ",user_id.is.null)", limit: "1",
+      })),
+      request("app_users?" + new URLSearchParams({ select: "created_at", id: "eq." + userId, limit: "1" })),
+    ]);
     if (!rows?.length) return false;
+    const accountCreatedAt = Date.parse(users?.[0]?.created_at || "");
+    if (rows[0].user_id === null && Number.isFinite(accountCreatedAt) && Date.parse(rows[0].created_at) < accountCreatedAt) return false;
     await request("notification_reads?on_conflict=notification_id,user_id", {
       method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
       body: JSON.stringify([{ notification_id: notificationId, user_id: userId, read_at: now().toISOString() }]),
