@@ -1698,6 +1698,12 @@ export function registerAdminRoutes({
         title: cleanText(section.title || "", 160),
         visible: section.visible !== false,
         order: index,
+        design: (() => {
+          const raw = section.design && typeof section.design === "object" && !Array.isArray(section.design) ? section.design : {};
+          const color = (value) => typeof value === "string" && /^(#[0-9a-f]{3,8}|rgba?\([\d.,%\s]+\)|transparent)$/i.test(value) ? value : "";
+          const spacing = (value) => { const number = Number(value); return Number.isFinite(number) ? Math.max(0, Math.min(2400, number)) : 0; };
+          return { background: color(raw.background), color: color(raw.color), borderRadius: spacing(raw.borderRadius), paddingTop: spacing(raw.paddingTop), paddingBottom: spacing(raw.paddingBottom), maxWidth: spacing(raw.maxWidth), textAlign: ["left", "center", "right"].includes(raw.textAlign) ? raw.textAlign : "left" };
+        })(),
         content: {
           text: cleanText(rawContent.text || "", 12000),
           eyebrow: cleanText(rawContent.eyebrow || "", 160),
