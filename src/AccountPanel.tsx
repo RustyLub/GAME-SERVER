@@ -96,6 +96,8 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   const [supportChatId, setSupportChatId] = useState("");
   const [supportChatMessages, setSupportChatMessages] = useState<{id:string;sender_role:string;message:string;created_at:string}[]>([]);
   const [supportChatLoading, setSupportChatLoading] = useState(false);
+  const [userChatId, setUserChatId] = useState("");
+  const [userChatMessages, setUserChatMessages] = useState<{id:string;sender_role:string;message:string;created_at:string}[]>([]);
 
   const [vipConfig, setVipConfig] = useState<VipConfig | null>(null);
   const vipDurationDays = vipConfig?.durationDays ?? (vipSaleActive ? 14 : 10);
@@ -258,6 +260,44 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     }
     setSupportLinkHandled(true);
   }, [orders, supportLinkHandled]);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    const refresh = async () => {
+      try {
+        const token = await user.getIdToken();
+        const list = await fetch(apiBase + "/me/support/chats?type=user", { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
+        if (!list.ok) return;
+        const data = await list.json().catch(() => ({}));
+        const latest = Array.isArray(data.conversations) ? data.conversations[0] : null;
+        if (!latest) { if (active) { setUserChatId(""); setUserChatMessages([]); } return; }
+        const detail = await fetch(apiBase + "/me/support/chats/" + encodeURIComponent(latest.id), { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
+        if (!detail.ok) return;
+        const body = await detail.json().catch(() => ({}));
+        if (active) { setUserChatId(latest.id); setUserChatMessages(Array.isArray(body.messages) ? body.messages : []); }
+      } catch {}
+    };
+    void refresh();
+    const timer = window.setInterval(() => { void refresh(); }, 7000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [user]);
+
+  async function sendGeneralSupportMessage(event: { preventDefault: () => void }) {
+    event.preventDefault();
+    if (!user || !supportMessage.trim()) return;
+    setSupportBusy(true); setSupportError(""); setSupportFeedback("");
+    try {
+      const token = await user.getIdToken();
+      const url = userChatId ? apiBase + "/me/support/chats/" + encodeURIComponent(userChatId) + "/messages" : apiBase + "/me/support/chats";
+      const response = await fetch(url, { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify(userChatId ? { message: supportMessage.trim() } : { subject: supportSubject.trim() || "Обращение в поддержку", message: supportMessage.trim() }) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "support_message_failed");
+      if (data.conversationId) setUserChatId(data.conversationId);
+      setSupportMessage(""); setSupportFeedback(t("Сообщение отправлено.", "Message sent."));
+    } catch (error) { setSupportError(error instanceof Error ? error.message : "support_message_failed"); }
+    finally { setSupportBusy(false); }
+  }
 
   useEffect(() => {
     if (!user || typeof window === "undefined") return;
@@ -879,29 +919,19 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
         {profile.cmsAccess && <section className="account-admin-entry"><div><small>{t("УПРАВЛЕНИЕ ПРОЕКТОМ", "PROJECT ADMINISTRATION")}</small><h2>{t("Администрирование Rusty.Lub", "Rusty.Lub administration")}</h2><p>{t("Доступ к панели управления сайтом.", "Access the website control panel.")}</p></div><a className="btn btn-red" href="/admin-v2">{t("Войти в админ-панель", "Open admin panel")}</a></section>}
         <section className="account-vip"><small>{t("RUSTY.LUB STORE", "RUSTY.LUB STORE")}</small><h2>VIP QUEUE PASS · {vipDurationDays} {t("ДНЕЙ", "DAYS")}</h2><p>{t("Штатное право пропуска очереди Rust. Без предметов, повышенных рейтов и игровых плагинов. Свободный слот не гарантируется.", "Native Rust queue-skip permission. No items, boosted rates or game plugins. A free slot is not guaranteed.")}</p>{vipEntitlement?.permanent ? <p className="vip-entitlement-status">{t("ПОСТОЯННЫЙ VIP", "PERMANENT VIP")}</p> : vipEntitlement?.status === "active" && vipEntitlement.expiresAt ? <p className="vip-entitlement-status">{t("АКТИВЕН ДО", "ACTIVE UNTIL")} {new Date(vipEntitlement.expiresAt).toLocaleString(en ? "en-GB" : "ru-RU")}. {t(`Продление добавит следующие ${vipDurationDays} дней после окончания текущего срока.`, `Renewal adds the next ${vipDurationDays} days after the current period ends.`)}</p> : vipEntitlement && !["expired", "revoked"].includes(vipEntitlement.status) ? <p className="vip-entitlement-status">{t("СТАТУС ПРОПУСКА", "PASS STATUS")}: {statusLabel(vipEntitlement.status, en)}</p> : null}{vipConfig?.enabled ? (!vipEntitlement?.permanent && <><label className="store-terms-acceptance"><input type="checkbox" checked={vipTermsAccepted} onChange={(event) => setVipTermsAccepted(event.target.checked)} /><span>{t("Принимаю", "I accept")} <a href="/terms#store" target="_blank" rel="noreferrer">{t("условия покупки VIP Queue Pass", "the VIP Queue Pass purchase terms")}</a>.</span></label><button className="btn btn-red" type="button" onClick={purchaseVip} disabled={busy || !vipTermsAccepted}>{vipEntitlement?.status === "active" ? t("ПРОДЛИТЬ НА СЛЕДУЮЩИЙ ПЕРИОД", "RENEW FOR NEXT PERIOD") : t("КУПИТЬ ЗА", "BUY FOR")} {vipConfig.price} {vipConfig.currency}</button></>) : <p className="account-disclaimer">{t("Покупка пока недоступна.", "Checkout is not available yet.")}</p>}</section>
         <section className="account-orders"><small>{t("ИСТОРИЯ ЗАКАЗОВ", "ORDER HISTORY")}</small>{orders.length ? orders.map((order) => <div className="account-order" id={"order-" + order.id} key={order.id}><span>#{order.id.slice(0, 10)}{order.product === "discord_boosts_month1" ? " · Discord Boosts" : ""}</span><b>{order.product === "discord_boosts_month1" ? (order.boostAmount || "—") + " " + t("бустов", "boosts") + " · " + (order.amount ?? "—") + " ₽" : order.amount != null ? order.amount + " " + (order.currency || "RUB") : "—"}</b><em>{statusLabel(order.product === "discord_boosts_month1" ? (order.boostStatus || order.status) : order.status, en)}</em>{order.customerReplies?.map((reply, index) => <div className="account-order-reply" key={index}><b>{reply.role === "customer" ? t("Ваше обращение", "Your request") : t("Ответ Rusty.Lub", "Reply from Rusty.Lub")}</b><span>{reply.message}</span>{reply.createdAt?.toDate && <time>{reply.createdAt.toDate().toLocaleString(en ? "en-GB" : "ru-RU")}</time>}</div>)}{order.product !== "discord_boosts_month1" && order.vipStatus && <time>{t("Выдача VIP", "VIP delivery")}: {statusLabel(order.vipStatus, en)}</time>}{order.product === "discord_boosts_month1" && order.boostProgress != null && <time>{t("Прогресс", "Progress")}: {order.boostProgress}</time>}{order.vipPeriodStartsAt?.toDate && order.vipPeriodEndsAt?.toDate && <time>{t("Период", "Period")}: {order.vipPeriodStartsAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")} — {order.vipPeriodEndsAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")}</time>}{order.createdAt?.toDate && <time>{order.createdAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU")}</time>}<a className="account-order-open" href={(en ? "/en/account" : "/account") + "?orderId=" + encodeURIComponent(order.id)}>{t("Открыть заказ", "Open order")}</a></div>) : <p>{t("Заказов пока нет.", "No orders yet.")}</p>}</section>
-        {orders.some((order) => order.product !== "discord_boosts_month1") && <section className="account-order-support" id="order-support">
-          <small>{t("ПОДДЕРЖКА ПО ЗАКАЗУ", "ORDER SUPPORT")}</small>
-          <h3>{t("Не поступил VIP?", "VIP hasn't arrived?")}</h3>
-          <p>{t("Выбери заказ из истории и опиши проблему. Обращение попадёт прямо в карточку заказа, а ответ команды появится здесь.", "Choose an order and describe the issue. Your request will be attached to the order, and the team's reply will appear here.")}</p>
-          <form onSubmit={submitOrderSupport}>
-            <label>{t("Номер заказа", "Order number")}
-              <select value={supportOrderId} onChange={(event) => setSupportOrderId(event.target.value)} required>
-                <option value="">{t("Выбери заказ", "Select an order")}</option>
-                {orders.filter((order) => order.product !== "discord_boosts_month1").map((order) => <option key={order.id} value={order.id}>#{order.id.slice(0, 10)} · {order.createdAt?.toDate ? order.createdAt.toDate().toLocaleDateString(en ? "en-GB" : "ru-RU") : t("дата не указана", "date unavailable")}</option>)}
-              </select>
-            </label>
-            <label>{t("Тема обращения", "Subject")}
-              <input value={supportSubject} onChange={(event) => setSupportSubject(event.target.value.slice(0, 100))} maxLength={100} minLength={3} required placeholder={t("Например: VIP не поступил", "For example: VIP hasn't arrived")} />
-            </label>
-            <label>{t("Описание проблемы", "Describe the issue")}
-              <textarea value={supportMessage} onChange={(event) => setSupportMessage(event.target.value.slice(0, 1800))} rows={4} maxLength={1800} minLength={10} required placeholder={t("Укажи, что произошло и когда ты заметил проблему…", "Explain what happened and when you noticed the issue…")} />
-            </label>
+        <section className="account-order-support" id="user-support-chat">
+          <small>{t("ПОДДЕРЖКА", "SUPPORT")}</small>
+          <h3>{t("Обращение в Rusty.Lub", "Contact Rusty.Lub")}</h3>
+          <div className="account-order-detail-replies">{userChatMessages.map((item)=><div className="account-order-reply" key={item.id}><b>{item.sender_role==="customer"?t("Вы", "You"):item.sender_role==="owner"?t("Владелец","Owner"):t("Администратор","Administrator")}</b><span>{item.message}</span><time>{new Date(item.created_at).toLocaleString(en?"en-GB":"ru-RU")}</time></div>)}</div>
+          <form onSubmit={sendGeneralSupportMessage}>
+            {!userChatId && <label>{t("Тема обращения","Subject")}<input value={supportSubject} onChange={(event)=>setSupportSubject(event.target.value.slice(0,120))} maxLength={120} placeholder={t("О чём хотите сообщить?","What do you need help with?")}/></label>}
+            <label>{t("Сообщение","Message")}<textarea value={supportMessage} onChange={(event)=>setSupportMessage(event.target.value.slice(0,2000))} rows={4} maxLength={2000} required placeholder={t("Напиши сообщение…","Write a message…")}/></label>
             {supportError && <p className="form-message form-error" role="alert">{supportError}</p>}
             {supportFeedback && <p className="account-message" role="status">{supportFeedback}</p>}
-            <button className="btn btn-red" type="submit" disabled={supportBusy || !supportOrderId || supportSubject.trim().length < 3 || supportMessage.trim().length < 10}>{supportBusy ? t("ОТПРАВЛЯЕМ…", "SENDING…") : t("ОТПРАВИТЬ ОБРАЩЕНИЕ", "SEND REQUEST")}</button>
+            <button className="btn btn-red" type="submit" disabled={supportBusy||!supportMessage.trim()}>{supportBusy?t("ОТПРАВЛЯЕМ…","SENDING…"):t("ОТПРАВИТЬ","SEND")}</button>
           </form>
-        </section>}
-        <section className="account-public-stats">
+        </section>
+<section className="account-public-stats">
           <small>{t("ПУБЛИЧНЫЙ РЕЙТИНГ", "PUBLIC LEADERBOARD")}</small>
           {publicStatsConsent === null && <p className="account-disclaimer">{t("Загружаем настройку публикации…", "Loading publication setting…")}</p>}
           <p>{t(
