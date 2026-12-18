@@ -16,7 +16,7 @@ const normalizeSteamId64 = (value) => {
 
 // Admin panel API. Every route needs a verified Steam session of an owner or admin.
 export function registerAdminRoutes({
-  app, db, auth, supabaseAuth = null, supabaseAdminOrders = null, supabaseCommerceRead = null, supabaseAdminOverviewRead = null, supabaseCmsRead = null, supabaseCommerceEnabled = false, supabaseRustStats = null, supabaseRustStatsRead = null, supabaseRustStatsSessionRead = null, supabaseRustStatsSessionWrite = null, supabaseUserActivityLog = null, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
+  app, db, auth, supabaseAuth = null, supabaseAdminOrders = null, supabaseSupportChats = null, supabaseCommerceRead = null, supabaseAdminOverviewRead = null, supabaseCmsRead = null, supabaseCommerceEnabled = false, supabaseRustStats = null, supabaseRustStatsRead = null, supabaseRustStatsSessionRead = null, supabaseRustStatsSessionWrite = null, supabaseUserActivityLog = null, FieldValue, Timestamp, authenticatedSteamUid, requestFrontendOrigin,
   ownerIds, setBlockedIpCache = () => {}, onBanChanged = () => {}, sendRconCommand, sendWebRconCommand, webRconEventStream, muteCommandTemplate = "mute {steamId64}", unmuteCommandTemplate = "unmute {steamId64}", f7ServerToken = "", status, ensurePublicId, listRecentAccess = () => [],
   recordUserEvent = () => {}, getUserActivityPlayers = () => [], getUserActivityLogs = () => [],
   getUserDirectoryUsers = () => [], upsertUserDirectory = () => null,
@@ -1327,6 +1327,52 @@ export function registerAdminRoutes({
   };
   const auditOrder = (context, action, orderId, details = {}) =>
     context.siteId ? auditSite(context, context.siteId, action, orderId, details) : audit(context, action, orderId, details);
+  app.get("/cms/support/chats", guard("moderator", async (req, res) => {
+    if (!req.supabaseIdentity || !supabaseSupportChats) return res.status(503).json({ error: "support_chats_unavailable" });
+    const type = ["order", "user"].includes(String(req.query.type || "")) ? String(req.query.type) : "user";
+    const status = String(req.query.status || "all");
+    const conversations = await supabaseSupportChats.listAdminConversations(type, status);
+    return res.json({ conversations });
+  }));
+  app.get("/cms/support/chats/:conversationId", guard("moderator", async (req, res) => {
+    if (!req.supabaseIdentity || !supabaseSupportChats) return res.status(503).json({ error: "support_chats_unavailable" });
+    const conversation = await supabaseSupportChats.getAdminConversation(req.params.conversationId);
+    if (!conversation) return res.status(404).json({ error: "conversation_not_found" });
+    return res.json({ conversation, permissions: { canReply: true, canManage: contextFor !== null } });
+  }));
+  app.post("/cms/support/chats", guard("admin", async (req, res, context) => {
+    if (!req.supabaseIdentity || !supabaseSupportChats) return res.status(503).json({ error: "support_chats_unavailable" });
+    const userId = String(req.body?.userId || "");
+    const subject = cleanText(req.body?.subject, 120);
+    const message = cleanText(req.body?.message, 2000);
+    if (!userId || subject.length < 3 || !message) return res.status(400).json({ error: "invalid_support_chat" });
+    const result = await supabaseSupportChats.createUserConversation({ userId, subject, message: "[Создано администрацией] " + message });
+    if (!result?.ok) return res.status(400).json({ error: result?.error || "support_chat_create_failed" });
+    await supabaseSupportChats.sendMessage({ conversationId: result.conversationId, userId: null, role: context.role === "owner" ? "owner" : "admin", message: "Обращение создано администрацией: " + message });
+    return res.status(201).json({ ok: true, conversationId: result.conversationId });
+  }));
+  app.post("/cms/support/chats/:conversationId/reply", guard("admin", async (req, res, context) => {
+    if (!req.supabaseIdentity || !supabaseSupportChats) return res.status(503).json({ error: "support_chats_unavailable" });
+    const message = cleanText(req.body?.message, 2000);
+    const internalOnly = req.body?.internalOnly === true;
+    if (!message) return res.status(400).json({ error: "message_required" });
+    const conversation = await supabaseSupportChats.getConversation(req.params.conversationId);
+    if (!conversation) return res.status(404).json({ error: "conversation_not_found" });
+    const result = await supabaseSupportChats.sendMessage({ conversationId: conversation.id, userId: null, role: context.role === "owner" ? "owner" : "admin", message, internalOnly });
+    if (!result) return res.status(503).json({ error: "support_message_failed" });
+    if (!internalOnly && conversation.status === "open") await supabaseSupportChats.updateConversation(conversation.id, { status: "waiting_user" });
+    return res.status(201).json({ ok: true, message: result });
+  }));
+  app.patch("/cms/support/chats/:conversationId", guard("admin", async (req, res) => {
+    if (!req.supabaseIdentity || !supabaseSupportChats) return res.status(503).json({ error: "support_chats_unavailable" });
+    const patch = {};
+    if (req.body?.status !== undefined) patch.status = req.body.status;
+    if (req.body?.assignedAdminUid !== undefined) patch.assignedAdminUid = req.body.assignedAdminUid;
+    const updated = await supabaseSupportChats.updateConversation(req.params.conversationId, patch);
+    if (!updated) return res.status(404).json({ error: "conversation_not_found" });
+    return res.json({ conversation: updated });
+  }));
+
   app.get("/cms/orders", guard("moderator", async (req, res) => {
     const limit = Math.max(1, Math.min(100, Number.parseInt(String(req.query.limit || "100"), 10) || 100));
     if (req.supabaseIdentity) {
