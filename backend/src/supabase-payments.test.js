@@ -88,7 +88,7 @@ test("persists owner VIP test orders and removes them when the grant is rejected
   const calls = [];
   const adapter = makeAdapter(async (url, options) => {
     calls.push({ url: String(url), options });
-    return new Response("", { status: 204 });
+    return new Response(null, { status: 204 });
   });
   const orderId = "4fa85f64-5717-4562-b3fc-2c963f66afa6";
   await adapter.createOwnerTestOrder({
