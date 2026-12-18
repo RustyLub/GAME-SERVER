@@ -177,3 +177,155 @@
   .giveaways-page .giveaway-connect code { width: 100%; }
   .giveaways-page .giveaway-connect button { width: 100%; }
 }
+
+
+/* Minimal, readable giveaways layout. */
+.giveaways-page {
+  padding: 48px clamp(22px, 4.8vw, 72px) 72px;
+  color: #29313b;
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+}
+.giveaways-page h1,
+.giveaways-page h2,
+.giveaways-page h3,
+.giveaways-page strong {
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+  letter-spacing: -.02em;
+}
+.giveaways-page .giveaways-heading { padding-bottom: 26px; }
+.giveaways-page .giveaways-heading h1 {
+  margin: 12px 0 8px;
+  color: #252c35;
+  font-size: clamp(36px, 4vw, 52px);
+  line-height: 1.08;
+  font-weight: 750;
+}
+.giveaways-page .giveaways-heading p { color: #697584; font-size: 16px; }
+.giveaways-page .giveaways-heading-index span { font-size: 76px; }
+.giveaways-page .giveaways-tabs { margin: 18px 0 26px; }
+.giveaways-page .giveaways-tabs button {
+  min-height: 48px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.giveaways-page .giveaways-list-heading { margin-bottom: 10px; font-size: 11px; }
+.giveaways-page .giveaway-feature {
+  border: 1px solid #dce1e7;
+  border-radius: 3px;
+  background: #fff;
+  box-shadow: 0 5px 20px rgb(25 35 48 / 4%);
+}
+.giveaways-page .giveaway-feature-top {
+  min-height: 0;
+  padding: clamp(24px, 3vw, 38px);
+  background: #252c35;
+}
+.giveaways-page .giveaway-feature-top h2 {
+  margin: 9px 0;
+  color: #fff;
+  font-size: clamp(28px, 3vw, 38px);
+  line-height: 1.12;
+  font-weight: 700;
+}
+.giveaways-page .giveaway-feature-top p {
+  max-width: 620px;
+  color: #c4ccd5;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.giveaways-page .giveaway-date-block {
+  min-width: 180px;
+  padding: 14px 17px;
+  background: #303945;
+}
+.giveaways-page .giveaway-date-block strong { font-size: 25px; }
+.giveaways-page .giveaway-date-block span { font-size: 10px; }
+.giveaways-page .giveaway-date-block b { font-size: 12px; }
+.giveaways-page .giveaway-prizes-list,
+.giveaways-page .giveaway-entry { padding: clamp(22px, 2.8vw, 34px); }
+.giveaways-page .giveaway-subheading { margin-bottom: 12px; }
+.giveaways-page .giveaway-subheading h3,
+.giveaways-page .giveaway-entry h3 {
+  color: #29313b;
+  font-size: 21px;
+  font-weight: 700;
+}
+.giveaways-page .giveaway-prize-row { min-height: 56px; }
+.giveaways-page .giveaway-prize-row strong {
+  color: #303946;
+  font-size: 15px;
+  font-weight: 650;
+}
+.giveaways-page .giveaway-prize-row em { font-size: 10px; }
+.giveaways-page .giveaway-entry {
+  border-left: 1px solid #e0e4e9;
+  background: #f7f8fa;
+}
+.giveaways-page .giveaway-entry li {
+  padding-bottom: 12px;
+  color: #46515e;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.giveaways-page .giveaway-entry li a {
+  color: #a83227;
+  font-size: 13px;
+}
+.giveaways-page a.giveaway-action {
+  min-height: 44px;
+  margin-top: 8px;
+  padding-inline: 14px;
+  border-radius: 2px;
+  background: #bd382c;
+  font-size: 11px;
+  letter-spacing: .035em;
+}
+.giveaways-page a.giveaway-action:hover { background: #a92d23; }
+.giveaways-page .giveaway-connect {
+  grid-template-columns: minmax(150px, .7fr) minmax(0, 1.3fr) auto;
+  gap: 16px;
+  padding: 18px clamp(22px, 2.8vw, 34px);
+  border-top: 1px solid #e0e4e9;
+  background: #f4f6f8;
+}
+.giveaways-page .giveaway-connect > div strong { color: #303946; font-size: 15px; }
+.giveaways-page .giveaway-connect .giveaway-kicker { color: #a83227; font-size: 10px; }
+.giveaways-page .giveaway-connect code {
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid #d8dee6;
+  border-radius: 3px;
+  background: #fff;
+  color: #27313d;
+  font-size: 13px;
+  font-weight: 600;
+}
+.giveaways-page .giveaway-connect button {
+  min-height: 42px;
+  padding-inline: 16px;
+  border: 1px solid #bd382c;
+  border-radius: 2px;
+  background: #bd382c;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+.giveaways-page .giveaways-empty {
+  border-color: #e0e4e9;
+  border-left-color: #bd382c;
+  background: #fff;
+}
+.giveaways-page .giveaways-empty strong { color: #29313b; font-size: 28px; }
+.giveaways-page .giveaways-empty p { color: #697584; }
+@media(max-width:760px) {
+  .giveaways-page { padding: 34px 20px 52px; }
+  .giveaways-page .giveaway-feature-top h2 { font-size: 30px; }
+  .giveaways-page .giveaway-entry { border-top: 1px solid #e0e4e9; border-left: 0; }
+  .giveaways-page .giveaway-connect { grid-template-columns: minmax(0, 1fr) auto; }
+}
+@media(max-width:480px) {
+  .giveaways-page { padding-inline: 14px; }
+  .giveaways-page .giveaways-heading h1 { font-size: 34px; }
+  .giveaways-page .giveaways-tabs button { font-size: 12px; }
+  .giveaways-page .giveaway-connect { grid-template-columns: minmax(0, 1fr); }
+}
