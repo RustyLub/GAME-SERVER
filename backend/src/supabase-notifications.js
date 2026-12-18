@@ -61,6 +61,23 @@ export function createSupabaseNotificationsAdapter({ projectUrl, secretKey, fetc
     });
   }
 
+  async function notifySupportReply(conversationId, messageId) {
+    const conversations = await request("support_conversations?" + new URLSearchParams({
+      select: "id,user_id,subject", id: "eq." + conversationId, limit: "1",
+    }));
+    const conversation = conversations?.[0];
+    if (!conversation?.user_id) return { ok: false, error: "conversation_not_found" };
+    const users = await request("app_users?" + new URLSearchParams({ select: "public_id", id: "eq." + conversation.user_id, limit: "1" }));
+    const publicId = users?.[0]?.public_id;
+    if (!publicId) return { ok: false, error: "profile_not_found" };
+    return create({
+      userId: conversation.user_id, category: "support",
+      titleRu: "Ответ поддержки", bodyRu: clean(conversation.subject || "Администратор ответил в чате.", 500),
+      titleEn: "Support reply", bodyEn: clean(conversation.subject || "An administrator replied in chat.", 500),
+      href: "/profile/" + encodeURIComponent(publicId), dedupeKey: "support-reply:" + conversationId + ":" + messageId,
+    });
+  }
+
   async function listForUser(userId, limit = 40) {
     const rows = await request("notifications?" + new URLSearchParams({
       select: "id,category,title_ru,body_ru,title_en,body_en,href,created_at",
@@ -105,5 +122,5 @@ export function createSupabaseNotificationsAdapter({ projectUrl, secretKey, fetc
     return create({ category, titleRu, bodyRu, titleEn, bodyEn, href, dedupeKey, userId: null });
   }
 
-  return { listForUser, markRead, markAllRead, notifyPublicOrderReply, createAnnouncement };
+  return { listForUser, markRead, markAllRead, notifyPublicOrderReply, notifySupportReply, createAnnouncement };
 }
