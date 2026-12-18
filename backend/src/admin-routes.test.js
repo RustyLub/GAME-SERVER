@@ -623,7 +623,20 @@ test("promo codes use the shared PostgreSQL store for both Supabase and legacy a
       adapter.promoCodes.set(code, saved);
       return saved;
     },
-    deletePromoCode: async (code) => adapter.promoCodes.delete(code),
+    updatePromoCode: async (code, nextCode, data) => {
+      const current = adapter.promoCodes.get(code);
+      if (!current) return null;
+      if (nextCode !== code && adapter.promoCodes.has(nextCode)) throw new Error("promo_code_exists");
+      const saved = { ...data, code: nextCode, usedCount: current.usedCount || 0 };
+      adapter.promoCodes.set(nextCode, saved);
+      if (nextCode !== code) adapter.promoCodes.delete(code);
+      return saved;
+    },
+    deletePromoCode: async (code) => {
+      const current = adapter.promoCodes.get(code);
+      if (!current || (current.usedCount || 0) > 0) return false;
+      return adapter.promoCodes.delete(code);
+    },
     recordAdminAudit: async (entry) => { adapter.audits.push(entry); },
   };
   const t = await setup({ supabaseCommerceRead: adapter });
