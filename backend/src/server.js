@@ -741,7 +741,9 @@ if (supabaseNotifications) {
       const result = await supabaseNotifications.listForUser(req.supabaseIdentity.id, req.query.limit);
       res.setHeader("Cache-Control", "private, no-store");
       return res.status(200).json(result);
-    } catch { return res.status(503).json({ error: "notifications_unavailable" }); }
+    } catch (error) {
+      return res.status(error?.message === "unauthorized" ? 401 : 503).json({ error: error?.message === "unauthorized" ? "unauthorized" : "notifications_unavailable" });
+    }
   });
 
   app.post("/me/notifications/:notificationId/read", async (req, res) => {
@@ -752,7 +754,9 @@ if (supabaseNotifications) {
       if (!req.supabaseIdentity) return res.status(401).json({ error: "supabase_auth_required" });
       const marked = await supabaseNotifications.markRead(req.supabaseIdentity.id, req.params.notificationId);
       return marked ? res.status(200).json({ ok: true }) : res.sendStatus(404);
-    } catch { return res.status(503).json({ error: "notifications_unavailable" }); }
+    } catch (error) {
+      return res.status(error?.message === "unauthorized" ? 401 : 503).json({ error: error?.message === "unauthorized" ? "unauthorized" : "notifications_unavailable" });
+    }
   });
 
   app.post("/me/notifications/read-all", async (req, res) => {
@@ -762,7 +766,9 @@ if (supabaseNotifications) {
       if (!req.supabaseIdentity) return res.status(401).json({ error: "supabase_auth_required" });
       const count = await supabaseNotifications.markAllRead(req.supabaseIdentity.id);
       return res.status(200).json({ ok: true, count });
-    } catch { return res.status(503).json({ error: "notifications_unavailable" }); }
+    } catch (error) {
+      return res.status(error?.message === "unauthorized" ? 401 : 503).json({ error: error?.message === "unauthorized" ? "unauthorized" : "notifications_unavailable" });
+    }
   });
 }
 
