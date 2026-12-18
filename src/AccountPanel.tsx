@@ -86,7 +86,6 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<SteamProfile>({});
   const [orders, setOrders] = useState<OrderRow[]>([]);
-  const [supportOrderId, setSupportOrderId] = useState("");
   const [supportSubject, setSupportSubject] = useState("");
   const [supportMessage, setSupportMessage] = useState("");
   const [supportBusy, setSupportBusy] = useState(false);
