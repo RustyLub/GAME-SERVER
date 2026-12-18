@@ -3,6 +3,7 @@ import { IconBan, IconEye, IconRefresh, IconSearch, IconShieldCheck, IconUserChe
 import { apiFetch } from '@/lib/api'
 import { sanitizeInputValue } from '@/lib/input-validation'
 import { useSite } from '@/context/site-provider'
+import { useAdminAutoRefresh } from '@/hooks/use-admin-auto-refresh'
 
 type Role = 'owner' | 'admin' | 'moderator' | 'user'
 type Player = { uid:string; steamId64:string; displayName:string|null; avatarUrl:string|null; profileUrl:string; role:Role; createdAt:string|null; lastIp:string|null; lastIpAt:string|null; banned:boolean; activityPoints:number; playtimeSeconds:number; unrewardedPlaytimeSec:number; ban:{reason:string;expiresAt:string|null;at:string|null}|null }
@@ -41,6 +42,7 @@ export function Users() {
   finally{setLoading(false)}
  },[activeSiteId,query,role,status])
  useEffect(()=>{void load()},[load])
+ useAdminAutoRefresh(load)
 
  async function open(uid:string){
   setBusy(true);setError('');setNotice('')
