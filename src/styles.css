@@ -2296,6 +2296,8 @@ body.is-text-editing main :hover { outline: 1px dashed #c6402e; outline-offset: 
 .store-product-link .store-product-heading{margin:0 0 10px;padding:0;border:0}
 .store-product-link .store-product-description{margin:0;max-width:760px}
 .store-product-link-action{display:flex;flex-direction:column;align-items:flex-end;gap:12px;min-width:150px}
+.store-product-link-prices{margin:0;gap:8px;align-items:baseline}
+.store-product-link-prices .store-price-old{font-size:13px}
 .store-product-link-action .store-price-current{font-size:30px;font-weight:800;line-height:1.1}
 .store-product-link-action .btn{min-width:150px;text-align:center}
 .store-detail-layout{width:min(100%,1080px);margin:0 auto}
