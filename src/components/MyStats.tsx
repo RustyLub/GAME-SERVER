@@ -8,7 +8,7 @@ type Category = "pvp" | "pvp_plus" | "resources" | "building" | "raiding" | "loo
 type Metric = { key: string; label: string; labelEn: string; time?: boolean; max?: boolean };
 
 const SECTIONS: { id: Category; title: string; titleEn: string; tone: string; metrics: Metric[] }[] = [
- { id:"pvp", title:"БОЕВАЯ СТАТИСТИКА", titleEn:"PVP", tone:"red", metrics:[
+ { id:"pvp", title:"ИГРОВАЯ СТАТИСТИКА", titleEn:"GAME STATISTICS", tone:"red", metrics:[
   {key:"kills",label:"Убийства",labelEn:"KILLS"},{key:"deaths",label:"Смерти",labelEn:"DEATHS"},{key:"suicides",label:"Самоубийства",labelEn:"SUICIDES"},{key:"headshots",label:"Выстрелы в голову",labelEn:"HEADSHOTS"},{key:"wounds",label:"Ранения",labelEn:"WOUNDS"},{key:"bulletsFired",label:"Выпущено пуль",labelEn:"BULLETS FIRED"},{key:"bulletsHit",label:"Попадания пуль",labelEn:"BULLETS HIT"}
  ]},
  { id:"pvp_plus", title:"PVP+", titleEn:"PVP+", tone:"orange", metrics:[
