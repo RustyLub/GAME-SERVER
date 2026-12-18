@@ -26,7 +26,7 @@ const queryClient = new QueryClient({
     queries: {
       staleTime: 15_000,
       refetchInterval: 30_000,
-      refetchIntervalInBackground: false,
+      refetchIntervalInBackground: true,
       refetchOnReconnect: true,
       retry: (count, error) => !(error instanceof ApiError && [401, 403].includes(error.status)) && count < 2,
       refetchOnWindowFocus: true,
