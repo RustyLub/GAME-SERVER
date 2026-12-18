@@ -2656,7 +2656,7 @@ export function registerAdminRoutes({
     const announcements = await supabaseNotifications.listAnnouncements(100);
     return res.json({ announcements });
   }));
-  app.post("/cms/notifications/announcements", guard("admin", async (req, res) => {
+  app.post("/cms/notifications/announcements", guard("admin", async (req, res, context) => {
     if (!supabaseNotifications) return res.status(503).json({ error: "notifications_unavailable" });
     const category = String(req.body?.category || "update");
     const titleRu = cleanText(req.body?.titleRu, 120);
@@ -2672,6 +2672,7 @@ export function registerAdminRoutes({
       category, titleRu, bodyRu, titleEn, bodyEn, href,
       dedupeKey: "admin-announcement:" + crypto.randomUUID(),
     });
+    await audit(context, "announcement_create", "notifications", { category, titleRu, href });
     return res.status(201).json({ ok: true });
   }));
 
