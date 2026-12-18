@@ -255,6 +255,8 @@ app.use("/cms", express.json({ limit: "64kb", type: "application/json" }));
 app.use("/api/integrations/rust/f7-report", express.json({ limit: "16kb", type: "application/json" }));
 app.use("/api/server/reports", express.json({ limit: "16kb", type: "application/json" }));
 app.use("/clans", express.json({ limit: "1.5mb", type: "application/json" }));
+app.use("/me/support/chats", express.json({ limit: "8kb", type: "application/json" }));
+app.use("/me/orders", express.json({ limit: "8kb", type: "application/json" }));
 app.use(express.json({ limit: "2kb", type: "application/json" }));
 app.use(express.urlencoded({ extended: false, limit: "2kb", type: "application/x-www-form-urlencoded" }));
 app.use((req, res, next) => {
