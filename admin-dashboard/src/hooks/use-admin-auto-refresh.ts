@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 
-/** Refreshes the active admin view while it is visible, without overlapping requests. */
+/** Refreshes the active admin view in foreground and background tabs without overlapping requests. */
 export function useAdminAutoRefresh(refresh: () => unknown, enabled = true, intervalMs = 30_000) {
   const refreshRef = useRef(refresh)
   const runningRef = useRef(false)
