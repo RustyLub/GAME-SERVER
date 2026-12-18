@@ -25,11 +25,25 @@ export function SupportChatWidget({ language = "ru" }: { language?: "ru" | "en" 
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
+  const userIdRef = useRef<string | null>(null);
+  const loadSequenceRef = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const isEnglish = language === "en";
   const t = useCallback((ru: string, en: string) => isEnglish ? en : ru, [isEnglish]);
 
-  useEffect(() => onAuthStateChanged(auth, setUser), []);
+  useEffect(() => onAuthStateChanged(auth, nextUser => {
+    userIdRef.current = nextUser?.uid ?? null;
+    loadSequenceRef.current += 1;
+    setUser(nextUser);
+    setConversation(null);
+    setMessages([]);
+    setDraft("");
+    setError("");
+    setLoadedUserId(null);
+    setLoading(false);
+    setSending(false);
+  }), []);
 
   const request = useCallback(async <T,>(path: string, init: RequestInit = {}): Promise<T> => {
     if (!user) throw new Error("unauthorized");
@@ -56,32 +70,45 @@ export function SupportChatWidget({ language = "ru" }: { language?: "ru" | "en" 
   }, [user, t]);
 
   const loadChat = useCallback(async () => {
-    if (!user) return;
+    if (!user || userIdRef.current !== user.uid) return;
+    const sequence = ++loadSequenceRef.current;
+    const isCurrent = () => sequence === loadSequenceRef.current && userIdRef.current === user.uid;
     try {
       const list = await request<{ conversations: Conversation[] }>("/me/support/chats?type=user");
+      if (!isCurrent()) return;
       const latest = list.conversations?.[0] || null;
       setConversation(latest);
       if (!latest) {
         setMessages([]);
+        setError("");
+        setLoadedUserId(user.uid);
         return;
       }
       const detail = await request<{ conversation: Conversation; messages: ChatMessage[] }>(
         "/me/support/chats/" + encodeURIComponent(latest.id)
       );
+      if (!isCurrent()) return;
       setConversation(detail.conversation);
       setMessages(detail.messages || []);
       setError("");
+      setLoadedUserId(user.uid);
     } catch (reason) {
+      if (!isCurrent()) return;
       setError(reason instanceof Error ? reason.message : t("Не удалось загрузить чат.", "Could not load chat."));
     }
   }, [user, request, t]);
 
   useEffect(() => {
     if (!opened || !user) return;
+    let active = true;
     setLoading(true);
-    void loadChat().finally(() => setLoading(false));
+    void loadChat().finally(() => { if (active) setLoading(false); });
     const timer = window.setInterval(() => { void loadChat(); }, 6000);
-    return () => window.clearInterval(timer);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      loadSequenceRef.current += 1;
+    };
   }, [opened, user, loadChat]);
 
   useEffect(() => {
@@ -91,7 +118,8 @@ export function SupportChatWidget({ language = "ru" }: { language?: "ru" | "en" 
   async function sendMessage(event: FormEvent) {
     event.preventDefault();
     const message = draft.trim();
-    if (!message || sending) return;
+    const senderId = user?.uid;
+    if (!user || userIdRef.current !== senderId || loadedUserId !== senderId || loading || !message || sending || (error && !conversation)) return;
     setSending(true);
     setError("");
     try {
@@ -100,21 +128,23 @@ export function SupportChatWidget({ language = "ru" }: { language?: "ru" | "en" 
           method: "POST",
           body: JSON.stringify({ subject: t("Обращение с сайта", "Website support"), message }),
         });
+        if (userIdRef.current !== senderId) return;
+        if (!created.conversationId) throw new Error(t("Не удалось создать обращение.", "Could not create conversation."));
         setDraft("");
         await loadChat();
-        if (!created.conversationId) throw new Error(t("Не удалось создать обращение.", "Could not create conversation."));
       } else {
         await request("/me/support/chats/" + encodeURIComponent(conversation.id) + "/messages", {
           method: "POST",
           body: JSON.stringify({ message }),
         });
+        if (userIdRef.current !== senderId) return;
         setDraft("");
         await loadChat();
       }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t("Не удалось отправить сообщение.", "Could not send message."));
+      if (userIdRef.current === senderId) setError(reason instanceof Error ? reason.message : t("Не удалось отправить сообщение.", "Could not send message."));
     } finally {
-      setSending(false);
+      if (userIdRef.current === senderId) setSending(false);
     }
   }
 
@@ -134,22 +164,27 @@ export function SupportChatWidget({ language = "ru" }: { language?: "ru" | "en" 
         {t("Обычно отвечаем в ближайшее время", "We usually reply shortly")}
       </div>
       <div className="rl-support-messages" ref={scrollRef} aria-live="polite">
-        {loading && !messages.length && <p className="rl-support-empty">{t("Загружаем переписку…", "Loading conversation…")}</p>}
-        {!loading && !conversation && <div className="rl-support-welcome">
+        {loading && (loadedUserId !== user.uid || !messages.length) && <p className="rl-support-empty">{t("Загружаем переписку…", "Loading conversation…")}</p>}
+        {!loading && loadedUserId === user.uid && !conversation && !error && <div className="rl-support-welcome">
           <strong>{t("Чем можем помочь?", "How can we help?")}</strong>
           <p>{t("Напиши сообщение — администрация увидит его в панели поддержки, а ответ появится здесь.", "Send us a message. The staff will see it in the support inbox and reply here.")}</p>
         </div>}
-        {messages.map(item => <article key={item.id} className={"rl-support-message " + (item.sender_role === "customer" ? "is-customer" : "is-staff")}>
+        {loadedUserId === user.uid && messages.map(item => <article key={item.id} className={"rl-support-message " + (item.sender_role === "customer" ? "is-customer" : "is-staff")}>
           {item.sender_role !== "customer" && <strong>{item.sender_role === "owner" ? t("Владелец", "Owner") : t("Администратор", "Administrator")}</strong>}
           <p>{item.message}</p>
           <time>{new Date(item.created_at).toLocaleTimeString(isEnglish ? "en-GB" : "ru-RU", { hour: "2-digit", minute: "2-digit" })}</time>
         </article>)}
-        {conversation?.status === "closed" && <p className="rl-support-closed">{t("Обращение закрыто. Можно отправить новое сообщение, чтобы создать новый чат.", "This conversation is closed. Send a new message to start another chat.")}</p>}
+        {loadedUserId === user.uid && conversation?.status === "closed" && <p className="rl-support-closed">{t("Обращение закрыто. Можно отправить новое сообщение, чтобы создать новый чат.", "This conversation is closed. Send a new message to start another chat.")}</p>}
       </div>
       {error && <p className="rl-support-error" role="alert">{error}</p>}
+      {error && !conversation && <button type="button" className="rl-support-retry" disabled={loading} onClick={() => {
+        const expectedUserId = user.uid;
+        setLoading(true);
+        void loadChat().finally(() => { if (userIdRef.current === expectedUserId) setLoading(false); });
+      }}>{t("Повторить загрузку", "Retry loading")}</button>}
       <form className="rl-support-compose" onSubmit={sendMessage}>
         <textarea value={draft} onChange={event => setDraft(event.target.value)} maxLength={2000} rows={2} placeholder={t("Написать сообщение…", "Write a message…")} aria-label={t("Сообщение", "Message")} />
-        <button type="submit" disabled={!draft.trim() || sending} aria-label={t("Отправить", "Send")}>{sending ? "…" : "↑"}</button>
+        <button type="submit" disabled={!draft.trim() || sending || loading || loadedUserId !== user.uid || (!!error && !conversation)} aria-label={t("Отправить", "Send")}>{sending ? "…" : "↑"}</button>
       </form>
       <div className="rl-support-foot">{t("Сообщения видны только тебе и администрации.", "Messages are visible only to you and the staff.")}</div>
     </section>}
