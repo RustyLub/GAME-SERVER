@@ -131,7 +131,7 @@ export function PromosPage() {
       <CardContent><form onSubmit={create} className='grid gap-3 sm:grid-cols-2 xl:grid-cols-3'>
         <Input data-validation='code' placeholder='Код (например, RUSTY10)' value={form.code} onChange={e=>setForm({...form,code:e.target.value})} required />
         <select aria-label='Тип скидки' className='h-9 rounded-md border bg-background px-3 text-sm' value={form.type} onChange={e=>setForm({...form,type:e.target.value as Promo['type']})}><option value='percent'>Скидка, %</option><option value='fixed_price'>Фиксированная цена, ₽</option></select>
-        <Input aria-label='Размер скидки или цена' type='number' min='1' value={form.value} onChange={e=>setForm({...form,value:e.target.value})} required />
+        <Input aria-label='Размер скидки или цена' type='number' min='0' value={form.value} onChange={e=>setForm({...form,value:e.target.value})} required />
         <Input aria-label='Лимит активаций' type='number' min='1' max='100000' value={form.maxUses} onChange={e=>setForm({...form,maxUses:e.target.value})} required placeholder='Лимит использований' />
         <Input aria-label='Комментарий' value={form.note} onChange={e=>setForm({...form,note:e.target.value})} placeholder='Комментарий' />
         <Input aria-label='Срок действия' type='datetime-local' value={form.expiresAt} onChange={e=>setForm({...form,expiresAt:e.target.value})} />
@@ -151,7 +151,7 @@ export function PromosPage() {
           <div className='rl-promo-modal-body'>
             <label className='rl-promo-field'>Код<Input data-validation='code' value={editForm.code} onChange={e=>setEditForm({...editForm,code:e.target.value})} required /></label>
             <label className='rl-promo-field'>Тип скидки<select className='form-select' value={editForm.type} onChange={e=>setEditForm({...editForm,type:e.target.value as Promo['type']})}><option value='percent'>Процент</option><option value='fixed_price'>Фиксированная цена, ₽</option></select></label>
-            <label className='rl-promo-field'>Размер скидки / цена<Input type='number' min='1' value={editForm.value} onChange={e=>setEditForm({...editForm,value:e.target.value})} required /></label>
+            <label className='rl-promo-field'>Размер скидки / цена<Input type='number' min='0' value={editForm.value} onChange={e=>setEditForm({...editForm,value:e.target.value})} required /></label>
             <div className='rl-promo-field'><label htmlFor='rl-promo-max-uses'>Лимит активаций</label><Input id='rl-promo-max-uses' type='number' min={editing.usedCount} max='100000' value={editForm.maxUses} onChange={e=>setEditForm({...editForm,maxUses:e.target.value})} required /><small>Не меньше уже использованного количества: {editing.usedCount}.</small></div>
             <label className='rl-promo-field'>Комментарий<Input value={editForm.note} onChange={e=>setEditForm({...editForm,note:e.target.value})} /></label>
             <label className='rl-promo-field'>Срок действия<Input type='datetime-local' value={editForm.expiresAt} onChange={e=>setEditForm({...editForm,expiresAt:e.target.value})} /></label>
