@@ -3110,23 +3110,7 @@ app.post("/discord-boosts/orders", async (req, res) => {
       if (reservation.error) return res.status(reservation.error === "supabase_user_not_found" ? 401 : 409).json({ error: reservation.error });
       if (reservation.existing) {
         if (reservation.redirectUrl) return res.status(200).json({ orderId: reservation.orderId, redirectUrl: reservation.redirectUrl });
-        if (Number(reservation.amount) === 0 && reservation.status === "paid") {
-          return res.status(200).json({ orderId: reservation.orderId, free: true, amount: 0, currency: "RUB" });
-        }
         return res.status(409).json({ error: "order_creation_in_progress" });
-      }
-      if (amount === 0) {
-        try {
-          const completed = await supabasePayments.completeFreeVipOrder({
-            userId, orderId: reservation.orderId, durationMs: getVipDurationDays() * 24 * 60 * 60 * 1000,
-          });
-          if (completed !== true) throw new Error("free_vip_order_completion_failed");
-          return res.status(201).json({ orderId: reservation.orderId, free: true, amount: 0, currency: "RUB" });
-        } catch (error) {
-          await supabasePayments.failVipOrder({ userId, orderId: reservation.orderId }).catch(() => null);
-          console.error("Free promo VIP order completion failed:", error?.message || "unknown error");
-          return res.status(502).json({ error: "free_order_creation_failed" });
-        }
       }
       try {
         const createRequest = buildPlategaCreateRequest({
@@ -3637,7 +3621,23 @@ app.post("/payments/orders", async (req, res) => {
       }
       if (reservation.existing) {
         if (reservation.redirectUrl) return res.status(200).json({ orderId: reservation.orderId, redirectUrl: reservation.redirectUrl });
+        if (Number(reservation.amount) === 0 && reservation.status === "paid") {
+          return res.status(200).json({ orderId: reservation.orderId, free: true, amount: 0, currency: "RUB" });
+        }
         return res.status(409).json({ error: "order_creation_in_progress" });
+      }
+      if (amount === 0) {
+        try {
+          const completed = await supabasePayments.completeFreeVipOrder({
+            userId, orderId: reservation.orderId, durationMs: getVipDurationDays() * 24 * 60 * 60 * 1000,
+          });
+          if (completed !== true) throw new Error("free_vip_order_completion_failed");
+          return res.status(201).json({ orderId: reservation.orderId, free: true, amount: 0, currency: "RUB" });
+        } catch (error) {
+          await supabasePayments.failVipOrder({ userId, orderId: reservation.orderId }).catch(() => null);
+          console.error("Free promo VIP order completion failed:", error?.message || "unknown error");
+          return res.status(502).json({ error: "free_order_creation_failed" });
+        }
       }
       try {
         const createRequest = buildPlategaCreateRequest({
