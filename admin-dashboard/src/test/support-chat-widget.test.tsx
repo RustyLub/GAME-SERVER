@@ -132,4 +132,48 @@ describe('private support chat widget', () => {
     expect(screen.queryByText('Сообщение только для первого аккаунта')).not.toBeInTheDocument()
     expect(await screen.findByText('Чем можем помочь?')).toBeInTheDocument()
   })
+
+  it('ignores a pending response from the previous Steam account', async () => {
+    const user = userEvent.setup()
+    const pendingA = deferred<Response>()
+    const calls: string[] = []
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      calls.push(url)
+      const headers = init?.headers as Record<string, string> | undefined
+      if (url.includes('/me/support/chats?type=user')) {
+        return headers?.Authorization === 'Bearer token-a'
+          ? pendingA.promise
+          : response({ conversations: [] })
+      }
+      if (url.endsWith('/me/support/chats/chat-a')) {
+        return response({
+          conversation,
+          messages: [{
+            id: 'private-a',
+            sender_role: 'admin',
+            message: 'Запоздалый ответ первого аккаунта',
+            created_at: '2026-12-18T12:00:00.000Z',
+          }],
+        })
+      }
+      throw new Error('Unexpected support request: ' + url)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<SupportChatWidget />)
+    act(() => authState.listener?.(steamUser('steam-user-a', 'token-a')))
+    await user.click(screen.getByRole('button', { name: 'Открыть поддержку' }))
+    await waitFor(() => expect(calls.some(url => url.includes('/me/support/chats?type=user'))).toBe(true))
+
+    act(() => authState.listener?.(steamUser('steam-user-b', 'token-b')))
+    expect(await screen.findByText('Чем можем помочь?')).toBeInTheDocument()
+    await act(async () => {
+      pendingA.resolve(response({ conversations: [conversation] }))
+      await pendingA.promise
+    })
+
+    expect(screen.queryByText('Запоздалый ответ первого аккаунта')).not.toBeInTheDocument()
+    expect(calls.some(url => url.endsWith('/me/support/chats/chat-a'))).toBe(false)
+  })
 })
