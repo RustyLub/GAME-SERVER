@@ -311,6 +311,7 @@ export function StoreVipSuccessPage({ language = "ru" }: { language?: "ru" | "en
  const en = language === "en";
  const [access, setAccess] = useState<"checking" | "allowed" | "denied">("checking");
  const [orderId, setOrderId] = useState("");
+ const [order, setOrder] = useState<{ status?: string; vipStatus?: string; product?: string; isTest?: boolean } | null>(null);
  useEffect(() => {
   const params = new URLSearchParams(window.location.search);
   const id = params.get("orderId") || "";
@@ -320,31 +321,62 @@ export function StoreVipSuccessPage({ language = "ru" }: { language?: "ru" | "en
    return;
   }
   let active = true;
+  const apiBase = (import.meta.env.VITE_API_BASE_URL?.trim() || "https://rustylub-auth.onrender.com").replace(/\/$/, "");
   const unsubscribe = onAuthStateChanged(auth, (user) => {
    if (!user) { if (active) setAccess("denied"); return; }
-   void user.getIdToken().then((token) => fetch(
-    (import.meta.env.VITE_API_BASE_URL?.trim() || "https://rustylub-auth.onrender.com").replace(/\/$/, "") + "/auth/steam/profile",
-    { headers: { Authorization: "Bearer " + token }, cache: "no-store" },
-   )).then(async (response) => {
-    if (!response.ok) throw new Error("owner_check_failed");
-    return response.json();
-   }).then((profile: { isOwner?: boolean }) => {
-    if (active) setAccess(profile.isOwner === true ? "allowed" : "denied");
+   void user.getIdToken().then(async (token) => {
+    const headers = { Authorization: "Bearer " + token };
+    const [profileResponse, ordersResponse] = await Promise.all([
+     fetch(apiBase + "/auth/steam/profile", { headers, cache: "no-store" }),
+     fetch(apiBase + "/me/orders?limit=30", { headers, cache: "no-store" }),
+    ]);
+    if (!profileResponse.ok || !ordersResponse.ok) throw new Error("order_verification_failed");
+    const [profile, orderData] = await Promise.all([profileResponse.json(), ordersResponse.json()]);
+    const matchingOrder = Array.isArray(orderData.orders)
+     ? orderData.orders.find((item: { id?: string }) => item.id === id) || null : null;
+    if (active) {
+     if (profile.isOwner === true && matchingOrder) {
+      setOrder(matchingOrder);
+      setAccess("allowed");
+     } else setAccess("denied");
+    }
    }).catch(() => { if (active) setAccess("denied"); });
   });
   return () => { active = false; unsubscribe(); };
  }, []);
- if (access === "checking") return <section className="content-section page-section"><PageTitle title={en ? "Checking order" : "Проверяем заказ"} subtitle={en ? "Verifying owner access…" : "Проверяем права доступа…"} /><div className="page-panel" role="status">{en ? "Please wait…" : "Подожди…"}</div></section>;
- if (access !== "allowed") return <section className="content-section page-section"><PageTitle title={en ? "Order not found" : "Заказ не найден"} subtitle={en ? "This test confirmation is available only to the site owner." : "Эта тестовая страница доступна только владельцу сайта."} /><a className="btn btn-red" href={en ? "/en/store/vip" : "/store/vip"}>{en ? "Back to VIP Queue Pass" : "Вернуться к VIP Queue Pass"}</a></section>;
- return <section className="content-section page-section">
-  <PageTitle title={en ? "Payment successful" : "Оплата успешно завершена"} subtitle={en ? "Thank you for your purchase!" : "Спасибо за покупку!"} />
-  <article className="server-card" style={{ marginTop: 24 }}>
-   <p className="eyebrow">RUSTY.LUB · VIP QUEUE PASS</p>
-   <h2>{en ? "Your order has been received" : "Ваш заказ получен"}</h2>
-   <p>{en ? "The order has been accepted and VIP delivery is being processed. VIP will be added to your account within 15 minutes." : "Заказ принят и передан на обработку. VIP поступит на ваш аккаунт в течение 15 минут."}</p>
-   <p><strong>{en ? "Order number:" : "Номер заказа:"}</strong> <code>{orderId}</code></p>
-   <p className="account-disclaimer">{en ? "Owner test checkout. No payment was charged." : "Тестовое оформление владельца сайта. Реальная оплата не производилась."}</p>
-   <a className="btn btn-red" href={en ? "/en/account" : "/account"}>{en ? "Go to my account" : "Перейти в личный кабинет"}</a>
+ const deliveryStatus = order?.vipStatus || "grant_pending";
+ const deliveryLabel: Record<string, [string, string]> = {
+  grant_pending: ["Передаём VIP на сервер", "Sending VIP to the server"],
+  retry_pending: ["Повторяем выдачу VIP", "Retrying VIP delivery"],
+  active: ["VIP активен", "VIP is active"],
+  delivery_review_required: ["Требуется проверка", "Review required"],
+  expired: ["Срок VIP истёк", "VIP has expired"],
+ };
+ const deliveryText = deliveryLabel[deliveryStatus] || [deliveryStatus, deliveryStatus];
+ if (access === "checking") return <section className="content-section page-section"><PageTitle title={en ? "Checking order" : "Проверяем заказ"} subtitle={en ? "Verifying the order in your account…" : "Проверяем заказ в личном кабинете…"} /><div className="page-panel" role="status">{en ? "Please wait…" : "Подожди…"}</div></section>;
+ if (access !== "allowed") return <section className="content-section page-section"><PageTitle title={en ? "Order not found" : "Заказ не найден"} subtitle={en ? "The order could not be verified for this account." : "Не удалось подтвердить заказ для этого аккаунта."} /><a className="btn btn-red" href={en ? "/en/store/vip" : "/store/vip"}>{en ? "Back to VIP Queue Pass" : "Вернуться к VIP Queue Pass"}</a></section>;
+ const orderHref = (en ? "/en/account" : "/account") + "?orderId=" + encodeURIComponent(orderId) + "#order-" + encodeURIComponent(orderId);
+ const supportHref = (en ? "/en/account" : "/account") + "?orderId=" + encodeURIComponent(orderId) + "&support=1#order-support";
+ return <section className="content-section page-section vip-success-page">
+  <article className="vip-success-card">
+   <div className="vip-success-heading">
+    <div className="vip-success-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="m5 12.5 4.2 4.2L19 7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg></div>
+    <div><p className="eyebrow">RUSTY.LUB · STORE</p><p className="vip-success-kicker">{en ? "VIP QUEUE PASS" : "VIP QUEUE PASS"}</p></div>
+   </div>
+   <h1>{en ? "Your order is confirmed" : "Заказ оформлен"}</h1>
+   <p className="vip-success-lead">{en ? "Thank you for supporting Rusty.Lub." : "Спасибо за поддержку Rusty.Lub."}</p>
+   <div className="vip-success-promo"><span>{en ? "VIP QUEUE PASS" : "VIP QUEUE PASS"}</span><strong>{en ? "Priority access to the Rusty.Lub server queue." : "Приоритетный вход в очередь на сервер Rusty.Lub."}</strong><p>{en ? "Your order has been received and the VIP delivery process has started." : "Мы получили заказ и запустили процесс выдачи VIP."}</p></div>
+   <div className="vip-success-details">
+    <div><span>{en ? "Order status" : "Статус заказа"}</span><strong>{order?.isTest ? (en ? "Test order" : "Тестовый заказ") : (order?.status || "—")}</strong></div>
+    <div><span>{en ? "VIP delivery" : "Выдача VIP"}</span><strong>{deliveryText[en ? 1 : 0]}</strong></div>
+    <div className="vip-success-order-id"><span>{en ? "Order number" : "Номер заказа"}</span><code>{orderId}</code></div>
+   </div>
+   <p className="vip-success-processing">{en ? "Delivery usually takes up to 15 minutes. You can check the current status in your account." : "Обычно выдача занимает до 15 минут. Текущий статус всегда можно проверить в личном кабинете."}</p>
+   <div className="vip-success-actions">
+    <a className="btn btn-red" href={orderHref}>{en ? "Open this order" : "Открыть заказ"}</a>
+    <a className="btn btn-ghost" href={supportHref}>{en ? "Report a problem" : "Сообщить о проблеме"}</a>
+   </div>
+   <p className="vip-success-test-note">{en ? "Owner test checkout. No real payment was made." : "Тестовое оформление владельца сайта. Реальная оплата не производилась."}</p>
   </article>
  </section>;
 }
