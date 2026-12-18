@@ -40,6 +40,18 @@ export function registerAdminRoutes({
       });
     } catch (error) { console.warn("Published page notification failed:", error?.message || "unknown error"); }
   };
+  const notifyPublishedNews = async (item) => {
+    if (!supabaseNotifications) return;
+    try {
+      await supabaseNotifications.createAnnouncement({
+        category: "news", titleRu: item.titleRu || item.titleEn || "Новости Rusty.Lub",
+        bodyRu: item.bodyRu || item.bodyEn || "На сайте опубликована новость.",
+        titleEn: item.titleEn || item.titleRu || "Rusty.Lub news",
+        bodyEn: item.bodyEn || item.bodyRu || "A new update has been published.",
+        href: "/#news", dedupeKey: "site-news:" + item.id,
+      });
+    } catch (error) { console.warn("News notification failed:", error?.message || "unknown error"); }
+  };
   const attachStateCache = (req, res, siteId) => {
     const key = String(siteId || "rusty-lub-online") + ":" + String(req.originalUrl || req.url);
     const sendJson = res.json.bind(res);
@@ -2647,10 +2659,15 @@ export function registerAdminRoutes({
   app.put("/cms/content", guard("admin", async (req, res, context) => {
     if (context.isSupabase && !cmsRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
     const content = sanitizeSiteContent(req.body);
+    const previous = context.isSupabase
+      ? await cmsRead.getSiteContent()
+      : (await db.collection(CONTENT_DOC[0]).doc(CONTENT_DOC[1]).get()).data() || {};
+    const previousNewsIds = new Set((Array.isArray(previous?.news) ? previous.news : []).map((item) => item?.id).filter(Boolean));
     if (context.isSupabase) await cmsRead.saveSiteContent({ ...content, updatedBy: context.uid });
     else await db.collection(CONTENT_DOC[0]).doc(CONTENT_DOC[1]).set({ ...content, updatedAt: FieldValue.serverTimestamp(), updatedBy: context.uid });
     invalidatePublicConfig(context.siteId || DEFAULT_SITE.id);
     await audit(context, "content_update", "siteContent/main", { news: content.news.length, banner: content.banner.enabled });
+    for (const item of content.news) if (!previousNewsIds.has(item.id)) await notifyPublishedNews(item);
     return res.json({ content });
   }));
 
