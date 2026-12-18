@@ -27,7 +27,7 @@ export function SupportChatWidget({ language = "ru" }: { language?: "ru" | "en" 
   const [error, setError] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const isEnglish = language === "en";
-  const t = (ru: string, en: string) => isEnglish ? en : ru;
+  const t = useCallback((ru: string, en: string) => isEnglish ? en : ru, [isEnglish]);
 
   useEffect(() => onAuthStateChanged(auth, setUser), []);
 
@@ -53,7 +53,7 @@ export function SupportChatWidget({ language = "ru" }: { language?: "ru" | "en" 
         : t("Не удалось выполнить запрос. Попробуй ещё раз.", "The request failed. Please try again."));
     }
     return payload as T;
-  }, [user, isEnglish]);
+  }, [user, t]);
 
   const loadChat = useCallback(async () => {
     if (!user) return;
