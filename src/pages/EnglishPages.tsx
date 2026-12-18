@@ -202,7 +202,7 @@ export function StorePageEn() {
      <div className="store-product-heading"><div><span className="store-product-eyebrow">RUSTY.LUB · SERVER ACCESS</span><h2>VIP Queue Pass</h2></div><span className="store-product-period">{vipDurationDays} days</span></div>
      <p className="store-product-description">Priority in the Rusty.Lub queue when the server is full. {vipDurationDays} days of access with no auto-renewal.</p>
     </div>
-    <div className="store-product-link-action"><span className="store-price-current">{vipSaleActive ? VIP_SALE_PRICE_RUB : VIP_PRICE_RUB}<small> ₽</small></span><span className="btn btn-red">Buy</span></div>
+    <div className="store-product-link-action"><span className="store-price-row store-product-link-prices">{vipSaleActive && <span className="store-price-old"><s>{VIP_PRICE_RUB}<small> ₽</small></s></span>}<span className="store-price-current">{vipSaleActive ? VIP_SALE_PRICE_RUB : VIP_PRICE_RUB}<small> ₽</small></span></span><span className="btn btn-red">Buy</span></div>
    </a>
    <a className="server-card store-product-card store-product-link store-discord-product" href="/en/store/discord-boosts">
     <div className="store-product-link-main">
