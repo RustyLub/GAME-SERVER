@@ -72,6 +72,16 @@ export function createSupabaseSupportChatsAdapter({ projectUrl, secretKey, fetch
     return { ok: true, conversationId: conversation.id, message: sent };
   }
 
+  async function createAdminConversation({ userId, subject, message, role = "admin" }) {
+    const users = await request("app_users?" + encodeQuery({ select: "id", id: "eq." + userId, limit: "1" }));
+    if (!users[0]) return { error: "user_not_found" };
+    const created = await request("support_conversations", { method: "POST", body: JSON.stringify([{ conversation_type: "user", user_id: userId, order_id: null, subject: String(subject || "Обращение").slice(0, 120), status: "waiting_user" }]) });
+    const conversation = created[0];
+    if (!conversation) throw new Error("support_conversation_create_failed");
+    const sent = await sendMessage({ conversationId: conversation.id, userId: null, role, message });
+    return { ok: true, conversationId: conversation.id, message: sent };
+  }
+
   async function sendMessage({ conversationId, userId = null, role, message, internalOnly = false }) {
     const text = String(message || "").trim();
     if (!text || text.length > 2000) return { error: "message_required" };
@@ -115,5 +125,5 @@ export function createSupabaseSupportChatsAdapter({ projectUrl, secretKey, fetch
     return rows[0] || null;
   }
 
-  return { listUserConversations, getConversation, getMessages, createOrderConversation, createUserConversation, sendMessage, listAdminConversations, getAdminConversation, updateConversation };
+  return { listUserConversations, getConversation, getMessages, createOrderConversation, createUserConversation, createAdminConversation, sendMessage, listAdminConversations, getAdminConversation, updateConversation };
 }
