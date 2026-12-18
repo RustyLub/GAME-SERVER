@@ -58,7 +58,7 @@ export function validatePromoInput(body, now = Date.now(), random = crypto.rando
   const value = Number(body?.value);
   if (!Number.isInteger(value)) return { error: "invalid_value" };
   if (type === "percent" && (value < 1 || value > 99)) return { error: "invalid_value" };
-  if (type === "fixed_price" && (value < 1 || value > 100000)) return { error: "invalid_value" };
+  if (type === "fixed_price" && (value < 0 || value > 100000)) return { error: "invalid_value" };
   const maxUses = Number(body?.maxUses);
   if (!Number.isInteger(maxUses) || maxUses < 1 || maxUses > 100000) return { error: "invalid_max_uses" };
   let expiresAtMs = null;
@@ -72,11 +72,10 @@ export function validatePromoInput(body, now = Date.now(), random = crypto.rando
   return { code, type, value, maxUses, expiresAtMs, note: cleanText(body?.note, 120) };
 }
 
-// Final price in whole roubles, never below 1 so the payment provider accepts it.
-// A fixed price is charged exactly as set, whatever the regular price is.
+// Final price in whole roubles. A zero fixed price is a free promo order.
 export function promoPrice(listPrice, promo) {
-  if (promo.type === "percent") return Math.max(1, Math.round(listPrice * (100 - promo.value) / 100));
-  return Math.max(1, promo.value);
+  if (promo.type === "percent") return Math.max(0, Math.round(listPrice * (100 - promo.value) / 100));
+  return Math.max(0, promo.value);
 }
 
 export function promoProblem(promo, now = Date.now()) {
