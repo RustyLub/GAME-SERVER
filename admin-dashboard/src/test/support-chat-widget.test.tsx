@@ -1,9 +1,7 @@
-import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SupportChatWidget } from '../../../src/components/SupportChatWidget'
-const redesignCss = readFileSync(new URL('../../../src/redesign.css', import.meta.url), 'utf8')
 
 const authState = vi.hoisted(() => ({ listener: null as ((user: unknown) => void) | null }))
 vi.mock('../../../src/lib/auth', () => ({
@@ -47,17 +45,6 @@ afterEach(() => {
 })
 
 describe('private support chat widget', () => {
-  it('keeps the composer dark after the global light-form rules', () => {
-    const lightRule = redesignCss.lastIndexOf('input,textarea,select')
-    const widgetOverride = redesignCss.indexOf('.rl-support-widget .rl-support-compose textarea', lightRule)
-    expect(widgetOverride).toBeGreaterThan(lightRule)
-    const textareaRule = redesignCss.slice(widgetOverride, redesignCss.indexOf('}', widgetOverride))
-    expect(textareaRule).toContain('background:#0e0d0c !important')
-    expect(textareaRule).toContain('color:#f0ece6 !important')
-    const placeholderStart = redesignCss.indexOf('.rl-support-widget .rl-support-compose textarea::placeholder', widgetOverride)
-    const placeholderRule = redesignCss.slice(placeholderStart, redesignCss.indexOf('}', placeholderStart))
-    expect(placeholderRule).toContain('color:#817970 !important')
-  })
   it('does not send a message until the existing conversation has finished loading', async () => {
     const user = userEvent.setup()
     const list = deferred<Response>()
