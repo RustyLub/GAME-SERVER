@@ -43,6 +43,12 @@ export function Users() {
  },[activeSiteId,query,role,status])
  useEffect(()=>{void load()},[load])
  useAdminAutoRefresh(load)
+ useEffect(()=>{
+  const uid=modal==='profile'?detail?.user.uid:null
+  if(!uid)return
+  const timer=window.setInterval(()=>{void apiFetch<Detail>('/cms/users/'+encodeURIComponent(uid)).then(setDetail).catch(()=>{})},30000)
+  return()=>window.clearInterval(timer)
+ },[modal,detail?.user.uid])
 
  async function open(uid:string){
   setBusy(true);setError('');setNotice('')
