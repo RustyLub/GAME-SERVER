@@ -1457,15 +1457,25 @@ app.post("/admin/orders/test-vip", async (req, res) => {
     }
     if (req.supabaseIdentity && supabasePayments) {
       const grantId = crypto.randomUUID();
+      await supabasePayments.createOwnerTestOrder({
+        userId: req.supabaseIdentity.id, orderId: grantId, steamId64,
+        displayName: vipPersonaName, reason, duration,
+      });
       const grant = await supabasePayments.adminGrantVip({
         steamId64, actorUid: adminUid, grantId, duration, reason, durationMs: getVipDurationMs(),
       });
-      if (grant.error === "user_not_found") return res.status(404).json({ error: "user_not_found" });
       if (grant.error) {
+        await supabasePayments.deleteOwnerTestOrder(grantId).catch((error) =>
+          console.error("Could not remove rejected owner test order:", error?.message || "unknown error"));
+        if (grant.error === "user_not_found") return res.status(404).json({ error: "user_not_found" });
         const status = ["vip_suspended", "vip_already_active", "vip_already_permanent", "vip_grant_pending"].includes(grant.error) ? 409 : 503;
         return res.status(status).json({ error: grant.error });
       }
       vipPersonaName = grant.displayName || "Rusty.Lub Player";
+      await supabasePayments.updateOwnerTestOrder({
+        orderId: grantId, steamId64, displayName: vipPersonaName, reason, duration,
+        expiresAt: grant.expiresAt || null, permanent: grant.permanent === true,
+      }).catch((error) => console.error("Could not refresh owner test order details:", error?.message || "unknown error"));
       try {
         await sendVipDiscordLog({
           action: "VIP поставлен в очередь", steamId64, displayName: vipPersonaName,
