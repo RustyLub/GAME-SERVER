@@ -765,34 +765,6 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
     finally { setSupportBusy(false); }
   }
 
-  async function submitOrderSupport(event: { preventDefault: () => void }, orderId = supportOrderId) {
-    event.preventDefault();
-    if (!user || !orderId || supportSubject.trim().length < 3 || supportMessage.trim().length < 10) return;
-    setSupportBusy(true); setSupportError(""); setSupportFeedback("");
-    try {
-      const token = await user.getIdToken();
-      const response = await fetch(apiBase + "/me/orders/" + encodeURIComponent(orderId) + "/support", {
-        method: "POST",
-        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-        body: JSON.stringify({ subject: supportSubject.trim(), message: supportMessage.trim() }),
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        const errors: Record<string, string> = {
-          support_message_required: t("Заполни тему и опиши проблему подробнее.", "Add a subject and describe the issue in more detail."),
-          unsupported_order_product: t("Для этого товара обращение недоступно.", "Support requests are not available for this product."),
-        };
-        throw new Error(errors[payload.error] || t("Не удалось отправить обращение. Попробуй позже.", "Could not send the request. Please try again later."));
-      }
-      setSupportSubject(""); setSupportMessage("");
-      setSupportFeedback(t("Обращение отправлено. Оно прикреплено к заказу — ответ появится здесь же.", "Your request has been sent and attached to the order. The reply will appear here."));
-      const refreshed = await fetchAccountOrders(user, 30);
-      setOrders(refreshed);
-    } catch (cause) {
-      setSupportError(cause instanceof Error ? cause.message : t("Не удалось отправить обращение.", "Could not send the request."));
-    } finally { setSupportBusy(false); }
-  }
-
   async function logout() {
     if (!auth) return;
     setBusy(true);
