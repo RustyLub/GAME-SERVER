@@ -168,7 +168,8 @@ export function ContentPage() {
   const [error,setError] = useState('')
   const [busy,setBusy] = useState(false)
   const load=useCallback(async()=>{setError('');try{const r=await apiFetch<{content:unknown;updatedAt:string|null}>('/cms/content');setJson(JSON.stringify(r.content,null,2));setUpdatedAt(r.updatedAt)}catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить контент')}},[])
-  useEffect(()=>{void load()},[load])
+  useEffect(()=>{void load();const timer=window.setInterval(()=>void load(),15000);return()=>window.clearInterval(timer)},[load])
+  useEffect(()=>{const id=selected?.order.id;if(!id)return;const timer=window.setInterval(()=>{void apiFetch<OrderDetail>('/cms/orders/'+encodeURIComponent(id)).then(setSelected).catch(()=>{})},15000);return()=>window.clearInterval(timer)},[selected?.order.id])
   async function save(){let content:unknown;try{content=JSON.parse(json)}catch{setError('Некорректный JSON. Исправьте формат перед сохранением.');return}
     setBusy(true);setError('');try{await apiFetch('/cms/content',{method:'PUT',body:content});await load()}catch(e){setError(e instanceof Error?e.message:'Не удалось сохранить контент')}finally{setBusy(false)}}
   return <PageFrame title='Контент сайта' description='Редактирование siteContent/main. Сервер очищает и проверяет данные перед записью.' refresh={()=>void load()}>
