@@ -1,0 +1,161 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { auth, onAuthStateChanged, type User } from "../lib/auth";
+
+type Conversation = {
+  id: string;
+  subject: string;
+  status: "open" | "in_review" | "waiting_user" | "closed" | string;
+  last_message_at: string;
+};
+type ChatMessage = {
+  id: string;
+  sender_role: "customer" | "owner" | "admin" | string;
+  message: string;
+  created_at: string;
+};
+
+const apiBase = (import.meta.env.VITE_API_BASE_URL?.trim() || "https://rustylub-auth.onrender.com").replace(/\/$/, "");
+
+export function SupportChatWidget({ language = "ru" }: { language?: "ru" | "en" }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [opened, setOpened] = useState(false);
+  const [conversation, setConversation] = useState<Conversation | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [draft, setDraft] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const isEnglish = language === "en";
+  const t = (ru: string, en: string) => isEnglish ? en : ru;
+
+  useEffect(() => onAuthStateChanged(auth, setUser), []);
+
+  const request = useCallback(async <T,>(path: string, init: RequestInit = {}): Promise<T> => {
+    if (!user) throw new Error("unauthorized");
+    const token = await user.getIdToken();
+    const response = await fetch(apiBase + path, {
+      ...init,
+      headers: {
+        Accept: "application/json",
+        ...(init.body ? { "Content-Type": "application/json" } : {}),
+        Authorization: "Bearer " + token,
+        ...init.headers,
+      },
+      cache: "no-store",
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      if (response.status === 401) throw new Error(t("Сессия истекла. Войди через Steam ещё раз.", "Your session expired. Sign in with Steam again."));
+      if (response.status === 409) throw new Error(t("Это обращение закрыто. Создай новое, если нужна помощь.", "This conversation is closed. Start a new one if you need help."));
+      throw new Error(payload.error === "support_chats_unavailable"
+        ? t("Чат временно недоступен. Попробуй позже.", "Chat is temporarily unavailable. Please try again later.")
+        : t("Не удалось выполнить запрос. Попробуй ещё раз.", "The request failed. Please try again."));
+    }
+    return payload as T;
+  }, [user, isEnglish]);
+
+  const loadChat = useCallback(async () => {
+    if (!user) return;
+    try {
+      const list = await request<{ conversations: Conversation[] }>("/me/support/chats?type=user");
+      const latest = list.conversations?.[0] || null;
+      setConversation(latest);
+      if (!latest) {
+        setMessages([]);
+        return;
+      }
+      const detail = await request<{ conversation: Conversation; messages: ChatMessage[] }>(
+        "/me/support/chats/" + encodeURIComponent(latest.id)
+      );
+      setConversation(detail.conversation);
+      setMessages(detail.messages || []);
+      setError("");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t("Не удалось загрузить чат.", "Could not load chat."));
+    }
+  }, [user, request, t]);
+
+  useEffect(() => {
+    if (!opened || !user) return;
+    setLoading(true);
+    void loadChat().finally(() => setLoading(false));
+    const timer = window.setInterval(() => { void loadChat(); }, 6000);
+    return () => window.clearInterval(timer);
+  }, [opened, user, loadChat]);
+
+  useEffect(() => {
+    if (opened && scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+  }, [opened, messages.length]);
+
+  async function sendMessage(event: FormEvent) {
+    event.preventDefault();
+    const message = draft.trim();
+    if (!message || sending) return;
+    setSending(true);
+    setError("");
+    try {
+      if (!conversation || conversation.status === "closed") {
+        const created = await request<{ conversationId: string }>("/me/support/chats", {
+          method: "POST",
+          body: JSON.stringify({ subject: t("Обращение с сайта", "Website support"), message }),
+        });
+        setDraft("");
+        await loadChat();
+        if (!created.conversationId) throw new Error(t("Не удалось создать обращение.", "Could not create conversation."));
+      } else {
+        await request("/me/support/chats/" + encodeURIComponent(conversation.id) + "/messages", {
+          method: "POST",
+          body: JSON.stringify({ message }),
+        });
+        setDraft("");
+        await loadChat();
+      }
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t("Не удалось отправить сообщение.", "Could not send message."));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  if (!user) return null;
+
+  return <div className="rl-support-widget">
+    {opened && <section className="rl-support-window" aria-label={t("Чат поддержки Rusty.Lub", "Rusty.Lub support chat")}>
+      <header className="rl-support-head">
+        <div className="rl-support-brand">
+          <span className="rl-support-mark" aria-hidden="true">RL</span>
+          <span><strong>{t("Поддержка", "Support")}</strong><small>Rusty.Lub</small></span>
+        </div>
+        <button type="button" className="rl-support-close" onClick={() => setOpened(false)} aria-label={t("Свернуть чат", "Close chat")}>×</button>
+      </header>
+      <div className="rl-support-status">
+        <span className="rl-support-status-dot" />
+        {t("Обычно отвечаем в ближайшее время", "We usually reply shortly")}
+      </div>
+      <div className="rl-support-messages" ref={scrollRef} aria-live="polite">
+        {loading && !messages.length && <p className="rl-support-empty">{t("Загружаем переписку…", "Loading conversation…")}</p>}
+        {!loading && !conversation && <div className="rl-support-welcome">
+          <strong>{t("Чем можем помочь?", "How can we help?")}</strong>
+          <p>{t("Напиши сообщение — оно появится в чате поддержки в личном кабинете.", "Send us a message. It will appear in the support inbox.")}</p>
+        </div>}
+        {messages.map(item => <article key={item.id} className={"rl-support-message " + (item.sender_role === "customer" ? "is-customer" : "is-staff")}>
+          {item.sender_role !== "customer" && <strong>{item.sender_role === "owner" ? t("Владелец", "Owner") : t("Администратор", "Administrator")}</strong>}
+          <p>{item.message}</p>
+          <time>{new Date(item.created_at).toLocaleTimeString(isEnglish ? "en-GB" : "ru-RU", { hour: "2-digit", minute: "2-digit" })}</time>
+        </article>)}
+        {conversation?.status === "closed" && <p className="rl-support-closed">{t("Обращение закрыто. Можно отправить новое сообщение, чтобы создать новый чат.", "This conversation is closed. Send a new message to start another chat.")}</p>}
+      </div>
+      {error && <p className="rl-support-error" role="alert">{error}</p>}
+      <form className="rl-support-compose" onSubmit={sendMessage}>
+        <textarea value={draft} onChange={event => setDraft(event.target.value)} maxLength={2000} rows={2} placeholder={t("Написать сообщение…", "Write a message…")} aria-label={t("Сообщение", "Message")} />
+        <button type="submit" disabled={!draft.trim() || sending} aria-label={t("Отправить", "Send")}>{sending ? "…" : "↑"}</button>
+      </form>
+      <div className="rl-support-foot">{t("Сообщения видны только тебе и администрации.", "Messages are visible only to you and the staff.")}</div>
+    </section>}
+    <button type="button" className={"rl-support-launcher " + (opened ? "is-open" : "")} onClick={() => setOpened(value => !value)} aria-expanded={opened} aria-label={opened ? t("Свернуть поддержку", "Close support") : t("Открыть поддержку", "Open support")}>
+      {opened ? <span aria-hidden="true">×</span> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h15v11h-9l-5 3v-14Z" /><path d="M8 10h8M8 13.5h5" /></svg>}
+      {!opened && <span className="rl-support-launcher-label">{t("Поддержка", "Support")}</span>}
+    </button>
+  </div>;
+}
