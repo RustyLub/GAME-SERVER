@@ -627,6 +627,7 @@ test("promo codes use the shared PostgreSQL store for both Supabase and legacy a
       const current = adapter.promoCodes.get(code);
       if (!current) return null;
       if (nextCode !== code && adapter.promoCodes.has(nextCode)) throw new Error("promo_code_exists");
+      if (nextCode !== code && (current.usedCount || 0) > 0) throw new Error("promo_was_used");
       const saved = { ...data, code: nextCode, usedCount: current.usedCount || 0 };
       adapter.promoCodes.set(nextCode, saved);
       if (nextCode !== code) adapter.promoCodes.delete(code);
@@ -667,6 +668,11 @@ test("promo codes use the shared PostgreSQL store for both Supabase and legacy a
     assert.equal(adapter.promoCodes.has("PG15"), true);
 
     adapter.promoCodes.set("PG15", { ...adapter.promoCodes.get("PG15"), usedCount: 1 });
+    const usedRename = await t.call(ADMIN, "PATCH", "/cms/promos/PG15", {
+      code: "PG20",
+    }, "rusty-lub-online", "admin");
+    assert.equal(usedRename.status, 409);
+    assert.equal(adapter.promoCodes.has("PG15"), true);
     const usagePreserved = await t.call(ADMIN, "PATCH", "/cms/promos/PG15", {
       value: 20,
     }, "rusty-lub-online", "admin");
