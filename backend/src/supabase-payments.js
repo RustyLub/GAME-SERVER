@@ -91,6 +91,18 @@ export function createSupabasePaymentsAdapter({ projectUrl, secretKey, fetchImpl
     };
   }
 
+  async function getAppUserBySteamId64(steamId64) {
+    if (!/^7656119[0-9]{10}$/.test(String(steamId64 || ""))) throw new Error("invalid_steam_id");
+    const rows = await request("app_users?" + new URLSearchParams({
+      select: "id,steam_id64,display_name,disabled_at",
+      steam_id64: "eq." + steamId64, limit: "1",
+    }).toString());
+    const row = rows?.[0];
+    if (!row || row.disabled_at || row.steam_id64 !== steamId64 ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(row.id || "")) return null;
+    return { id: row.id, steamId64: row.steam_id64, displayName: row.display_name || null };
+  }
+
   async function reserveVipOrder({ userId, steamId64, displayName, orderId = randomUUID(), idempotencyKey, requestHash, promoCode = null, listAmount, amount, expiresAt, termsVersion }) {
     if (!/^[0-9a-f-]{36}$/i.test(userId || "")) throw new Error("invalid_supabase_user_id");
     return rpc("reserve_vip_order", {
@@ -235,5 +247,5 @@ export function createSupabasePaymentsAdapter({ projectUrl, secretKey, fetchImpl
     return items[0] || null;
   }
 
-  return { getPromoCode, reserveVipOrder, reserveFreeVipOrder, completeFreeVipOrder, finalizeVipOrder, failVipOrder, expireStaleVipOrders, getOrder, applyVipPaymentEvent, listUserOrders, createOwnerTestOrder, updateOwnerTestOrder, deleteOwnerTestOrder, getVipEntitlement, getAdminVipStatus, adminGrantVip, adminRevokeVip };
+  return { getPromoCode, getAppUserBySteamId64, reserveVipOrder, reserveFreeVipOrder, completeFreeVipOrder, finalizeVipOrder, failVipOrder, expireStaleVipOrders, getOrder, applyVipPaymentEvent, listUserOrders, createOwnerTestOrder, updateOwnerTestOrder, deleteOwnerTestOrder, getVipEntitlement, getAdminVipStatus, adminGrantVip, adminRevokeVip };
 }
