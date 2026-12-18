@@ -17,6 +17,7 @@ export function SupportChatsPage({ type, role = 'admin' }: { type:'order'|'user'
   const [message,setMessage] = useState('')
   const [internal,setInternal] = useState(false)
   const [loading,setLoading] = useState(false)
+  const [opening,setOpening] = useState(false)
   const [creating,setCreating] = useState(false)
   const [replying,setReplying] = useState(false)
   const [changingStatus,setChangingStatus] = useState(false)
@@ -33,16 +34,18 @@ export function SupportChatsPage({ type, role = 'admin' }: { type:'order'|'user'
     finally { setLoading(false) }
   },[type,status])
 
-  const openChat = useCallback(async (id:string) => {
+  const openChat = useCallback(async (id:string, quiet = false) => {
+    if (!quiet) { setOpening(true); setSelected(null) }
     try {
       const result = await apiFetch<{conversation:ChatDetail}>('/cms/support/chats/'+encodeURIComponent(id))
       setSelected(result.conversation)
     } catch (error) { toast.error(error instanceof Error ? error.message : 'Не удалось открыть чат') }
+    finally { if (!quiet) setOpening(false) }
   },[])
 
   useEffect(() => { void loadList() },[loadList])
   useEffect(() => {
-    const timer = window.setInterval(() => { void loadList(); if (selected) void openChat(selected.id) },5000)
+    const timer = window.setInterval(() => { void loadList(); if (selected) void openChat(selected.id,true) },5000)
     return () => window.clearInterval(timer)
   },[loadList,openChat,selected?.id])
 
@@ -53,7 +56,7 @@ export function SupportChatsPage({ type, role = 'admin' }: { type:'order'|'user'
     try {
       await apiFetch('/cms/support/chats/'+encodeURIComponent(selected.id)+'/reply',{method:'POST',body:{message:message.trim(),internalOnly:internal}})
       setMessage('')
-      await openChat(selected.id)
+      await openChat(selected.id,true)
       await loadList()
     } catch (error) { toast.error(error instanceof Error ? error.message : 'Не удалось отправить сообщение') }
     finally { setReplying(false) }
@@ -64,7 +67,7 @@ export function SupportChatsPage({ type, role = 'admin' }: { type:'order'|'user'
     setChangingStatus(true)
     try {
       await apiFetch('/cms/support/chats/'+encodeURIComponent(selected.id),{method:'PATCH',body:{status:next}})
-      await openChat(selected.id); await loadList()
+      await openChat(selected.id,true); await loadList()
     } catch (error) { toast.error(error instanceof Error ? error.message : 'Не удалось изменить статус') }
     finally { setChangingStatus(false) }
   }
@@ -87,7 +90,7 @@ export function SupportChatsPage({ type, role = 'admin' }: { type:'order'|'user'
     <div className="row g-3">
       <div className="col-xl-4"><div className="card"><div className="card-header d-flex justify-content-between"><h3 className="card-title">Обращения</h3><div className="d-flex gap-2"><select className="form-select form-select-sm" value={status} onChange={e=>setStatus(e.target.value)}><option value="all">Все статусы</option><option value="open">Открытые</option><option value="in_review">На рассмотрении</option><option value="waiting_user">Ожидают ответа</option><option value="closed">Закрытые</option></select><button className="btn btn-sm btn-outline-secondary" onClick={()=>void loadList()}>↻</button></div></div><div className="list-group list-group-flush">{loading&&!rows.length?<div className="p-3 text-secondary">Загрузка…</div>:rows.map(row=><button key={row.id} type="button" className={'list-group-item list-group-item-action text-start '+(selected?.id===row.id?'active':'')} onClick={()=>void openChat(row.id)}><div className="d-flex justify-content-between gap-2"><strong>{row.subject}</strong><small>{statusLabels[row.status]||row.status}</small></div><div className="small">{row.customer?.display_name||row.customer?.steam_id64||row.user_id}</div><div className="small text-secondary">{row.order_id?'Заказ '+row.order_id.slice(0,8):'Без заказа'} · {new Date(row.last_message_at).toLocaleString('ru-RU')}</div></button>)}{!rows.length&&!loading&&<div className="p-3 text-secondary">Обращений пока нет.</div>}</div></div></div>
       <div className="col-xl-8"><div className="card"><div className="card-header d-flex justify-content-between align-items-center"><div><h3 className="card-title">{selected?.subject||'Выберите обращение'}</h3>{selected&&<div className="text-secondary small">{selected.customer?.display_name||selected.customer?.steam_id64||selected.user_id}{selected.order?' · Заказ '+selected.order.id:''}</div>}</div>{selected&&canManage&&<select aria-label="Статус обращения" className="form-select form-select-sm" style={{width:190}} value={selected.status} disabled={changingStatus} onChange={e=>void changeStatus(e.target.value)}><option value="open">Открыт</option><option value="in_review">На рассмотрении</option><option value="waiting_user">Ожидает ответа</option><option value="closed">Закрыт</option></select>}</div>
-        <div className="card-body" style={{minHeight:360,maxHeight:560,overflowY:'auto'}}>{selected?selected.messages.map(item=><div key={item.id} className="border rounded p-3 mb-2"><div className="d-flex justify-content-between small text-secondary"><strong>{roleLabels[item.sender_role]||item.sender_role}{item.internal_only?' · Внутренняя заметка':''}</strong><time>{new Date(item.created_at).toLocaleString('ru-RU')}</time></div><div style={{whiteSpace:'pre-wrap'}}>{item.message}</div></div>):<div className="text-secondary">Переписка появится здесь.</div>}</div>
+        <div className="card-body" style={{minHeight:360,maxHeight:560,overflowY:'auto'}}>{selected?selected.messages.map(item=><div key={item.id} className="border rounded p-3 mb-2"><div className="d-flex justify-content-between small text-secondary"><strong>{roleLabels[item.sender_role]||item.sender_role}{item.internal_only?' · Внутренняя заметка':''}</strong><time>{new Date(item.created_at).toLocaleString('ru-RU')}</time></div><div style={{whiteSpace:'pre-wrap'}}>{item.message}</div></div>):<div className="text-secondary">{opening?'Загрузка переписки…':'Переписка появится здесь.'}</div>}</div>
         {selected&&canManage&&<form className="card-footer" onSubmit={sendReply}><textarea className="form-control mb-2" value={message} onChange={e=>setMessage(e.target.value)} rows={3} maxLength={2000} placeholder="Ответить пользователю…" required disabled={selected.status==='closed'||replying}/><label className="form-check mb-2"><input className="form-check-input" type="checkbox" checked={internal} disabled={replying} onChange={e=>setInternal(e.target.checked)}/><span className="form-check-label">Внутренняя заметка (не видна пользователю)</span></label><button className="btn btn-primary" disabled={!message.trim()||selected.status==='closed'||replying}>{replying?'Отправка…':'Отправить'}</button></form>}{selected&&!canManage&&<div className="card-footer text-secondary small">У вашей роли есть доступ только к просмотру переписки.</div>}
       </div></div>
     </div>
