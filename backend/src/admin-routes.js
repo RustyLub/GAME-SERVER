@@ -2554,7 +2554,14 @@ export function registerAdminRoutes({
         usedCount, note: validated.note, active: body.active === undefined ? current.active !== false : body.active,
         expiresAt, siteId: context.siteId || DEFAULT_SITE.id, updatedAt,
       };
-      const updatedPromo = await cmsRead.updatePromoCode(currentCode, nextCode, nextData);
+      let updatedPromo;
+      try {
+        updatedPromo = await cmsRead.updatePromoCode(currentCode, nextCode, nextData);
+      } catch (error) {
+        if (error?.message === "promo_code_exists") return res.status(409).json({ error: "code_exists" });
+        if (error?.message === "max_uses_below_used_count") return res.status(400).json({ error: "max_uses_below_used_count" });
+        throw error;
+      }
       if (!updatedPromo) return res.status(404).json({ error: "not_found" });
       invalidatePublicConfig(context.siteId || DEFAULT_SITE.id);
       const action = nextCode !== currentCode ? "promo_update" : body.active !== undefined && Object.keys(body).length === 1 ? "promo_toggle" : "promo_update";
