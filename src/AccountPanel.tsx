@@ -636,13 +636,13 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   }
 
 
-  async function submitOrderSupport(event: { preventDefault: () => void }) {
+  async function submitOrderSupport(event: { preventDefault: () => void }, orderId = supportOrderId) {
     event.preventDefault();
-    if (!user || !supportOrderId || supportSubject.trim().length < 3 || supportMessage.trim().length < 10) return;
+    if (!user || !orderId || supportSubject.trim().length < 3 || supportMessage.trim().length < 10) return;
     setSupportBusy(true); setSupportError(""); setSupportFeedback("");
     try {
       const token = await user.getIdToken();
-      const response = await fetch(apiBase + "/me/orders/" + encodeURIComponent(supportOrderId) + "/support", {
+      const response = await fetch(apiBase + "/me/orders/" + encodeURIComponent(orderId) + "/support", {
         method: "POST",
         headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
         body: JSON.stringify({ subject: supportSubject.trim(), message: supportMessage.trim() }),
@@ -742,7 +742,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
         {order.customerReplies?.length ? <section className="account-order-detail-replies"><h2>{t("Переписка по заказу", "Order conversation")}</h2>{order.customerReplies.map((reply, index) => <div className="account-order-reply" key={index}><b>{reply.role === "customer" ? t("Ваше обращение", "Your request") : t("Ответ Rusty.Lub", "Rusty.Lub reply")}</b><span>{reply.message}</span>{reply.createdAt?.toDate && <time>{reply.createdAt.toDate().toLocaleString(en ? "en-GB" : "ru-RU")}</time>}</div>)}</section> : null}
         {order.product !== "discord_boosts_month1" && <section className="account-order-detail-support">
           <h2>{t("Нужна помощь с заказом?", "Need help with this order?")}</h2>
-          <form onSubmit={submitOrderSupport}>
+          <form onSubmit={(event) => void submitOrderSupport(event, order.id)}>
             <input type="hidden" value={order.id} />
             <label>{t("Тема обращения", "Subject")}<input value={supportSubject} onChange={(event) => setSupportSubject(event.target.value.slice(0, 100))} maxLength={100} minLength={3} required placeholder={t("Например: VIP не поступил", "For example: VIP hasn't arrived")} /></label>
             <label>{t("Описание проблемы", "Describe the issue")}<textarea value={supportMessage} onChange={(event) => setSupportMessage(event.target.value.slice(0, 1800))} rows={4} maxLength={1800} minLength={10} required placeholder={t("Опиши, что произошло…", "Describe what happened…")} /></label>
