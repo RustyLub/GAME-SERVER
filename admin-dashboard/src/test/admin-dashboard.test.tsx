@@ -44,8 +44,8 @@ afterEach(() => cleanup())
 
 describe('Admin dashboard role navigation', () => {
   it.each([
-    ['owner', ['Мониторинг и IP-логи', 'История вайпов', 'VIP', 'Заказы', 'Сервер Rust', 'Чаты заказов']],
-    ['admin', ['Мониторинг и IP-логи', 'Промокоды', 'Заказы', 'Сервер Rust', 'Чаты заказов']],
+    ['owner', ['Мониторинг и IP-логи', 'История вайпов', 'VIP', 'Заказы', 'Сервер Rust', 'Чаты заказов', 'Кланы']],
+    ['admin', ['Мониторинг и IP-логи', 'Промокоды', 'Заказы', 'Сервер Rust', 'Чаты заказов', 'Кланы']],
     ['moderator', ['Дашборд и аналитика', 'Пользователи и RBAC', 'Заказы', 'Сервер Rust', 'Чаты пользователей', 'Чаты заказов']],
   ] as const)('shows only permitted navigation for %s', (role, visible) => {
     render(<AppSidebar role={role} />)
@@ -60,6 +60,7 @@ describe('Admin dashboard role navigation', () => {
     if (role === 'admin') {
       expect(screen.queryByText('История вайпов')).not.toBeInTheDocument()
       expect(screen.queryByText('VIP')).not.toBeInTheDocument()
+      expect(screen.queryByText('Кланы')).not.toBeInTheDocument()
     }
   })
 
