@@ -1359,7 +1359,6 @@ app.get("/auth/steam/profile", async (req, res) => {
     }
     const bearerToken = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || "")?.[1] || "";
     const tokenClaims = bearerToken ? await verifyFirebaseIdToken(auth, bearerToken) : {};
-    if (!isVipCheckoutEnabled()) return res.status(503).json({ error: "vip_checkout_not_configured" });
     const steamId64 = uid.slice("steam_".length);
     const authProfile = await auth.getUser(uid).catch(() => null);
     const tokenPersonaName = authProfile?.displayName || (typeof tokenClaims.name === "string" && tokenClaims.name.trim() ? tokenClaims.name.trim() : "Игрок " + uid.slice(-4));
@@ -3666,6 +3665,7 @@ app.post("/payments/orders", async (req, res) => {
         return res.status(502).json({ error: "payment_creation_failed" });
       }
     }
+    if (!isVipCheckoutEnabled()) return res.status(503).json({ error: "vip_checkout_not_configured" });
     const steamId64 = uid.slice("steam_".length);
     const rawPromo = typeof req.body?.promoCode === "string" ? req.body.promoCode.trim() : "";
     const promoCode = rawPromo ? normalizePromoCode(rawPromo) : "";
