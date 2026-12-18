@@ -50,6 +50,12 @@ export function ClansAdminPage() {
 
   useEffect(() => { void load() }, [load])
   useAdminAutoRefresh(load)
+  useEffect(() => {
+    const clanId=selected?.clan.id
+    if(!clanId)return
+    const timer=window.setInterval(()=>{void apiFetch<ClanDetail>('/clans/'+encodeURIComponent(clanId)).then(setSelected).catch(()=>{})},30000)
+    return()=>window.clearInterval(timer)
+  },[selected?.clan.id])
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase()
