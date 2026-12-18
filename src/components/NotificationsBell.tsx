@@ -62,9 +62,11 @@ export function NotificationsBell({ language }: { language: "ru" | "en" }) {
   const markAll = async () => {
     const user = auth?.currentUser;
     if (!user) return;
-    const token = await user.getIdToken();
-    const response = await fetch(api + "/me/notifications/read-all", { method: "POST", headers: { Authorization: "Bearer " + token } });
-    if (response.ok) { setItems((current) => current.map((item) => ({ ...item, read: true }))); setUnread(0); }
+    try {
+      const token = await user.getIdToken();
+      const response = await fetch(api + "/me/notifications/read-all", { method: "POST", headers: { Authorization: "Bearer " + token } });
+      if (response.ok) { setItems((current) => current.map((item) => ({ ...item, read: true }))); setUnread(0); }
+    } catch { /* keep the current state; the next refresh will retry */ }
   };
   const visit = async (item: NotificationItem) => {
     if (!item.read) await markRead(item.id).catch(() => {});
