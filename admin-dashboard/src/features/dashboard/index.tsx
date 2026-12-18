@@ -3,6 +3,7 @@ import { IconArrowUpRight, IconChartLine, IconCloudDownload, IconCoin, IconFileP
 import { apiFetch } from '@/lib/api'
 import { sanitizeInputValue } from '@/lib/input-validation'
 import { useSite } from '@/context/site-provider'
+import { useAdminAutoRefresh } from '@/hooks/use-admin-auto-refresh'
 
 type Overview = {
   siteId: string
@@ -52,11 +53,8 @@ export function Dashboard() {
     } catch (e) { setError(errorText(e)) } finally { setLoading(false) }
   }, [activeSiteId])
 
-  useEffect(() => {
-    void load()
-    const timer = window.setInterval(() => { void load() }, 30_000)
-    return () => window.clearInterval(timer)
-  }, [load])
+  useEffect(() => { void load() }, [load])
+  useAdminAutoRefresh(load)
 
   const chart = useMemo(() => (data?.finance?.chart || []).slice(-period), [data, period])
   const maxRevenue = Math.max(1, ...chart.map(point => point.revenue))
