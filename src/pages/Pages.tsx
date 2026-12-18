@@ -26,6 +26,7 @@ export const pageMeta: Record<string, { title: string; description: string }> = 
   "/leaderboards": { title: "Статистика игроков — Rusty.Lub", description: "Рейтинг игроков Rusty.Lub EU Medium за текущий вайп, прошлые вайпы и всё время." },
   "/store": { title: "Магазин — Rusty.Lub", description: "VIP Queue Pass и Discord Boosts для сообщества Rusty.Lub." },
   "/store/vip": { title: "VIP Queue Pass — Магазин Rusty.Lub", description: "Приоритетный вход на сервер Rusty.Lub и оформление VIP Queue Pass." },
+  "/store/vip/success": { title: "Заказ получен — Rusty.Lub", description: "Подтверждение тестового оформления VIP Queue Pass для владельца сайта." },
   "/store/discord-boosts": { title: "Discord Boosts — Магазин Rusty.Lub", description: "Оформление бустов для Discord-сообщества Rusty.Lub." },
   "/clans": { title: "Кланы — Rusty.Lub", description: "Создание клана, состав, роли и приглашения на Rusty.Lub." },
   "/giveaways": { title: "Розыгрыши — Rusty.Lub", description: "Розыгрыш Rusty.Lub: четыре приза, условия участия и итоги 25 декабря в 22:00 МСК." },
@@ -43,6 +44,7 @@ export const pageMeta: Record<string, { title: string; description: string }> = 
   "/en/leaderboards": { title: "Player Statistics — Rusty.Lub", description: "Rusty.Lub EU Medium player statistics for the current wipe, previous wipes and all time." },
   "/en/store": { title: "Store — Rusty.Lub", description: "Information about Rusty.Lub store availability." },
   "/en/store/vip": { title: "VIP Queue Pass — Rusty.Lub Store", description: "Priority access to the Rusty.Lub server queue and VIP Queue Pass checkout." },
+  "/en/store/vip/success": { title: "Order received — Rusty.Lub", description: "VIP Queue Pass test checkout confirmation for the site owner." },
   "/en/store/discord-boosts": { title: "Discord Boosts — Rusty.Lub Store", description: "Order Discord boosts for the Rusty.Lub community." },
   "/en/clans": { title: "Clans — Rusty.Lub", description: "Create a clan, manage members, roles and invitations on Rusty.Lub." },
   "/en/giveaways": { title: "Giveaways — Rusty.Lub", description: "Rusty.Lub giveaway: four prizes, entry requirements and results on December 25 at 22:00 MSK." },
@@ -305,6 +307,48 @@ export function StoreVipPage() {
   </div>
  </section>;
 }
+export function StoreVipSuccessPage({ language = "ru" }: { language?: "ru" | "en" }) {
+ const en = language === "en";
+ const [access, setAccess] = useState<"checking" | "allowed" | "denied">("checking");
+ const [orderId, setOrderId] = useState("");
+ useEffect(() => {
+  const params = new URLSearchParams(window.location.search);
+  const id = params.get("orderId") || "";
+  setOrderId(id);
+  if (params.get("test") !== "1" || !/^[0-9a-f-]{36}$/i.test(id)) {
+   setAccess("denied");
+   return;
+  }
+  let active = true;
+  const unsubscribe = onAuthStateChanged(auth, (user) => {
+   if (!user) { if (active) setAccess("denied"); return; }
+   void user.getIdToken().then((token) => fetch(
+    (import.meta.env.VITE_API_BASE_URL?.trim() || "https://rustylub-auth.onrender.com").replace(/\\/$/, "") + "/auth/steam/profile",
+    { headers: { Authorization: "Bearer " + token }, cache: "no-store" },
+   )).then(async (response) => {
+    if (!response.ok) throw new Error("owner_check_failed");
+    return response.json();
+   }).then((profile: { isOwner?: boolean }) => {
+    if (active) setAccess(profile.isOwner === true ? "allowed" : "denied");
+   }).catch(() => { if (active) setAccess("denied"); });
+  });
+  return () => { active = false; unsubscribe(); };
+ }, []);
+ if (access === "checking") return <section className="content-section page-section"><PageTitle title={en ? "Checking order" : "Проверяем заказ"} subtitle={en ? "Verifying owner access…" : "Проверяем права доступа…"} /><div className="page-panel" role="status">{en ? "Please wait…" : "Подожди…"}</div></section>;
+ if (access !== "allowed") return <section className="content-section page-section"><PageTitle title={en ? "Order not found" : "Заказ не найден"} subtitle={en ? "This test confirmation is available only to the site owner." : "Эта тестовая страница доступна только владельцу сайта."} /><a className="btn btn-red" href={en ? "/en/store/vip" : "/store/vip"}>{en ? "Back to VIP Queue Pass" : "Вернуться к VIP Queue Pass"}</a></section>;
+ return <section className="content-section page-section">
+  <PageTitle title={en ? "Payment successful" : "Оплата успешно завершена"} subtitle={en ? "Thank you for your purchase!" : "Спасибо за покупку!"} />
+  <article className="server-card" style={{ marginTop: 24 }}>
+   <p className="eyebrow">RUSTY.LUB · VIP QUEUE PASS</p>
+   <h2>{en ? "Your order has been received" : "Ваш заказ получен"}</h2>
+   <p>{en ? "The order has been accepted and VIP delivery is being processed. VIP will be added to your account within 15 minutes." : "Заказ принят и передан на обработку. VIP поступит на ваш аккаунт в течение 15 минут."}</p>
+   <p><strong>{en ? "Order number:" : "Номер заказа:"}</strong> <code>{orderId}</code></p>
+   <p className="account-disclaimer">{en ? "Owner test checkout. No payment was charged." : "Тестовое оформление владельца сайта. Реальная оплата не производилась."}</p>
+   <a className="btn btn-red" href={en ? "/en/account" : "/account"}>{en ? "Go to my account" : "Перейти в личный кабинет"}</a>
+  </article>
+ </section>;
+}
+
 export function StoreDiscordBoostsPage() {
  return <section className="content-section page-section">
   <PageTitle title={"Оформление Discord Boosts"} subtitle="Поддержка Discord-сообщества Rusty.Lub." />
