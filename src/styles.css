@@ -2435,3 +2435,48 @@ body.is-text-editing main :hover { outline: 1px dashed #c6402e; outline-offset: 
   .rl-support-window { position: fixed; right: 10px; bottom: 80px; width: calc(100vw - 20px); height: min(620px, calc(100dvh - 100px)); }
 }
 @media (prefers-reduced-motion: reduce) { .rl-support-window { animation: none; } .rl-support-launcher { transition: none; } }
+
+
+/* Admin support inbox */
+.admin-support-heading { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:12px; margin-bottom:12px; }
+.admin-support-heading h3 { margin:0 0 4px; }
+.admin-support-heading .admin-note { margin:0; }
+.admin-support-tools { display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px; }
+.admin-support-tools label { display:flex; flex-direction:column; gap:4px; color:#596575; font-size:14px; }
+.admin-support-tools select { min-height:40px; padding:7px 10px; border:1px solid #cfd5dd; border-radius:6px; background:#fff; color:#252c35; font:inherit; }
+.admin-support-summary { margin:0 0 10px; color:#707b89; font-size:14px; }
+.admin-support-layout { display:grid; grid-template-columns:minmax(260px, 360px) minmax(0, 1fr); gap:14px; min-height:480px; }
+.admin-support-list, .admin-support-thread { min-width:0; border:1px solid #e1e5ea; border-radius:8px; background:#fff; }
+.admin-support-list { max-height:680px; overflow:auto; }
+.admin-support-item { display:flex; flex-direction:column; width:100%; gap:7px; padding:12px 14px; border:0; border-bottom:1px solid #edf0f3; background:#fff; color:#252c35; text-align:left; }
+.admin-support-item:last-child { border-bottom:0; }
+.admin-support-item:hover, .admin-support-item.is-active { background:#f7f8fa; }
+.admin-support-item.is-active { box-shadow:inset 3px 0 #c6402e; }
+.admin-support-item-top, .admin-support-item-bottom { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.admin-support-item-top strong { overflow:hidden; text-overflow:ellipsis; }
+.admin-support-item time, .admin-support-item-bottom > span:first-child { color:#707b89; font-size:12px; }
+.admin-support-item-subject { overflow:hidden; color:#424d5b; font-size:14px; text-overflow:ellipsis; white-space:nowrap; }
+.admin-support-item-bottom { flex-wrap:wrap; }
+.admin-support-thread { display:flex; flex-direction:column; padding:14px; }
+.admin-support-thread-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; padding-bottom:12px; border-bottom:1px solid #edf0f3; }
+.admin-support-thread-head h4 { margin:0 0 4px; }
+.admin-support-thread-head p { margin:2px 0; color:#707b89; font-size:13px; overflow-wrap:anywhere; }
+.admin-support-status-actions { display:flex; flex-wrap:wrap; gap:6px; padding:10px 0; }
+.admin-support-status-actions .btn { min-height:34px; padding:5px 10px; font-size:13px; }
+.admin-support-messages { display:flex; flex:1; flex-direction:column; gap:10px; min-height:180px; max-height:420px; overflow:auto; padding:12px 2px; }
+.admin-support-message { max-width:min(90%, 680px); padding:10px 12px; border:1px solid #e1e5ea; border-radius:8px; background:#f8f9fb; overflow-wrap:anywhere; }
+.admin-support-message.is-customer { align-self:flex-start; }
+.admin-support-message.is-staff { align-self:flex-end; background:#f1f5fa; }
+.admin-support-message.is-internal { align-self:stretch; max-width:100%; border-color:#e5c98d; background:#fff8e8; }
+.admin-support-message-meta { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; color:#596575; font-size:12px; }
+.admin-support-message p { margin:6px 0 0; white-space:pre-wrap; }
+.admin-support-compose { display:grid; gap:8px; padding-top:12px; border-top:1px solid #edf0f3; }
+.admin-support-compose textarea { width:100%; min-height:84px; resize:vertical; padding:10px 12px; border:1px solid #cfd5dd; border-radius:6px; background:#fff; color:#252c35; font:inherit; font-size:15px; }
+.admin-support-compose .btn { justify-self:start; }
+@media (max-width:760px) {
+  .admin-support-layout { grid-template-columns:minmax(0,1fr); }
+  .admin-support-list { max-height:280px; }
+  .admin-support-thread { min-height:360px; }
+  .admin-support-thread-head { flex-direction:column; }
+  .admin-support-message { max-width:100%; }
+}
