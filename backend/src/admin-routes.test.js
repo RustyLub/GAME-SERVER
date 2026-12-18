@@ -177,6 +177,66 @@ test("access: anonymous 401, player 403, admin and owner allowed", async () => {
   } finally { await t.close(); }
 });
 
+
+test("support inbox is visible to moderators and admins; only admins can reply or manage status", async () => {
+  const conversation = {
+    id: "support-1", conversation_type: "user", user_id: "user-1", order_id: null,
+    subject: "Website support", status: "open", assigned_admin_uid: null,
+    created_at: new Date().toISOString(), updated_at: new Date().toISOString(), last_message_at: new Date().toISOString(),
+    customer: { id: "user-1", steam_id64: PLAYER, display_name: "Alice" },
+  };
+  const messages = [];
+  const supportCalls = [];
+  const supabaseSupportChats = {
+    listAdminConversations: async (type, status) => {
+      supportCalls.push(["list", type, status]);
+      return [{ ...conversation }];
+    },
+    getAdminConversation: async (id) => id === conversation.id ? { ...conversation, messages: [...messages], order: null } : null,
+    getConversation: async (id) => id === conversation.id ? { ...conversation } : null,
+    sendMessage: async (input) => {
+      supportCalls.push(["send", input]);
+      const row = { id: "message-" + (messages.length + 1), sender_user_id: input.userId, sender_role: input.role, message: input.message, internal_only: input.internalOnly === true, created_at: new Date().toISOString() };
+      messages.push(row);
+      return row;
+    },
+    updateConversation: async (id, patch) => {
+      supportCalls.push(["update", id, patch]);
+      Object.assign(conversation, patch.status ? { status: patch.status } : {});
+      return { ...conversation };
+    },
+  };
+  const t = await setup({ supabaseSupportChats });
+  try {
+    const listed = await t.call(ADMIN, "GET", "/cms/support/chats?type=user&status=open", undefined, undefined, "admin");
+    assert.equal(listed.status, 200);
+    assert.equal(listed.body.conversations[0].id, conversation.id);
+    assert.deepEqual(supportCalls[0], ["list", "user", "open"]);
+
+    const moderatorDetail = await t.call(MODERATOR, "GET", "/cms/support/chats/" + conversation.id, undefined, undefined, "moderator");
+    assert.equal(moderatorDetail.status, 200);
+    assert.equal(moderatorDetail.body.conversation.id, conversation.id);
+    assert.equal((await t.call(MODERATOR, "POST", "/cms/support/chats/" + conversation.id + "/reply", { message: "No access" }, undefined, "moderator")).status, 403);
+    assert.equal((await t.call(MODERATOR, "PATCH", "/cms/support/chats/" + conversation.id, { status: "closed" }, undefined, "moderator")).status, 403);
+    assert.equal((await t.call(PLAYER, "GET", "/cms/support/chats?type=user")).status, 403);
+
+    const note = await t.call(ADMIN, "POST", "/cms/support/chats/" + conversation.id + "/reply", { message: "Internal note", internalOnly: true }, undefined, "admin");
+    assert.equal(note.status, 201);
+    assert.equal(messages[0].internal_only, true);
+    assert.equal(supportCalls.some((entry) => entry[0] === "update"), false);
+
+    const reply = await t.call(ADMIN, "POST", "/cms/support/chats/" + conversation.id + "/reply", { message: "Public reply" }, undefined, "admin");
+    assert.equal(reply.status, 201);
+    assert.equal(messages[1].internal_only, false);
+    assert.equal(messages[1].sender_role, "admin");
+    assert.equal(conversation.status, "waiting_user");
+
+    const closed = await t.call(OWNER, "PATCH", "/cms/support/chats/" + conversation.id, { status: "closed" });
+    assert.equal(closed.status, 200);
+    assert.equal(conversation.status, "closed");
+  } finally { await t.close(); }
+});
+
 test("primary site is first in the site registry and public config contains the seeded site data", async () => {
   const t = await setup();
   try {
