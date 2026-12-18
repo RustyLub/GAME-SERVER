@@ -61,8 +61,8 @@ export function CommunityPageEn() {
     <p>Discord — player community, news and support.</p><a className="text-link" href="https://discord.gg/rustylub" target="_blank" rel="noreferrer">Open Discord</a>
    </article>
    <article className="server-card"><h2>Website and tools</h2>
-    <p>Rusty.Lub information website.</p><a className="text-link" href="https://rusty-lub.ru" target="_blank" rel="noreferrer">rusty-lub.ru</a>
-    <p>Raid calculator and game tools.</p><a className="text-link" href="https://rusty-lub.ru/#raid">Raid calculator</a>
+    <p>Rusty.Lub information website.</p><a className="text-link" href="https://rusty-lub.online" target="_blank" rel="noreferrer">rusty-lub.ru</a>
+    <p>Raid calculator and game tools.</p><a className="text-link" href="https://rusty-lub.online/#raid">Raid calculator</a>
    </article>
    <article className="server-card"><h2>Contacts</h2>
     <p>Direct Discord contact: <strong>@s1mreyip</strong></p>
