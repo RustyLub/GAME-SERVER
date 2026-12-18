@@ -1491,3 +1491,65 @@ test("a failed notification does not block creation of an admin support conversa
     assert.equal(response.body.conversationId, "chat-created");
   } finally { await t.close(); }
 });
+
+
+test("broadcasts a page notification only when a CMS page is first published", async () => {
+  const announcements = [];
+  const supabaseNotifications = {
+    createAnnouncement: async (item) => { announcements.push(item); return { ok: true }; },
+  };
+  const t = await setup({ supabaseNotifications });
+  try {
+    const created = await t.call(ADMIN, "POST", "/cms/pages", {
+      slug: "published-page", title: "Published page", status: "published",
+    }, "rusty-lub-online");
+    assert.equal(created.status, 201);
+    assert.equal(announcements.length, 1);
+    assert.equal(announcements[0].category, "update");
+    assert.equal(announcements[0].href, "/published-page");
+    assert.equal(announcements[0].dedupeKey, "cms-page-published:" + created.body.page.id);
+
+    const draft = await t.call(ADMIN, "POST", "/cms/pages", {
+      slug: "draft-page", title: "Draft page", status: "draft",
+    }, "rusty-lub-online");
+    assert.equal(draft.status, 201);
+    assert.equal(announcements.length, 1);
+
+    const published = await t.call(ADMIN, "PATCH", "/cms/pages/" + draft.body.page.id, {
+      status: "published",
+    }, "rusty-lub-online");
+    assert.equal(published.status, 200);
+    assert.equal(announcements.length, 2);
+    assert.equal(announcements[1].href, "/draft-page");
+
+    const edited = await t.call(ADMIN, "PATCH", "/cms/pages/" + draft.body.page.id, {
+      title: "Edited published page",
+    }, "rusty-lub-online");
+    assert.equal(edited.status, 200);
+    assert.equal(announcements.length, 2);
+  } finally { await t.close(); }
+});
+
+test("broadcasts only newly added CMS news items", async () => {
+  const announcements = [];
+  const supabaseNotifications = {
+    createAnnouncement: async (item) => { announcements.push(item); return { ok: true }; },
+  };
+  const t = await setup({ supabaseNotifications });
+  try {
+    const first = { id: "news-1", titleRu: "Первая новость", titleEn: "First news", bodyRu: "Текст", bodyEn: "Text", date: "2026-12-18" };
+    const second = { id: "news-2", titleRu: "Вторая новость", titleEn: "Second news", bodyRu: "Текст 2", bodyEn: "Text 2", date: "2026-12-18" };
+    assert.equal((await t.call(ADMIN, "PUT", "/cms/content", { news: [first] })).status, 200);
+    assert.equal(announcements.length, 1);
+    assert.equal(announcements[0].category, "news");
+    assert.equal(announcements[0].href, "/#news");
+    assert.equal(announcements[0].dedupeKey, "site-news:news-1");
+
+    assert.equal((await t.call(ADMIN, "PUT", "/cms/content", { news: [first] })).status, 200);
+    assert.equal(announcements.length, 1);
+
+    assert.equal((await t.call(ADMIN, "PUT", "/cms/content", { news: [first, second] })).status, 200);
+    assert.equal(announcements.length, 2);
+    assert.equal(announcements[1].dedupeKey, "site-news:news-2");
+  } finally { await t.close(); }
+});
