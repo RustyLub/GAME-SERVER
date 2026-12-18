@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState, type ChangeEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { IconDownload, IconKey, IconPlus, IconRefresh, IconDeviceFloppy, IconTrash, IconUpload } from '@tabler/icons-react'
 import { apiFetch } from '@/lib/api'
 import { sanitizeInputValue } from '@/lib/input-validation'
 import { useSite } from '@/context/site-provider'
+import { useAdminAutoRefresh } from '@/hooks/use-admin-auto-refresh'
 
 type Settings={seo:{title:string;description:string;keywords:string;ogTitle:string;ogDescription:string;ogImage:string;favicon:string};public:{logoUrl:string;contactEmail:string;discordUrl:string;telegramUrl:string;battleMetricsUrl:string;rustMapsUrl:string;serverName:string;serverAddress:string;serverHost:string;serverPort:number;serverMode:string;teamLimit:number;maxPlayers:number;region:string;map:string};maintenanceMode:boolean;maintenanceMessage:string;webhooks:{id:string;name:string;url:string;enabled:boolean}[];activityPoints:{enabled:boolean;baseRate:number;multiplier:1|1.5|2}}
 type ApiKey={id:string;name:string;prefix:string;createdAt:string|null;revoked:boolean}
@@ -20,11 +21,13 @@ export function SettingsPage(){
  const [error,setError]=useState('')
  const [notice,setNotice]=useState('')
  const [restoreFile,setRestoreFile]=useState<File|null>(null)
- const load=useCallback(async()=>{setError('');try{const r=await apiFetch<{settings:Settings;apiKeys:ApiKey[]}>('/cms/settings');setSettings({...empty,...r.settings,seo:{...empty.seo,...r.settings.seo},public:{...empty.public,...r.settings.public}});setKeys(r.apiKeys)}catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить настройки')}},[activeSiteId])
+ const savedSettings=useRef(JSON.stringify(empty))
+ const load=useCallback(async()=>{setError('');try{const r=await apiFetch<{settings:Settings;apiKeys:ApiKey[]}>('/cms/settings');const next={...empty,...r.settings,seo:{...empty.seo,...r.settings.seo},public:{...empty.public,...r.settings.public}};savedSettings.current=JSON.stringify(next);setSettings(next);setKeys(r.apiKeys)}catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить настройки')}},[activeSiteId])
  useEffect(()=>{void load()},[load])
+ useAdminAutoRefresh(load,!busy&&!restoreFile&&JSON.stringify(settings)===savedSettings.current)
  async function save(){
   setBusy(true);setError('');setNotice('')
-  try{const r=await apiFetch<{settings:Settings}>('/cms/settings',{method:'PATCH',body:settings});setSettings(r.settings);setNotice('Настройки сохранены.')}
+  try{const r=await apiFetch<{settings:Settings}>('/cms/settings',{method:'PATCH',body:settings});savedSettings.current=JSON.stringify(r.settings);setSettings(r.settings);setNotice('Настройки сохранены.')}
   catch(e){setError(e instanceof Error?e.message:'Не удалось сохранить настройки')}finally{setBusy(false)}
  }
  async function createKey(){
