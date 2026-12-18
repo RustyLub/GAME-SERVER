@@ -1369,6 +1369,10 @@ export function registerAdminRoutes({
     if (!conversation) return res.status(404).json({ error: "conversation_not_found" });
     const result = await supabaseSupportChats.sendMessage({ conversationId: conversation.id, userId: null, role: context.role === "owner" ? "owner" : "admin", message, internalOnly });
     if (!result) return res.status(503).json({ error: "support_message_failed" });
+    if (!internalOnly && supabaseNotifications) {
+      try { await supabaseNotifications.notifySupportReply(conversation.id, result.id); }
+      catch (error) { console.warn("Support chat notification failed:", error?.message || "unknown error"); }
+    }
     if (!internalOnly && conversation.status === "open") await supabaseSupportChats.updateConversation(conversation.id, { status: "waiting_user" });
     return res.status(201).json({ ok: true, message: result });
   }));
