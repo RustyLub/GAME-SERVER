@@ -39,6 +39,22 @@ export function createSupabaseNotificationsAdapter({ projectUrl, secretKey, fetc
     return { ok: true };
   }
 
+  async function notifyOrderPaid(orderId) {
+    const orders = await request("orders?" + new URLSearchParams({ select: "id,user_id", id: "eq." + orderId, limit: "1" }));
+    const order = orders?.[0];
+    if (!order?.user_id) return { ok: false, error: "order_not_found" };
+    const users = await request("app_users?" + new URLSearchParams({ select: "public_id", id: "eq." + order.user_id, limit: "1" }));
+    const publicId = users?.[0]?.public_id;
+    if (!publicId) return { ok: false, error: "profile_not_found" };
+    return create({
+      userId: order.user_id, category: "order",
+      titleRu: "Оплата подтверждена", bodyRu: "Заказ передан в обработку.",
+      titleEn: "Payment confirmed", bodyEn: "Your order is now being processed.",
+      href: "/profile/" + encodeURIComponent(publicId) + "?orderId=" + encodeURIComponent(orderId),
+      dedupeKey: "order-paid:" + orderId,
+    });
+  }
+
   async function notifyPublicOrderReply(orderId) {
     const orders = await request("orders?" + new URLSearchParams({ select: "id,user_id", id: "eq." + orderId, limit: "1" }));
     const order = orders?.[0];
@@ -133,5 +149,5 @@ export function createSupabaseNotificationsAdapter({ projectUrl, secretKey, fetc
     return create({ category, titleRu, bodyRu, titleEn, bodyEn, href, dedupeKey, userId: null });
   }
 
-  return { listForUser, markRead, markAllRead, notifyPublicOrderReply, notifySupportReply, createAnnouncement };
+  return { listForUser, markRead, markAllRead, notifyOrderPaid, notifyPublicOrderReply, notifySupportReply, createAnnouncement };
 }
