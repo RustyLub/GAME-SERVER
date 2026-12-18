@@ -2554,21 +2554,12 @@ export function registerAdminRoutes({
         usedCount, note: validated.note, active: body.active === undefined ? current.active !== false : body.active,
         expiresAt, siteId: context.siteId || DEFAULT_SITE.id, updatedAt,
       };
-      if (nextCode !== currentCode) {
-        if (await cmsRead.getPromoCode(nextCode)) return res.status(409).json({ error: "code_exists" });
-        await cmsRead.savePromoCode(nextCode, nextData, { createOnly: true });
-        try { await cmsRead.deletePromoCode(currentCode); }
-        catch (error) {
-          await cmsRead.deletePromoCode(nextCode).catch(() => {});
-          throw error;
-        }
-      } else {
-        await cmsRead.savePromoCode(currentCode, nextData);
-      }
+      const updatedPromo = await cmsRead.updatePromoCode(currentCode, nextCode, nextData);
+      if (!updatedPromo) return res.status(404).json({ error: "not_found" });
       invalidatePublicConfig(context.siteId || DEFAULT_SITE.id);
       const action = nextCode !== currentCode ? "promo_update" : body.active !== undefined && Object.keys(body).length === 1 ? "promo_toggle" : "promo_update";
       await audit(context, action, nextCode, { ...(nextCode !== currentCode ? { previousCode: currentCode } : {}), fields: Object.keys(body) });
-      return res.json({ promo: { ...nextData, code: nextCode } });
+      return res.json({ promo: { ...updatedPromo, code: nextCode } });
     }
     const ref = db.collection("promoCodes").doc(currentCode);
     const existing = await ref.get();
@@ -2640,8 +2631,8 @@ export function registerAdminRoutes({
       if (!cmsRead) return res.status(503).json({ error: "supabase_commerce_unavailable" });
       const current = await cmsRead.getPromoCode(code);
       if (!current || (current.siteId || DEFAULT_SITE.id) !== (context.siteId || DEFAULT_SITE.id)) return res.status(404).json({ error: "not_found" });
-      if ((current.usedCount || 0) > 0) return res.status(409).json({ error: "promo_was_used" });
-      await cmsRead.deletePromoCode(code);
+      const deleted = await cmsRead.deletePromoCode(code);
+      if (!deleted) return res.status(409).json({ error: "promo_was_used" });
       invalidatePublicConfig(context.siteId || DEFAULT_SITE.id);
       await audit(context, "promo_delete", code);
       return res.json({ ok: true });
