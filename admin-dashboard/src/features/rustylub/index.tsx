@@ -3,6 +3,7 @@ import { IconRefresh as RefreshCw, IconDeviceFloppy as Save, IconPlus as Plus, I
 import { ApiError, apiBase, apiFetch } from '@/lib/api'
 import { auth } from '@/lib/firebase'
 import { sanitizeInputValue, validationProfile } from '@/lib/input-validation'
+import { useAdminAutoRefresh } from '@/hooks/use-admin-auto-refresh'
 import { toast } from 'sonner'
 import { RustModerationPanel } from './moderation'
 
@@ -70,6 +71,7 @@ export function PromosPage() {
   const [form, setForm] = useState({ code: '', type: 'percent' as Promo['type'], value: '10', maxUses: '100', note: '', expiresAt: '' })
   const load = useCallback(async () => { setError(''); try { setRows((await apiFetch<{promos:Promo[]}>('/cms/promos')).promos); setCanManage(true) } catch(e) { setCanManage(!(e instanceof ApiError && e.status === 403)); setRows([]); setError(e instanceof Error ? e.message : 'Не удалось загрузить промокоды') } }, [])
   useEffect(() => { void load() }, [load])
+  useAdminAutoRefresh(load)
   function openEdit(row: Promo) {
     const expiry = row.expiresAt ? new Date(row.expiresAt) : null
     const localExpiry = expiry && !Number.isNaN(expiry.getTime())
@@ -185,6 +187,7 @@ export function AuditPage() {
   const [error,setError]=useState('')
   const load=useCallback(async()=>{setError('');try{setRows((await apiFetch<{entries:AuditEntry[]}>('/cms/audit')).entries)}catch(e){setError(e instanceof ApiError&&e.status===403?'Журнал доступен только владельцу проекта.':e instanceof Error?e.message:'Не удалось загрузить журнал')}},[])
   useEffect(()=>{void load()},[load])
+  useAdminAutoRefresh(load)
   const names:Record<string,string>={ban:'Блокировка',unban:'Снятие блокировки',role:'Изменение роли',promo_create:'Создание промокода',promo_toggle:'Изменение промокода',promo_delete:'Удаление промокода',content_update:'Изменение контента',vip_auto_expired:'Автоматическое снятие VIP по истечении срока'}
   return <PageFrame title='Журнал действий' description='Аудит административных операций.' refresh={()=>void load()}>
     <ErrorText value={error}/>
@@ -726,6 +729,7 @@ export function WipesPage() {
   const [editForm,setEditForm]=useState({label:'',kind:'map' as 'global'|'map'})
   const load=useCallback(async()=>{setError('');try{setRows((await apiFetch<{wipes:WipeRow[]}>('/cms/wipes')).wipes);setCanManage(true)}catch(e){setCanManage(false);setRows([]);setError(e instanceof ApiError&&e.status===403?'Управление историей вайпов доступно только владельцу проекта.':e instanceof Error?e.message:'Не удалось загрузить историю вайпов')}},[])
   useEffect(()=>{void load()},[load])
+  useAdminAutoRefresh(load)
   async function create(event:FormEvent){
     event.preventDefault();setBusy(true);setError('');setSuccess('')
     try{await apiFetch('/cms/wipes',{method:'POST',body:form});setForm({label:'',kind:'map'});setSuccess('Новый вайп создан и назначен текущим.');await load()}
