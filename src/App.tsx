@@ -5,6 +5,7 @@ import { SITE_CONFIG, isNoindexRoute } from "./config/site";
 import { WipeBanner } from "./components/Server";
 import { SiteBanner } from "./components/SiteNews";
 import { CmsPageFallback } from "./components/CmsPage";
+import GiveawaysPage from "./pages/GiveawaysPage";
 import TextOverrides from "./components/TextOverrides";
 import { CookieConsent } from "./components/CookieConsent";
 import {
@@ -70,7 +71,7 @@ const ruNav: readonly NavEntry[] = [
   { label: "Серверы", items: [["/servers", "Серверы"], ["/leaderboards", "Статистика"], ["/wipes", "Расписание вайпов"], ["/clans", "Кланы"]] },
   ["/store", "Магазин"],
   { label: "Официальные площадки", items: [["/community", "Все площадки"]] },
-  { label: "Игрокам", items: [["/rules", "Правила"], ["/link", "Привязка аккаунтов"]] },
+  { label: "Игрокам", items: [["/rules", "Правила"], ["/link", "Привязка аккаунтов"], ["/giveaways", "Розыгрыши"]] },
   { label: "Поддержка", items: [["/support", "Поддержка"]] },
 ];
 const enNav: readonly NavEntry[] = [
@@ -78,7 +79,7 @@ const enNav: readonly NavEntry[] = [
   { label: "Servers", items: [["/servers", "Servers"], ["/leaderboards", "Leaderboards"], ["/wipes", "Wipe schedule"], ["/clans", "Clans"]] },
   ["/store", "Store"],
   { label: "Official platforms", items: [["/community", "All platforms"]] },
-  { label: "Players", items: [["/rules", "Rules"], ["/link", "Link Accounts"]] },
+  { label: "Players", items: [["/rules", "Rules"], ["/link", "Link Accounts"], ["/giveaways", "Giveaways"]] },
   { label: "Support", items: [["/support", "Support"]] },
 ];
 function App({ initialPath }: { initialPath?: string } = {}) {
@@ -93,7 +94,7 @@ function App({ initialPath }: { initialPath?: string } = {}) {
   const isEnglish = path === "/en" || path.startsWith("/en/");
   const routePath = isEnglish ? path.slice(3) || "/" : path;
   const publicProfileId = /^\/(?:profile|account)\/(RL-\d{6,})$/.exec(routePath)?.[1] || "";
-  const isKnownPublicPath = new Set(["/", "/servers", "/community", "/wipes", "/rules", "/support", "/privacy", "/cookies", "/terms", "/account", "/link", "/leaderboards", "/store", "/store/vip", "/store/discord-boosts", "/clans"]).has(routePath) || /^\/servers\/[a-z0-9-]+$/.test(routePath) || Boolean(publicProfileId);
+  const isKnownPublicPath = new Set(["/", "/servers", "/community", "/wipes", "/rules", "/support", "/privacy", "/cookies", "/terms", "/account", "/link", "/leaderboards", "/store", "/store/vip", "/store/discord-boosts", "/clans", "/giveaways"]).has(routePath) || /^\/servers\/[a-z0-9-]+$/.test(routePath) || Boolean(publicProfileId);
   const nav = isEnglish ? enNav : ruNav;
   const localize = (route: string) => isEnglish
     ? (route === "/" ? "/en" : "/en" + route)
@@ -235,13 +236,13 @@ function App({ initialPath }: { initialPath?: string } = {}) {
     "/": <HomePage />, "/servers": <ServersPage />, "/community": <CommunityPage />, "/wipes": <WipesPage />,
     "/rules": <RulesPage />, "/support": <SupportPage />, "/privacy": <PrivacyPage />, "/cookies": <CookiesPage />,
     "/terms": <TermsPage />, "/account": <AccountPage />, "/link": <LinkPage />,
-    "/leaderboards": <LeaderboardsPage />, "/store": <StorePage />, "/store/vip": <StoreVipPage />, "/store/discord-boosts": <StoreDiscordBoostsPage />, "/clans": <ClansPage language="ru" />,
+    "/leaderboards": <LeaderboardsPage />, "/store": <StorePage />, "/store/vip": <StoreVipPage />, "/store/discord-boosts": <StoreDiscordBoostsPage />, "/clans": <ClansPage language="ru" />, "/giveaways": <GiveawaysPage />,
   };
   const enPages: Record<string, ReactNode> = {
     "/": <HomePageEn />, "/servers": <ServersPageEn />, "/community": <CommunityPageEn />, "/wipes": <WipesPageEn />,
     "/rules": <RulesPageEn />, "/support": <SupportPageEn />, "/privacy": <PrivacyPageEn />, "/cookies": <CookiesPageEn />,
     "/terms": <TermsPageEn />, "/account": <AccountPageEn />, "/link": <LinkPageEn />,
-    "/leaderboards": <LeaderboardsPageEn />, "/store": <StorePageEn />, "/store/vip": <StoreVipPageEn />, "/store/discord-boosts": <StoreDiscordBoostsPageEn />, "/clans": <ClansPage language="en" />,
+    "/leaderboards": <LeaderboardsPageEn />, "/store": <StorePageEn />, "/store/vip": <StoreVipPageEn />, "/store/discord-boosts": <StoreDiscordBoostsPageEn />, "/clans": <ClansPage language="en" />, "/giveaways": <GiveawaysPage language="en" />,
   };
   const currentPages = isEnglish ? enPages : ruPages;
   const serverSlug = /^\/servers\/([a-z0-9-]+)$/.exec(routePath)?.[1];

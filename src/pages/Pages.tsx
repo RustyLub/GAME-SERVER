@@ -28,6 +28,7 @@ export const pageMeta: Record<string, { title: string; description: string }> = 
   "/store/vip": { title: "VIP Queue Pass — Магазин Rusty.Lub", description: "Приоритетный вход на сервер Rusty.Lub и оформление VIP Queue Pass." },
   "/store/discord-boosts": { title: "Discord Boosts — Магазин Rusty.Lub", description: "Оформление бустов для Discord-сообщества Rusty.Lub." },
   "/clans": { title: "Кланы — Rusty.Lub", description: "Создание клана, состав, роли и приглашения на Rusty.Lub." },
+  "/giveaways": { title: "Розыгрыши — Rusty.Lub", description: "Розыгрыш Rusty.Lub: четыре приза, условия участия и итоги 25 декабря в 22:00 МСК." },
   "/en": { title: "Rusty.Lub — Rust server network and gaming community", description: "Rusty.Lub EU Medium: classic vanilla Rust, connection address, wipe schedule and rules." },
   "/en/servers": { title: "Rusty.Lub Servers — Game Server Directory", description: "Browse the Rusty.Lub server network and choose a game server." },
   "/en/community": { title: "Official Rusty.Lub Platforms", description: "Official communities, website, game tools and Rusty.Lub contacts." },
@@ -44,6 +45,7 @@ export const pageMeta: Record<string, { title: string; description: string }> = 
   "/en/store/vip": { title: "VIP Queue Pass — Rusty.Lub Store", description: "Priority access to the Rusty.Lub server queue and VIP Queue Pass checkout." },
   "/en/store/discord-boosts": { title: "Discord Boosts — Rusty.Lub Store", description: "Order Discord boosts for the Rusty.Lub community." },
   "/en/clans": { title: "Clans — Rusty.Lub", description: "Create a clan, manage members, roles and invitations on Rusty.Lub." },
+  "/en/giveaways": { title: "Giveaways — Rusty.Lub", description: "Rusty.Lub giveaway: four prizes, entry requirements and results on December 25 at 22:00 MSK." },
 };
 
 for (const server of SITE_CONFIG.servers) {

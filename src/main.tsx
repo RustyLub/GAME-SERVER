@@ -2,6 +2,7 @@ import React from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import App from "./App";
 import "./styles.css";
+import "./giveaways.css";
 
 const container = document.getElementById("root")!;
 const application = <React.StrictMode><App /></React.StrictMode>;
