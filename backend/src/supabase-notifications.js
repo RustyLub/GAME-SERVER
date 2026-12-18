@@ -83,13 +83,17 @@ export function createSupabaseNotificationsAdapter({ projectUrl, secretKey, fetc
     }));
     const conversation = conversations?.[0];
     if (!conversation?.user_id) return { ok: false, error: "conversation_not_found" };
-    const users = await request("app_users?" + new URLSearchParams({ select: "public_id", id: "eq." + conversation.user_id, limit: "1" }));
+    const [users, messages] = await Promise.all([
+      request("app_users?" + new URLSearchParams({ select: "public_id", id: "eq." + conversation.user_id, limit: "1" })),
+      request("support_messages?" + new URLSearchParams({ select: "message", id: "eq." + messageId, limit: "1" })),
+    ]);
     const publicId = users?.[0]?.public_id;
     if (!publicId) return { ok: false, error: "profile_not_found" };
+    const preview = clean(messages?.[0]?.message || conversation.subject || "Администратор ответил в чате.", 500);
     return create({
       userId: conversation.user_id, category: "support",
-      titleRu: "Ответ поддержки", bodyRu: clean(conversation.subject || "Администратор ответил в чате.", 500),
-      titleEn: "Support reply", bodyEn: clean(conversation.subject || "An administrator replied in chat.", 500),
+      titleRu: "Ответ поддержки", bodyRu: preview,
+      titleEn: "Support reply", bodyEn: preview,
       href: "/profile/" + encodeURIComponent(publicId) + "?supportChatId=" + encodeURIComponent(conversationId), dedupeKey: "support-reply:" + conversationId + ":" + messageId,
     });
   }
