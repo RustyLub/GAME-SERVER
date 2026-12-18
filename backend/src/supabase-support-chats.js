@@ -96,8 +96,8 @@ export function createSupabaseSupportChatsAdapter({ projectUrl, secretKey, fetch
     return rows[0] || null;
   }
 
-  async function listAdminConversations(type, status = null) {
-    const query = { select: "id,conversation_type,user_id,order_id,subject,status,assigned_admin_uid,created_at,updated_at,last_message_at", conversation_type: "eq." + type, order: "last_message_at.desc", limit: "200" };
+  async function listAdminConversations(type, status = null, limit = 200) {
+    const query = { select: "id,conversation_type,user_id,order_id,subject,status,assigned_admin_uid,created_at,updated_at,last_message_at", conversation_type: "eq." + type, order: "last_message_at.desc", limit: String(Math.max(1, Math.min(200, Number(limit) || 200))) };
     if (status && status !== "all") query.status = "eq." + status;
     const rows = await request("support_conversations?" + encodeQuery(query));
     const userIds = [...new Set(rows.map(row => row.user_id).filter(Boolean))];
