@@ -40,16 +40,18 @@ test("promo input is validated", () => {
   const ok = validatePromoInput({ code: "winter-20", type: "percent", value: 20, maxUses: 50 });
   assert.equal(ok.code, "WINTER-20");
   assert.equal(validatePromoInput({ type: "percent", value: 100, maxUses: 5 }).error, "invalid_value");
-  assert.equal(validatePromoInput({ type: "fixed_price", value: 0, maxUses: 5 }).error, "invalid_value");
+  assert.equal(validatePromoInput({ type: "fixed_price", value: 0, maxUses: 5 }).value, 0);
+  assert.equal(validatePromoInput({ type: "fixed_price", value: -1, maxUses: 5 }).error, "invalid_value");
   assert.equal(validatePromoInput({ type: "fixed_price", value: 50, maxUses: 0 }).error, "invalid_max_uses");
   assert.equal(validatePromoInput({ type: "percent", value: 10, maxUses: 1, expiresAt: "2001-01-01" }).error, "invalid_expiry");
   assert.match(validatePromoInput({ type: "percent", value: 10, maxUses: 1 }).code, /^[A-Z2-9]{8}$/);
   assert.equal(validatePromoInput({ code: "a b", type: "percent", value: 10, maxUses: 1 }).error, "invalid_code");
 });
 
-test("promo prices stay whole and at least one rouble", () => {
+test("promo prices stay whole and support zero-rouble fixed prices", () => {
   assert.equal(promoPrice(180, { type: "percent", value: 25 }), 135);
   assert.equal(promoPrice(180, { type: "percent", value: 99 }), 2);
+  assert.equal(promoPrice(180, { type: "fixed_price", value: 0 }), 0);
   assert.equal(promoPrice(180, { type: "fixed_price", value: 90 }), 90);
   assert.equal(promoPrice(180, { type: "fixed_price", value: 500 }), 500);
   assert.equal(promoPrice(1, { type: "fixed_price", value: 10 }), 10);
