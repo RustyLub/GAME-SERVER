@@ -2857,3 +2857,24 @@ main > .content-section.page-section:not(:has(.page-account)) .leaderboard-page 
   .clans-page .clan-member-actions .btn { min-height:36px; font-size:12px; }
   .giveaways-page .giveaways-heading h1 { font-size:34px; }
 }
+
+
+/* Player leaderboard is a public page component (not the private profile stats). */
+main > .content-section.page-section:not(:has(.page-account)) .player-stats .stats-table th,
+main > .content-section.page-section:not(:has(.page-account)) .player-stats .stats-table td {
+  color:#344256;
+  font-size:14px;
+}
+main > .content-section.page-section:not(:has(.page-account)) .player-stats .stats-table th {
+  color:#536276;
+  font-size:13px;
+}
+main > .content-section.page-section:not(:has(.page-account)) .player-stats .stats-archive {
+  color:#465366;
+  font-size:14px;
+}
+main > .content-section.page-section:not(:has(.page-account)) .player-stats .stats-sort button,
+main > .content-section.page-section:not(:has(.page-account)) .player-stats .stats-scope button {
+  min-height:36px;
+  font-size:13px;
+}
