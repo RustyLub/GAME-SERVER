@@ -3113,3 +3113,21 @@ main > .content-section.page-section:not(:has(.page-account)) .player-stats .sta
   .page-store .store-price-current { font-size:34px; }
 }
 
+/* Support chat: keep its composer dark despite the public light-form theme above. */
+.rl-support-widget .rl-support-compose textarea {
+  border:1px solid #403832 !important;
+  border-radius:9px !important;
+  background:#0e0d0c !important;
+  color:#f0ece6 !important;
+  color-scheme:dark;
+  box-shadow:none !important;
+}
+.rl-support-widget .rl-support-compose textarea::placeholder {
+  color:#817970 !important;
+  opacity:1;
+}
+.rl-support-widget .rl-support-compose textarea:focus {
+  border-color:#a93831 !important;
+  box-shadow:0 0 0 2px rgb(198 13 11 / .13) !important;
+}
+
