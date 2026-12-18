@@ -7,6 +7,7 @@ import RustoriaProfile from "./components/RustoriaProfile";
 type SteamProfile = { displayName?: string; personaName?: string; steamId?: string; publicId?: string; cmsAccess?: boolean; avatarUrl?: string; avatar?: string; discordId?: string; discordUsername?: string; discordAvatarUrl?: string; discordGuildJoinStatus?: string; publicProfileVisibility?: "public" | "private" };
 type ActivityLogEntry = { id: string; steamId64: string; personaName: string; status: "success" | "error"; action: string; message: string; details: string | null; timestamp: string };
 type ProfileViewEntry = { id: string; viewedAt: string; viewerPublicId: string | null; viewerDisplayName: string; viewerAvatarUrl: string | null };
+type ClanProfileMember = { userId: string; role: string; displayName: string; avatarUrl?: string | null; steamId64?: string | null; publicId?: string | null };
 type OrderRow = {
   id: string; status?: string; amount?: number; currency?: string; product?: string; boostAmount?: number; boostStatus?: string; boostProgress?: number | null;
   vipStatus?: string; vipDeliveryError?: string; vipExpiresAt?: { toDate?: () => Date } | null;
@@ -95,7 +96,7 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   const [vipConfig, setVipConfig] = useState<VipConfig | null>(null);
   const vipDurationDays = vipConfig?.durationDays ?? (vipSaleActive ? 14 : 10);
   const [vipEntitlement, setVipEntitlement] = useState<VipEntitlement | null>(null);
-  const [clanSummary, setClanSummary] = useState<{ name: string; tag: string; role: string; logoUrl?: string | null } | null>(null);
+  const [clanSummary, setClanSummary] = useState<{ name: string; tag: string; role: string; logoUrl?: string | null; members: ClanProfileMember[] } | null>(null);
   const [checking, setChecking] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -160,19 +161,36 @@ export default function AccountPanel({ language = "ru", storeMode = false }: { l
   useEffect(() => {
     if (!user || !apiBase) { setClanSummary(null); return; }
     let active = true;
-    user.getIdToken().then((token) => fetch(apiBase + "/clans/me", {
-      headers: { Authorization: "Bearer " + token },
-      cache: "no-store",
-    })).then(async (response) => {
-      if (!response.ok) throw new Error("clan_summary_unavailable");
-      return response.json();
-    }).then((data: { clan?: { name?: string; tag?: string; logoUrl?: string | null }; membership?: { role?: string } }) => {
-      if (!active) return;
-      setClanSummary(data.clan && typeof data.clan.name === "string" && typeof data.clan.tag === "string"
-        ? { name: data.clan.name, tag: data.clan.tag, logoUrl: data.clan.logoUrl || null, role: data.membership?.role || "member" }
-        : null);
-    }).catch(() => { if (active) setClanSummary(null); });
-    return () => { active = false; };
+    const refreshClanSummary = async () => {
+      try {
+        const token = await user.getIdToken();
+        const response = await fetch(apiBase + "/clans/me", {
+          headers: { Authorization: "Bearer " + token },
+          cache: "no-store",
+        });
+        if (!response.ok) throw new Error("clan_summary_unavailable");
+        const data = await response.json() as {
+          clan?: { name?: string; tag?: string; logoUrl?: string | null };
+          membership?: { role?: string };
+          members?: ClanProfileMember[];
+        };
+        if (!active) return;
+        setClanSummary(data.clan && typeof data.clan.name === "string" && typeof data.clan.tag === "string"
+          ? {
+              name: data.clan.name,
+              tag: data.clan.tag,
+              logoUrl: data.clan.logoUrl || null,
+              role: data.membership?.role || "member",
+              members: Array.isArray(data.members) ? data.members : [],
+            }
+          : null);
+      } catch {
+        // Keep the last known roster if a background refresh temporarily fails.
+      }
+    };
+    void refreshClanSummary();
+    const interval = window.setInterval(() => { void refreshClanSummary(); }, 15000);
+    return () => { active = false; window.clearInterval(interval); };
   }, [user]);
 
   useEffect(() => {
