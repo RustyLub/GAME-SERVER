@@ -56,11 +56,11 @@ describe('Admin dashboard role navigation', () => {
       expect(screen.queryByText('История вайпов')).not.toBeInTheDocument()
       expect(screen.queryByText('Промокоды')).not.toBeInTheDocument()
       expect(screen.queryByText('VIP')).not.toBeInTheDocument()
+      expect(screen.queryByText('Кланы')).not.toBeInTheDocument()
     }
     if (role === 'admin') {
       expect(screen.queryByText('История вайпов')).not.toBeInTheDocument()
       expect(screen.queryByText('VIP')).not.toBeInTheDocument()
-      expect(screen.queryByText('Кланы')).not.toBeInTheDocument()
     }
   })
 
