@@ -31,7 +31,7 @@ type Props = {
   onLinkDiscord?: () => void;
   onUnlinkDiscord?: () => void;
   discordLinked: boolean;
-  clan?: { name: string; tag: string; role: string; logoUrl?: string | null; members: ClanProfileMember[] } | null;
+  clan?: { name: string; tag: string; role: string; logoUrl?: string | null; members?: ClanProfileMember[] } | null;
   vipActive?: boolean;
   vipPermanent?: boolean;
   vipExpiresAt?: string | null;
@@ -52,6 +52,7 @@ export default function RustoriaProfile({
     const publicId = profile.publicId || "";
   const displayName = profile.displayName || user?.displayName || t("Игрок Rusty.Lub", "Rusty.Lub player");
   const avatarUrl = profile.avatarUrl || user?.photoURL || "";
+  const clanMembers = clan?.members || [];
 
   const copyId = async () => {
     try {
@@ -153,12 +154,12 @@ export default function RustoriaProfile({
               <span className="clan-tag">[{clan.tag}]</span>
               <h2>{clan.name}</h2>
               <p>{clan.role === "owner" ? t("Владелец клана", "Clan owner") : clan.role === "deputy" ? t("Заместитель", "Deputy") : t("Участник", "Member")}</p>
-              <small>{t("Участников", "Members")}: {clan.members.length}</small>
+              <small>{t("Участников", "Members")}: {clanMembers.length}</small>
             </div>
           </div>
-          <div className="clan-section-title"><h2>{t("Состав клана", "Clan members")}</h2><span>{clan.members.length}</span></div>
+          <div className="clan-section-title"><h2>{t("Состав клана", "Clan members")}</h2><span>{clanMembers.length}</span></div>
           <div className="clan-members">
-            {clan.members.map((member) => <article className="clan-member" key={member.userId}>
+            {clanMembers.map((member) => <article className="clan-member" key={member.userId}>
               {member.avatarUrl
                 ? <img src={member.avatarUrl} alt="" referrerPolicy="no-referrer" />
                 : <div className="clan-member-avatar">{member.displayName.slice(0, 1).toUpperCase()}</div>}
