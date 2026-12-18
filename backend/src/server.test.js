@@ -411,6 +411,35 @@ test("resolves only the configured frontend domains for API origin checks", () =
   assert.equal(requestFrontendOrigin({ headers: { origin: "https://evil.example" } }), null);
 });
 
+
+test("support chat endpoints require an authenticated Steam session and trusted frontend origin", async () => {
+  const server = createServer(app);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const trusted = { Origin: "https://rusty-lub.online" };
+    const requests = [
+      { path: "/me/support/chats?type=user", method: "GET" },
+      { path: "/me/support/chats", method: "POST", body: { subject: "Support", message: "Help" } },
+      { path: "/me/support/chats/00000000-0000-0000-0000-000000000001", method: "GET" },
+      { path: "/me/support/chats/00000000-0000-0000-0000-000000000001/messages", method: "POST", body: { message: "Reply" } },
+    ];
+    for (const request of requests) {
+      const response = await fetch(base + request.path, {
+        method: request.method,
+        headers: { ...trusted, ...(request.body ? { "Content-Type": "application/json" } : {}) },
+        ...(request.body ? { body: JSON.stringify(request.body) } : {}),
+      });
+      assert.equal(response.status, 401, request.method + " " + request.path);
+    }
+    const foreign = await fetch(base + "/me/support/chats?type=user", { headers: { Origin: "https://evil.example" } });
+    assert.equal(foreign.status, 403);
+  } finally {
+    if (server.listening) await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test("own statistics require a Steam sign-in", async () => {
   const server = createServer(app);
   server.listen(0, "127.0.0.1");
