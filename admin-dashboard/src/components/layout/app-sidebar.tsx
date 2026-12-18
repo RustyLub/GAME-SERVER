@@ -11,6 +11,7 @@ const groups: NavGroup[] = [
   { title: 'ПОЛЬЗОВАТЕЛИ', items: [{ label: 'Пользователи и RBAC', to: '/users', icon: IconUsers }, { label: 'Чаты пользователей', to: '/support-users', icon: IconMessageCircle }, { label: 'Логи юзеров', to: '/user-logs', icon: IconHistory, adminOnly: true }] },
   { title: 'ИГРОВОЙ СЕРВЕР', items: [{ label: 'Сервер Rust', to: '/server', icon: IconActivity }] },
   { title: 'ЗАКАЗЫ', items: [{ label: 'Заказы', to: '/orders', icon: IconDatabase }, { label: 'Чаты заказов', to: '/support-orders', icon: IconMessageCircle }] },
+  { title: 'СООБЩЕСТВО', items: [{ label: 'Кланы', to: '/clans', icon: IconUsers, adminOnly: true }] },
   { title: 'СИСТЕМА', items: [{ label: 'Настройки сайта и SEO', to: '/settings', icon: IconSettings }, { label: 'Журнал аудита', to: '/audit', icon: IconHistory }, { label: 'Мониторинг и IP-логи', to: '/private-logs', icon: IconShieldCheck, adminOnly: true }] },
 ]
 
