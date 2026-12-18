@@ -521,3 +521,453 @@ td,th { border-color:#303740; }
   background:#21191a;
   color:#e4c4c2;
 }
+
+
+/* Light neon direction — presentation only; existing routes, controls and handlers stay intact. */
+:root {
+  --black:#f7f9fc;
+  --stone:#f3f6fa;
+  --slab:#ffffff;
+  --panel:#ffffff;
+  --line:#e1e7ef;
+  --silver:#202938;
+  --muted:#69778a;
+  --red:#d93632;
+  --red-bright:#e84b45;
+  --neon:#14c8d4;
+  --neon-blue:#4778ff;
+  color:#202938;
+  background:#f3f6fa;
+  color-scheme:light;
+}
+html,body { background:#f3f6fa; color:#202938; }
+body { color:#202938; }
+.app-shell { min-height:100vh; background:#f3f6fa; color:#202938; }
+::selection { background:#a8f4f3; color:#14212b; }
+:focus-visible { outline-color:#14bfc9; }
+
+/* Clean white navigation and page frame. */
+.header {
+  background:rgb(255 255 255 / 94%);
+  border-bottom:1px solid #e3e9f1;
+  box-shadow:0 5px 24px rgb(34 52 76 / 5%);
+}
+.main-nav a,.nav-group summary { color:#58677b; }
+.main-nav a:hover,.main-nav a[aria-current="page"],
+.nav-group summary:hover,.nav-group[open] summary,.nav-group summary.is-current {
+  color:#182638;
+  border-color:#14c8d4;
+}
+.nav-group > div {
+  border-color:#e0e7ef;
+  background:#fff;
+  box-shadow:0 18px 44px rgb(30 48 73 / 13%);
+}
+.nav-group > div a { color:#4f5f73; }
+.language-switch { border-color:#dce4ed; color:#526177; background:#fff; }
+.steam-button { border-color:#d4e0ea; background:#eef4f8; color:#203145; }
+.steam-button:hover { border-color:#9cdae0; background:#e4f8fa; color:#172b3b; }
+.mobile-menu { color:#253449; background:#fff; border:1px solid #dfe7ef; }
+
+/* Bright, airy home hero with restrained cyan glow. */
+.wipe-banner {
+  background:linear-gradient(90deg,#dff9fa,#e9f2ff);
+  color:#22505b;
+  border-bottom:1px solid #ccecef;
+}
+.hero {
+  background:
+    linear-gradient(90deg,rgba(247,250,253,.97) 0%,rgba(247,250,253,.91) 43%,rgba(247,250,253,.53) 76%,rgba(247,250,253,.35) 100%),
+    radial-gradient(ellipse at 75% 30%,rgba(20,200,212,.18),transparent 40%),
+    url("/brand/hero.jpg") center 42% / cover no-repeat,
+    #edf3f8;
+}
+.hero::before { color:#079ca8; }
+.hero h1 { color:#172638; text-shadow:none; }
+.hero > p { color:#526176; }
+.btn-red { background:#d93632; box-shadow:0 8px 22px rgb(217 54 50 / 14%); }
+.btn-red:hover:not(:disabled) { background:#bd2e2a; }
+.btn-ghost { border-color:#cad5e1; background:rgba(255,255,255,.82); color:#26364b; }
+.btn-ghost:hover:not(:disabled) { border-color:#14c8d4; background:#effdfe; }
+.text-link { color:#087f8a; text-decoration-color:#8ddfe3; }
+.text-link:hover { color:#075e69; }
+
+/* Consistent page spacing, white cards and pale blue-grey surfaces. */
+.content-section,.account-band { background:#f3f6fa; }
+.content-section + .content-section { border-top-color:#e2e8f0; }
+.page-heading h1,.page-heading h2 { color:#19283b; }
+.page-heading .page-lead,.page-lead { color:#69788c; }
+.eyebrow,.store-product-eyebrow { color:#079ba7; }
+.server-card,.page-panel,.clan-panel,.vip-success-card,.server-overview {
+  border-color:#e0e7ef;
+  background:#fff;
+  box-shadow:0 12px 34px rgb(36 57 84 / 6%);
+}
+.server-card h2,.server-card h3,.rules-grid h3 { color:#1e2c40; }
+.server-card p,.rules-grid p { color:#65748a; }
+.rules-grid > div,.faq-section details,.faq-section > details {
+  border-color:#e1e8f0;
+  background:#fff;
+  box-shadow:0 8px 24px rgb(36 57 84 / 4%);
+}
+.faq-section summary { color:#24344a; }
+.faq-section details p,.faq-section details li { color:#65748a; }
+.facts { border-color:#e1e8f0; background:#fff; }
+.facts > div { border-color:#e8edf3; }
+.facts dt { color:#718096; }
+.facts dd { color:#26364b; }
+
+/* Server pages retain the same data but use light dashboard panels. */
+.showcase {
+  background:
+    radial-gradient(ellipse at 82% 45%,rgba(20,200,212,.14),transparent 42%),
+    linear-gradient(135deg,#f8fbff,#edf3f9);
+}
+.showcase h1 { color:#1c2b40; }
+.showcase-lead { color:#64748a; }
+.showcase-map img,.home-map img,.server-overview-map img {
+  border-color:#dce5ef;
+  background:#eaf1f7;
+}
+.showcase-map figcaption,.home-map figcaption,.server-overview-map figcaption { color:#728198; }
+.countdown span {
+  border-color:#dfe7ef;
+  background:#fff;
+  color:#718096;
+  box-shadow:0 5px 16px rgb(39 62 91 / 4%);
+}
+.countdown b { color:#1e3046; }
+.connect > p { color:#63738a; }
+.connect-line { border-color:#dce5ef; background:#fff; }
+.connect-line code { color:#23344a; }
+.connect-line button { border-left-color:#e2e9f0; background:#f2f6fa; color:#2c4058; }
+.connect-line button:hover { background:#e5f8fa; }
+.next-wipe { color:#718096; }
+.next-wipe strong { color:#24364b; }
+.server-live-status { color:#56677d; }
+.server-overview {
+  background:
+    radial-gradient(ellipse at 100% 0%,rgba(20,200,212,.09),transparent 42%),
+    #fff;
+}
+.server-overview-heading p:not(.eyebrow) { color:#65748a; }
+.server-overview-details { border-top-color:#e4eaf1; }
+.wipe-days > div { border-color:#e0e7ef; background:#f7f9fc; }
+.wipe-days dt { color:#078d98; }
+.wipe-days dd { color:#6b7a8f; }
+.wipe-days strong { color:#26374c; }
+.upcoming-wipes li { border-bottom-color:#e5ebf2; }
+.upcoming-wipes li span { color:#738197; }
+.upcoming-wipes li strong { color:#26374c; }
+
+/* Store, lists, forms and tables. */
+.server-list li {
+  border-color:#e1e8f0;
+  background:#fff;
+  box-shadow:0 8px 24px rgb(36 57 84 / 4%);
+}
+.server-list p { color:#68788e; }
+.server-list h2 a { color:#25364c; }
+.store-product-card {
+  border-color:#e0e7ef;
+  background:#fff;
+  box-shadow:0 10px 28px rgb(36 57 84 / 5%);
+}
+.store-product-link { color:#26364b; }
+.store-product-link:hover {
+  border-color:#70dce1;
+  background:linear-gradient(135deg,#fff,#effdfe);
+  color:#203348;
+  box-shadow:0 12px 30px rgb(20 180 190 / 10%);
+}
+.store-product-link:hover .store-product-heading h2,
+.store-product-link:hover .store-price-current { color:#172c40; }
+.store-product-link:hover .store-product-eyebrow,
+.store-product-link:hover .store-product-description { color:#5f7186 !important; }
+.store-product-description { color:#68788e; }
+.store-product-period { border-color:#d8e9eb; background:#f0fbfc; color:#39727a; }
+.store-price-current { color:#1f3046; }
+.store-product-link-action { border-top-color:#e6edf3; }
+input,textarea,select {
+  border-color:#d5dfe9 !important;
+  background:#fff !important;
+  color:#24364b !important;
+  box-shadow:inset 0 1px 2px rgb(28 49 75 / 3%);
+}
+input::placeholder,textarea::placeholder { color:#9aa7b7 !important; }
+label { color:#4e6076; }
+table { color:#34445a; }
+th { color:#52647a; }
+td,th { border-color:#e4eaf1; }
+
+/* Player statistics surfaces switch to the same white dashboard palette. */
+.my-stats,.my-stats-overview,.player-leaderboard,.leaderboard-page { color:#26364b; }
+.my-stats .stats-selected-server,
+.my-stats .stats-metric-grid article,
+.my-stats .stats-empty,
+.my-stats .stats-table-wrap,
+.my-stats .stats-category-tabs button,
+.my-stats .stats-mode-tabs button,
+.my-stats .stats-dashboard-filters select,
+.my-stats-overview .stats-selected-server,
+.my-stats-overview .stats-metric-grid article {
+  color:#293a50 !important;
+  border-color:#e0e7ef !important;
+  background:#fff !important;
+  box-shadow:0 7px 22px rgb(36 57 84 / 4%) !important;
+}
+.my-stats .stats-selected-server strong,
+.my-stats .stats-section-title,
+.my-stats .stats-dashboard-heading h2,
+.my-stats-overview .stats-selected-server strong,
+.my-stats-overview .stats-section-title { color:#1f3045 !important; }
+.my-stats .stats-selected-server span,
+.my-stats .stats-server-label,
+.my-stats .stats-dashboard-heading small,
+.my-stats-overview .stats-selected-server span,
+.my-stats-overview .stats-metric-grid article small { color:#728197 !important; }
+.my-stats .stats-category-tabs { border-bottom-color:#e1e8f0 !important; }
+.my-stats .stats-category-tabs button,.my-stats .stats-mode-tabs button { color:#66768c !important; }
+.my-stats .stats-category-tabs button.is-active,
+.my-stats .stats-mode-tabs button.is-active {
+  color:#075e69 !important;
+  border-color:#78dfe3 !important;
+  background:#eafafb !important;
+}
+.my-stats .stats-metric-grid article strong,
+.my-stats-overview .stats-metric-grid article strong { color:#1c3046 !important; }
+.my-stats .stats-empty { color:#6c7b90 !important; }
+.my-stats .stats-table th,.my-stats .stats-table td { border-bottom-color:#e4eaf1 !important; color:#43536a !important; }
+
+/* White personal profile with a real dashboard layout: identity header, status row,
+   vertical section navigation and a spacious content workspace. */
+.public-player-profile-page { background:#f3f6fa; }
+.public-player-profile-page > .page-heading { max-width:1200px; margin-inline:auto; }
+.page-account { max-width:1280px; margin:0 auto; color:#26364b; }
+.rustoria-page { background:transparent; color:#26364b; }
+.rustoria-profile-shell {
+  width:min(1280px,100%);
+  display:grid;
+  grid-template-columns:230px minmax(0,1fr);
+  grid-template-areas:
+    "identity identity"
+    "status status"
+    "tabs content";
+  gap:0 22px;
+  margin:18px auto 54px;
+  padding:22px;
+  overflow:visible;
+  border:1px solid #e0e8f1;
+  border-radius:20px;
+  background:#fff;
+  box-shadow:0 18px 55px rgb(34 58 88 / 7%);
+}
+.rustoria-profile-card {
+  grid-area:identity;
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:28px;
+  padding:24px 26px;
+  border:1px solid #e4ebf2;
+  border-radius:15px;
+  background:linear-gradient(115deg,#fff 0%,#f7fbff 72%,#effcfd 100%);
+}
+.rustoria-profile-main { gap:20px; }
+.rustoria-avatar {
+  width:96px;
+  height:96px;
+  flex-basis:96px;
+  border:3px solid #fff;
+  background:#eaf1f7;
+  box-shadow:0 0 0 1px #dce7f0,0 6px 18px rgb(38 64 92 / 10%);
+}
+.rustoria-avatar-fallback { color:#fff; background:linear-gradient(135deg,#15bac7,#5879ff); }
+.rustoria-eyebrow,.rustoria-section-head small,.rustoria-stats-toolbar small,.rustoria-chart-title small {
+  color:#078d98;
+  font-size:10px;
+  letter-spacing:.14em;
+}
+.rustoria-profile-title h1 { color:#1d2d42; }
+.rustoria-user-id { color:#6b7b90; font-size:12px; }
+.rustoria-user-id button { color:#087f8a; }
+.rustoria-copied { color:#078d70; }
+.rustoria-profile-meta .rustoria-privacy {
+  display:flex;
+  flex-direction:column;
+  align-items:flex-end;
+  justify-content:center;
+  gap:10px;
+}
+.rustoria-private-pill {
+  border:1px solid #d7e9eb;
+  border-radius:30px;
+  background:#effbfc;
+  color:#28727a;
+}
+.rustoria-private-pill i { background:#18b8a0; box-shadow:0 0 0 4px rgba(24,184,160,.12); }
+.rustoria-privacy .rustoria-discord-button,
+.rustoria-privacy .rustoria-join-discord {
+  border:1px solid #bfe9eb;
+  border-radius:8px;
+  background:#effbfc;
+  color:#087783;
+}
+.rustoria-privacy .rustoria-discord-button:hover,
+.rustoria-privacy .rustoria-join-discord:hover { border-color:#73d6dc; background:#e2f9fa; color:#075d67; }
+.rustoria-account-actions button { color:#66768b; }
+.rustoria-account-actions button:hover { color:#d93632; }
+.rustoria-status-strip {
+  grid-area:status;
+  grid-template-columns:repeat(2,minmax(0,1fr)) auto;
+  margin:14px 0 22px;
+  padding:16px 18px;
+  border:1px solid #e2eaf2;
+  border-radius:13px;
+  background:#f8fafc;
+}
+.rustoria-status-item small { color:#74849a; }
+.rustoria-status-item strong { color:#26374d; }
+.rustoria-status-item strong.is-active { color:#078b70; }
+.rustoria-status-item span { color:#718197; }
+.rustoria-public-profile-link { color:#078d98; }
+.rustoria-tabs {
+  grid-area:tabs;
+  display:flex;
+  flex-direction:column;
+  align-self:start;
+  gap:6px;
+  padding:8px;
+  border:1px solid #e3eaf2;
+  border-radius:13px;
+  background:#f8fafc;
+}
+.rustoria-tabs button {
+  min-height:46px;
+  padding:0 13px;
+  border:1px solid transparent;
+  border-radius:9px;
+  color:#63748a;
+  text-align:left;
+  font-size:11px;
+  letter-spacing:.08em;
+}
+.rustoria-tabs button:hover { color:#25374d; background:#eef4f8; }
+.rustoria-tabs button.active {
+  border-color:#cceff0;
+  background:#eafafb;
+  color:#087783;
+  box-shadow:inset 3px 0 0 #14c8d4;
+}
+.rustoria-tabs button.active:after { display:none; }
+.rustoria-content {
+  grid-area:content;
+  min-width:0;
+  min-height:420px;
+  padding:24px;
+  border:1px solid #e4ebf2;
+  border-radius:14px;
+  background:#fff;
+}
+.rustoria-section-head h2 { color:#21334a; }
+.rustoria-stats-toolbar>div,.rustoria-stat-grid article {
+  border-color:#e2e9f1;
+  border-radius:10px;
+  background:#f8fafc;
+}
+.rustoria-stats-toolbar strong,.rustoria-stat-grid strong { color:#22354b; }
+.rustoria-stats-toolbar small,.rustoria-stat-grid small { color:#75849a; }
+.rustoria-hidden {
+  border-color:#e2eaf2;
+  border-radius:12px;
+  background:linear-gradient(145deg,#f8fbff,#eff8fa);
+}
+.rustoria-hidden h3 { color:#24364b; }
+.rustoria-hidden p { color:#6c7c91; }
+.rustoria-lock { border-color:#d6e5ec; color:#168b96; }
+.rustoria-footer { color:#8090a4; }
+.rustoria-footer a { color:#62748b; }
+
+/* The profile's nested account panels and clan areas also stay white. */
+.page-account > .account-panel,
+.account-panel,.account-orders-panel,.account-orders,.account-order,
+.account-activity-log,.account-public-profile-settings,.account-public-stats,
+.account-vip,.account-order-support,.account-admin-entry {
+  border-color:#e2e9f1 !important;
+  background:#fff !important;
+  color:#34465d !important;
+}
+.account-panel h1,.account-panel h2,.account-panel h3,
+.account-orders-panel h2,.account-vip h2,.account-activity-log h2 { color:#203249; }
+.account-panel p,.account-disclaimer,.account-order time { color:#6d7d92; }
+.account-order { box-shadow:0 5px 18px rgb(36 57 84 / 4%); }
+.account-order b { color:#26384f; }
+.account-order-open { color:#078d98; }
+.account-public-stats-categories label,.account-public-stats-choice { color:#4e6076; }
+.clan-panel,.clan-hero { border-color:#e1e8f0; background:#fff; }
+.clan-member { border-color:#e5ebf2; background:#f8fafc; }
+.clan-member-info strong { color:#273950; }
+.clan-member-info small,.clan-muted { color:#718197; }
+.clan-logo,.clan-logo-empty { border-color:#dce6ef; background:#eef4f8; color:#087f8a; }
+.clan-tabs { border-bottom-color:#e0e8f0; }
+.clan-tabs button { color:#687990; }
+.clan-tabs button.is-active { color:#087f8a; border-color:#14c8d4; }
+
+/* Footer follows the light shell; the support widget remains independently styled. */
+.footer {
+  border-top-color:#e0e7ef;
+  background:#fff;
+  color:#78879b;
+}
+.footer nav a,.footer-cookie-settings { color:#61738a; }
+.footer nav a:hover,.footer-cookie-settings:hover { color:#087f8a; }
+
+@media (max-width:900px) {
+  .rustoria-profile-shell {
+    grid-template-columns:190px minmax(0,1fr);
+    width:100%;
+    padding:16px;
+  }
+  .rustoria-profile-card { grid-template-columns:1fr; }
+  .rustoria-profile-meta .rustoria-privacy { align-items:flex-start; }
+}
+@media (max-width:680px) {
+  .main-nav {
+    border-bottom-color:#e2e9f1;
+    background:#fff;
+    box-shadow:0 14px 24px rgb(34 52 76 / 8%);
+  }
+  .hero {
+    min-height:540px;
+    background:
+      linear-gradient(90deg,rgba(247,250,253,.96),rgba(247,250,253,.76)),
+      url("/brand/hero.jpg") center / cover no-repeat,
+      #edf3f8;
+  }
+  .hero h1 { color:#172638; }
+  .hero > p { color:#526176; }
+  .rustoria-profile-shell {
+    display:flex;
+    flex-direction:column;
+    gap:14px;
+    padding:12px;
+    border-radius:15px;
+  }
+  .rustoria-profile-card { padding:18px; }
+  .rustoria-profile-main { align-items:flex-start; gap:14px; }
+  .rustoria-avatar { width:72px; height:72px; flex-basis:72px; }
+  .rustoria-status-strip { grid-template-columns:1fr 1fr; margin:0; }
+  .rustoria-tabs {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:5px;
+  }
+  .rustoria-tabs button { min-height:42px; padding:0 9px; font-size:10px; }
+  .rustoria-content { padding:16px; min-height:320px; }
+  .page-account > .account-panel { border-radius:14px; }
+}
+@media (max-width:440px) {
+  .hero { background-position:58% center; }
+  .rustoria-profile-shell { padding:9px; }
+  .rustoria-profile-main { flex-direction:column; }
+  .rustoria-status-strip { grid-template-columns:1fr; }
+  .rustoria-tabs { grid-template-columns:1fr 1fr; }
+}
