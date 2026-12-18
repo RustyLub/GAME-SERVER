@@ -70,6 +70,12 @@ test("reads and writes promo codes through the Supabase promo_codes table", asyn
   };
   const adapter = makeAdapter(async (url, options = {}) => {
     calls.push({ url: String(url), options });
+    const path = new URL(url).pathname;
+    if (path.endsWith("/rpc/admin_delete_promo_code")) return json({ ok: true });
+    if (path.endsWith("/rpc/admin_update_promo_code")) {
+      const body = JSON.parse(options.body);
+      return json({ promo: { ...body.p_payload, code: body.p_new_code, usedCount: 2 } });
+    }
     if (options.method === "DELETE") return new Response(null, { status: 204 });
     if (options.method === "POST") {
       const row = JSON.parse(options.body);
@@ -96,8 +102,16 @@ test("reads and writes promo codes through the Supabase promo_codes table", asyn
   assert.equal(new URL(insertCall.url).pathname, "/rest/v1/promo_codes");
   assert.equal(JSON.parse(insertCall.options.body).code_normalized, "NEWCODE");
 
+  const updated = await adapter.updatePromoCode("WELCOME10", "WELCOME10", {
+    type: "percent", value: 15, maxUses: 100, usedCount: 0, active: true,
+    siteId: "rusty-lub-online", expiresAt: "2027-01-01T00:00:00Z",
+  });
+  assert.equal(updated.usedCount, 2);
+  assert.equal(new URL(calls.at(-1).url).pathname, "/rest/v1/rpc/admin_update_promo_code");
+
   await adapter.deletePromoCode("NEWCODE");
-  assert.equal(calls.at(-1).options.method, "DELETE");
+  assert.equal(calls.at(-1).options.method, "POST");
+  assert.equal(new URL(calls.at(-1).url).pathname, "/rest/v1/rpc/admin_delete_promo_code");
 });
 
 test("writes and reads admin audit and punishment records in Supabase", async () => {
