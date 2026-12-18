@@ -3269,15 +3269,15 @@ app.post("/me/orders/:orderId/support", async (req, res) => {
   const orderId = String(req.params.orderId || "");
   if (!/^[0-9a-f-]{36}$/i.test(orderId)) return res.status(400).json({ error: "invalid_order_id" });
   const subject = typeof req.body?.subject === "string"
-    ? req.body.subject.replace(/[\\u0000-\\u001f\\u007f]/g, " ").trim().slice(0, 100) : "";
+    ? req.body.subject.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 100) : "";
   const description = typeof req.body?.message === "string"
-    ? req.body.message.replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/g, "").trim().slice(0, 1800) : "";
+    ? req.body.message.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim().slice(0, 1800) : "";
   if (subject.length < 3 || description.length < 10) {
     return res.status(400).json({ error: "support_message_required" });
   }
   try {
     const uid = await authenticatedSteamUid(req);
-    const message = subject + "\\n\\n" + description;
+    const message = subject + "\n\n" + description;
     if (req.supabaseIdentity && supabasePayments) {
       const order = await supabasePayments.getOrder(orderId);
       if (!order || order.userId !== req.supabaseIdentity.id) return res.sendStatus(404);
