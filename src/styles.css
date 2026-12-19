@@ -2487,3 +2487,50 @@ body.is-text-editing main :hover { outline: 1px dashed #c6402e; outline-offset: 
 .rl-support-widget .rl-support-retry {
   padding:7px 12px;
 }
+
+
+/* Support chat: allow resizing on desktop and group messages by calendar day. */
+.rl-support-widget .rl-support-window {
+  min-width: 300px;
+  min-height: 380px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 120px);
+  resize: both;
+}
+.rl-support-message-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.rl-support-date-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 2px;
+  color: #b6aca1;
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: center;
+}
+.rl-support-date-divider::before,
+.rl-support-date-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #39332e;
+}
+.rl-support-date-divider span {
+  padding: 3px 9px;
+  border: 1px solid #39332e;
+  border-radius: 999px;
+  background: #191613;
+}
+@media (max-width: 600px) {
+  .rl-support-widget .rl-support-window {
+    min-width: 0;
+    min-height: 0;
+    max-width: calc(100vw - 20px);
+    max-height: calc(100dvh - 100px);
+    resize: none;
+  }
+}
