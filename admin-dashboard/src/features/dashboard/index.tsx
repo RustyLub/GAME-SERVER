@@ -9,6 +9,7 @@ import { useAdminAutoRefresh } from '@/hooks/use-admin-auto-refresh'
 import { useLive, type LiveKind } from '@/lib/live-sync'
 import { EventRow, timeAgo, useTick } from '@/components/layout/live-status'
 import { snapshotToEvents } from '@/features/activity'
+import { canUseArea, type AdminRole } from '@/components/layout/nav-config'
 
 type Overview = {
   siteId: string
@@ -87,6 +88,10 @@ export function Dashboard() {
   const queueSize = data?.deliveryQueue?.length ?? 0
   const privateMetrics = data?.privateMetrics
   const privileged = role === 'owner' || role === 'admin'
+  // The admin role has no access to pages/sections, SEO/settings or the Rust server section.
+  const canPages = canUseArea(role as AdminRole, 'pages')
+  const canSettings = canUseArea(role as AdminRole, 'seo')
+  const canServer = canUseArea(role as AdminRole, 'server')
   const feed = useMemo(() => {
     const fresh = new Set(live.events.map(event => event.entity))
     const base = live.snapshot ? snapshotToEvents(live.snapshot).filter(event => !fresh.has(event.entity)) : []
@@ -98,8 +103,8 @@ export function Dashboard() {
     openChats > 0 && { to: '/support-users', text: openChats + ' ' + (openChats === 1 ? 'открытое обращение' : 'открытых обращений'), tone: 'warning' },
     (counters?.ordersPending ?? 0) > 0 && { to: '/orders', text: counters!.ordersPending + ' заказ(ов) ждут оплаты', tone: 'info' },
     queueSize > 0 && { to: '/orders', text: queueSize + ' в очереди выдачи VIP', tone: 'danger' },
-    (counters?.reportsNew ?? 0) > 0 && { to: '/server', text: counters!.reportsNew + ' новых F7-репортов', tone: 'danger' },
-    data?.maintenanceMode && { to: '/settings', text: 'Включён режим техработ — сайт закрыт для игроков', tone: 'danger' },
+    canServer && (counters?.reportsNew ?? 0) > 0 && { to: '/server', text: counters!.reportsNew + ' новых F7-репортов', tone: 'danger' },
+    canSettings && data?.maintenanceMode && { to: '/settings', text: 'Включён режим техработ — сайт закрыт для игроков', tone: 'danger' },
   ].filter(Boolean) as { to: string; text: string; tone: string }[]
 
   const retry = async (id: string) => {
@@ -153,7 +158,7 @@ export function Dashboard() {
       <Kpi label="Выручка сегодня" value={money(data?.finance?.today.revenue)} note={(data?.finance?.today.orders || 0) + ' оплаченных заказов'} icon={IconCoin} to="/orders" />
       <Kpi label="За 7 дней" value={money(data?.finance?.days7.revenue)} note={(data?.finance?.days7.orders || 0) + ' заказов'} icon={IconChartLine} tone="info" />
       <Kpi label="За 30 дней" value={money(data?.finance?.days30.revenue)} note={'Средний чек ' + money(data?.finance?.averageCheck)} icon={IconShoppingCart} tone="success" />
-      <Kpi label="Игроков онлайн" value={online === null ? '—' : online + (slots ? ' / ' + slots : '')} note={data?.rust?.status ? 'Сервер: ' + data.rust.status : 'Нет данных'} icon={IconServer} tone="success" to="/server" />
+      <Kpi label="Игроков онлайн" value={online === null ? '—' : online + (slots ? ' / ' + slots : '')} note={data?.rust?.status ? 'Сервер: ' + data.rust.status : 'Нет данных'} icon={IconServer} tone="success" to={canServer ? '/server' : undefined} />
       <Kpi label="Открытые обращения" value={String(openChats)} note={(counters?.supportOpenOrder ?? 0) + ' по заказам'} icon={IconMessageCircle} tone="warning" to="/support-users" />
       <Kpi label="Игроки на сайте" value={String(data?.counts.users ?? '—')} note={(data?.counts.activeVip ?? 0) + ' с активным VIP'} icon={IconUsers} tone="info" to="/users" />
     </div>
@@ -189,11 +194,11 @@ export function Dashboard() {
     </div>
 
     <div className="rl-grid-3">
-      <div className="rl-card">
-        <div className="rl-card-head"><h3>Игровой сервер Rust</h3><span className={'badge ' + (data?.services?.rust === 'online' ? 'bg-success-lt' : 'bg-secondary-lt')}>{statusLabel(data?.services?.rust)}</span></div>
-        <div className="rl-meter"><div className="rl-meter-top"><span>Онлайн</span><strong>{online ?? '—'} / {slots ?? '—'}</strong></div><div className="rl-meter-bar"><span style={{ width: onlinePct + '%' }} /></div></div>
-        <dl className="rl-dl"><dt>FPS сервера</dt><dd>{data?.rust?.fps ?? '—'}</dd><dt>Последний вайп</dt><dd>{date(data?.rust?.lastWipeAt)}</dd><dt>Следующий вайп</dt><dd>{date(data?.rust?.nextWipeAt)}</dd><dt>До вайпа</dt><dd><strong>{countdown(data?.rust?.nextWipeAt)}</strong></dd></dl>
-      </div>
+      {canServer && <div className="rl-card">
+          <div className="rl-card-head"><h3>Игровой сервер Rust</h3><span className={'badge ' + (data?.services?.rust === 'online' ? 'bg-success-lt' : 'bg-secondary-lt')}>{statusLabel(data?.services?.rust)}</span></div>
+          <div className="rl-meter"><div className="rl-meter-top"><span>Онлайн</span><strong>{online ?? '—'} / {slots ?? '—'}</strong></div><div className="rl-meter-bar"><span style={{ width: onlinePct + '%' }} /></div></div>
+          <dl className="rl-dl"><dt>FPS сервера</dt><dd>{data?.rust?.fps ?? '—'}</dd><dt>Последний вайп</dt><dd>{date(data?.rust?.lastWipeAt)}</dd><dt>Следующий вайп</dt><dd>{date(data?.rust?.nextWipeAt)}</dd><dt>До вайпа</dt><dd><strong>{countdown(data?.rust?.nextWipeAt)}</strong></dd></dl>
+        </div>}
 
       <div className="rl-card">
         <div className="rl-card-head"><h3>Состояние системы</h3></div>
@@ -206,11 +211,11 @@ export function Dashboard() {
       <div className="rl-card">
         <div className="rl-card-head"><h3>Быстрые действия</h3></div>
         <div className="rl-actions">
-          <Link to="/content" className={'btn btn-primary ' + (privileged ? '' : 'disabled')}><IconFilePlus size={18} /> Создать страницу</Link>
+          {canPages && <Link to="/content" className={'btn btn-primary ' + (privileged ? '' : 'disabled')}><IconFilePlus size={18} /> Создать страницу</Link>}
           <button className="btn btn-outline-primary" disabled={!privileged} onClick={() => setPromoOpen(true)}><IconGift size={18} /> Создать промокод</button>
           <Link to="/notifications" className={'btn btn-outline-primary ' + (privileged ? '' : 'disabled')}><IconBell size={18} /> Уведомление</Link>
-          <button className={'btn ' + (data?.maintenanceMode ? 'btn-warning' : 'btn-outline-secondary')} disabled={!privileged || !!actionBusy} onClick={() => void toggleMaintenance()}><IconSettings size={18} /> Техработы: {data?.maintenanceMode ? 'вкл' : 'выкл'}</button>
-          <button className="btn btn-outline-secondary" disabled={!privileged || !!actionBusy} onClick={() => void exportBackup()}><IconCloudDownload size={18} /> Бэкап</button>
+          {canSettings && <button className={'btn ' + (data?.maintenanceMode ? 'btn-warning' : 'btn-outline-secondary')} disabled={!privileged || !!actionBusy} onClick={() => void toggleMaintenance()}><IconSettings size={18} /> Техработы: {data?.maintenanceMode ? 'вкл' : 'выкл'}</button>}
+          {canSettings && <button className="btn btn-outline-secondary" disabled={!privileged || !!actionBusy} onClick={() => void exportBackup()}><IconCloudDownload size={18} /> Бэкап</button>}
         </div>
       </div>
     </div>

@@ -150,6 +150,15 @@ export function registerAdminRoutes({
     return fallback;
   };
 
+  // Dashboard-only restriction: the "admin" role is a separate, narrower role. Only the owner manages site pages/sections,
+  // SEO and site settings, backups, and the Rust server section (monitor, moderation tools and the RCON console).
+  const ADMIN_RESTRICTED_AREAS = [
+    { area: "pages", test: /^\/cms\/(pages|content)(\/|$)/ },
+    { area: "seo", test: /^\/cms\/(settings|backup)(\/|$)/ },
+    { area: "server", test: /^\/cms\/rust(\/|$)/ },
+  ];
+  const restrictedAreasFor = (role) => (role === "admin" ? ADMIN_RESTRICTED_AREAS.map((entry) => entry.area) : []);
+
   const guard = (minimum, handler) => async (req, res) => {
     if (!requestFrontendOrigin(req)) return res.sendStatus(403);
     res.setHeader("Cache-Control", "no-store");
@@ -159,6 +168,7 @@ export function registerAdminRoutes({
       if (isQuotaError(error)) return res.status(503).json({ error: "quota_exceeded", quotaExceeded: true });
       return res.status(error?.message === "forbidden" ? 403 : 401).json({ error: error?.message === "forbidden" ? "forbidden" : "unauthorized" });
     }
+    if (context.role === "admin" && ADMIN_RESTRICTED_AREAS.some((entry) => entry.test.test(req.path))) return res.status(403).json({ error: "owner_only", restricted: true });
     if (minimum === "owner" && context.role !== "owner") return res.status(403).json({ error: "owner_only" });
     if (minimum === "admin" && !["owner", "admin"].includes(context.role)) return res.status(403).json({ error: "admin_only" });
     if (minimum === "moderator" && !["owner", "admin", "moderator"].includes(context.role)) return res.status(403).json({ error: "moderator_only" });
@@ -369,7 +379,7 @@ export function registerAdminRoutes({
 
   app.get("/cms/me", guard("moderator", async (_req, res, context) => {
     const publicId = context.role === "owner" ? null : await ensurePublicId(context.uid).catch(() => null);
-    return res.json({ role: context.role, steamId64: context.steamId, publicId });
+    return res.json({ role: context.role, steamId64: context.steamId, publicId, restrictedAreas: restrictedAreasFor(context.role) });
   }));
 
   // --- Multi-site registry ------------------------------------------------

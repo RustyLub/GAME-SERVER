@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
 import { IconMenu2, IconWorld, IconX } from '@tabler/icons-react'
 import { useLive } from '@/lib/live-sync'
-import { canSee, navGroups, type AdminRole, type BadgeKey } from './nav-config'
+import { canOpen, navGroups, type AdminRole, type BadgeKey } from './nav-config'
 
 export function useNavBadges(): Record<BadgeKey, number> {
   const { snapshot, unread } = useLive()
@@ -33,7 +33,7 @@ export function AppSidebar({ role }: { role: AdminRole }) {
         <div className="navbar-collapse rl-sidebar-nav" id="sidebar-menu">
           <nav className="navbar-nav pt-lg-2">
             {navGroups.map(group => {
-              const items = group.items.filter(item => canSee(role, item.min))
+              const items = group.items.filter(item => canOpen(role, item))
               if (!items.length) return null
               return <div className="rl-nav-group" key={group.title}>
                 <div className="rl-nav-group-title">{group.title}</div>

@@ -45,7 +45,7 @@ afterEach(() => cleanup())
 describe('Admin dashboard role navigation', () => {
   it.each([
     ['owner', ['Мониторинг и IP-логи', 'История вайпов', 'VIP', 'Заказы', 'Сервер Rust', 'Чаты заказов', 'Кланы']],
-    ['admin', ['Мониторинг и IP-логи', 'Промокоды', 'Заказы', 'Сервер Rust', 'Чаты заказов', 'Кланы']],
+    ['admin', ['Мониторинг и IP-логи', 'Промокоды', 'Заказы', 'Чаты заказов', 'Кланы']],
     ['moderator', ['Дашборд', 'Игроки', 'Заказы', 'Сервер Rust', 'Чаты пользователей', 'Чаты заказов']],
   ] as const)('shows only permitted navigation for %s', (role, visible) => {
     render(<AppSidebar role={role} />)
@@ -61,7 +61,10 @@ describe('Admin dashboard role navigation', () => {
     if (role === 'admin') {
       expect(screen.queryByText('История вайпов')).not.toBeInTheDocument()
       expect(screen.queryByText('VIP')).not.toBeInTheDocument()
+      // The admin role is separate: no pages/sections, SEO/settings or Rust server section.
+      for (const label of ['Страницы и секции', 'Настройки и SEO', 'Сервер Rust']) expect(screen.queryByText(label)).not.toBeInTheDocument()
     }
+    if (role === 'owner') for (const label of ['Страницы и секции', 'Настройки и SEO']) expect(screen.getByText(label)).toBeInTheDocument()
   })
 
   it.each(['owner', 'admin', 'moderator'] as const)('opens and closes the mobile navigation for %s', async role => {
@@ -86,6 +89,20 @@ describe('Dashboard UI', () => {
     expect(await screen.findByText('Дашборд')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Создать промокод/ })).toBeDisabled()
     expect(screen.queryByText('Посетители, IP и антифрод')).not.toBeInTheDocument()
+  })
+
+  it('hides page, maintenance, backup and Rust server controls from the Admin role', async () => {
+    api.mockImplementation(async (path: string) => {
+      if (path === '/cms/overview') return { counts: {}, recentActivity: [], rust: { available: true, online: 5, slots: 100, fps: 60, status: 'online' } } as never
+      if (path === '/cms/me') return { role: 'admin' } as never
+      return {} as never
+    })
+    render(<Dashboard />)
+    expect(await screen.findByRole('button', { name: /Создать промокод/ })).toBeEnabled()
+    expect(screen.queryByText(/Создать страницу/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Техработы/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Бэкап/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Игровой сервер Rust')).not.toBeInTheDocument()
   })
 
   it('opens and closes the quick promo modal for Owner', async () => {

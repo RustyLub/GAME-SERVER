@@ -562,12 +562,12 @@ test("CMS sites, pages, content, settings and API keys follow the admin session 
     assert.equal(sites.has("rusty-lub-online"), false);
     assert.equal((await t.db.collection("cmsSites").doc("rusty-lub-online").get()).exists, true);
 
-    const legacyContent = await t.call(ADMIN, "PUT", "/cms/content", { news: [{ titleRu: "Legacy" }] });
+    const legacyContent = await t.call(OWNER, "PUT", "/cms/content", { news: [{ titleRu: "Legacy" }] });
     assert.equal(legacyContent.status, 200);
     assert.equal((await t.db.collection("siteContent").doc("main").get()).data().news[0].titleRu, "Legacy");
     assert.equal(content.news.length, 0);
 
-    const legacyKey = await t.call(ADMIN, "POST", "/cms/settings/api-keys", { name: "Legacy key" }, "rusty-lub-online");
+    const legacyKey = await t.call(OWNER, "POST", "/cms/settings/api-keys", { name: "Legacy key" }, "rusty-lub-online");
     assert.equal(legacyKey.status, 201);
     assert.equal((await t.db.collection("cmsSites").doc("rusty-lub-online").collection("apiKeys").doc(legacyKey.body.id).get()).exists, true);
     assert.equal(apiKeys.size, 0);
@@ -693,19 +693,19 @@ test("promo codes use the shared PostgreSQL store for both Supabase and legacy a
 test("site content is sanitized, saved and read back", async () => {
   const t = await setup();
   try {
-    const saved = await t.call(ADMIN, "PUT", "/cms/content", {
+    const saved = await t.call(OWNER, "PUT", "/cms/content", {
       banner: { enabled: true, ru: "Вайп завтра", url: "javascript:alert(1)" },
       home: { titleRu: "Привет" },
       news: [{ titleRu: "Новость", bodyRu: "Текст", date: "2026-12-16" }],
     });
     assert.equal(saved.status, 200);
     assert.equal(saved.body.content.banner.url, "");
-    const read = await t.call(ADMIN, "GET", "/cms/content");
+    const read = await t.call(OWNER, "GET", "/cms/content");
     assert.equal(read.body.content.banner.ru, "Вайп завтра");
     assert.equal(read.body.content.news.length, 1);
-    const withTexts = await t.call(ADMIN, "PUT", "/cms/content", { texts: [{ from: "Старый", to: "Новый" }, { from: "Старый", to: "Дубль" }, { from: "Тот же", to: "Тот же" }, { from: "", to: "x" }] });
+    const withTexts = await t.call(OWNER, "PUT", "/cms/content", { texts: [{ from: "Старый", to: "Новый" }, { from: "Старый", to: "Дубль" }, { from: "Тот же", to: "Тот же" }, { from: "", to: "x" }] });
     assert.deepEqual(withTexts.body.content.texts, [{ from: "Старый", to: "Новый" }]);
-    assert.deepEqual((await t.call(ADMIN, "GET", "/cms/content")).body.content.texts, [{ from: "Старый", to: "Новый" }]);
+    assert.deepEqual((await t.call(OWNER, "GET", "/cms/content")).body.content.texts, [{ from: "Старый", to: "Новый" }]);
     assert.equal((await t.call(PLAYER, "PUT", "/cms/content", {})).status, 403);
   } finally { await t.close(); }
 });
@@ -715,7 +715,7 @@ test("every change is written to the audit log", async () => {
   try {
     await t.call(ADMIN, "POST", "/cms/users/steam_" + PLAYER + "/ban", { reason: "Cheats" });
     await t.call(ADMIN, "POST", "/cms/promos", { code: "AUD", type: "percent", value: 10, maxUses: 1 });
-    await t.call(ADMIN, "PUT", "/cms/content", {});
+    await t.call(OWNER, "PUT", "/cms/content", {});
     const audit = await t.call(OWNER, "GET", "/cms/audit");
     assert.deepEqual(audit.body.entries.map((entry) => entry.action).sort(), ["ban", "content_update", "promo_create"]);
   } finally { await t.close(); }
@@ -725,14 +725,14 @@ test("every change is written to the audit log", async () => {
 test("site-isolated page builder: seed, CRUD, sections, versions and rollback", async () => {
   const t = await setup();
   try {
-    assert.equal((await t.call(ADMIN, "GET", "/cms/pages")).status, 400);
-    const seeded = await t.call(ADMIN, "GET", "/cms/pages", undefined, "rusty-lub-online");
+    assert.equal((await t.call(OWNER, "GET", "/cms/pages")).status, 400);
+    const seeded = await t.call(OWNER, "GET", "/cms/pages", undefined, "rusty-lub-online");
     assert.equal(seeded.status, 200);
     assert.equal(seeded.body.pages.length, 5);
     assert.deepEqual(seeded.body.pages.map((page) => page.slug), ["/", "servers", "rules", "wipes", "news"]);
     assert.ok(seeded.body.pages.every((page) => page.status === "draft"));
 
-    const created = await t.call(ADMIN, "POST", "/cms/pages", {
+    const created = await t.call(OWNER, "POST", "/cms/pages", {
       slug: "about", title: "О проекте", status: "draft", seo: { title: "About", description: "About Rusty.Lub" },
       sections: [{ id: "intro", type: "hero", title: "О сервере", visible: true, content: { text: "Vanilla Rust" } }],
     }, "rusty-lub-online");
@@ -740,7 +740,7 @@ test("site-isolated page builder: seed, CRUD, sections, versions and rollback", 
     const pageId = created.body.page.id;
     assert.equal(created.body.page.sections[0].type, "hero");
 
-    const patched = await t.call(ADMIN, "PATCH", "/cms/pages/" + pageId, {
+    const patched = await t.call(OWNER, "PATCH", "/cms/pages/" + pageId, {
       title: "О проекте Rusty.Lub", status: "published",
       sections: [
         { id: "intro", type: "hero", title: "Hero", visible: true, content: { text: "Updated" } },
@@ -751,31 +751,31 @@ test("site-isolated page builder: seed, CRUD, sections, versions and rollback", 
     assert.equal(patched.body.page.status, "published");
     assert.deepEqual(patched.body.page.sections.map((section) => section.order), [0, 1]);
 
-    const version = await t.call(ADMIN, "POST", "/cms/pages/" + pageId + "/versions", { label: "До правок" }, "rusty-lub-online");
+    const version = await t.call(OWNER, "POST", "/cms/pages/" + pageId + "/versions", { label: "До правок" }, "rusty-lub-online");
     assert.equal(version.status, 201);
-    const versionList = await t.call(ADMIN, "GET", "/cms/pages/" + pageId + "/versions", undefined, "rusty-lub-online");
+    const versionList = await t.call(OWNER, "GET", "/cms/pages/" + pageId + "/versions", undefined, "rusty-lub-online");
     assert.equal(versionList.body.versions.length, 1);
 
-    await t.call(ADMIN, "PATCH", "/cms/pages/" + pageId, { title: "Изменённое название", status: "draft" }, "rusty-lub-online");
-    const rollback = await t.call(ADMIN, "POST", "/cms/pages/" + pageId + "/rollback/" + version.body.versionId, {}, "rusty-lub-online");
+    await t.call(OWNER, "PATCH", "/cms/pages/" + pageId, { title: "Изменённое название", status: "draft" }, "rusty-lub-online");
+    const rollback = await t.call(OWNER, "POST", "/cms/pages/" + pageId + "/rollback/" + version.body.versionId, {}, "rusty-lub-online");
     assert.equal(rollback.status, 200);
     assert.equal(rollback.body.page.title, "О проекте Rusty.Lub");
     assert.equal(rollback.body.page.status, "published");
 
-    assert.equal((await t.call(ADMIN, "POST", "/cms/pages", { slug: "bad", title: "Bad", sections: [{ type: "script", content: {} }] }, "rusty-lub-online")).status, 400);
-    assert.equal((await t.call(ADMIN, "POST", "/cms/pages", { slug: "about", title: "Duplicate" }, "rusty-lub-online")).status, 409);
+    assert.equal((await t.call(OWNER, "POST", "/cms/pages", { slug: "bad", title: "Bad", sections: [{ type: "script", content: {} }] }, "rusty-lub-online")).status, 400);
+    assert.equal((await t.call(OWNER, "POST", "/cms/pages", { slug: "about", title: "Duplicate" }, "rusty-lub-online")).status, 409);
 
     const secondSite = await t.call(ADMIN, "POST", "/cms/sites", { domain: "example.org", name: "Example" });
     assert.equal(secondSite.status, 201);
     const otherSiteId = secondSite.body.site.id;
-    assert.equal((await t.call(ADMIN, "GET", "/cms/pages", undefined, otherSiteId)).body.pages.length, 0);
-    const otherPage = await t.call(ADMIN, "POST", "/cms/pages", { slug: "home", title: "Other home" }, otherSiteId);
+    assert.equal((await t.call(OWNER, "GET", "/cms/pages", undefined, otherSiteId)).body.pages.length, 0);
+    const otherPage = await t.call(OWNER, "POST", "/cms/pages", { slug: "home", title: "Other home" }, otherSiteId);
     assert.equal(otherPage.status, 201);
-    assert.equal((await t.call(ADMIN, "GET", "/cms/pages/" + pageId, undefined, otherSiteId)).status, 404);
-    assert.equal((await t.call(ADMIN, "GET", "/cms/pages", undefined, "rusty-lub-online")).body.pages.length, 6);
+    assert.equal((await t.call(OWNER, "GET", "/cms/pages/" + pageId, undefined, otherSiteId)).status, 404);
+    assert.equal((await t.call(OWNER, "GET", "/cms/pages", undefined, "rusty-lub-online")).body.pages.length, 6);
 
-    assert.equal((await t.call(ADMIN, "DELETE", "/cms/pages/" + pageId, undefined, "rusty-lub-online")).status, 200);
-    assert.equal((await t.call(ADMIN, "GET", "/cms/pages/" + pageId, undefined, "rusty-lub-online")).status, 404);
+    assert.equal((await t.call(OWNER, "DELETE", "/cms/pages/" + pageId, undefined, "rusty-lub-online")).status, 200);
+    assert.equal((await t.call(OWNER, "GET", "/cms/pages/" + pageId, undefined, "rusty-lub-online")).status, 404);
     const audit = await t.call(OWNER, "GET", "/cms/audit");
     assert.ok(audit.body.entries.some((entry) => entry.action === "page_create" && entry.siteId === "rusty-lub-online"));
     assert.ok(audit.body.entries.some((entry) => entry.action === "page_rollback" && entry.siteId === "rusty-lub-online"));
@@ -787,7 +787,7 @@ test("page builder requires a valid server session and site context", async () =
   try {
     assert.equal((await t.call(null, "GET", "/cms/pages", undefined, "rusty-lub-online")).status, 401);
     assert.equal((await t.call(PLAYER, "GET", "/cms/pages", undefined, "rusty-lub-online")).status, 403);
-    assert.equal((await t.call(ADMIN, "GET", "/cms/pages", undefined, "missing-site")).status, 404);
+    assert.equal((await t.call(OWNER, "GET", "/cms/pages", undefined, "missing-site")).status, 404);
   } finally { await t.close(); }
 });
 
@@ -795,9 +795,9 @@ test("page builder requires a valid server session and site context", async () =
 test("site settings, maintenance mode, API keys and backups are site-isolated", async () => {
   const t = await setup();
   try {
-    assert.equal((await t.call(ADMIN, "GET", "/cms/settings")).status, 400);
-    assert.equal((await t.call(ADMIN, "GET", "/cms/settings", undefined, "rusty-lub-online")).status, 200);
-    const patch = await t.call(ADMIN, "PATCH", "/cms/settings", {
+    assert.equal((await t.call(OWNER, "GET", "/cms/settings")).status, 400);
+    assert.equal((await t.call(OWNER, "GET", "/cms/settings", undefined, "rusty-lub-online")).status, 200);
+    const patch = await t.call(OWNER, "PATCH", "/cms/settings", {
       seo: { title: "Rusty title", description: "Site description", keywords: "rust, vanilla" },
       maintenanceMode: true, maintenanceMessage: "Вернёмся скоро",
       webhooks: [{ id: "discord", name: "Discord", url: "https://example.org/hook", enabled: true }],
@@ -818,7 +818,7 @@ test("site settings, maintenance mode, API keys and backups are site-isolated", 
     assert.equal(JSON.stringify(listed.body.apiKeys).includes(key.body.token), false);
     assert.equal((await t.call(OWNER, "DELETE", "/cms/settings/api-keys/" + key.body.id, undefined, "rusty-lub-online")).status, 200);
 
-    const page = await t.call(ADMIN, "POST", "/cms/pages", {
+    const page = await t.call(OWNER, "POST", "/cms/pages", {
       slug: "backup-test", title: "Backup test", status: "published",
       sections: [{ id: "html", type: "html", title: "HTML", visible: true, content: { html: "<h1 onclick=\"bad()\">Hello</h1><script>alert(1)</script><a href=\"javascript:alert(1)\">link</a>" } }],
     }, "rusty-lub-online");
@@ -832,19 +832,19 @@ test("site settings, maintenance mode, API keys and backups are site-isolated", 
 
     const site = await t.call(OWNER, "POST", "/cms/sites", { domain: "other-example.org", name: "Other" });
     const otherId = site.body.site.id;
-    const otherSettings = await t.call(ADMIN, "GET", "/cms/settings", undefined, otherId);
+    const otherSettings = await t.call(OWNER, "GET", "/cms/settings", undefined, otherId);
     assert.equal(otherSettings.body.settings.maintenanceMode, false);
     assert.equal(otherSettings.body.apiKeys.length, 0);
-    assert.equal((await t.call(ADMIN, "GET", "/cms/pages", undefined, otherId)).body.pages.length, 0);
-    assert.equal((await t.call(ADMIN, "POST", "/cms/settings/api-keys", { name: "Other site key" }, otherId)).status, 201);
-    assert.equal((await t.call(ADMIN, "GET", "/cms/settings", undefined, "rusty-lub-online")).body.apiKeys.length, 1);
+    assert.equal((await t.call(OWNER, "GET", "/cms/pages", undefined, otherId)).body.pages.length, 0);
+    assert.equal((await t.call(OWNER, "POST", "/cms/settings/api-keys", { name: "Other site key" }, otherId)).status, 201);
+    assert.equal((await t.call(OWNER, "GET", "/cms/settings", undefined, "rusty-lub-online")).body.apiKeys.length, 1);
   } finally { await t.close(); }
 });
 
 test("public CMS only returns published pages and visible sections, with safe HTML and maintenance flag", async () => {
   const t = await setup();
   try {
-    const created = await t.call(ADMIN, "POST", "/cms/pages", {
+    const created = await t.call(OWNER, "POST", "/cms/pages", {
       slug: "public-test", title: "Public page", status: "published",
       sections: [
         { id: "visible", type: "text", title: "Visible", visible: true, content: { text: "Hello", buttonUrl: "javascript:alert(1)", image: "data:text/html,evil" } },
@@ -853,7 +853,7 @@ test("public CMS only returns published pages and visible sections, with safe HT
       ],
     }, "rusty-lub-online");
     assert.equal(created.status, 201);
-    await t.call(ADMIN, "PATCH", "/cms/settings", { maintenanceMode: true, maintenanceMessage: "Обновляем сайт" }, "rusty-lub-online");
+    await t.call(OWNER, "PATCH", "/cms/settings", { maintenanceMode: true, maintenanceMessage: "Обновляем сайт" }, "rusty-lub-online");
     const response = await fetch(t.base + "/public/pages/public-test?siteId=rusty-lub-online");
     assert.equal(response.status, 200);
     const result = await response.json();
@@ -886,13 +886,13 @@ test("role changes reject self-demotion and protect owner privileges", async () 
 test("audit filters are scoped by site, action and administrator", async () => {
   const t = await setup();
   try {
-    await t.call(ADMIN, "POST", "/cms/pages", { slug: "audit-page", title: "Audit page" }, "rusty-lub-online");
-    await t.call(ADMIN, "PATCH", "/cms/settings", { maintenanceMode: true }, "rusty-lub-online");
+    await t.call(OWNER, "POST", "/cms/pages", { slug: "audit-page", title: "Audit page" }, "rusty-lub-online");
+    await t.call(OWNER, "PATCH", "/cms/settings", { maintenanceMode: true }, "rusty-lub-online");
     const site = await t.call(OWNER, "POST", "/cms/sites", { domain: "audit-example.org", name: "Audit" });
-    await t.call(ADMIN, "PATCH", "/cms/settings", { maintenanceMode: true }, site.body.site.id);
-    const selected = await t.call(OWNER, "GET", "/cms/audit?siteId=rusty-lub-online&action=settings_update&actor=steam_" + ADMIN);
+    await t.call(OWNER, "PATCH", "/cms/settings", { maintenanceMode: true }, site.body.site.id);
+    const selected = await t.call(OWNER, "GET", "/cms/audit?siteId=rusty-lub-online&action=settings_update&actor=steam_" + OWNER);
     assert.ok(selected.body.entries.length >= 1);
-    assert.ok(selected.body.entries.every((entry) => entry.siteId === "rusty-lub-online" && entry.action === "settings_update" && entry.actor === "steam_" + ADMIN));
+    assert.ok(selected.body.entries.every((entry) => entry.siteId === "rusty-lub-online" && entry.action === "settings_update" && entry.actor === "steam_" + OWNER));
   } finally { await t.close(); }
 });
 
@@ -900,7 +900,7 @@ test("audit filters are scoped by site, action and administrator", async () => {
 test("public site resolver maps the secondary Rusty.Lub domain to the primary CMS site", async () => {
   const t = await setup();
   try {
-    await t.call(ADMIN, "GET", "/cms/pages", undefined, "rusty-lub-online");
+    await t.call(OWNER, "GET", "/cms/pages", undefined, "rusty-lub-online");
     const response = await fetch(t.base + "/public/site", { headers: { "X-Forwarded-Host": "rusty-lub.ru" } });
     assert.equal(response.status, 200);
     const result = await response.json();
@@ -1127,7 +1127,7 @@ test("site registry supports domain editing, duplicate protection and disabling 
     const disabled = await t.call(ADMIN, "PATCH", "/cms/sites/" + siteId, { status: "inactive" });
     assert.equal(disabled.status, 200);
     assert.equal(disabled.body.site.status, "inactive");
-    assert.equal((await t.call(ADMIN, "GET", "/cms/pages", undefined, siteId)).status, 404);
+    assert.equal((await t.call(OWNER, "GET", "/cms/pages", undefined, siteId)).status, 404);
 
     await t.call(OWNER, "GET", "/cms/sites"); // Provision the lazy default site before testing its protection.
     const primary = await t.call(OWNER, "PATCH", "/cms/sites/rusty-lub-online", { status: "inactive" });
@@ -1284,7 +1284,7 @@ test("Rust WebRCON monitor returns server metrics and hides player IPs from mode
     assert.equal(Object.hasOwn(moderator.body.players[0], "address"), false);
     assert.equal(moderator.body.capabilities.canViewIp, false);
 
-    const admin = await t.call(ADMIN, "GET", "/cms/rust/monitor");
+    const admin = await t.call(OWNER, "GET", "/cms/rust/monitor");
     assert.equal(admin.status, 200);
     assert.equal(admin.body.players[0].address, "203.0.113.12");
     assert.equal(admin.body.capabilities.canViewIp, true);
@@ -1296,13 +1296,13 @@ test("Rust WebRCON moderation validates targets, escapes quotes and audits succe
   const t = await setup();
   try {
     assert.equal((await t.call(PLAYER, "POST", "/cms/rust/players/" + PLAYER + "/kick", { reason: "Spam" })).status, 403);
-    assert.equal((await t.call(ADMIN, "POST", "/cms/rust/players/not-a-steamid/kick", { reason: "Spam" })).status, 400);
+    assert.equal((await t.call(OWNER, "POST", "/cms/rust/players/not-a-steamid/kick", { reason: "Spam" })).status, 400);
 
     const kicked = await t.call(MODERATOR, "POST", "/cms/rust/players/" + PLAYER + "/kick", { reason: 'Abuse "quote"' });
     assert.equal(kicked.status, 200);
     assert.equal(t.calls.rconWeb.at(-1), 'kick ' + PLAYER + ' "Abuse \\"quote\\""');
 
-    const banned = await t.call(ADMIN, "POST", "/cms/rust/players/" + PLAYER + "/ban", {
+    const banned = await t.call(OWNER, "POST", "/cms/rust/players/" + PLAYER + "/ban", {
       nickname: 'Alice "A"', reason: 'Cheating "proof"', durationSeconds: 604800,
     });
     assert.equal(banned.status, 200);
@@ -1310,7 +1310,7 @@ test("Rust WebRCON moderation validates targets, escapes quotes and audits succe
     assert.equal(t.calls.rconWeb.at(-2), "server.writecfg");
     assert.equal(t.calls.rconWeb.at(-1), 'kick ' + PLAYER + ' "Cheating \\"proof\\""');
 
-    const permanent = await t.call(ADMIN, "POST", "/cms/rust/players/" + PLAYER + "/ban", {
+    const permanent = await t.call(OWNER, "POST", "/cms/rust/players/" + PLAYER + "/ban", {
       nickname: "Alice", reason: "Permanent ban", durationSeconds: 0,
     });
     assert.equal(permanent.status, 200);
@@ -1324,7 +1324,7 @@ test("Rust WebRCON moderation validates targets, escapes quotes and audits succe
     const punishments = await t.db.collection("punishments").get();
     assert.ok(punishments.size >= 3);
     assert.ok(punishments.docs.some((doc) => doc.data().type === "kick" && doc.data().steamId64 === PLAYER));
-    const history = await t.call(ADMIN, "GET", "/cms/rust/punishments");
+    const history = await t.call(OWNER, "GET", "/cms/rust/punishments");
     assert.equal(history.status, 200);
     assert.ok(history.body.entries.some((entry) => entry.kind === "kick" && entry.steamId64 === PLAYER));
   } finally { await t.close(); }
@@ -1365,15 +1365,15 @@ test("Rust live console is admin-only and sends commands through WebRCON", async
   const t = await setup();
   try {
     assert.equal((await t.call(MODERATOR, "GET", "/cms/rust/console/events")).status, 403);
-    const events = await t.call(ADMIN, "GET", "/cms/rust/console/events");
+    const events = await t.call(OWNER, "GET", "/cms/rust/console/events");
     assert.equal(events.status, 200);
     assert.equal(t.eventStream.started, true);
     assert.equal(events.body.events[0].message, "test event");
-    const command = await t.call(ADMIN, "POST", "/cms/rust/console", { command: "status" });
+    const command = await t.call(OWNER, "POST", "/cms/rust/console", { command: "status" });
     assert.equal(command.status, 200);
     assert.equal(command.body.output, "ok");
     assert.equal(t.calls.rconWeb.at(-1), "status");
-    assert.equal((await t.call(ADMIN, "POST", "/cms/rust/console", { command: "status\nquit" })).status, 400);
+    assert.equal((await t.call(OWNER, "POST", "/cms/rust/console", { command: "status\nquit" })).status, 400);
   } finally { await t.close(); }
 });
 
@@ -1586,7 +1586,7 @@ test("broadcasts a page notification only when a CMS page is first published", a
   };
   const t = await setup({ supabaseNotifications });
   try {
-    const created = await t.call(ADMIN, "POST", "/cms/pages", {
+    const created = await t.call(OWNER, "POST", "/cms/pages", {
       slug: "published-page", title: "Published page", status: "published",
     }, "rusty-lub-online");
     assert.equal(created.status, 201);
@@ -1595,20 +1595,20 @@ test("broadcasts a page notification only when a CMS page is first published", a
     assert.equal(announcements[0].href, "/published-page");
     assert.equal(announcements[0].dedupeKey, "cms-page-published:" + created.body.page.id);
 
-    const draft = await t.call(ADMIN, "POST", "/cms/pages", {
+    const draft = await t.call(OWNER, "POST", "/cms/pages", {
       slug: "draft-page", title: "Draft page", status: "draft",
     }, "rusty-lub-online");
     assert.equal(draft.status, 201);
     assert.equal(announcements.length, 1);
 
-    const published = await t.call(ADMIN, "PATCH", "/cms/pages/" + draft.body.page.id, {
+    const published = await t.call(OWNER, "PATCH", "/cms/pages/" + draft.body.page.id, {
       status: "published",
     }, "rusty-lub-online");
     assert.equal(published.status, 200);
     assert.equal(announcements.length, 2);
     assert.equal(announcements[1].href, "/draft-page");
 
-    const edited = await t.call(ADMIN, "PATCH", "/cms/pages/" + draft.body.page.id, {
+    const edited = await t.call(OWNER, "PATCH", "/cms/pages/" + draft.body.page.id, {
       title: "Edited published page",
     }, "rusty-lub-online");
     assert.equal(edited.status, 200);
@@ -1625,16 +1625,16 @@ test("broadcasts only newly added CMS news items", async () => {
   try {
     const first = { id: "news-1", titleRu: "Первая новость", titleEn: "First news", bodyRu: "Текст", bodyEn: "Text", date: "2026-12-18" };
     const second = { id: "news-2", titleRu: "Вторая новость", titleEn: "Second news", bodyRu: "Текст 2", bodyEn: "Text 2", date: "2026-12-18" };
-    assert.equal((await t.call(ADMIN, "PUT", "/cms/content", { news: [first] })).status, 200);
+    assert.equal((await t.call(OWNER, "PUT", "/cms/content", { news: [first] })).status, 200);
     assert.equal(announcements.length, 1);
     assert.equal(announcements[0].category, "news");
     assert.equal(announcements[0].href, "/#news");
     assert.equal(announcements[0].dedupeKey, "site-news:news-1");
 
-    assert.equal((await t.call(ADMIN, "PUT", "/cms/content", { news: [first] })).status, 200);
+    assert.equal((await t.call(OWNER, "PUT", "/cms/content", { news: [first] })).status, 200);
     assert.equal(announcements.length, 1);
 
-    assert.equal((await t.call(ADMIN, "PUT", "/cms/content", { news: [first, second] })).status, 200);
+    assert.equal((await t.call(OWNER, "PUT", "/cms/content", { news: [first, second] })).status, 200);
     assert.equal(announcements.length, 2);
     assert.equal(announcements[1].dedupeKey, "site-news:news-2");
   } finally { await t.close(); }
@@ -1678,5 +1678,36 @@ test("internal order notes never create customer notifications", async () => {
     }, undefined, "admin");
     assert.equal(response.status, 201);
     assert.deepEqual(calls, []);
+  } finally { await t.close(); }
+});
+
+
+test("the admin role cannot manage pages/sections, SEO and settings, backups, the Rust server section or RCON", async () => {
+  const t = await setup();
+  try {
+    const site = "rusty-lub-online";
+    const denied = [
+      ["GET", "/cms/pages"], ["POST", "/cms/pages", { slug: "x", title: "X" }], ["GET", "/cms/content"], ["PUT", "/cms/content", {}],
+      ["GET", "/cms/settings"], ["PATCH", "/cms/settings", { maintenanceMode: true }], ["POST", "/cms/settings/api-keys", { name: "k" }],
+      ["POST", "/cms/backup/export", {}], ["POST", "/cms/backup/restore", {}],
+      ["GET", "/cms/rust/monitor"], ["GET", "/cms/rust/f7-reports"], ["GET", "/cms/rust/console/events"], ["POST", "/cms/rust/console", { command: "status" }],
+      ["POST", "/cms/rust/players/" + PLAYER + "/kick", {}],
+    ];
+    for (const [method, path, body] of denied) {
+      const response = await t.call(ADMIN, method, path, body, site);
+      assert.equal(response.status, 403, method + " " + path);
+      assert.equal(response.body.error, "owner_only", method + " " + path);
+    }
+    const me = await t.call(ADMIN, "GET", "/cms/me");
+    assert.deepEqual(me.body.restrictedAreas, ["pages", "seo", "server"]);
+    // Everyday admin work stays available.
+    assert.equal((await t.call(ADMIN, "GET", "/cms/overview", undefined, site)).status, 200);
+    assert.equal((await t.call(ADMIN, "GET", "/cms/promos", undefined, site)).status, 200);
+    // The owner keeps full access and sees no restrictions.
+    assert.equal((await t.call(OWNER, "GET", "/cms/pages", undefined, site)).status, 200);
+    assert.deepEqual((await t.call(OWNER, "GET", "/cms/me")).body.restrictedAreas, []);
+    // Moderators are unaffected by the admin-specific restriction (their Rust moderation tools keep working).
+    assert.deepEqual((await t.call(MODERATOR, "GET", "/cms/me")).body.restrictedAreas, []);
+    assert.notEqual((await t.call(MODERATOR, "GET", "/cms/rust/f7-reports", undefined, site)).status, 403);
   } finally { await t.close(); }
 });

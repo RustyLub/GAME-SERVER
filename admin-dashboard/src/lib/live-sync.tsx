@@ -95,7 +95,7 @@ export function diffSnapshots(previous: LiveSnapshot, next: LiveSnapshot): { eve
   return { events, changed }
 }
 
-export function LiveSyncProvider({ children }: { children: React.ReactNode }) {
+export function LiveSyncProvider({ children, muted = [] }: { children: React.ReactNode; muted?: LiveKind[] }) {
   const { activeSiteId } = useSite()
   const queryClient = useQueryClient()
   const [events, setEvents] = useState<LiveEvent[]>([])
@@ -103,6 +103,9 @@ export function LiveSyncProvider({ children }: { children: React.ReactNode }) {
   const [versions, setVersions] = useState<Versions>(emptyVersions)
   const previousRef = useRef<LiveSnapshot | null>(null)
   const handledRef = useRef(0)
+  const mutedRef = useRef(muted)
+  useEffect(() => { mutedRef.current = muted }, [muted])
+  const hideReports = muted.includes('reports')
 
   const query = useQuery({
     queryKey: ['live-snapshot', activeSiteId],
@@ -122,7 +125,9 @@ export function LiveSyncProvider({ children }: { children: React.ReactNode }) {
     const previous = previousRef.current
     previousRef.current = snapshot
     if (!previous) return // The first snapshot is the baseline, not news.
-    const { events: fresh, changed } = diffSnapshots(previous, snapshot)
+    const diff = diffSnapshots(previous, snapshot)
+    const fresh = diff.events.filter(event => !mutedRef.current.includes(event.kind))
+    const changed = new Set([...diff.changed].filter(kind => !mutedRef.current.includes(kind)))
     if (!changed.size) return
     setVersions(current => { const next = { ...current }; for (const kind of changed) next[kind] += 1; return next })
     if (!fresh.length) return
@@ -150,12 +155,12 @@ export function LiveSyncProvider({ children }: { children: React.ReactNode }) {
   const markAllRead = useCallback(() => setUnread(0), [])
 
   const value = useMemo<LiveContextValue>(() => ({
-    snapshot: query.data ?? null,
+    snapshot: query.data && hideReports ? { ...query.data, reports: [], counters: { ...query.data.counters, reportsNew: 0 } } : query.data ?? null,
     status: query.data ? (query.isError ? 'error' : 'ok') : query.isError ? 'error' : 'loading',
     lastSyncAt: query.dataUpdatedAt || null,
     syncing: query.isFetching,
     events, unread, versions, markAllRead, refresh,
-  }), [query.data, query.isError, query.dataUpdatedAt, query.isFetching, events, unread, versions, markAllRead, refresh])
+  }), [query.data, hideReports, query.isError, query.dataUpdatedAt, query.isFetching, events, unread, versions, markAllRead, refresh])
 
   return <LiveContext value={value}>{children}</LiveContext>
 }

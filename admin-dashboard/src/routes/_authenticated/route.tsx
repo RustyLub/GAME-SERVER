@@ -2,14 +2,17 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 import { AuthenticatedLayout } from '@/components/layout/authenticated-layout'
 import { ApiError, apiFetch } from '@/lib/api'
 import { auth } from '@/lib/firebase'
+import { areaByPath, canUseArea } from '@/components/layout/nav-config'
 
 export const Route = createFileRoute('/_authenticated')({
-  beforeLoad: async () => {
+  beforeLoad: async ({ location }) => {
     await auth.authStateReady()
     if (!auth.currentUser) throw redirect({ href: '/' })
 
     try {
       const me = await apiFetch<{ role: 'owner' | 'admin' | 'moderator'; steamId64: string }>('/cms/me', { timeoutMs: 10_000 })
+      const area = areaByPath['/' + location.pathname.replace(/^\/(admin-v2\/?)?/, '').split('/')[0]]
+      if (!canUseArea(me.role, area)) throw redirect({ to: '/' })
       return { me }
     } catch (error) {
       if (error instanceof ApiError && [401, 403].includes(error.status)) throw redirect({ href: '/' })

@@ -6,7 +6,7 @@ import { SiteManager } from '@/components/layout/site-manager'
 import { SearchProvider, useSearch } from '@/context/search-provider'
 import { SiteProvider } from '@/context/site-provider'
 import { LiveSyncProvider } from '@/lib/live-sync'
-import type { AdminRole } from '@/components/layout/nav-config'
+import { canUseArea, type AdminRole } from '@/components/layout/nav-config'
 
 type AuthenticatedLayoutProps = { role: AdminRole; children?: React.ReactNode }
 
@@ -18,7 +18,7 @@ function SearchButton() {
 export function AuthenticatedLayout({ role, children }: AuthenticatedLayoutProps) {
   return (
     <SiteProvider>
-      <LiveSyncProvider>
+      <LiveSyncProvider muted={canUseArea(role, 'server') ? [] : ['reports']}>
         <SearchProvider role={role}>
           <div className="page rl-admin-page">
             <AppSidebar role={role} />

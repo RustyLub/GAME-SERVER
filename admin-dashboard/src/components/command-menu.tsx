@@ -4,13 +4,13 @@ import { useSearch } from '@/context/search-provider'
 import {
   CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList,
 } from '@/components/ui/command'
-import { canSee, navGroups, type AdminRole } from './layout/nav-config'
+import { canOpen, navGroups, type AdminRole } from './layout/nav-config'
 import { ScrollArea } from './ui/scroll-area'
 
 export function CommandMenu({ role }: { role: AdminRole }) {
   const navigate = useNavigate()
   const { open, setOpen } = useSearch()
-  const groups = navGroups.map(group => ({ ...group, items: group.items.filter(item => canSee(role, item.min)) })).filter(group => group.items.length)
+  const groups = navGroups.map(group => ({ ...group, items: group.items.filter(item => canOpen(role, item)) })).filter(group => group.items.length)
 
   const runCommand = React.useCallback((command: () => unknown) => {
     setOpen(false)
