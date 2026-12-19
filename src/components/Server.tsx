@@ -267,6 +267,12 @@ export function Home({ lang }: { lang: Lang }) {
           <a className="btn btn-red" href={"steam://connect/" + server.address}>{en ? "Play" : "Играть"}</a>
           <a className="btn btn-ghost" href={config?.contacts?.discord || "https://discord.gg/rustylub"} target="_blank" rel="noreferrer">{en ? "Join Discord" : "Зайти в Discord"}</a>
         </div>
+        <ul className="hero-meta">
+          <li><strong>Vanilla x1</strong><span>{en ? "Mode" : "Режим"}</span></li>
+          <li><strong>{en ? "Up to 12" : "До 12"}</strong><span>{en ? "Team size" : "В команде"}</span></li>
+          <li><strong>2 {en ? "wipes" : "вайпа"}</strong><span>{en ? "Per month" : "В месяц"}</span></li>
+          <li><strong>EU</strong><span>{en ? "Region" : "Регион"}</span></li>
+        </ul>
       </div>
     </section>
     <NewsSection lang={lang} />
