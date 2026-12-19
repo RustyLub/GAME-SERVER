@@ -122,6 +122,12 @@ export function CommunityPage() {
     <p>Официальный Discord-бот: <strong>Rusty.Lub#7033</strong></p>
     <p>Электронная почта: <a className="text-link" href={"mailto:" + "contact.rustylub@gmail.com"}>{contacts?.email || "contact.rustylub@gmail.com"}</a></p>
    </article>
+   <article className="server-card">
+    <p className="eyebrow">ДОПОЛНИТЕЛЬНАЯ ПЛОЩАДКА</p>
+    <h2>Пополнение Steam</h2>
+    <p>Для пополнения баланса Steam можно воспользоваться Telegram-магазином. В боте также доступны Telegram Stars, Premium и другие цифровые товары и услуги.</p>
+    <a className="text-link" href="https://t.me/NoxoneShopbot" target="_blank" rel="noreferrer">Перейти в Telegram-магазин</a>
+   </article>
   </div>
  </section>;
 }
