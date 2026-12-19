@@ -69,6 +69,12 @@ export function CommunityPageEn() {
     <p>Official Discord bot: <strong>Rusty.Lub#7033</strong></p>
     <p>Email: <a className="text-link" href="mailto:contact.rustylub@gmail.com">contact.rustylub@gmail.com</a></p>
    </article>
+    <article className="server-card">
+     <p className="eyebrow">ADDITIONAL PLATFORM</p>
+     <h2>Steam top-up</h2>
+     <p>Top up your Steam wallet through this Telegram shop. The bot also offers Telegram Stars, Premium and other digital goods and services.</p>
+     <a className="text-link" href="https://t.me/NoxoneShopbot" target="_blank" rel="noreferrer">Open Telegram shop</a>
+    </article>
   </div>
  </section>;
 }
