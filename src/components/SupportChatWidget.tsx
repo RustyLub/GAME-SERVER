@@ -16,6 +16,27 @@ type ChatMessage = {
 
 const apiBase = (import.meta.env.VITE_API_BASE_URL?.trim() || "https://rustylub-auth.onrender.com").replace(/\/$/, "");
 
+function getMessageDateKey(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "unknown";
+  return [date.getFullYear(), date.getMonth(), date.getDate()].join("-");
+}
+
+function getMessageDateLabel(value: string, language: "ru" | "en") {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const messageDay = new Date(date);
+  messageDay.setHours(0, 0, 0, 0);
+  const dayOffset = Math.round((today.getTime() - messageDay.getTime()) / 86400000);
+  if (dayOffset === 0) return language === "en" ? "Today" : "Сегодня";
+  if (dayOffset === 1) return language === "en" ? "Yesterday" : "Вчера";
+  return date.toLocaleDateString(language === "en" ? "en-GB" : "ru-RU", {
+    day: "numeric", month: "long", year: "numeric",
+  });
+}
+
 export function SupportChatWidget({ language = "ru" }: { language?: "ru" | "en" }) {
   const [user, setUser] = useState<User | null>(null);
   const [opened, setOpened] = useState(false);
@@ -150,6 +171,17 @@ export function SupportChatWidget({ language = "ru" }: { language?: "ru" | "en" 
 
   if (!user) return null;
 
+  const messageGroups = messages.reduce<Array<{ dateKey: string; label: string; items: ChatMessage[] }>>((groups, item) => {
+    const dateKey = getMessageDateKey(item.created_at);
+    let group = groups[groups.length - 1];
+    if (!group || group.dateKey !== dateKey) {
+      group = { dateKey, label: getMessageDateLabel(item.created_at, language), items: [] };
+      groups.push(group);
+    }
+    group.items.push(item);
+    return groups;
+  }, []);
+
   return <div className="rl-support-widget">
     {opened && <section className="rl-support-window" aria-label={t("Чат поддержки Rusty.Lub", "Rusty.Lub support chat")}>
       <header className="rl-support-head">
@@ -169,11 +201,14 @@ export function SupportChatWidget({ language = "ru" }: { language?: "ru" | "en" 
           <strong>{t("Чем можем помочь?", "How can we help?")}</strong>
           <p>{t("Напиши сообщение — администрация увидит его в панели поддержки, а ответ появится здесь.", "Send us a message. The staff will see it in the support inbox and reply here.")}</p>
         </div>}
-        {loadedUserId === user.uid && messages.map(item => <article key={item.id} className={"rl-support-message " + (item.sender_role === "customer" ? "is-customer" : "is-staff")}>
-          {item.sender_role !== "customer" && <strong>{item.sender_role === "owner" ? t("Владелец", "Owner") : t("Администратор", "Administrator")}</strong>}
-          <p>{item.message}</p>
-          <time>{new Date(item.created_at).toLocaleTimeString(isEnglish ? "en-GB" : "ru-RU", { hour: "2-digit", minute: "2-digit" })}</time>
-        </article>)}
+        {loadedUserId === user.uid && messageGroups.map(group => <div className="rl-support-message-group" key={group.dateKey}>
+          <div className="rl-support-date-divider"><span>{group.label}</span></div>
+          {group.items.map(item => <article key={item.id} className={"rl-support-message " + (item.sender_role === "customer" ? "is-customer" : "is-staff")}>
+            {item.sender_role !== "customer" && <strong>{item.sender_role === "owner" ? t("Владелец", "Owner") : t("Администратор", "Administrator")}</strong>}
+            <p>{item.message}</p>
+            <time>{new Date(item.created_at).toLocaleTimeString(isEnglish ? "en-GB" : "ru-RU", { hour: "2-digit", minute: "2-digit" })}</time>
+          </article>)}
+        </div>)}
         {loadedUserId === user.uid && conversation?.status === "closed" && <p className="rl-support-closed">{t("Обращение закрыто. Можно отправить новое сообщение, чтобы создать новый чат.", "This conversation is closed. Send a new message to start another chat.")}</p>}
       </div>
       {error && <p className="rl-support-error" role="alert">{error}</p>}
