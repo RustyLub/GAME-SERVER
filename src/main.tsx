@@ -4,6 +4,7 @@ import App from "./App";
 import "./styles.css";
 import "./giveaways.css";
 import "./redesign.css";
+import "./minimal.css";
 
 const container = document.getElementById("root")!;
 const application = <React.StrictMode><App /></React.StrictMode>;
