@@ -1,63 +1,56 @@
 import { useState } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
-import { IconActivity, IconArticle, IconBell, IconChartBar, IconDatabase, IconHistory, IconLayoutDashboard, IconSettings, IconUsers, IconWorld, IconTicket, IconCrown, IconShieldCheck, IconMessageCircle, IconMenu2, IconX } from '@tabler/icons-react'
+import { IconMenu2, IconWorld, IconX } from '@tabler/icons-react'
+import { useLive } from '@/lib/live-sync'
+import { canSee, navGroups, type AdminRole, type BadgeKey } from './nav-config'
 
-type AdminRole = 'owner' | 'admin' | 'moderator'
-type NavItem = { label: string; to: string; icon: React.ElementType; ownerOnly?: boolean; adminOnly?: boolean }
-type NavGroup = { title: string; items: NavItem[] }
-const groups: NavGroup[] = [
-  { title: 'ОБЗОР', items: [{ label: 'Дашборд и аналитика', to: '/', icon: IconLayoutDashboard }] },
-  { title: 'УПРАВЛЕНИЕ САЙТОМ', items: [{ label: 'Страницы и секции', to: '/content', icon: IconArticle }] },
-  { title: 'ПОЛЬЗОВАТЕЛИ', items: [{ label: 'Пользователи и RBAC', to: '/users', icon: IconUsers }, { label: 'Чаты пользователей', to: '/support-users', icon: IconMessageCircle }, { label: 'Логи юзеров', to: '/user-logs', icon: IconHistory, adminOnly: true }] },
-  { title: 'ИГРОВОЙ СЕРВЕР', items: [{ label: 'Сервер Rust', to: '/server', icon: IconActivity }] },
-  { title: 'ЗАКАЗЫ', items: [{ label: 'Заказы', to: '/orders', icon: IconDatabase }, { label: 'Чаты заказов', to: '/support-orders', icon: IconMessageCircle }] },
-  { title: 'СООБЩЕСТВО', items: [{ label: 'Кланы', to: '/clans', icon: IconUsers, adminOnly: true }] },
-  { title: 'СИСТЕМА', items: [{ label: 'Настройки сайта и SEO', to: '/settings', icon: IconSettings }, { label: 'Уведомления сайта', to: '/notifications', icon: IconBell, adminOnly: true }, { label: 'Журнал аудита', to: '/audit', icon: IconHistory }, { label: 'Мониторинг и IP-логи', to: '/private-logs', icon: IconShieldCheck, adminOnly: true }] },
-]
+export function useNavBadges(): Record<BadgeKey, number> {
+  const { snapshot, unread } = useLive()
+  return {
+    unread,
+    supportUser: snapshot?.counters.supportOpenUser ?? 0,
+    supportOrder: snapshot?.counters.supportOpenOrder ?? 0,
+    ordersPending: snapshot?.counters.ordersPending ?? 0,
+    reportsNew: snapshot?.counters.reportsNew ?? 0,
+  }
+}
 
 export function AppSidebar({ role }: { role: AdminRole }) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const pathname = useRouterState({ select: state => state.location.pathname })
+  const badges = useNavBadges()
+  const isActive = (to: string) => to === '/' ? /^\/(admin-v2\/?)?$/.test(pathname) : pathname.replace(/\/$/, '').endsWith(to)
   return (
-    <aside className={`navbar navbar-vertical navbar-expand-lg navbar-dark rl-sidebar ${mobileOpen ? "rl-sidebar-open" : ""}`}>
+    <aside className={`navbar navbar-vertical navbar-expand-lg rl-sidebar ${mobileOpen ? 'rl-sidebar-open' : ''}`}>
       <div className="container-fluid">
-        <h1 className="navbar-brand navbar-brand-autodark">
-          <Link to="/" className="text-decoration-none text-reset d-flex align-items-center gap-2">
-            <span className="avatar avatar-sm bg-primary text-white">RL</span>
-            <span><strong>Rusty.Lub</strong><small className="d-block text-secondary">CONTROL PANEL</small></span>
+        <h1 className="navbar-brand">
+          <Link to="/" className="rl-brand">
+            <img src="/brand/rustylub-logo.jpeg" alt="" className="rl-brand-logo" />
+            <span><strong>Rusty.Lub</strong><small>Центр управления</small></span>
           </Link>
         </h1>
-        <button type="button" className="btn btn-icon btn-outline-secondary d-lg-none ms-auto" aria-label={mobileOpen ? "Закрыть меню" : "Открыть меню"} aria-expanded={mobileOpen} aria-controls="sidebar-menu" onClick={() => setMobileOpen(value => !value)}>{mobileOpen ? <IconX size={20} /> : <IconMenu2 size={20} />}</button>
+        <button type="button" className="btn btn-icon btn-outline-secondary d-lg-none ms-auto" aria-label={mobileOpen ? 'Закрыть меню' : 'Открыть меню'} aria-expanded={mobileOpen} aria-controls="sidebar-menu" onClick={() => setMobileOpen(value => !value)}>{mobileOpen ? <IconX size={20} /> : <IconMenu2 size={20} />}</button>
         <div className="navbar-collapse rl-sidebar-nav" id="sidebar-menu">
-          <ul className="navbar-nav pt-lg-3">
-            {groups.filter(group => role !== 'moderator' || ['ОБЗОР', 'ПОЛЬЗОВАТЕЛИ', 'ИГРОВОЙ СЕРВЕР', 'ЗАКАЗЫ'].includes(group.title)).map(group => (
-              <li className="nav-item" key={group.title}>
+          <nav className="navbar-nav pt-lg-2">
+            {navGroups.map(group => {
+              const items = group.items.filter(item => canSee(role, item.min))
+              if (!items.length) return null
+              return <div className="rl-nav-group" key={group.title}>
                 <div className="rl-nav-group-title">{group.title}</div>
-                {group.items.map(item => {
-                  if (item.ownerOnly && role !== 'owner') return null
-                  if (item.adminOnly && !['owner', 'admin'].includes(role)) return null
+                {items.map(item => {
                   const Icon = item.icon
-                  const active = item.to === '/' ? pathname === '/' || pathname === '/admin-v2/' || pathname === '/admin-v2' : pathname.endsWith(item.to)
-                  return (
-                    <div className="nav-item" key={item.to}>
-                      <Link to={item.to} onClick={() => setMobileOpen(false)} className={`nav-link ${active ? 'active' : ''}`}>
-                        <span className="nav-link-icon"><Icon size={20} stroke={1.7} /></span>
-                        <span className="nav-link-title">{item.label}</span>
-                      </Link>
-                    </div>
-                  )
+                  const count = item.badge ? badges[item.badge] : 0
+                  return <Link key={item.to} to={item.to} onClick={() => setMobileOpen(false)} className={`nav-link ${isActive(item.to) ? 'active' : ''}`}>
+                    <span className="nav-link-icon"><Icon size={19} stroke={1.7} /></span>
+                    <span className="nav-link-title">{item.label}</span>
+                    {count > 0 && <span className={'rl-nav-badge ' + (item.badge === 'unread' ? 'is-accent' : '')}>{count > 99 ? '99+' : count}</span>}
+                  </Link>
                 })}
-              </li>
-            ))}
-            {role !== "moderator" && <li className="nav-item mt-3">
-              <div className="rl-nav-group-title">ОПЕРАЦИИ</div>
-              {role === 'owner' && <Link to="/wipes" onClick={() => setMobileOpen(false)} className={`nav-link ${pathname.endsWith('/wipes') ? 'active' : ''}`}><span className="nav-link-icon"><IconChartBar size={20} /></span><span className="nav-link-title">История вайпов</span></Link>}
-              <Link to="/promos" onClick={() => setMobileOpen(false)} className={`nav-link ${pathname.endsWith('/promos') ? 'active' : ''}`}><span className="nav-link-icon"><IconTicket size={20} /></span><span className="nav-link-title">Промокоды</span></Link>
-              {role === 'owner' && <Link to="/vip" onClick={() => setMobileOpen(false)} className={`nav-link ${pathname.endsWith('/vip') ? 'active' : ''}`}><span className="nav-link-icon"><IconCrown size={20} /></span><span className="nav-link-title">VIP</span></Link>}
-            </li>}
-          </ul>
+              </div>
+            })}
+          </nav>
         </div>
-        <div className="rl-sidebar-footer"><IconWorld size={16} /> Мультитенантная CMS <span className="ms-auto badge bg-green-lt">ONLINE</span></div>
+        <div className="rl-sidebar-footer"><IconWorld size={16} /> Мультисайтовая CMS <span className="ms-auto rl-role-chip">{role}</span></div>
       </div>
     </aside>
   )

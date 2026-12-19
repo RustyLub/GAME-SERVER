@@ -13,6 +13,7 @@ import './styles/index.css'
 import '@tabler/core/dist/css/tabler.min.css'
 import '@tabler/core/dist/js/tabler.min.js'
 import './styles/tabler-shell.css'
+import './styles/rl-theme.css'
 
 // Restore a nested route forwarded by the GitHub Pages root 404 fallback.
 const deepLink = new URLSearchParams(window.location.search).get('adminPath')

@@ -42,7 +42,7 @@ export function Users() {
   finally{setLoading(false)}
  },[activeSiteId,query,role,status])
  useEffect(()=>{void load()},[load])
- useAdminAutoRefresh(load)
+ useAdminAutoRefresh(load, true, 30_000, ['users'])
  useEffect(()=>{
   const uid=modal==='profile'?detail?.user.uid:null
   if(!uid)return

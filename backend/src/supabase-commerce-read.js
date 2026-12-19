@@ -788,7 +788,58 @@ export function createSupabaseCommerceReadAdapter({ projectUrl, secretKey, fetch
     }).filter((row) => row.kind !== "tracking" && (!siteId || (row.siteId || "rusty-lub-online") === siteId));
   }
 
-  return { listUserOrders, listOverviewOrders, listOverviewEntitlements, listOverviewWipes, getVipEntitlement, getCmsSite, listCmsSites, findCmsSiteByDomain, saveCmsSite, listCmsPages, getCmsPage, saveCmsPage, deleteCmsPage, listCmsPageVersions, createCmsPageVersion, getCmsPageVersion, deleteCmsPageVersions, deleteCmsPageVersion, getCmsPrivateData, saveCmsPrivateData, listCmsApiKeys, createCmsApiKey, revokeCmsApiKey, findCmsApiKeyByHash, getSiteContent, saveSiteContent, getPromoCode, listPromoCodes, savePromoCode, updatePromoCode, deletePromoCode, recordAdminAudit, listAdminAudit, getPrivateAccess, upsertPrivateAccess, listPrivateAccess, isIpBlocked, setIpBlocked, getUserPrivateSecurity, saveUserPrivateSecurity, purgeExpiredPrivateAccess, createF7Report, listF7Reports, updateF7Report, recordPunishment, listPunishments };
+  // One cheap, uncached snapshot used by the admin panel to notice new site activity within seconds.
+  async function getLiveSnapshot(siteId, { limit = 15 } = {}) {
+    const lim = String(Math.max(1, Math.min(50, Number(limit) || 15)));
+    const degraded = [];
+    const read = async (name, table, params) => {
+      try { return await request(table + "?" + new URLSearchParams(params).toString()); }
+      catch { degraded.push(name); return []; }
+    };
+    const [orders, conversations, messages, pages, users, reports] = await Promise.all([
+      read("orders", "orders", { select: "id,status,product_type,amount,currency,created_at,updated_at,payload", order: "created_at.desc", limit: lim }),
+      read("support", "support_conversations", { select: "id,conversation_type,user_id,order_id,subject,status,created_at,last_message_at", order: "last_message_at.desc", limit: lim }),
+      read("messages", "support_messages", { select: "id,conversation_id,sender_role,message,created_at", sender_role: "eq.customer", internal_only: "eq.false", order: "created_at.desc", limit: lim }),
+      read("pages", "cms_site_pages", { select: "page_id,slug,status,created_at,updated_at,payload", site_id: "eq." + String(siteId), order: "updated_at.desc", limit: lim }),
+      read("users", "app_users", { select: "id,display_name,steam_id64,created_at", order: "created_at.desc", limit: lim }),
+      read("reports", "rust_f7_reports", { select: "id,status,steam_id64,created_at", order: "created_at.desc", limit: lim }),
+    ]);
+    const openStatuses = "in.(open,in_review,waiting_user)";
+    const [openSupport, pendingOrders, newReports, pageCount] = await Promise.all([
+      read("support", "support_conversations", { select: "id,conversation_type", status: openStatuses, limit: "1000" }),
+      read("orders", "orders", { select: "id", status: "in.(creating,pending)", limit: "1000" }),
+      read("reports", "rust_f7_reports", { select: "id", status: "eq.new", limit: "1000" }),
+      read("pages", "cms_site_pages", { select: "page_id,status", site_id: "eq." + String(siteId), limit: "1000" }),
+    ]);
+    const text = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+    return {
+      serverTime: new Date().toISOString(),
+      siteId,
+      degraded: [...new Set(degraded)],
+      counters: {
+        supportOpenUser: openSupport.filter((row) => row.conversation_type === "user").length,
+        supportOpenOrder: openSupport.filter((row) => row.conversation_type === "order").length,
+        ordersPending: pendingOrders.length,
+        reportsNew: newReports.length,
+        pagesTotal: pageCount.length,
+        pagesPublished: pageCount.filter((row) => row.status === "published").length,
+      },
+      orders: orders.map((row) => {
+        const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
+        return { id: row.id, status: row.status || "", amount: row.amount == null ? null : Number(row.amount), currency: row.currency || "RUB", product: text(payload.product || payload.productName || payload.vipTitle || row.product_type || "Товар", 80), at: iso(row.created_at), updatedAt: iso(row.updated_at), siteId: payload.siteId || null };
+      }).filter((row) => !row.siteId || row.siteId === siteId),
+      support: conversations.map((row) => ({ id: row.id, type: row.conversation_type, subject: text(row.subject, 100), status: row.status, orderId: row.order_id || null, at: iso(row.created_at), lastMessageAt: iso(row.last_message_at) })),
+      messages: messages.map((row) => ({ id: row.id, conversationId: row.conversation_id, preview: text(row.message, 120), at: iso(row.created_at) })),
+      pages: pages.map((row) => {
+        const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
+        return { id: row.page_id, slug: row.slug, title: text(payload.title || payload.name || row.slug, 80), status: row.status, at: iso(row.created_at), updatedAt: iso(row.updated_at) };
+      }),
+      users: users.map((row) => ({ id: row.id, name: text(row.display_name || "Игрок", 60), steamId64: row.steam_id64 || null, at: iso(row.created_at) })),
+      reports: reports.map((row) => ({ id: row.id, status: row.status, steamId64: row.steam_id64 || null, at: iso(row.created_at) })),
+    };
+  }
+
+  return { getLiveSnapshot, listUserOrders, listOverviewOrders, listOverviewEntitlements, listOverviewWipes, getVipEntitlement, getCmsSite, listCmsSites, findCmsSiteByDomain, saveCmsSite, listCmsPages, getCmsPage, saveCmsPage, deleteCmsPage, listCmsPageVersions, createCmsPageVersion, getCmsPageVersion, deleteCmsPageVersions, deleteCmsPageVersion, getCmsPrivateData, saveCmsPrivateData, listCmsApiKeys, createCmsApiKey, revokeCmsApiKey, findCmsApiKeyByHash, getSiteContent, saveSiteContent, getPromoCode, listPromoCodes, savePromoCode, updatePromoCode, deletePromoCode, recordAdminAudit, listAdminAudit, getPrivateAccess, upsertPrivateAccess, listPrivateAccess, isIpBlocked, setIpBlocked, getUserPrivateSecurity, saveUserPrivateSecurity, purgeExpiredPrivateAccess, createF7Report, listF7Reports, updateF7Report, recordPunishment, listPunishments };
 }
 
 export const supabaseCommerceReadInternals = { iso, validSteamId64 };

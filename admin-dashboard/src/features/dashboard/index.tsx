@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { IconArrowUpRight, IconBell, IconChartLine, IconCloudDownload, IconCoin, IconFilePlus, IconGift, IconMessageCircle, IconRefresh, IconServer, IconSettings, IconShieldCheck, IconShoppingCart } from '@tabler/icons-react'
+import { Link } from '@tanstack/react-router'
+import { Area, Bar, CartesianGrid, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { IconAlertTriangle, IconArrowUpRight, IconBell, IconChartLine, IconCloudDownload, IconCoin, IconFilePlus, IconGift, IconMessageCircle, IconRefresh, IconServer, IconSettings, IconShieldCheck, IconShoppingCart, IconUsers } from '@tabler/icons-react'
 import { apiFetch } from '@/lib/api'
 import { sanitizeInputValue } from '@/lib/input-validation'
 import { useSite } from '@/context/site-provider'
 import { useAdminAutoRefresh } from '@/hooks/use-admin-auto-refresh'
+import { useLive, type LiveKind } from '@/lib/live-sync'
+import { EventRow, timeAgo, useTick } from '@/components/layout/live-status'
+import { snapshotToEvents } from '@/features/activity'
 
 type Overview = {
   siteId: string
@@ -21,25 +26,28 @@ type Overview = {
   privateMetrics?: { live: { total: number; steam: number; guests: number }; popularPages: { path: string; views: number }[]; newIpMatches: number; anomalies1h: number }
 }
 type PromoDraft = { code: string; type: 'percent' | 'fixed_price'; value: string; maxUses: string }
-type SupportSummary = { id: string; subject: string; status: string; last_message_at: string | null; order_id: string | null; customer?: { display_name: string | null; steam_id64: string | null } | null }
 type PublicPlayerStat = { displayName: string; kills: number | null; deaths: number | null; kd: number | null; playtimeSeconds: number | null; resourcesGathered: number | null; pvpKills: number | null }
+
+const LIVE_KINDS: LiveKind[] = ['orders', 'support', 'messages', 'pages', 'users', 'reports']
 const date = (value: string | null | undefined) => value ? new Date(value).toLocaleString('ru-RU') : '—'
 const countdown = (value: string | null | undefined) => { if (!value) return 'Нет даты'; const ms = new Date(value).getTime() - Date.now(); if (!Number.isFinite(ms)) return 'Нет даты'; if (ms <= 0) return 'Ожидается'; const days = Math.floor(ms / 86400000); const hours = Math.floor((ms % 86400000) / 3600000); const minutes = Math.floor((ms % 3600000) / 60000); return days + ' дн. ' + hours + ' ч. ' + minutes + ' мин.' }
 const money = (value: number | null | undefined) => new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 0 }).format(Number(value) || 0)
 const errorText = (error: unknown) => error instanceof Error ? error.message : 'Не удалось выполнить запрос'
-const go = (path: string) => window.location.assign('/admin-v2' + path)
 const statusLabel = (value: string | undefined) => value === 'online' ? 'Работает' : value === 'offline' ? 'Недоступен' : 'Нет данных'
+const shortDay = (value: string) => value.slice(8, 10) + '.' + value.slice(5, 7)
+
+function Kpi({ label, value, note, icon: Icon, tone = 'accent', to }: { label: string; value: string; note: string; icon: React.ElementType; tone?: string; to?: string }) {
+  const body = <><span className={'rl-kpi-icon tone-' + tone}><Icon size={20} /></span><span className="rl-kpi-label">{label}</span><span className="rl-kpi-value">{value}</span><span className="rl-kpi-note">{note}</span></>
+  return to ? <Link to={to} className={'rl-kpi is-link tone-' + tone}>{body}</Link> : <div className={'rl-kpi tone-' + tone}>{body}</div>
+}
 
 export function Dashboard() {
   const { activeSiteId } = useSite()
+  const live = useLive()
+  const now = useTick()
   const [data, setData] = useState<Overview | null>(null)
   const [role, setRole] = useState('moderator')
   const [error, setError] = useState('')
-  const [openSupportCount, setOpenSupportCount] = useState<number | null>(null)
-  const [openOrderSupportCount, setOpenOrderSupportCount] = useState<number | null>(null)
-  const [recentSupport, setRecentSupport] = useState<SupportSummary[]>([])
-  const [recentOrderSupport, setRecentOrderSupport] = useState<SupportSummary[]>([])
-  const [newF7Count, setNewF7Count] = useState<number | null>(null)
   const [clanCount, setClanCount] = useState<number | null>(null)
   const [clanMemberCount, setClanMemberCount] = useState<number | null>(null)
   const [playerStats, setPlayerStats] = useState<{ current: PublicPlayerStat[]; alltime: PublicPlayerStat[] } | null>(null)
@@ -54,14 +62,8 @@ export function Dashboard() {
   const load = useCallback(async () => {
     setLoading(true); setError('')
     try {
-      const [overview, me, reports] = await Promise.all([
-        apiFetch<Overview>('/cms/overview'),
-        apiFetch<{ role: string }>('/cms/me'),
-        apiFetch<{ newCount: number }>('/cms/rust/f7-reports').catch(() => null),
-      ])
-      const clans = me.role === 'owner' || me.role === 'admin'
-        ? await apiFetch<{ clans: { memberCount: number }[] }>('/clans').catch(() => null)
-        : null
+      const [overview, me] = await Promise.all([apiFetch<Overview>('/cms/overview'), apiFetch<{ role: string }>('/cms/me')])
+      const clans = me.role === 'owner' || me.role === 'admin' ? await apiFetch<{ clans: { memberCount: number }[] }>('/clans').catch(() => null) : null
       const stats = me.role === 'owner'
         ? await Promise.all([
             apiFetch<{ players: PublicPlayerStat[] }>('/public/player-stats?scope=current&sort=kills&limit=10').catch(() => null),
@@ -69,7 +71,6 @@ export function Dashboard() {
           ])
         : null
       setData(overview); setRole(me.role)
-      setNewF7Count(reports?.newCount ?? null)
       setClanCount(clans?.clans?.length ?? null)
       setClanMemberCount(clans?.clans?.reduce((total, clan) => total + (Number(clan.memberCount) || 0), 0) ?? null)
       setPlayerStats(stats ? { current: stats[0]?.players || [], alltime: stats[1]?.players || [] } : null)
@@ -77,28 +78,30 @@ export function Dashboard() {
   }, [activeSiteId])
 
   useEffect(() => { void load() }, [load])
-  useAdminAutoRefresh(load)
-  const loadSupport = useCallback(async () => {
-    const [support, orderSupport] = await Promise.all([
-      apiFetch<{ conversations: SupportSummary[] }>('/cms/support/chats?type=user&status=open&limit=5').catch(() => null),
-      apiFetch<{ conversations: SupportSummary[] }>('/cms/support/chats?type=order&status=open&limit=5').catch(() => null),
-    ])
-    setOpenSupportCount(support?.conversations?.length ?? null)
-    setOpenOrderSupportCount(orderSupport?.conversations?.length ?? null)
-    setRecentSupport((support?.conversations || []).slice(0, 3))
-    setRecentOrderSupport((orderSupport?.conversations || []).slice(0, 3))
-  }, [activeSiteId])
-  useEffect(() => { void loadSupport() }, [loadSupport])
-  useAdminAutoRefresh(loadSupport,true,5000)
+  // The full overview reloads every 30 s and immediately when the live feed sees a new order, chat, page, player or report.
+  useAdminAutoRefresh(load, true, 30_000, LIVE_KINDS)
 
-  const chart = useMemo(() => (data?.finance?.chart || []).slice(-period), [data, period])
-  const maxRevenue = Math.max(1, ...chart.map(point => point.revenue))
-  const chartPoints = chart.map((point, index) => {
-    const x = chart.length <= 1 ? 50 : index / (chart.length - 1) * 100
-    const y = 94 - point.revenue / maxRevenue * 84
-    return x + ',' + y
-  }).join(' ')
+  const chart = useMemo(() => (data?.finance?.chart || []).slice(-period).map(point => ({ ...point, label: shortDay(point.date) })), [data, period])
+  const counters = live.snapshot?.counters
+  const openChats = (counters?.supportOpenUser ?? 0) + (counters?.supportOpenOrder ?? 0)
+  const queueSize = data?.deliveryQueue?.length ?? 0
   const privateMetrics = data?.privateMetrics
+  const privileged = role === 'owner' || role === 'admin'
+  const feed = useMemo(() => {
+    const fresh = new Set(live.events.map(event => event.entity))
+    const base = live.snapshot ? snapshotToEvents(live.snapshot).filter(event => !fresh.has(event.entity)) : []
+    return [...live.events, ...base].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 8)
+  }, [live.events, live.snapshot])
+  const openSupport = (live.snapshot?.support || []).filter(chat => chat.status !== 'closed').slice(0, 4)
+
+  const attention = [
+    openChats > 0 && { to: '/support-users', text: openChats + ' ' + (openChats === 1 ? 'открытое обращение' : 'открытых обращений'), tone: 'warning' },
+    (counters?.ordersPending ?? 0) > 0 && { to: '/orders', text: counters!.ordersPending + ' заказ(ов) ждут оплаты', tone: 'info' },
+    queueSize > 0 && { to: '/orders', text: queueSize + ' в очереди выдачи VIP', tone: 'danger' },
+    (counters?.reportsNew ?? 0) > 0 && { to: '/server', text: counters!.reportsNew + ' новых F7-репортов', tone: 'danger' },
+    data?.maintenanceMode && { to: '/settings', text: 'Включён режим техработ — сайт закрыт для игроков', tone: 'danger' },
+  ].filter(Boolean) as { to: string; text: string; tone: string }[]
+
   const retry = async (id: string) => {
     if (actionBusy) return
     setActionBusy('retry:' + id); setError('')
@@ -132,115 +135,173 @@ export function Dashboard() {
       setPromoOpen(false); setPromo({ code: '', type: 'percent', value: '10', maxUses: '100' }); await load()
     } catch (e) { setPromoError(errorText(e)) } finally { setPromoBusy(false) }
   }
-  const privileged = role === 'owner' || role === 'admin'
+
+  const online = data?.rust?.online ?? null
+  const slots = data?.rust?.slots ?? null
+  const onlinePct = online !== null && slots ? Math.min(100, online / slots * 100) : 0
 
   return <div className="rl-dashboard">
-    <div className="page-header mb-3"><div className="row align-items-center"><div className="col"><div className="page-pretitle">Операционный центр / {activeSiteId}</div><h2 className="page-title">Дашборд</h2><div className="text-secondary">Состояние сайта, магазина и игрового сервера.</div></div><div className="col-auto"><button className="btn btn-outline-secondary" onClick={() => void load()} disabled={loading}><IconRefresh size={18} className={loading ? 'icon-spin' : ''}/> Обновить</button></div></div></div>
+    <div className="rl-page-head">
+      <div><div className="rl-eyebrow">Центр управления · {activeSiteId}</div><h2>Дашборд</h2><p>Всё, что происходит на сайте, в магазине и на игровом сервере — в реальном времени.</p></div>
+      <button className="btn btn-outline-secondary" onClick={() => { void load(); void live.refresh() }} disabled={loading}><IconRefresh size={18} className={loading ? 'icon-spin' : ''} /> Обновить</button>
+    </div>
     {error && <div className="alert alert-danger" role="alert">{error}</div>}
 
-    <div className="row row-cards mb-3">
-      <div className="col-12 col-xl-7"><div className="card h-100"><div className="card-header"><h3 className="card-title">Быстрые действия</h3></div><div className="card-body"><div className="d-flex flex-wrap gap-2">
-        <button className="btn btn-primary" disabled={!privileged} onClick={() => go('/content')}><IconFilePlus size={18}/> Создать страницу</button>
-        <button className="btn btn-outline-primary" disabled={!privileged} onClick={() => setPromoOpen(true)}><IconGift size={18}/> Создать промокод</button>
-        <button className="btn btn-outline-primary" disabled={!privileged} onClick={() => go('/notifications')}><IconBell size={18}/> Уведомление сайта</button>
-        <button className="btn btn-outline-primary" onClick={() => go('/support-users')}><IconMessageCircle size={18}/> Чаты пользователей {openSupportCount !== null && <span className="badge bg-danger-lt ms-1">{openSupportCount}</span>}</button>
-        <button className="btn btn-outline-primary" onClick={() => go('/support-orders')}><IconMessageCircle size={18}/> Чаты заказов {openOrderSupportCount !== null && <span className="badge bg-danger-lt ms-1">{openOrderSupportCount}</span>}</button>
-        <button className="btn btn-outline-primary" onClick={() => go('/orders')}><IconShoppingCart size={18}/> Заказы</button>
-        <button className={'btn ' + (data?.maintenanceMode ? 'btn-warning' : 'btn-outline-secondary')} disabled={!privileged || !!actionBusy} onClick={() => void toggleMaintenance()}><IconSettings size={18}/> Техработы: {data?.maintenanceMode ? 'Включены' : 'Выключены'}</button>
-        <button className="btn btn-outline-secondary" disabled={!privileged || !!actionBusy} onClick={() => void exportBackup()}><IconCloudDownload size={18}/> Скачать бэкап</button>
-      </div></div></div></div>
-      <div className="col-12 col-xl-5"><div className="card h-100"><div className="card-header"><h3 className="card-title">Состояние системы</h3><span className="ms-auto badge bg-success-lt">Проверка API выполнена</span></div><div className="card-body"><div className="row g-3">
-        {([['Render Backend', data?.services?.backend || 'online'], ['База данных', data?.services?.database || data?.services?.firestore || 'unknown'], ['Steam Auth', data?.services?.steamAuth || 'unknown'], ['Игровой сервер Rust', data?.services?.rust || 'unknown']] as [string, string][]).map(([name, value]) => <div className="col-6" key={name}><div className="d-flex align-items-center justify-content-between gap-2"><span className="text-secondary">{name}</span><span className={'badge ' + (value === 'online' ? 'bg-success-lt' : value === 'offline' ? 'bg-danger-lt' : 'bg-secondary-lt')}>{statusLabel(value)}</span></div></div>)}
-      </div><div className="text-secondary small mt-3">Статусы сервисов обновляются вместе со сводкой; неизвестное состояние не обозначается как успешная проверка.</div></div></div></div>
+    {attention.length > 0 && <div className="rl-attention" role="status"><span className="rl-attention-title"><IconAlertTriangle size={18} /> Требует внимания</span>{attention.map(item => <Link key={item.text} to={item.to} className={'rl-pill tone-' + item.tone}>{item.text}<IconArrowUpRight size={14} /></Link>)}</div>}
+
+    <div className="rl-kpi-grid">
+      <Kpi label="Выручка сегодня" value={money(data?.finance?.today.revenue)} note={(data?.finance?.today.orders || 0) + ' оплаченных заказов'} icon={IconCoin} to="/orders" />
+      <Kpi label="За 7 дней" value={money(data?.finance?.days7.revenue)} note={(data?.finance?.days7.orders || 0) + ' заказов'} icon={IconChartLine} tone="info" />
+      <Kpi label="За 30 дней" value={money(data?.finance?.days30.revenue)} note={'Средний чек ' + money(data?.finance?.averageCheck)} icon={IconShoppingCart} tone="success" />
+      <Kpi label="Игроков онлайн" value={online === null ? '—' : online + (slots ? ' / ' + slots : '')} note={data?.rust?.status ? 'Сервер: ' + data.rust.status : 'Нет данных'} icon={IconServer} tone="success" to="/server" />
+      <Kpi label="Открытые обращения" value={String(openChats)} note={(counters?.supportOpenOrder ?? 0) + ' по заказам'} icon={IconMessageCircle} tone="warning" to="/support-users" />
+      <Kpi label="Игроки на сайте" value={String(data?.counts.users ?? '—')} note={(data?.counts.activeVip ?? 0) + ' с активным VIP'} icon={IconUsers} tone="info" to="/users" />
     </div>
 
-    <div className="row row-cards mb-3">
-      {[
-        ['Выручка сегодня', money(data?.finance?.today.revenue), (data?.finance?.today.orders || 0) + ' оплаченных заказов', IconCoin],
-        ['Выручка за 7 дней', money(data?.finance?.days7.revenue), (data?.finance?.days7.orders || 0) + ' оплаченных заказов', IconChartLine],
-        ['Выручка за 30 дней', money(data?.finance?.days30.revenue), (data?.finance?.days30.orders || 0) + ' оплаченных заказов', IconChartLine],
-        ['Средний чек', money(data?.finance?.averageCheck), (data?.finance?.paidOrders || 0) + ' оплачено всего', IconShoppingCart],
-      ].map(([label, value, note, Icon]) => { const I = Icon as typeof IconCoin; return <div className="col-12 col-sm-6 col-xl-3" key={String(label)}><div className="card"><div className="card-body"><div className="d-flex align-items-center"><div className="subheader">{String(label)}</div><div className="ms-auto text-secondary"><I size={20}/></div></div><div className="h1 mb-1 mt-2 tabular-nums">{String(value)}</div><div className="text-secondary small">{String(note)}</div></div></div></div> })}
+    <div className="rl-grid-2-1">
+      <div className="rl-card">
+        <div className="rl-card-head"><h3>Выручка и заказы</h3><div className="btn-group"><button className={'btn btn-sm ' + (period === 7 ? 'btn-primary' : 'btn-outline-secondary')} onClick={() => setPeriod(7)}>7 дней</button><button className={'btn btn-sm ' + (period === 30 ? 'btn-primary' : 'btn-outline-secondary')} onClick={() => setPeriod(30)}>30 дней</button></div></div>
+        <div className="rl-chart-sum"><strong>{money(chart.reduce((sum, point) => sum + point.revenue, 0))}</strong><span>{chart.reduce((sum, point) => sum + point.orders, 0)} оплаченных заказов за период</span></div>
+        <div className="rl-chart" role="img" aria-label="График выручки и заказов">
+          <ResponsiveContainer width="100%" height={330}>
+            <ComposedChart data={chart} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+              <defs><linearGradient id="rlRevenue" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--rl-accent)" stopOpacity={0.45} /><stop offset="100%" stopColor="var(--rl-accent)" stopOpacity={0} /></linearGradient></defs>
+              <CartesianGrid stroke="var(--rl-border)" strokeDasharray="3 4" vertical={false} />
+              <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: 'var(--rl-muted)', fontSize: 12 }} />
+              <YAxis yAxisId="rev" tickLine={false} axisLine={false} width={52} tick={{ fill: 'var(--rl-muted)', fontSize: 12 }} />
+              <YAxis yAxisId="ord" orientation="right" hide allowDecimals={false} />
+              <Tooltip contentStyle={{ background: 'var(--rl-surface)', border: '1px solid var(--rl-border)', borderRadius: 10, color: 'var(--rl-text)' }} formatter={(value, name) => name === 'revenue' ? [money(Number(value)), 'Выручка'] : [value, 'Заказы']} labelFormatter={label => 'День ' + label} />
+              <Bar yAxisId="ord" dataKey="orders" fill="var(--rl-info)" opacity={0.35} radius={[4, 4, 0, 0]} barSize={14} />
+              <Area yAxisId="rev" type="monotone" dataKey="revenue" stroke="var(--rl-accent)" strokeWidth={2.5} fill="url(#rlRevenue)" />
+            </ComposedChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+
+      <div className="rl-card">
+        <div className="rl-card-head"><h3>Новое на сайте</h3><Link to="/activity" className="rl-link">Вся лента <IconArrowUpRight size={14} /></Link></div>
+        <div className="rl-feed">
+          {feed.map(event => <EventRow key={event.id} event={event} now={now} />)}
+          {!feed.length && <div className="rl-empty">Событий пока нет.</div>}
+        </div>
+        <div className="rl-card-foot"><span className={'rl-live-dot ' + (live.syncing ? 'is-syncing' : '')} /> Проверка сайта каждые 15 секунд · {timeAgo(live.lastSyncAt, now)}</div>
+      </div>
     </div>
 
-    <div className="row row-cards mb-3">
-      <div className="col-12 col-xl-8"><div className="card h-100"><div className="card-header"><h3 className="card-title">Выручка и заказы</h3><div className="ms-auto btn-group"><button className={'btn btn-sm ' + (period === 7 ? 'btn-primary' : 'btn-outline-secondary')} onClick={() => setPeriod(7)}>7 дней</button><button className={'btn btn-sm ' + (period === 30 ? 'btn-primary' : 'btn-outline-secondary')} onClick={() => setPeriod(30)}>30 дней</button></div></div><div className="card-body"><div className="d-flex justify-content-between mb-2"><span className="text-secondary small">Выручка, ₽</span><strong>{money(chart.reduce((sum, point) => sum + point.revenue, 0))}</strong></div><svg viewBox="0 0 100 100" role="img" aria-label="График выручки" style={{ width: '100%', height: 190, overflow: 'visible' }}><line x1="0" y1="94" x2="100" y2="94" stroke="var(--tblr-border-color)" strokeWidth=".6"/><polyline points={chartPoints} fill="none" stroke="var(--tblr-primary)" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round"/></svg><div className="d-flex justify-content-between text-secondary small"><span>{chart[0]?.date || '—'}</span><span>{chart[chart.length - 1]?.date || '—'}</span></div><div className="text-secondary small mt-2">Количество оплаченных заказов за период: {chart.reduce((sum, point) => sum + point.orders, 0)}</div></div></div></div>
-      <div className="col-12 col-xl-4"><div className="card h-100"><div className="card-header"><h3 className="card-title">Топ товаров и VIP</h3></div><div className="list-group list-group-flush">{(data?.finance?.topProducts || []).map((item, index) => <div className="list-group-item d-flex justify-content-between" key={item.name}><span>{index + 1}. {item.name}</span><strong>{item.count}</strong></div>)}{!data?.finance?.topProducts?.length && <div className="p-4 text-center text-secondary">Пока нет оплаченных продаж.</div>}</div></div></div>
+    <div className="rl-grid-3">
+      <div className="rl-card">
+        <div className="rl-card-head"><h3>Игровой сервер Rust</h3><span className={'badge ' + (data?.services?.rust === 'online' ? 'bg-success-lt' : 'bg-secondary-lt')}>{statusLabel(data?.services?.rust)}</span></div>
+        <div className="rl-meter"><div className="rl-meter-top"><span>Онлайн</span><strong>{online ?? '—'} / {slots ?? '—'}</strong></div><div className="rl-meter-bar"><span style={{ width: onlinePct + '%' }} /></div></div>
+        <dl className="rl-dl"><dt>FPS сервера</dt><dd>{data?.rust?.fps ?? '—'}</dd><dt>Последний вайп</dt><dd>{date(data?.rust?.lastWipeAt)}</dd><dt>Следующий вайп</dt><dd>{date(data?.rust?.nextWipeAt)}</dd><dt>До вайпа</dt><dd><strong>{countdown(data?.rust?.nextWipeAt)}</strong></dd></dl>
+      </div>
+
+      <div className="rl-card">
+        <div className="rl-card-head"><h3>Состояние системы</h3></div>
+        <dl className="rl-dl">
+          {([['Backend', data?.services?.backend || 'online'], ['База данных', data?.services?.database || data?.services?.firestore || 'unknown'], ['Steam Auth', data?.services?.steamAuth || 'unknown'], ['Игровой сервер', data?.services?.rust || 'unknown'], ['Синхронизация панели', live.status === 'ok' ? 'online' : live.status === 'error' ? 'offline' : 'unknown']] as [string, string][]).map(([name, value]) => <div key={name} className="rl-dl-row"><dt>{name}</dt><dd><span className={'badge ' + (value === 'online' ? 'bg-success-lt' : value === 'offline' ? 'bg-danger-lt' : 'bg-secondary-lt')}>{statusLabel(value)}</span></dd></div>)}
+        </dl>
+        {live.snapshot?.degraded?.length ? <div className="rl-note is-warning">Недоступно: {live.snapshot.degraded.join(', ')}</div> : null}
+      </div>
+
+      <div className="rl-card">
+        <div className="rl-card-head"><h3>Быстрые действия</h3></div>
+        <div className="rl-actions">
+          <Link to="/content" className={'btn btn-primary ' + (privileged ? '' : 'disabled')}><IconFilePlus size={18} /> Создать страницу</Link>
+          <button className="btn btn-outline-primary" disabled={!privileged} onClick={() => setPromoOpen(true)}><IconGift size={18} /> Создать промокод</button>
+          <Link to="/notifications" className={'btn btn-outline-primary ' + (privileged ? '' : 'disabled')}><IconBell size={18} /> Уведомление</Link>
+          <button className={'btn ' + (data?.maintenanceMode ? 'btn-warning' : 'btn-outline-secondary')} disabled={!privileged || !!actionBusy} onClick={() => void toggleMaintenance()}><IconSettings size={18} /> Техработы: {data?.maintenanceMode ? 'вкл' : 'выкл'}</button>
+          <button className="btn btn-outline-secondary" disabled={!privileged || !!actionBusy} onClick={() => void exportBackup()}><IconCloudDownload size={18} /> Бэкап</button>
+        </div>
+      </div>
     </div>
 
-    <div className="row row-cards mb-3">
-      <div className="col-12 col-xl-7"><div className="card h-100"><div className="card-header"><h3 className="card-title">Очередь выдачи VIP</h3><span className="ms-auto badge bg-warning-lt">{data?.deliveryQueue?.length || 0} задач</span></div><div className="table-responsive"><table className="table table-vcenter card-table"><thead><tr><th>Заказ</th><th>Товар</th><th>Статус</th><th className="text-end">Действие</th></tr></thead><tbody>{data?.deliveryQueue?.map(item => <tr key={item.id}><td className="text-secondary">{item.id.slice(0, 10)}</td><td>{item.product}</td><td><span className={'badge ' + (item.status === 'error' || item.error ? 'bg-danger-lt' : 'bg-warning-lt')}>{item.error ? 'Ошибка выдачи' : 'Ожидает выдачи'}</span></td><td className="text-end"><button className="btn btn-sm btn-outline-primary" disabled={!privileged || !!actionBusy} onClick={() => void retry(item.id)}>{actionBusy === 'retry:' + item.id ? 'Повтор…' : 'Повторить выдачу'}</button></td></tr>)}{!data?.deliveryQueue?.length && <tr><td colSpan={4} className="text-center text-secondary py-4">Очередь выдачи пуста.</td></tr>}</tbody></table></div></div></div>
-      <div className="col-12 col-xl-5"><div className="card h-100"><div className="card-header"><h3 className="card-title">Игровой сервер Rust</h3><IconServer className="ms-auto text-secondary"/></div><div className="card-body"><div className="d-flex justify-content-between mb-2"><span className="text-secondary">Игроки онлайн</span><strong>{data?.rust?.online ?? '—'} / {data?.rust?.slots ?? '—'}</strong></div><div className="d-flex justify-content-between mb-2"><span className="text-secondary">FPS</span><strong>{data?.rust?.fps ?? '—'}</strong></div><div className="d-flex justify-content-between mb-2"><span className="text-secondary">Статус</span><strong>{data?.rust?.status || 'Нет данных'}</strong></div><hr/><div className="small text-secondary">Последний вайп: {date(data?.rust?.lastWipeAt)}</div><div className="small text-secondary mt-1">Следующий вайп: {date(data?.rust?.nextWipeAt)}</div><div className="small mt-1">До вайпа: <strong>{countdown(data?.rust?.nextWipeAt)}</strong></div></div></div></div>
+    <div className="rl-grid-2">
+      <div className="rl-card">
+        <div className="rl-card-head"><h3>Открытые обращения</h3><Link to="/support-users" className="rl-link">Все чаты <IconArrowUpRight size={14} /></Link></div>
+        <div className="rl-list">
+          {openSupport.map(chat => <Link key={chat.id} to={chat.type === 'order' ? '/support-orders' : '/support-users'} className="rl-list-row"><span className="rl-list-main"><strong>{chat.subject || 'Без темы'}</strong><small>{chat.type === 'order' ? 'По заказу' : 'Обращение игрока'} · {timeAgo(chat.lastMessageAt || chat.at, now)}</small></span><span className={'badge ' + (chat.status === 'waiting_user' ? 'bg-secondary-lt' : 'bg-warning-lt')}>{chat.status === 'waiting_user' ? 'ждём игрока' : chat.status === 'in_review' ? 'в работе' : 'новое'}</span></Link>)}
+          {!openSupport.length && <div className="rl-empty">Открытых обращений нет.</div>}
+        </div>
+      </div>
+      <div className="rl-card">
+        <div className="rl-card-head"><h3>Очередь выдачи VIP</h3><span className={'badge ' + (queueSize ? 'bg-warning-lt' : 'bg-success-lt')}>{queueSize ? queueSize + ' задач' : 'пусто'}</span></div>
+        <div className="rl-list">
+          {(data?.deliveryQueue || []).map(item => <div key={item.id} className="rl-list-row"><span className="rl-list-main"><strong>{item.product}</strong><small className="font-monospace">#{item.id.slice(0, 10)} · {item.error ? 'Ошибка выдачи' : 'Ожидает выдачи'}</small></span><button className="btn btn-sm btn-outline-primary" disabled={!privileged || !!actionBusy} onClick={() => void retry(item.id)}>{actionBusy === 'retry:' + item.id ? 'Повтор…' : 'Повторить'}</button></div>)}
+          {!queueSize && <div className="rl-empty">Все выдачи завершены.</div>}
+        </div>
+      </div>
     </div>
 
-    <div className="row row-cards mb-3">
-      <div className="col-12 col-xl-4"><div className="card h-100"><div className="card-header"><h3 className="card-title">Активные промокоды</h3><button className="btn btn-sm btn-outline-primary ms-auto" onClick={() => go('/promos')}>Все промокоды <IconArrowUpRight size={16}/></button></div><div className="table-responsive"><table className="table table-vcenter card-table"><thead><tr><th>Код</th><th>Использовано</th><th>Прогресс</th></tr></thead><tbody>{data?.activePromos?.map(item => <tr key={item.code}><td><code>{item.code}</code></td><td>{item.usedCount} / {item.maxUses || '∞'}</td><td><div className="progress progress-sm"><div className="progress-bar bg-primary" style={{ width: (item.maxUses ? Math.min(100, item.usedCount / item.maxUses * 100) : 0) + '%' }}/></div></td></tr>)}{!data?.activePromos?.length && <tr><td colSpan={3} className="text-center text-secondary py-4">Активных промокодов нет.</td></tr>}</tbody></table></div></div></div>
-      <div className="col-12 col-xl-4"><div className="card h-100"><div className="card-header"><h3 className="card-title">Активность сайта и CMS</h3></div><div className="card-body">
-        <div className="d-flex justify-content-between mb-2"><span>Страницы</span><strong>{data?.counts.pages ?? '—'}</strong></div>
-        <div className="d-flex justify-content-between mb-2"><span>Опубликовано</span><strong>{data?.counts.publishedPages ?? '—'}</strong></div>
-        <div className="d-flex justify-content-between mb-2"><span>Черновики</span><strong>{data?.counts.drafts ?? '—'}</strong></div>
-        <div className="d-flex justify-content-between mb-2"><span>Новости</span><strong>{data?.newsCount ?? '—'}</strong></div>
-        <div className="d-flex justify-content-between mb-2"><span>Пользователи</span><strong>{data?.counts.users ?? '—'}</strong></div>
-        <div className="d-flex justify-content-between mb-2"><span>Активные пользователи</span><strong>{data?.counts.activeUsers ?? '—'}</strong></div>
-        <div className="d-flex justify-content-between mb-2"><span>Заблокировано</span><strong>{data?.counts.banned ?? '—'}</strong></div>
-        <div className="d-flex justify-content-between mb-2"><span>Активный VIP</span><strong>{data?.counts.activeVip ?? '—'}</strong></div>
-        <div className="d-flex justify-content-between mb-2"><span>Заказы</span><strong>{data?.counts.orders ?? '—'}</strong></div>
-        <div className="d-flex justify-content-between mb-2"><span>Оплачено</span><strong>{data?.counts.paid ?? '—'}</strong></div>
-        <div className="d-flex justify-content-between mb-2"><span>Промокоды</span><strong>{data?.counts.promos ?? '—'}</strong></div>
-        <div className="d-flex justify-content-between mb-2"><span>Вайпов в истории</span><strong>{data?.counts.wipes ?? '—'}</strong></div>
-        <div className="d-flex justify-content-between"><span>События за 24 часа</span><strong>{data?.counts.events24h ?? '—'}</strong></div>
-      </div></div></div>
-      <div className="col-12 col-xl-4"><div className="card h-100"><div className="card-header"><h3 className="card-title">Сообщество и обращения</h3></div><div className="card-body">
-        <div className="d-flex justify-content-between mb-2"><span>Открытые обращения</span><strong>{openSupportCount === null ? '—' : openSupportCount}</strong></div>
-        <div className="d-flex justify-content-between mb-2"><span>Обращения по заказам</span><strong>{openOrderSupportCount === null ? '—' : openOrderSupportCount}</strong></div>
-        <div className="d-flex justify-content-between mb-2"><span>Новые F7-репорты</span><strong>{newF7Count === null ? '—' : newF7Count}</strong></div>
-        {privileged && <><hr/><div className="d-flex justify-content-between mb-2"><span>Кланы</span><strong>{clanCount === null ? '—' : clanCount}</strong></div><div className="d-flex justify-content-between"><span>Участники кланов</span><strong>{clanMemberCount === null ? '—' : clanMemberCount}</strong></div></>}
-        {(recentSupport.length > 0 || recentOrderSupport.length > 0) && <div className="mt-3 border-top pt-3">
-          {recentSupport.length > 0 && <><div className="d-flex justify-content-between align-items-center mb-2"><strong className="small">Новые чаты пользователей</strong><button className="btn btn-sm btn-link p-0" onClick={() => go('/support-users')}>Все</button></div>{recentSupport.map(chat => <button type="button" className="d-block w-100 text-start border-0 border-bottom bg-transparent py-2" key={chat.id} onClick={() => go('/support-users')}><span className="d-block fw-semibold text-truncate">{chat.subject || 'Без темы'}</span><span className="d-block small text-secondary text-truncate">{chat.customer?.display_name || chat.customer?.steam_id64 || 'Игрок'} · {date(chat.last_message_at)}</span></button>)}</>}
-          {recentOrderSupport.length > 0 && <><div className="d-flex justify-content-between align-items-center mt-3 mb-2"><strong className="small">Чаты по заказам</strong><button className="btn btn-sm btn-link p-0" onClick={() => go('/support-orders')}>Все</button></div>{recentOrderSupport.map(chat => <button type="button" className="d-block w-100 text-start border-0 border-bottom bg-transparent py-2" key={chat.id} onClick={() => go('/support-orders')}><span className="d-block fw-semibold text-truncate">{chat.subject || 'Заказ'}</span><span className="d-block small text-secondary text-truncate">{chat.customer?.display_name || chat.customer?.steam_id64 || 'Игрок'} · {date(chat.last_message_at)}</span></button>)}</>}
-        </div>}
-      </div></div></div>
+    <div className="rl-grid-3">
+      <div className="rl-card">
+        <div className="rl-card-head"><h3>Последние заказы</h3><Link to="/orders" className="rl-link">Все <IconArrowUpRight size={14} /></Link></div>
+        <div className="rl-list">
+          {(data?.recentOrders || []).map(order => <Link key={order.id} to="/orders" className="rl-list-row"><span className="rl-list-main"><strong className="font-monospace">#{order.id.slice(0, 10)}</strong><small>{order.status || 'Без статуса'} · {timeAgo(order.at, now)}{order.promoCode ? ' · ' + order.promoCode : ''}</small></span><strong>{order.amount === null ? '—' : money(order.amount)}</strong></Link>)}
+          {!data?.recentOrders?.length && <div className="rl-empty">Заказов пока нет.</div>}
+        </div>
+      </div>
+      <div className="rl-card">
+        <div className="rl-card-head"><h3>Топ товаров</h3></div>
+        <div className="rl-bars">
+          {(data?.finance?.topProducts || []).map(item => { const max = Math.max(1, ...(data?.finance?.topProducts || []).map(product => product.count)); return <div key={item.name} className="rl-bar-row"><span>{item.name}</span><strong>{item.count}</strong><i style={{ width: item.count / max * 100 + '%' }} /></div> })}
+          {!data?.finance?.topProducts?.length && <div className="rl-empty">Пока нет оплаченных продаж.</div>}
+        </div>
+        <div className="rl-card-head mt-3"><h3>Активные промокоды</h3><Link to="/promos" className="rl-link">Все <IconArrowUpRight size={14} /></Link></div>
+        <div className="rl-bars">
+          {(data?.activePromos || []).slice(0, 4).map(item => <div key={item.code} className="rl-bar-row"><span><code>{item.code}</code></span><strong>{item.usedCount} / {item.maxUses || '∞'}</strong><i style={{ width: (item.maxUses ? Math.min(100, item.usedCount / item.maxUses * 100) : 0) + '%' }} /></div>)}
+          {!data?.activePromos?.length && <div className="rl-empty">Активных промокодов нет.</div>}
+        </div>
+      </div>
+      <div className="rl-card">
+        <div className="rl-card-head"><h3>Сайт и сообщество</h3></div>
+        <div className="rl-mini-grid">
+          {([['Страниц', data?.counts.pages], ['Опубликовано', data?.counts.publishedPages], ['Черновики', data?.counts.drafts], ['Новости', data?.newsCount], ['Игроков', data?.counts.users], ['Заблокировано', data?.counts.banned], ['Активный VIP', data?.counts.activeVip], ['Промокодов', data?.counts.promos], ...(privileged ? [['Кланов', clanCount], ['В кланах', clanMemberCount]] : [])] as [string, number | null | undefined][]).map(([label, value]) => <div key={label} className="rl-mini"><strong>{value ?? '—'}</strong><span>{label}</span></div>)}
+        </div>
+        <div className="rl-card-head mt-3"><h3>Новые игроки</h3><Link to="/users" className="rl-link">Все <IconArrowUpRight size={14} /></Link></div>
+        <div className="rl-list">
+          {(data?.recentUsers || []).slice(0, 4).map(user => <div key={user.uid} className="rl-list-row"><span className="rl-list-main"><strong>{user.name || 'Без имени'}</strong><small className="font-monospace">{user.steamId64}</small></span><small>{timeAgo(user.at, now)}</small></div>)}
+          {!data?.recentUsers?.length && <div className="rl-empty">Новых игроков пока нет.</div>}
+        </div>
+      </div>
     </div>
 
-    <div className="row row-cards mb-3">
-      <div className="col-12 col-xl-4"><div className="card h-100"><div className="card-header"><h3 className="card-title">Новые пользователи</h3><button className="btn btn-sm btn-outline-primary ms-auto" onClick={() => go('/users')}>Все игроки <IconArrowUpRight size={16}/></button></div><div className="list-group list-group-flush">
-        {(data?.recentUsers || []).map(user => <div className="list-group-item" key={user.uid}><div className="fw-semibold">{user.name || 'Без имени'}</div><div className="small text-secondary font-monospace">{user.steamId64}</div><div className="small text-secondary">{date(user.at)}</div></div>)}
-        {!data?.recentUsers?.length && <div className="p-3 text-center text-secondary">Новых пользователей пока нет.</div>}
-      </div></div></div>
-      <div className="col-12 col-xl-4"><div className="card h-100"><div className="card-header"><h3 className="card-title">Последние заказы</h3><button className="btn btn-sm btn-outline-primary ms-auto" onClick={() => go('/orders')}>Все заказы <IconArrowUpRight size={16}/></button></div><div className="list-group list-group-flush">
-        {(data?.recentOrders || []).map(order => <div className="list-group-item" key={order.id}><div className="d-flex justify-content-between gap-2"><span className="font-monospace small">#{order.id.slice(0,10)}</span><strong>{order.amount === null ? '—' : money(order.amount)}</strong></div><div className="d-flex justify-content-between gap-2 small"><span>{order.status || 'Без статуса'}</span><span className="text-secondary">{date(order.at)}</span></div>{order.promoCode && <div className="small text-secondary">Промокод: {order.promoCode}</div>}</div>)}
-        {!data?.recentOrders?.length && <div className="p-3 text-center text-secondary">Заказов пока нет.</div>}
-      </div></div></div>
-      <div className="col-12 col-xl-4"><div className="card h-100"><div className="card-header"><h3 className="card-title">Последние действия</h3><button className="btn btn-sm btn-outline-primary ms-auto" onClick={() => go('/audit')}>Журнал <IconArrowUpRight size={16}/></button></div><div className="list-group list-group-flush">
-        {(data?.recentActivity || []).map(item => <div className="list-group-item" key={item.id}><div className="fw-semibold">{item.action}</div><div className="small text-secondary text-break">{item.target}</div><div className="d-flex justify-content-between gap-2 small text-secondary"><span>{item.role}</span><span>{date(item.at)}</span></div></div>)}
-        {!data?.recentActivity?.length && <div className="p-3 text-center text-secondary">Записей пока нет.</div>}
-      </div></div></div>
+    <div className="rl-card">
+      <div className="rl-card-head"><h3>Последние действия администраторов</h3><Link to="/audit" className="rl-link">Журнал <IconArrowUpRight size={14} /></Link></div>
+      <div className="rl-list is-columns">
+        {(data?.recentActivity || []).slice(0, 6).map(item => <div key={item.id} className="rl-list-row"><span className="rl-list-main"><strong>{item.action}</strong><small className="text-break">{item.target}</small></span><small>{item.role} · {timeAgo(item.at, now)}</small></div>)}
+        {!data?.recentActivity?.length && <div className="rl-empty">Записей пока нет.</div>}
+      </div>
     </div>
 
-    {role === 'owner' && <div className="row row-cards mb-3"><div className="col-12"><div className="card">
-      <div className="card-header"><h3 className="card-title">Статистика игроков</h3><span className="text-secondary small ms-auto">Текущий вайп и всё время · с учётом согласия игроков</span></div>
-      <div className="card-body"><div className="row g-4">
-        {([['Текущий вайп',playerStats?.current||[],'current'],['За всё время',playerStats?.alltime||[],'alltime']] as [string,PublicPlayerStat[],string][]).map(([heading,players,scope])=><div className="col-12 col-xl-6" key={scope}>
-          <h4>{heading}</h4><div className="table-responsive"><table className="table table-sm table-vcenter"><thead><tr><th>Игрок</th><th>K</th><th>D</th><th>K/D</th><th>Часы</th><th>Ресурсы</th><th>PvP</th></tr></thead><tbody>
-            {players.map((player,index)=><tr key={scope+'-'+index}><td className="text-truncate" style={{maxWidth:150}}>{index+1}. {player.displayName==='__anonymous__'?'Анонимный игрок':player.displayName}</td><td>{player.kills??'—'}</td><td>{player.deaths??'—'}</td><td>{player.kd??'—'}</td><td>{player.playtimeSeconds==null?'—':Math.floor(player.playtimeSeconds/3600)}</td><td>{player.resourcesGathered==null?'—':player.resourcesGathered.toLocaleString('ru-RU')}</td><td>{player.pvpKills??'—'}</td></tr>)}
-            {!players.length&&<tr><td colSpan={7} className="text-secondary small">Нет опубликованных данных.</td></tr>}
+    {role === 'owner' && <div className="rl-card">
+      <div className="rl-card-head"><h3>Статистика игроков</h3><span className="text-secondary small">Текущий вайп и всё время · с учётом согласия игроков</span></div>
+      <div className="row g-4">
+        {([['Текущий вайп', playerStats?.current || [], 'current'], ['За всё время', playerStats?.alltime || [], 'alltime']] as [string, PublicPlayerStat[], string][]).map(([heading, players, scope]) => <div className="col-12 col-xl-6" key={scope}>
+          <h4 className="h5">{heading}</h4><div className="table-responsive"><table className="table table-sm table-vcenter"><thead><tr><th>Игрок</th><th>K</th><th>D</th><th>K/D</th><th>Часы</th><th>Ресурсы</th><th>PvP</th></tr></thead><tbody>
+            {players.map((player, index) => <tr key={scope + '-' + index}><td className="text-truncate" style={{ maxWidth: 150 }}>{index + 1}. {player.displayName === '__anonymous__' ? 'Анонимный игрок' : player.displayName}</td><td>{player.kills ?? '—'}</td><td>{player.deaths ?? '—'}</td><td>{player.kd ?? '—'}</td><td>{player.playtimeSeconds == null ? '—' : Math.floor(player.playtimeSeconds / 3600)}</td><td>{player.resourcesGathered == null ? '—' : player.resourcesGathered.toLocaleString('ru-RU')}</td><td>{player.pvpKills ?? '—'}</td></tr>)}
+            {!players.length && <tr><td colSpan={7} className="text-secondary small">Нет опубликованных данных.</td></tr>}
           </tbody></table></div>
         </div>)}
-      </div></div></div></div></div>}
+      </div>
+    </div>}
 
-    {privileged && <div className="row row-cards mb-3"><div className="col-12"><div className="card border-danger"><div className="card-header"><h3 className="card-title"><IconShieldCheck size={19} className="me-2"/>Посетители, IP и антифрод</h3><span className="badge bg-danger-lt ms-auto">Только owner / admin</span></div><div className="card-body"><div className="row g-3 mb-3">
-      <div className="col-6 col-lg-3"><div className="subheader">Сейчас на сайте</div><div className="h1 mb-0">{privateMetrics?.live.total ?? '—'}</div><div className="text-secondary small">за последние 5 минут</div></div>
-      <div className="col-6 col-lg-3"><div className="subheader">Steam</div><div className="h1 mb-0">{privateMetrics?.live.steam ?? '—'}</div><div className="text-secondary small">авторизованные</div></div>
-      <div className="col-6 col-lg-3"><div className="subheader">Гости</div><div className="h1 mb-0">{privateMetrics?.live.guests ?? '—'}</div></div>
-      <div className="col-6 col-lg-3"><div className="subheader">Совпадения IP</div><div className="h1 mb-0 text-danger">{privateMetrics?.newIpMatches ?? '—'}</div></div>
-    </div><div className="row g-3"><div className="col-md-6"><h4>Популярные страницы за 24 часа</h4>{privateMetrics?.popularPages?.map(row => <div className="d-flex justify-content-between border-bottom py-2" key={row.path}><span>{row.path}</span><strong>{row.views}</strong></div>)}{!privateMetrics?.popularPages?.length && <div className="text-secondary">Нет данных.</div>}</div><div className="col-md-6"><h4>Аномалии 403 / 404 за час</h4><div className="h1 text-danger">{privateMetrics?.anomalies1h ?? '—'}</div><a className="btn btn-sm btn-outline-danger" href="/admin-v2/private-logs?onlyMatches=true">Открыть мониторинг IP</a><a className="btn btn-sm btn-outline-secondary ms-2" href="/admin-v2/private-logs?restrictedOnly=true">Проверить аномалии</a></div></div></div></div></div></div>}
+    {privileged && <div className="rl-card is-danger">
+      <div className="rl-card-head"><h3><IconShieldCheck size={19} className="me-2" />Посетители, IP и антифрод</h3><span className="badge bg-danger-lt">Только owner / admin</span></div>
+      <div className="rl-kpi-grid is-compact">
+        <div className="rl-kpi"><span className="rl-kpi-label">Сейчас на сайте</span><span className="rl-kpi-value">{privateMetrics?.live.total ?? '—'}</span><span className="rl-kpi-note">за последние 5 минут</span></div>
+        <div className="rl-kpi"><span className="rl-kpi-label">Авторизованы через Steam</span><span className="rl-kpi-value">{privateMetrics?.live.steam ?? '—'}</span></div>
+        <div className="rl-kpi"><span className="rl-kpi-label">Гости</span><span className="rl-kpi-value">{privateMetrics?.live.guests ?? '—'}</span></div>
+        <div className="rl-kpi tone-danger"><span className="rl-kpi-label">Совпадения IP</span><span className="rl-kpi-value">{privateMetrics?.newIpMatches ?? '—'}</span><span className="rl-kpi-note">аномалий 403/404 за час: {privateMetrics?.anomalies1h ?? '—'}</span></div>
+      </div>
+      <div className="row g-3 mt-1"><div className="col-md-7"><h4 className="h5">Популярные страницы за 24 часа</h4>{privateMetrics?.popularPages?.map(row => <div className="d-flex justify-content-between border-bottom py-2" key={row.path}><span>{row.path}</span><strong>{row.views}</strong></div>)}{!privateMetrics?.popularPages?.length && <div className="text-secondary">Нет данных.</div>}</div><div className="col-md-5 d-flex flex-wrap align-content-start gap-2"><a className="btn btn-sm btn-outline-danger" href="/admin-v2/private-logs?onlyMatches=true">Мониторинг IP</a><a className="btn btn-sm btn-outline-secondary" href="/admin-v2/private-logs?restrictedOnly=true">Проверить аномалии</a></div></div>
+    </div>}
 
-    {promoOpen && <div className="modal modal-blur fade show d-block" role="dialog" aria-modal="true" aria-label="Создать промокод"><div className="modal-dialog modal-dialog-centered"><form className="modal-content" onSubmit={createPromo}><div className="modal-header"><h3 className="modal-title">Быстрое создание промокода</h3><button type="button" className="btn-close" onClick={() => setPromoOpen(false)} aria-label="Закрыть"/></div><div className="modal-body">
+    {promoOpen && <div className="modal modal-blur fade show d-block" role="dialog" aria-modal="true" aria-label="Создать промокод"><div className="modal-dialog modal-dialog-centered"><form className="modal-content" onSubmit={createPromo}><div className="modal-header"><h3 className="modal-title">Быстрое создание промокода</h3><button type="button" className="btn-close" onClick={() => setPromoOpen(false)} aria-label="Закрыть" /></div><div className="modal-body">
       {promoError && <div className="alert alert-danger">{promoError}</div>}
-      <label className="form-label">Код (пусто — сгенерировать)</label><input className="form-control mb-3" value={promo.code} onChange={e => setPromo({ ...promo, code: sanitizeInputValue(e.target.value, 'code') })} maxLength={32}/>
+      <label className="form-label">Код (пусто — сгенерировать)</label><input className="form-control mb-3" value={promo.code} onChange={e => setPromo({ ...promo, code: sanitizeInputValue(e.target.value, 'code') })} maxLength={32} />
       <label className="form-label">Тип скидки</label><select className="form-select mb-3" value={promo.type} onChange={e => setPromo({ ...promo, type: e.target.value as PromoDraft['type'] })}><option value="percent">Процент</option><option value="fixed_price">Фиксированная цена</option></select>
-      <label className="form-label">Значение</label><input className="form-control mb-3" type="number" min="1" value={promo.value} onChange={e => setPromo({ ...promo, value: e.target.value })} required/>
-      <label className="form-label">Лимит активаций</label><input className="form-control" type="number" min="1" value={promo.maxUses} onChange={e => setPromo({ ...promo, maxUses: e.target.value })} required/>
+      <label className="form-label">Значение</label><input className="form-control mb-3" type="number" min="1" value={promo.value} onChange={e => setPromo({ ...promo, value: e.target.value })} required />
+      <label className="form-label">Лимит активаций</label><input className="form-control" type="number" min="1" value={promo.maxUses} onChange={e => setPromo({ ...promo, maxUses: e.target.value })} required />
     </div><div className="modal-footer"><button type="button" className="btn btn-link" onClick={() => setPromoOpen(false)}>Отмена</button><button className="btn btn-primary" type="submit" disabled={promoBusy}>{promoBusy ? 'Создание…' : 'Создать промокод'}</button></div></form></div></div>}
   </div>
 }

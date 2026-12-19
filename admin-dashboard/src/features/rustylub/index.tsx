@@ -4,6 +4,7 @@ import { ApiError, apiBase, apiFetch } from '@/lib/api'
 import { auth } from '@/lib/firebase'
 import { sanitizeInputValue, validationProfile } from '@/lib/input-validation'
 import { useAdminAutoRefresh } from '@/hooks/use-admin-auto-refresh'
+import { useLiveRefresh } from '@/lib/live-sync'
 import { toast } from 'sonner'
 import { RustModerationPanel } from './moderation'
 
@@ -320,6 +321,7 @@ export function OrdersPage() {
   const [status,setStatus]=useState('paid')
   const load=useCallback(async()=>{setError('');try{const data=await apiFetch<{orders:Order[]}>('/cms/orders');setRows(data.orders||[])}catch(e){setError(e instanceof Error?e.message:'Ошибка загрузки заказов')}},[])
   useEffect(()=>{void load();const timer=window.setInterval(()=>void load(),15000);return()=>window.clearInterval(timer)},[load])
+  useLiveRefresh(['orders','support'],load)
   useEffect(()=>{const id=selected?.order.id;if(!id)return;const timer=window.setInterval(()=>{void apiFetch<OrderDetail>('/cms/orders/'+encodeURIComponent(id)).then(setSelected).catch(()=>{})},15000);return()=>window.clearInterval(timer)},[selected?.order.id])
   async function openOrder(id:string){setError('');setBusy(true);try{const detail=await apiFetch<OrderDetail>('/cms/orders/'+encodeURIComponent(id));setSelected(detail);setStatus(detail.order.status)}catch(e){setError(e instanceof Error?e.message:'Не удалось открыть заказ')}finally{setBusy(false)}}
   async function sendReply(event:FormEvent){event.preventDefault();if(!selected||!reply.trim())return;setBusy(true);setError('');try{await apiFetch('/cms/orders/'+encodeURIComponent(selected.order.id)+'/reply',{method:'POST',body:{type:replyType,message:reply.trim()}});setReply('');await openOrder(selected.order.id);await load()}catch(e){setError(e instanceof Error?e.message:'Не удалось отправить ответ')}finally{setBusy(false)}}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { apiFetch } from '@/lib/api'
 import { toast } from 'sonner'
+import { useLiveRefresh } from '@/lib/live-sync'
 
 type ChatRow = { id:string; conversation_type:string; user_id:string; order_id:string|null; subject:string; status:string; last_message_at:string; customer?:{id:string;steam_id64:string;display_name:string}|null }
 type ChatMessage = { id:string; sender_role:string; message:string; internal_only:boolean; created_at:string }
@@ -60,6 +61,7 @@ export function SupportChatsPage({ type, role = 'admin' }: { type:'order'|'user'
     const timer = window.setInterval(() => { void loadList(); if (selected) void openChat(selected.id,true) },5000)
     return () => window.clearInterval(timer)
   },[loadList,openChat,selected?.id])
+  useLiveRefresh(['support','messages'],() => { void loadList(); if (selected) void openChat(selected.id,true) })
 
   async function sendReply(event:FormEvent) {
     event.preventDefault()

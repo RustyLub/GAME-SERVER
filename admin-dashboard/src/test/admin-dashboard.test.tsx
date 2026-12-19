@@ -46,13 +46,13 @@ describe('Admin dashboard role navigation', () => {
   it.each([
     ['owner', ['Мониторинг и IP-логи', 'История вайпов', 'VIP', 'Заказы', 'Сервер Rust', 'Чаты заказов', 'Кланы']],
     ['admin', ['Мониторинг и IP-логи', 'Промокоды', 'Заказы', 'Сервер Rust', 'Чаты заказов', 'Кланы']],
-    ['moderator', ['Дашборд и аналитика', 'Пользователи и RBAC', 'Заказы', 'Сервер Rust', 'Чаты пользователей', 'Чаты заказов']],
+    ['moderator', ['Дашборд', 'Игроки', 'Заказы', 'Сервер Rust', 'Чаты пользователей', 'Чаты заказов']],
   ] as const)('shows only permitted navigation for %s', (role, visible) => {
     render(<AppSidebar role={role} />)
     for (const label of visible) expect(screen.getByText(label)).toBeInTheDocument()
     if (role === 'moderator') {
       expect(screen.queryByText('Мониторинг и IP-логи')).not.toBeInTheDocument()
-      expect(screen.queryByText('Настройки сайта и SEO')).not.toBeInTheDocument()
+      expect(screen.queryByText('Настройки и SEO')).not.toBeInTheDocument()
       expect(screen.queryByText('История вайпов')).not.toBeInTheDocument()
       expect(screen.queryByText('Промокоды')).not.toBeInTheDocument()
       expect(screen.queryByText('VIP')).not.toBeInTheDocument()
@@ -70,7 +70,7 @@ describe('Admin dashboard role navigation', () => {
     const toggle = screen.getByRole('button', { name: 'Открыть меню' })
     await user.click(toggle)
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    await user.click(screen.getByRole('link', { name: /Дашборд и аналитика/ }))
+    await user.click(screen.getByRole('link', { name: /^Дашборд$/ }))
     expect(screen.getByRole('button', { name: 'Открыть меню' })).toHaveAttribute('aria-expanded', 'false')
   })
 })

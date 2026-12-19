@@ -55,7 +55,7 @@ export function RustModerationPanel({ canMuteTemporary = false }: { canMuteTempo
     finally { setLoading(false) }
   }, [tab, loadBans, loadHistory, loadReports])
   useEffect(() => { void load() }, [load])
-  useAdminAutoRefresh(load,tab!=='reports')
+  useAdminAutoRefresh(load,tab!=='reports',30_000,['reports'])
   useEffect(() => {
     if (tab !== 'reports') return
     const timer = window.setInterval(() => { void loadReports().catch(() => {}) }, 8000)

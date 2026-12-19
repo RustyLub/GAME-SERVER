@@ -610,6 +610,14 @@ export function registerAdminRoutes({
     return res.json({ site: siteRow(await ref.get()) });
   }));
 
+  // Lightweight activity snapshot polled by the dashboard every few seconds (orders, chats, pages, players, F7).
+  app.get("/cms/live", guard("moderator", async (_req, res, context) => {
+    const reader = supabaseAdminOverviewRead;
+    if (!context.isSupabase || !reader?.getLiveSnapshot) return res.status(503).json({ error: "live_snapshot_unavailable" });
+    res.set("Cache-Control", "no-store");
+    return res.json(await reader.getLiveSnapshot(context.siteId || DEFAULT_SITE.id));
+  }));
+
   app.get("/cms/overview", guard("moderator", async (req, res, context) => {
     const siteId = context.siteId || DEFAULT_SITE.id;
     const privileged = ["owner", "admin"].includes(context.role);

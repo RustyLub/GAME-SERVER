@@ -99,7 +99,7 @@ export function PagesPage() {
   }, [selectedId, activeSiteId])
 
   useEffect(() => { setPages([]); setSelectedId(''); setDraft(null); void loadPages() }, [loadPages, activeSiteId])
-  useAdminAutoRefresh(loadPages)
+  useAdminAutoRefresh(loadPages, true, 30_000, ['pages'])
   useAdminAutoRefresh(loadVersions,historyModal)
   useEffect(() => { void loadSelected(); void loadVersions() }, [loadSelected, loadVersions])
   useEffect(() => {

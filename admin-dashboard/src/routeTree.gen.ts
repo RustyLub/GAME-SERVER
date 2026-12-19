@@ -15,17 +15,22 @@ import { Route as errors403RouteImport } from './routes/(errors)/403'
 import { Route as errors404RouteImport } from './routes/(errors)/404'
 import { Route as errors500RouteImport } from './routes/(errors)/500'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
+import { Route as AuthenticatedActivityRouteImport } from './routes/_authenticated/activity'
 import { Route as AuthenticatedAuditRouteImport } from './routes/_authenticated/audit'
+import { Route as AuthenticatedClansRouteImport } from './routes/_authenticated/clans'
 import { Route as AuthenticatedContentRouteImport } from './routes/_authenticated/content'
+import { Route as AuthenticatedNotificationsRouteImport } from './routes/_authenticated/notifications'
 import { Route as AuthenticatedOrdersRouteImport } from './routes/_authenticated/orders'
 import { Route as AuthenticatedPromosRouteImport } from './routes/_authenticated/promos'
 import { Route as AuthenticatedServerRouteImport } from './routes/_authenticated/server'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
+import { Route as AuthenticatedSupportOrdersRouteImport } from './routes/_authenticated/support-orders'
+import { Route as AuthenticatedSupportUsersRouteImport } from './routes/_authenticated/support-users'
+import { Route as AuthenticatedUserLogsRouteImport } from './routes/_authenticated/user-logs'
 import { Route as AuthenticatedVipRouteImport } from './routes/_authenticated/vip'
 import { Route as AuthenticatedWipesRouteImport } from './routes/_authenticated/wipes'
 import { Route as AuthenticatedPrivateLogsIndexRouteImport } from './routes/_authenticated/private-logs/index'
 import { Route as AuthenticatedUsersIndexRouteImport } from './routes/_authenticated/users/index'
-import { Route as AuthenticatedUserLogsRouteImport } from './routes/_authenticated/user-logs'
 
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
   id: '/_authenticated',
@@ -56,9 +61,19 @@ const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedActivityRoute = AuthenticatedActivityRouteImport.update({
+  id: '/activity',
+  path: '/activity',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedAuditRoute = AuthenticatedAuditRouteImport.update({
   id: '/audit',
   path: '/audit',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedClansRoute = AuthenticatedClansRouteImport.update({
+  id: '/clans',
+  path: '/clans',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedContentRoute = AuthenticatedContentRouteImport.update({
@@ -66,6 +81,12 @@ const AuthenticatedContentRoute = AuthenticatedContentRouteImport.update({
   path: '/content',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedNotificationsRoute =
+  AuthenticatedNotificationsRouteImport.update({
+    id: '/notifications',
+    path: '/notifications',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedOrdersRoute = AuthenticatedOrdersRouteImport.update({
   id: '/orders',
   path: '/orders',
@@ -84,6 +105,23 @@ const AuthenticatedServerRoute = AuthenticatedServerRouteImport.update({
 const AuthenticatedSettingsRoute = AuthenticatedSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedSupportOrdersRoute =
+  AuthenticatedSupportOrdersRouteImport.update({
+    id: '/support-orders',
+    path: '/support-orders',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSupportUsersRoute =
+  AuthenticatedSupportUsersRouteImport.update({
+    id: '/support-users',
+    path: '/support-users',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedUserLogsRoute = AuthenticatedUserLogsRouteImport.update({
+  id: '/user-logs',
+  path: '/user-logs',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedVipRoute = AuthenticatedVipRouteImport.update({
@@ -107,11 +145,6 @@ const AuthenticatedUsersIndexRoute = AuthenticatedUsersIndexRouteImport.update({
   path: '/users/',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const AuthenticatedUserLogsRoute = AuthenticatedUserLogsRouteImport.update({
-  id: '/user-logs',
-  path: '/user-logs',
-  getParentRoute: () => AuthenticatedRouteRoute,
-} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
@@ -119,35 +152,45 @@ export interface FileRoutesByFullPath {
   '/403': typeof errors403Route
   '/404': typeof errors404Route
   '/500': typeof errors500Route
+  '/activity': typeof AuthenticatedActivityRoute
   '/audit': typeof AuthenticatedAuditRoute
+  '/clans': typeof AuthenticatedClansRoute
   '/content': typeof AuthenticatedContentRoute
+  '/notifications': typeof AuthenticatedNotificationsRoute
   '/orders': typeof AuthenticatedOrdersRoute
   '/promos': typeof AuthenticatedPromosRoute
   '/server': typeof AuthenticatedServerRoute
   '/settings': typeof AuthenticatedSettingsRoute
+  '/support-orders': typeof AuthenticatedSupportOrdersRoute
+  '/support-users': typeof AuthenticatedSupportUsersRoute
+  '/user-logs': typeof AuthenticatedUserLogsRoute
   '/vip': typeof AuthenticatedVipRoute
   '/wipes': typeof AuthenticatedWipesRoute
   '/private-logs/': typeof AuthenticatedPrivateLogsIndexRoute
   '/users/': typeof AuthenticatedUsersIndexRoute
-  '/user-logs': typeof AuthenticatedUserLogsRoute
 }
 export interface FileRoutesByTo {
   '/sign-in': typeof authSignInRoute
   '/403': typeof errors403Route
   '/404': typeof errors404Route
   '/500': typeof errors500Route
+  '/activity': typeof AuthenticatedActivityRoute
   '/audit': typeof AuthenticatedAuditRoute
+  '/clans': typeof AuthenticatedClansRoute
   '/content': typeof AuthenticatedContentRoute
+  '/notifications': typeof AuthenticatedNotificationsRoute
   '/orders': typeof AuthenticatedOrdersRoute
   '/promos': typeof AuthenticatedPromosRoute
   '/server': typeof AuthenticatedServerRoute
   '/settings': typeof AuthenticatedSettingsRoute
+  '/support-orders': typeof AuthenticatedSupportOrdersRoute
+  '/support-users': typeof AuthenticatedSupportUsersRoute
+  '/user-logs': typeof AuthenticatedUserLogsRoute
   '/vip': typeof AuthenticatedVipRoute
   '/wipes': typeof AuthenticatedWipesRoute
   '/': typeof AuthenticatedIndexRoute
   '/private-logs': typeof AuthenticatedPrivateLogsIndexRoute
   '/users': typeof AuthenticatedUsersIndexRoute
-  '/user-logs': typeof AuthenticatedUserLogsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -156,18 +199,23 @@ export interface FileRoutesById {
   '/(errors)/403': typeof errors403Route
   '/(errors)/404': typeof errors404Route
   '/(errors)/500': typeof errors500Route
+  '/_authenticated/activity': typeof AuthenticatedActivityRoute
   '/_authenticated/audit': typeof AuthenticatedAuditRoute
+  '/_authenticated/clans': typeof AuthenticatedClansRoute
   '/_authenticated/content': typeof AuthenticatedContentRoute
+  '/_authenticated/notifications': typeof AuthenticatedNotificationsRoute
   '/_authenticated/orders': typeof AuthenticatedOrdersRoute
   '/_authenticated/promos': typeof AuthenticatedPromosRoute
   '/_authenticated/server': typeof AuthenticatedServerRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
+  '/_authenticated/support-orders': typeof AuthenticatedSupportOrdersRoute
+  '/_authenticated/support-users': typeof AuthenticatedSupportUsersRoute
+  '/_authenticated/user-logs': typeof AuthenticatedUserLogsRoute
   '/_authenticated/vip': typeof AuthenticatedVipRoute
   '/_authenticated/wipes': typeof AuthenticatedWipesRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/private-logs/': typeof AuthenticatedPrivateLogsIndexRoute
   '/_authenticated/users/': typeof AuthenticatedUsersIndexRoute
-  '/_authenticated/user-logs': typeof AuthenticatedUserLogsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -177,35 +225,45 @@ export interface FileRouteTypes {
     | '/403'
     | '/404'
     | '/500'
+    | '/activity'
     | '/audit'
+    | '/clans'
     | '/content'
+    | '/notifications'
     | '/orders'
     | '/promos'
     | '/server'
     | '/settings'
+    | '/support-orders'
+    | '/support-users'
+    | '/user-logs'
     | '/vip'
     | '/wipes'
     | '/private-logs/'
     | '/users/'
-    | '/user-logs'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/sign-in'
     | '/403'
     | '/404'
     | '/500'
+    | '/activity'
     | '/audit'
+    | '/clans'
     | '/content'
+    | '/notifications'
     | '/orders'
     | '/promos'
     | '/server'
     | '/settings'
+    | '/support-orders'
+    | '/support-users'
+    | '/user-logs'
     | '/vip'
     | '/wipes'
     | '/'
     | '/private-logs'
     | '/users'
-    | '/user-logs'
   id:
     | '__root__'
     | '/_authenticated'
@@ -213,18 +271,23 @@ export interface FileRouteTypes {
     | '/(errors)/403'
     | '/(errors)/404'
     | '/(errors)/500'
+    | '/_authenticated/activity'
     | '/_authenticated/audit'
+    | '/_authenticated/clans'
     | '/_authenticated/content'
+    | '/_authenticated/notifications'
     | '/_authenticated/orders'
     | '/_authenticated/promos'
     | '/_authenticated/server'
     | '/_authenticated/settings'
+    | '/_authenticated/support-orders'
+    | '/_authenticated/support-users'
+    | '/_authenticated/user-logs'
     | '/_authenticated/vip'
     | '/_authenticated/wipes'
     | '/_authenticated/'
     | '/_authenticated/private-logs/'
     | '/_authenticated/users/'
-    | '/_authenticated/user-logs'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -279,6 +342,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/activity': {
+      id: '/_authenticated/activity'
+      path: '/activity'
+      fullPath: '/activity'
+      preLoaderRoute: typeof AuthenticatedActivityRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/audit': {
       id: '/_authenticated/audit'
       path: '/audit'
@@ -286,11 +356,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAuditRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/clans': {
+      id: '/_authenticated/clans'
+      path: '/clans'
+      fullPath: '/clans'
+      preLoaderRoute: typeof AuthenticatedClansRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/content': {
       id: '/_authenticated/content'
       path: '/content'
       fullPath: '/content'
       preLoaderRoute: typeof AuthenticatedContentRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/notifications': {
+      id: '/_authenticated/notifications'
+      path: '/notifications'
+      fullPath: '/notifications'
+      preLoaderRoute: typeof AuthenticatedNotificationsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/orders': {
@@ -321,6 +405,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSettingsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/support-orders': {
+      id: '/_authenticated/support-orders'
+      path: '/support-orders'
+      fullPath: '/support-orders'
+      preLoaderRoute: typeof AuthenticatedSupportOrdersRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/support-users': {
+      id: '/_authenticated/support-users'
+      path: '/support-users'
+      fullPath: '/support-users'
+      preLoaderRoute: typeof AuthenticatedSupportUsersRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/user-logs': {
+      id: '/_authenticated/user-logs'
+      path: '/user-logs'
+      fullPath: '/user-logs'
+      preLoaderRoute: typeof AuthenticatedUserLogsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/vip': {
       id: '/_authenticated/vip'
       path: '/vip'
@@ -349,44 +454,47 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedUsersIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/user-logs': {
-      id: '/_authenticated/user-logs'
-      path: '/user-logs'
-      fullPath: '/user-logs'
-      preLoaderRoute: typeof AuthenticatedUserLogsRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
   }
 }
 
 interface AuthenticatedRouteRouteChildren {
+  AuthenticatedActivityRoute: typeof AuthenticatedActivityRoute
   AuthenticatedAuditRoute: typeof AuthenticatedAuditRoute
+  AuthenticatedClansRoute: typeof AuthenticatedClansRoute
   AuthenticatedContentRoute: typeof AuthenticatedContentRoute
+  AuthenticatedNotificationsRoute: typeof AuthenticatedNotificationsRoute
   AuthenticatedOrdersRoute: typeof AuthenticatedOrdersRoute
   AuthenticatedPromosRoute: typeof AuthenticatedPromosRoute
   AuthenticatedServerRoute: typeof AuthenticatedServerRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
+  AuthenticatedSupportOrdersRoute: typeof AuthenticatedSupportOrdersRoute
+  AuthenticatedSupportUsersRoute: typeof AuthenticatedSupportUsersRoute
+  AuthenticatedUserLogsRoute: typeof AuthenticatedUserLogsRoute
   AuthenticatedVipRoute: typeof AuthenticatedVipRoute
   AuthenticatedWipesRoute: typeof AuthenticatedWipesRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedPrivateLogsIndexRoute: typeof AuthenticatedPrivateLogsIndexRoute
   AuthenticatedUsersIndexRoute: typeof AuthenticatedUsersIndexRoute
-  AuthenticatedUserLogsRoute: typeof AuthenticatedUserLogsRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+  AuthenticatedActivityRoute: AuthenticatedActivityRoute,
   AuthenticatedAuditRoute: AuthenticatedAuditRoute,
+  AuthenticatedClansRoute: AuthenticatedClansRoute,
   AuthenticatedContentRoute: AuthenticatedContentRoute,
+  AuthenticatedNotificationsRoute: AuthenticatedNotificationsRoute,
   AuthenticatedOrdersRoute: AuthenticatedOrdersRoute,
   AuthenticatedPromosRoute: AuthenticatedPromosRoute,
   AuthenticatedServerRoute: AuthenticatedServerRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
+  AuthenticatedSupportOrdersRoute: AuthenticatedSupportOrdersRoute,
+  AuthenticatedSupportUsersRoute: AuthenticatedSupportUsersRoute,
+  AuthenticatedUserLogsRoute: AuthenticatedUserLogsRoute,
   AuthenticatedVipRoute: AuthenticatedVipRoute,
   AuthenticatedWipesRoute: AuthenticatedWipesRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
   AuthenticatedPrivateLogsIndexRoute: AuthenticatedPrivateLogsIndexRoute,
   AuthenticatedUsersIndexRoute: AuthenticatedUsersIndexRoute,
-  AuthenticatedUserLogsRoute: AuthenticatedUserLogsRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =

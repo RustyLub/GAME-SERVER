@@ -346,3 +346,36 @@ test("loads site-scoped overview orders, entitlements and wipes from Supabase", 
   assert.equal(wipes[0].nextWipeAt, "2026-12-24T19:00:00.000Z");
   assert.equal(calls.length, 3);
 });
+
+test("builds a live activity snapshot and degrades per source instead of failing", async () => {
+  const seen = [];
+  const adapter = makeAdapter(async (url) => {
+    const { pathname, searchParams } = new URL(url);
+    seen.push(pathname.split("/").pop());
+    if (pathname.endsWith("/rust_f7_reports")) return new Response("boom", { status: 500 });
+    if (pathname.endsWith("/orders")) {
+      if (searchParams.get("status")) return json([{ id: "o2" }]);
+      return json([{ id: "o1", status: "paid", product_type: "vip", amount: "350", currency: "RUB", created_at: "2026-12-19T06:00:00Z", payload: { product: "VIP 10д" } }]);
+    }
+    if (pathname.endsWith("/support_conversations")) {
+      if (searchParams.get("status")) return json([{ id: "c1", conversation_type: "user" }, { id: "c2", conversation_type: "order" }, { id: "c3", conversation_type: "user" }]);
+      return json([{ id: "c1", conversation_type: "user", subject: "Помогите", status: "open", created_at: "2026-12-19T05:00:00Z", last_message_at: "2026-12-19T05:10:00Z" }]);
+    }
+    if (pathname.endsWith("/support_messages")) return json([{ id: "m1", conversation_id: "c1", message: "  Привет\n  мир ", created_at: "2026-12-19T05:10:00Z" }]);
+    if (pathname.endsWith("/cms_site_pages")) return json([{ page_id: "p1", slug: "rules", status: "published", updated_at: "2026-12-19T04:00:00Z", payload: { title: "Правила" } }]);
+    if (pathname.endsWith("/app_users")) return json([{ id: "u1", display_name: "Rust Fan", steam_id64: steamId64, created_at: "2026-12-19T03:00:00Z" }]);
+    return json([]);
+  });
+  const snapshot = await adapter.getLiveSnapshot("rusty-lub-online");
+  assert.deepEqual(snapshot.degraded, ["reports"]);
+  assert.equal(snapshot.counters.supportOpenUser, 2);
+  assert.equal(snapshot.counters.supportOpenOrder, 1);
+  assert.equal(snapshot.counters.ordersPending, 1);
+  assert.equal(snapshot.counters.pagesPublished, 1);
+  assert.equal(snapshot.orders[0].product, "VIP 10д");
+  assert.equal(snapshot.orders[0].amount, 350);
+  assert.equal(snapshot.messages[0].preview, "Привет мир");
+  assert.equal(snapshot.pages[0].title, "Правила");
+  assert.equal(snapshot.users[0].name, "Rust Fan");
+  assert.ok(seen.length >= 10);
+});
